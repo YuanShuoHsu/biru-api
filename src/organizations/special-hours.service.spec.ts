@@ -18,6 +18,8 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { EcpayOrderRefundService } from '../ecpay/services/ecpay-order-refund.service.js';
 import type { OrderQrService } from '../orders/order-qr.service.js';
 import type { OrdersService } from '../orders/orders.service.js';
+import { AdminReservationsService } from '../reservations/admin-reservations.service.js';
+import type { ReservationSlipsService } from '../reservations/reservation-slips.service.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
 
 import { SpecialHoursService } from './special-hours.service.js';
@@ -45,6 +47,11 @@ describe('SpecialHoursService', () => {
         new EventEmitter2(),
         {} as OrderQrService,
       )),
+      new AdminReservationsService(
+        db,
+        new EventEmitter2(),
+        {} as ReservationSlipsService,
+      ),
     );
   }, 60_000);
 
@@ -155,6 +162,40 @@ describe('SpecialHoursService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('進行中的可以把結束日縮短到今天以前，不能同時改開始日，已結束的不能再改', async () => {
+    const created = await service.create('biru', {
+      validFrom: day(0),
+      validThrough: day(3),
+      openingHours: null,
+    });
+    vi.useFakeTimers({
+      now: Date.now() + 2 * DAY_MS,
+      toFake: ['Date'],
+    });
+    const yesterday = platformDateString(new Date(Date.now() - DAY_MS));
+    try {
+      await expect(
+        service.update('biru', created.id, {
+          validFrom: yesterday,
+          validThrough: yesterday,
+        }),
+      ).rejects.toMatchObject({ response: { code: 'specialHoursEnded' } });
+      await expect(
+        service.update('biru', created.id, { validThrough: yesterday }),
+      ).resolves.toMatchObject({
+        validFrom: created.validFrom,
+        validThrough: yesterday,
+      });
+      await expect(
+        service.update('biru', created.id, {
+          validThrough: created.validFrom,
+        }),
+      ).rejects.toMatchObject({ response: { code: 'specialHoursEnded' } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('區間最長一年，到隔年同一天就回 400 並帶 specialHoursTooLong', async () => {
     const create = (validFrom: string, validThrough: string) =>
       service.create('biru', {
@@ -230,7 +271,8 @@ describe('SpecialHoursService', () => {
   });
 
   describe('findAffected', () => {
-    const all = { orders: true, waitlist: true };
+    const all = { orders: true, reservations: true, waitlist: true };
+    const none = { orders: false, reservations: false, waitlist: false };
     const at = (offset: number, time: string) =>
       `${day(offset)}T${time}:00+08:00`;
 
@@ -256,7 +298,7 @@ describe('SpecialHoursService', () => {
 
     beforeEach(async () => {
       await client.exec(
-        `update organization set opening_hours = 'Mo-Su 08:00-20:00', pickup_cutoff_minutes = 15 where id = 'biru'`,
+        `update organization set opening_hours = 'Mo-Su 08:00-20:00' where id = 'biru'`,
       );
     });
 
@@ -286,7 +328,9 @@ describe('SpecialHoursService', () => {
       );
       await insertOrder('refunding', at(2, '12:00'));
       await insertOrder('partly', at(2, '12:30'));
+      await insertOrder('free', at(2, '13:30'), 'TWQR');
       await client.exec(`
+        update "order" set discount = subtotal where id = 'free';
         insert into refund (id, order_id, amount, scope, channel, status, reason_code) values
           ('r1', 'refunding', 100, 'full', 'ecpay', 'pending', null),
           ('r2', 'partly', 10, 'partial', 'manual', 'refunded', 'wrongItem')
@@ -294,7 +338,12 @@ describe('SpecialHoursService', () => {
 
       const affected = await service.findAffected('biru', all);
 
-      expect(ids(affected.refundOrders)).toEqual(['card', 'partly', 'closing']);
+      expect(ids(affected.refundOrders)).toEqual([
+        'card',
+        'partly',
+        'free',
+        'closing',
+      ]);
       expect(ids(affected.manualRefundOrders)).toEqual(['twqr', 'late']);
       expect(ids(affected.unpaidOrders)).toEqual(['unpaid']);
       expect(affected.refundOrders?.[0]).toMatchObject({
@@ -344,6 +393,7 @@ describe('SpecialHoursService', () => {
       await expect(service.findAffected('biru', all)).resolves.toEqual({
         manualRefundOrders: [],
         refundOrders: [],
+        reservations: [],
         unpaidOrders: [],
         waitlistTickets: [],
       });
@@ -389,6 +439,35 @@ describe('SpecialHoursService', () => {
       });
     });
 
+    const insertReservations = () =>
+      client.exec(`
+        insert into organization_special_hours (id, organization_id, valid_from, valid_through, opening_hours)
+        values ('far', 'biru', '${day(29)}', '${day(29)}', null);
+        insert into "user" (id, name, first_name, email) values ('amy', 'Amy', 'Amy', 'amy@example.com')
+          on conflict do nothing;
+        insert into reservation (id, organization_id, user_id, service_date, start_at, end_at, party_size, name, status) values
+          ('affected', 'biru', 'amy', '${day(29)}', '${at(29, '12:00')}', '${at(29, '14:00')}', 2, 'Amy', 'booked'),
+          ('seated', 'biru', 'amy', '${day(29)}', '${at(29, '12:00')}', '${at(29, '14:00')}', 2, 'Amy', 'seated'),
+          ('open', 'biru', 'amy', '${day(28)}', '${at(28, '12:00')}', '${at(28, '14:00')}', 2, 'Amy', 'booked'),
+          ('other', 'cafe', 'amy', '${day(29)}', '${at(29, '12:00')}', '${at(29, '14:00')}', 2, 'Amy', 'booked');
+        insert into reservation_table (id, reservation_id, organization_id, table_number, start_at, end_at, status)
+        values ('t', 'affected', 'biru', 3, '${at(29, '12:00')}', '${at(29, '14:00')}', 'booked');
+      `);
+
+    it('列出可訂範圍內、還沒入座的受影響訂位', async () => {
+      await insertReservations();
+
+      const { reservations } = await service.findAffected('biru', all);
+
+      expect(reservations).toEqual([
+        expect.objectContaining({
+          id: 'affected',
+          name: 'Amy',
+          tableNumbers: [3],
+        }),
+      ]);
+    });
+
     it('沒有權限的類別不列出', async () => {
       await client.exec(`
         insert into organization_special_hours (id, organization_id, valid_from, valid_through, opening_hours)
@@ -396,20 +475,22 @@ describe('SpecialHoursService', () => {
       `);
       await insertOrder('card', at(2, '12:00'));
 
+      await expect(service.findAffected('biru', none)).resolves.toEqual({});
       await expect(
-        service.findAffected('biru', { orders: false, waitlist: false }),
-      ).resolves.toEqual({});
-      await expect(
-        service.findAffected('biru', { orders: true, waitlist: false }),
+        service.findAffected('biru', { ...none, orders: true }),
       ).resolves.not.toHaveProperty('waitlistTickets');
       await expect(
-        service.findAffected('biru', { orders: false, waitlist: true }),
+        service.findAffected('biru', { ...none, waitlist: true }),
       ).resolves.toEqual({ waitlistTickets: [] });
     });
 
     describe('processAffected', () => {
       const process = (
-        dto: { orderIds?: string[]; ticketIds?: string[] },
+        dto: {
+          orderIds?: string[];
+          reservationIds?: string[];
+          ticketIds?: string[];
+        },
         permissions = all,
       ) => service.processAffected('biru', dto, permissions, 'staff', 'key');
 
@@ -481,6 +562,7 @@ describe('SpecialHoursService', () => {
             { id: 'open', status: 'skipped' },
             { id: 'missing', status: 'skipped' },
           ],
+          reservations: [],
           waitlistTickets: [],
         });
         expect(refundOrder).toHaveBeenCalledExactlyOnceWith(
@@ -493,8 +575,26 @@ describe('SpecialHoursService', () => {
           'biru',
           ['unpaid'],
           'OrderCancelled',
+          'storeClosed',
         );
         expect(await statusOf('twqr')).toBe('OrderProcessing');
+      });
+
+      it('非綠界付款但金額是 0 元的訂單直接結案，不要求店員退款', async () => {
+        await insertOrder('free', at(2, '13:00'), 'TWQR');
+        await client.exec(
+          `update "order" set discount = subtotal where id = 'free'`,
+        );
+
+        await expect(process({ orderIds: ['free'] })).resolves.toMatchObject({
+          orders: [{ id: 'free', status: 'refunded' }],
+        });
+        expect(refundOrder).toHaveBeenCalledExactlyOnceWith(
+          'biru',
+          'free',
+          { reasonCode: 'storeClosed' },
+          'staff',
+        );
       });
 
       it('重送已處理完的請求依目前狀態回報結果，不重複退款', async () => {
@@ -537,6 +637,7 @@ describe('SpecialHoursService', () => {
             { id: 'unknown', status: 'refundPending' },
             { id: 'unpaid', status: 'cancelled' },
           ],
+          reservations: [],
           waitlistTickets: [{ id: 'waiting', status: 'cancelled' }],
         });
 
@@ -546,6 +647,7 @@ describe('SpecialHoursService', () => {
             { id: 'unknown', status: 'refundPending' },
             { id: 'unpaid', status: 'cancelled' },
           ],
+          reservations: [],
           waitlistTickets: [{ id: 'waiting', status: 'cancelled' }],
         });
         expect(refundOrder).toHaveBeenCalledTimes(2);
@@ -582,6 +684,7 @@ describe('SpecialHoursService', () => {
 
         await expect(process({ orderIds: ['card'] })).resolves.toEqual({
           orders: [{ id: 'card', status: 'refundPending' }],
+          reservations: [],
           waitlistTickets: [],
         });
       });
@@ -687,6 +790,7 @@ describe('SpecialHoursService', () => {
           process({ ticketIds: ['waiting', 'seated'] }),
         ).resolves.toEqual({
           orders: [],
+          reservations: [],
           waitlistTickets: [
             { id: 'waiting', status: 'cancelled' },
             { id: 'seated', status: 'skipped' },
@@ -714,18 +818,41 @@ describe('SpecialHoursService', () => {
 
         await expect(process({ ticketIds: ['waiting'] })).resolves.toEqual({
           orders: [],
+          reservations: [],
           waitlistTickets: [{ id: 'waiting', status: 'skipped' }],
         });
+      });
+
+      it('取消受影響的訂位並記下公休原因，重送仍回報已取消', async () => {
+        await insertReservations();
+
+        for (const reservationIds of [['affected', 'open'], ['affected']])
+          await expect(process({ reservationIds })).resolves.toEqual({
+            orders: [],
+            reservations: reservationIds.map((id) => ({
+              id,
+              status: id === 'affected' ? 'cancelled' : 'skipped',
+            })),
+            waitlistTickets: [],
+          });
+
+        const { rows } = await client.query(
+          `select id from reservation where cancel_reason = 'storeClosed' and cancelled_at is not null and ended_at is not null`,
+        );
+        expect(rows).toEqual([{ id: 'affected' }]);
       });
 
       it('沒有該類別的更新權限時拒絕，不處理任何一筆', async () => {
         await insertOrder('card', at(2, '12:00'));
 
         await expect(
-          process({ orderIds: ['card'] }, { orders: false, waitlist: true }),
+          process({ orderIds: ['card'] }, { ...all, orders: false }),
         ).rejects.toThrow(ForbiddenException);
         await expect(
-          process({ ticketIds: ['t'] }, { orders: true, waitlist: false }),
+          process({ ticketIds: ['t'] }, { ...all, waitlist: false }),
+        ).rejects.toThrow(ForbiddenException);
+        await expect(
+          process({ reservationIds: ['r'] }, { ...all, reservations: false }),
         ).rejects.toThrow(ForbiddenException);
         expect(refundOrder).not.toHaveBeenCalled();
       });

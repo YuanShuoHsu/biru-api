@@ -12,7 +12,11 @@ import {
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
-import { badRequestError, notFoundError } from './checklist-errors.js';
+import {
+  badRequestError,
+  conflictError,
+  notFoundError,
+} from './checklist-errors.js';
 import { DEFAULT_CHECKLIST_TEMPLATES } from './default-templates.js';
 import type {
   ChecklistTemplateDto,
@@ -111,17 +115,27 @@ export class ChecklistTemplatesService {
   async update(
     organizationId: string,
     id: string,
-    { items, ...dto }: UpdateChecklistTemplateDto,
+    { expectedUpdatedAt, items, ...dto }: UpdateChecklistTemplateDto,
   ): Promise<ChecklistTemplateDto> {
     const rows = items && this.itemRows(items);
 
     await this.db.transaction(async (tx) => {
-      const [updated] = await tx
+      const [existing] = await tx
+        .select({ updatedAt: checklistTemplate.updatedAt })
+        .from(checklistTemplate)
+        .where(this.ownTemplate(organizationId, id))
+        .for('update');
+      if (!existing) throw notFoundError('checklistTemplateNotFound');
+      if (
+        expectedUpdatedAt !== undefined &&
+        existing.updatedAt.getTime() !== Date.parse(expectedUpdatedAt)
+      )
+        throw conflictError('checklistTemplateModified');
+
+      await tx
         .update(checklistTemplate)
         .set({ ...dto, updatedAt: new Date() })
-        .where(this.ownTemplate(organizationId, id))
-        .returning({ id: checklistTemplate.id });
-      if (!updated) throw notFoundError('checklistTemplateNotFound');
+        .where(eq(checklistTemplate.id, id));
 
       if (rows) await this.syncItems(tx, id, rows);
     });

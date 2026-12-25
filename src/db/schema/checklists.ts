@@ -54,7 +54,7 @@ export const checklistTemplate = pgTable(
       .$onUpdate(() => new Date()),
   },
   (t) => [index('checklist_template_organization_idx').on(t.organizationId)],
-);
+).enableRLS();
 
 export const checklistTemplateItem = pgTable(
   'checklist_template_item',
@@ -77,7 +77,7 @@ export const checklistTemplateItem = pgTable(
       sql`${t.minValue} IS NULL OR ${t.maxValue} IS NULL OR ${t.minValue} <= ${t.maxValue}`,
     ),
   ],
-);
+).enableRLS();
 
 export type ChecklistItemSnapshot = Pick<
   typeof checklistTemplateItem.$inferSelect,
@@ -103,9 +103,8 @@ export const checklistRun = pgTable(
     templateSnapshot: jsonb('template_snapshot')
       .$type<ChecklistTemplateSnapshot>()
       .notNull(),
-    startedAt: timestamp('started_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    startedAt: timestamp('started_at', { withTimezone: true }).defaultNow(),
+    remindedAt: timestamp('reminded_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
   },
   (t) => [
@@ -120,7 +119,7 @@ export const checklistRun = pgTable(
     ),
     index('checklist_run_template_idx').on(t.templateId),
   ],
-);
+).enableRLS();
 
 export const checklistRunItem = pgTable(
   'checklist_run_item',
@@ -150,7 +149,7 @@ export const checklistRunItem = pgTable(
     uniqueIndex('checklist_run_item_run_item_uidx').on(t.runId, t.itemId),
     index('checklist_run_item_filled_by_idx').on(t.filledBy),
   ],
-);
+).enableRLS();
 
 export const checklistSetting = pgTable('checklist_setting', {
   organizationId: text('organization_id')
@@ -159,7 +158,7 @@ export const checklistSetting = pgTable('checklist_setting', {
   defaultTemplatesCreatedAt: timestamp('default_templates_created_at', {
     withTimezone: true,
   }),
-});
+}).enableRLS();
 
 export const checklistTemplateRelations = relations(
   checklistTemplate,

@@ -1,11 +1,9 @@
 import { sql } from 'drizzle-orm';
 import {
-  boolean,
   check,
   date,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -17,24 +15,6 @@ import { timestamps } from './columns.helpers.js';
 import { cancelReasonEnum, languagesEnum } from './enums.js';
 import { organization } from './organizations.js';
 import { user } from './users.js';
-
-export interface WaitlistGroup {
-  maxPartySize: number;
-  minPartySize: number;
-  prefix: string;
-}
-
-export const waitlistSetting = pgTable('waitlist_setting', {
-  organizationId: text('organization_id')
-    .primaryKey()
-    .references(() => organization.id, { onDelete: 'cascade' }),
-  enabled: boolean('enabled').notNull().default(false),
-  cutoffMinutes: integer('cutoff_minutes').notNull().default(60),
-  groups: jsonb('groups').$type<WaitlistGroup[]>().notNull().default([]),
-  ...timestamps,
-});
-
-export type WaitlistSetting = typeof waitlistSetting.$inferSelect;
 
 export const WAITLIST_ACTIVE_STATUSES = ['waiting', 'called'] as const;
 export const WAITLIST_ENDED_STATUSES = [
@@ -73,6 +53,8 @@ export const waitlistTicket = pgTable(
     confirmedAt: timestamp('confirmed_at'),
     askedAt: timestamp('asked_at'),
     endedAt: timestamp('ended_at'),
+    queuedAfter: timestamp('queued_after'),
+    rejoinedAt: timestamp('rejoined_at'),
     userId: text('user_id').references(() => user.id, {
       onDelete: 'set null',
     }),
@@ -108,6 +90,6 @@ export const waitlistTicket = pgTable(
       ),
     check('waitlist_ticket_party_size_positive', sql`${table.partySize} > 0`),
   ],
-);
+).enableRLS();
 
 export type WaitlistTicket = typeof waitlistTicket.$inferSelect;

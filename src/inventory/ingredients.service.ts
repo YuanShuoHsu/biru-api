@@ -8,6 +8,7 @@ import {
   eq,
   ilike,
   isNotNull,
+  isNull,
   or,
   sql,
   type Column,
@@ -38,9 +39,11 @@ import { reorderSortOrders } from '../common/utils/sort-order.js';
 import type { LocalizedText } from '../db/schema/enums.js';
 import {
   ingredient,
+  LABELED_ANIMALS,
   recipe,
   recipeIngredient,
   supplier,
+  type AnimalOrigins,
   type Ingredient,
   type UnitCode,
 } from '../db/schema/inventory.js';
@@ -50,6 +53,7 @@ import { ImageStorageService } from '../images/image-storage.service.js';
 import { withImageUrl } from '../images/image-url.js';
 
 import {
+  AnimalOriginsDto,
   CreateIngredientDto,
   PURCHASED_FIELDS,
   UpdateIngredientDto,
@@ -64,6 +68,10 @@ import {
 import { IngredientResponseDto } from './dto/ingredient-response.dto.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import {
+  pieceErrorCode,
+  sourcedIngredientFieldErrors,
+} from './ingredient-rules.js';
+import {
   badRequestError,
   conflictError,
   notFoundError,
@@ -76,11 +84,16 @@ import {
   unitPriceOf,
   unitPriceSql,
 } from './pricing.js';
+import { sourceRecipeErrorCode } from './recipe-rules.js';
+
+const trackedOnly = (column: Column) =>
+  sql`case when ${ingredient.unlimitedStock} then null else ${column} end`;
 
 const INGREDIENT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   brand: 'last',
   supplierName: 'last',
   note: 'last',
+  inventoryLevel: 'highest',
   lowStockThreshold: 'last',
   price: 'last',
   eligibleQuantity: 'last',
@@ -104,9 +117,33 @@ const omitPurchasing = (dto: IngredientResponseDto): IngredientResponseDto =>
     url: undefined,
   });
 
-const withIngredientImageUrl = <T extends { id: string; image: string | null }>(
-  row: T,
-) => ({ ...row, imageUrl: withImageUrl('ingredient', row).imageUrl });
+// 自製半成品的標示由來源食譜推算，所以只存預設值
+const UNLABELED = {
+  allergens: [],
+  animalOrigins: null,
+  containsEgg: false,
+  containsFivePungent: false,
+  containsMeat: false,
+  containsMilk: false,
+  geneticallyModified: false,
+  labelsConfirmed: false,
+} satisfies Partial<Ingredient>;
+
+const animalOriginsOf = (
+  origins: AnimalOriginsDto | null | undefined,
+): AnimalOrigins | null | undefined => {
+  if (origins === undefined) return undefined;
+  const entries = LABELED_ANIMALS.flatMap((animal) => {
+    const countries = origins?.[animal];
+
+    return countries ? [[animal, countries] as const] : [];
+  });
+
+  return entries.length ? Object.fromEntries(entries) : null;
+};
+
+const isMissingLabels = (row: Ingredient) =>
+  !row.recipeId && !row.labelsConfirmed;
 
 @Injectable()
 export class IngredientsService {
@@ -128,6 +165,7 @@ export class IngredientsService {
       filterField,
       filterOperator,
       filterValue,
+      labelsMissing,
       lowStock,
       quickFilterEnums,
       quickFilterValue,
@@ -155,8 +193,8 @@ export class IngredientsService {
       supplierName,
       note: ingredient.note,
       unitCode: sql`${ingredient.unitCode}::text`,
-      inventoryLevel: ingredient.inventoryLevel,
-      lowStockThreshold: ingredient.lowStockThreshold,
+      inventoryLevel: trackedOnly(ingredient.inventoryLevel),
+      lowStockThreshold: trackedOnly(ingredient.lowStockThreshold),
       createdAt: ingredient.createdAt,
       updatedAt: ingredient.updatedAt,
       price: ingredient.price,
@@ -182,6 +220,12 @@ export class IngredientsService {
     const where = and(
       eq(ingredient.organizationId, organizationId),
       lowStock ? lowStockSql : undefined,
+      labelsMissing
+        ? and(
+            isNull(ingredient.recipeId),
+            eq(ingredient.labelsConfirmed, false),
+          )
+        : undefined,
       filterField === 'name' && filterOperator
         ? buildLocalizedTextFilterCondition(
             ingredient.name,
@@ -216,11 +260,11 @@ export class IngredientsService {
             : []),
           ilike(ingredient.note, `%${escapeLike(value)}%`),
           ilike(
-            sql`${ingredient.inventoryLevel}::text`,
+            sql`(${trackedOnly(ingredient.inventoryLevel)})::text`,
             `%${escapeLike(value)}%`,
           ),
           ilike(
-            sql`${ingredient.lowStockThreshold}::text`,
+            sql`(${trackedOnly(ingredient.lowStockThreshold)})::text`,
             `%${escapeLike(value)}%`,
           ),
           ilike(localTimeText(ingredient.createdAt), `%${escapeLike(value)}%`),
@@ -251,7 +295,8 @@ export class IngredientsService {
       data: rows.map(
         ({ ingredient: row, supplierName: name, recipeName, unitPrice }) => {
           const dto = {
-            ...withIngredientImageUrl(row),
+            ...withImageUrl(row),
+            labelsMissing: isMissingLabels(row),
             supplierName: name,
             recipeName,
             priceCurrency,
@@ -318,7 +363,8 @@ export class IngredientsService {
     ]);
 
     const dto = {
-      ...withIngredientImageUrl(found),
+      ...withImageUrl(found),
+      labelsMissing: isMissingLabels(found),
       supplierName,
       recipeName,
       priceCurrency,
@@ -330,26 +376,27 @@ export class IngredientsService {
 
   async create(
     organizationId: string,
-    { inventoryLevel, transactionNote, ...dto }: CreateIngredientDto,
+    {
+      animalOrigins,
+      inventoryLevel,
+      transactionNote,
+      ...rest
+    }: CreateIngredientDto,
     createdBy?: string,
   ): Promise<IngredientResponseDto> {
-    if (dto.recipeId && PURCHASED_FIELDS.some((field) => dto[field] != null))
-      throw badRequestError('purchaseFieldsOnSourcedIngredient');
-    if (dto.recipeId && dto.shelfLifeDays != null)
-      throw badRequestError('shelfLifeDaysOnSourcedIngredient');
-    if (dto.recipeId && dto.openedShelfLifeDays != null)
-      throw badRequestError('openedShelfLifeDaysOnSourcedIngredient');
+    const dto = { ...rest, animalOrigins: animalOriginsOf(animalOrigins) };
+    if (dto.recipeId) this.assertSourcedFields(dto);
     const priceCurrency = await getOrganizationCurrency(
       this.db,
       organizationId,
     );
 
     this.assertCompatibleUnitCode(dto);
+    this.assertPieces(dto);
     await this.assertSupplierInOrganization(dto.supplierId, organizationId);
     if (dto.recipeId)
       await this.assertSourceRecipe(organizationId, dto.recipeId, dto.unitCode);
-    if (dto.image)
-      dto.image = await this.imageStorage.store('ingredient', dto.image);
+    this.imageStorage.requireUploaded('ingredient', dto.image);
 
     const created = await this.db.transaction(async (tx) => {
       await tx
@@ -379,7 +426,8 @@ export class IngredientsService {
     });
 
     return {
-      ...withIngredientImageUrl(created),
+      ...withImageUrl(created),
+      labelsMissing: isMissingLabels(created),
       supplierName: await this.supplierNameOf(created.supplierId),
       recipeName: await this.recipeNameOf(created.recipeId),
       priceCurrency,
@@ -389,19 +437,29 @@ export class IngredientsService {
 
   async update(
     ingredientId: string,
-    { inventoryLevel, transactionNote, ...dto }: UpdateIngredientDto,
+    {
+      animalOrigins,
+      inventoryLevel,
+      transactionNote,
+      ...rest
+    }: UpdateIngredientDto,
     createdBy?: string,
   ): Promise<IngredientResponseDto> {
+    const dto = { ...rest, animalOrigins: animalOriginsOf(animalOrigins) };
+    if (dto.animalOrigins === undefined) delete dto.animalOrigins;
     const [existing] = await this.db
       .select({
         eligibleQuantity: ingredient.eligibleQuantity,
         eligibleQuantityUnitCode: ingredient.eligibleQuantityUnitCode,
         organizationId: ingredient.organizationId,
+        pieceUnitText: ingredient.pieceUnitText,
+        pieceWeight: ingredient.pieceWeight,
         price: ingredient.price,
         priceCurrency: organization.currency,
         recipeId: ingredient.recipeId,
         supplierId: ingredient.supplierId,
         unitCode: ingredient.unitCode,
+        unlimitedStock: ingredient.unlimitedStock,
       })
       .from(ingredient)
       .innerJoin(organization, eq(organization.id, ingredient.organizationId))
@@ -411,12 +469,7 @@ export class IngredientsService {
     const merged = { ...existing, ...dto };
     const linking = Boolean(dto.recipeId);
     if (merged.recipeId) {
-      if (PURCHASED_FIELDS.some((field) => dto[field] != null))
-        throw badRequestError('purchaseFieldsOnSourcedIngredient');
-      if (dto.shelfLifeDays != null)
-        throw badRequestError('shelfLifeDaysOnSourcedIngredient');
-      if (dto.openedShelfLifeDays != null)
-        throw badRequestError('openedShelfLifeDaysOnSourcedIngredient');
+      this.assertSourcedFields(dto);
     } else if (
       existing.recipeId &&
       (!merged.price ||
@@ -426,6 +479,7 @@ export class IngredientsService {
       throw badRequestError('packageRequired');
 
     if (!linking) this.assertCompatibleUnitCode(merged);
+    this.assertPieces(merged);
     await this.assertSupplierInOrganization(
       dto.supplierId,
       existing.organizationId,
@@ -438,8 +492,7 @@ export class IngredientsService {
         dto.unitCode ?? existing.unitCode,
         ingredientId,
       );
-    if (dto.image)
-      dto.image = await this.imageStorage.store('ingredient', dto.image);
+    this.imageStorage.requireUploaded('ingredient', dto.image);
 
     const counted = await this.db.transaction(async (tx) => {
       const [row] = Object.keys(dto).length
@@ -449,6 +502,7 @@ export class IngredientsService {
               linking
                 ? {
                     ...dto,
+                    ...UNLABELED,
                     eligibleQuantity: null,
                     eligibleQuantityUnitCode: null,
                     openedShelfLifeDays: null,
@@ -470,10 +524,14 @@ export class IngredientsService {
         await this.ingredientPriceHistoryService.record(tx, row, createdBy);
       const unitPrice = await unitPriceOf(tx, row.id);
 
+      const replaceLots =
+        existing.unitCode !== row.unitCode ||
+        (existing.unlimitedStock && !row.unlimitedStock);
+
       // 帳上數量要拿交易內鎖定的值比，交易外讀到的可能已被出餐扣庫存蓋過
       if (
         inventoryLevel == null ||
-        Number(inventoryLevel) === Number(row.inventoryLevel)
+        (!replaceLots && Number(inventoryLevel) === Number(row.inventoryLevel))
       )
         return { ...row, unitPrice, lowStock: [] };
 
@@ -482,6 +540,7 @@ export class IngredientsService {
         { inventoryLevel, note: transactionNote },
         tx,
         createdBy,
+        { replaceLots },
       );
 
       return { ...row, inventoryLevel, unitPrice, lowStock };
@@ -493,7 +552,8 @@ export class IngredientsService {
     );
 
     return {
-      ...withIngredientImageUrl(updated),
+      ...withImageUrl(updated),
+      labelsMissing: isMissingLabels(updated),
       supplierName: await this.supplierNameOf(updated.supplierId),
       recipeName: await this.recipeNameOf(updated.recipeId),
       priceCurrency: existing.priceCurrency,
@@ -558,6 +618,18 @@ export class IngredientsService {
     if (!found) throw notFoundError('supplierNotFound');
   }
 
+  private assertSourcedFields(
+    fields: Parameters<typeof sourcedIngredientFieldErrors>[0],
+  ): void {
+    const [invalid] = sourcedIngredientFieldErrors(fields);
+    if (invalid) throw badRequestError(invalid.code);
+  }
+
+  private assertPieces(fields: Parameters<typeof pieceErrorCode>[0]): void {
+    const code = pieceErrorCode(fields);
+    if (code) throw badRequestError(code);
+  }
+
   private async assertSourceRecipe(
     organizationId: string,
     recipeId: string,
@@ -577,12 +649,8 @@ export class IngredientsService {
       );
     if (!found) throw notFoundError('recipeNotFound');
 
-    if (found.recipeYieldQuantity == null || !found.recipeYieldUnitCode)
-      throw badRequestError('sourceRecipeYieldMissing');
-    if (!COMPATIBLE_UNIT_CODES[unitCode].includes(found.recipeYieldUnitCode))
-      throw badRequestError('sourceRecipeUnitIncompatible');
-    if (found.menuItemId) throw badRequestError('sourceRecipeHasMenuItem');
-    if (found.modifierId) throw badRequestError('sourceRecipeHasModifier');
+    const code = sourceRecipeErrorCode(found, unitCode);
+    if (code) throw badRequestError(code);
 
     const sourceOf = alias(ingredient, 'source_of');
     const [nested] = await this.db

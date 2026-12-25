@@ -3,9 +3,10 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
+import { seedStoreMenu } from '../../test/store-menu.js';
 import * as schema from '../db/schema/index.js';
 import { ingredient, inventoryLot, supplier } from '../db/schema/inventory.js';
-import { menu, menuItem } from '../db/schema/menus.js';
+import { menu } from '../db/schema/menus.js';
 import { orderReview } from '../db/schema/order-reviews.js';
 import { order, orderItem, type OrderStatus } from '../db/schema/orders.js';
 import { member } from '../db/schema/organizations.js';
@@ -23,10 +24,14 @@ const YESTERDAY_START = new Date('2026-10-21T16:00:00Z');
 
 const insertLatte = async (db: ReturnType<typeof drizzle<typeof schema>>) => {
   await db.insert(menu).values({ id: 'menu', organizationId: 'org', name: {} });
-  await db.insert(menuItem).values({
-    id: 'latte',
-    menuId: 'menu',
-    name: { 'zh-TW': '拿鐵', en: 'Latte' },
+  await seedStoreMenu(db as unknown as DrizzleDB, {
+    items: [
+      {
+        id: 'latte',
+        menuId: 'menu',
+        name: { 'zh-TW': '拿鐵', en: 'Latte' },
+      },
+    ],
   });
 };
 
@@ -577,6 +582,7 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
       date: YESTERDAY_START,
       path: '/organizations',
       sweptImages: 0,
+      payrollData: { issues: [], path: '/payroll-rule-sets' },
       stores: [
         {
           organizationName: 'biru',
@@ -729,6 +735,22 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
     });
   });
 
+  it('已停業門市的低庫存與到期食材不列入', async () => {
+    await client.exec(
+      `insert into inventory_lot (id, ingredient_id, organization_id, quantity, remaining, expires_on) values ('closed-lot', 'milk', 'other', 100, 100, '2000-01-01');
+       update organization set closed_at = now() where id = 'other'`,
+    );
+
+    await service.notifyPlatformDailyDigest(NOW);
+
+    expect(
+      sendPlatformDailyDigest.mock.calls[0][0].stores.map(
+        ({ organizationName }: { organizationName: string }) =>
+          organizationName,
+      ),
+    ).toEqual(['biru']);
+  });
+
   it('單一門市統計失敗時，其他門市的營業統計照常列入', async () => {
     const getStats = orderStats.getStats.bind(orderStats);
     vi.spyOn(orderStats, 'getStats').mockImplementation((slug, ...rest) =>
@@ -817,6 +839,21 @@ describe('OrderNotificationsService.notifyPlatformDailyDigest', () => {
     expect(notified).toBe(2);
     expect(sendPlatformDailyDigest.mock.calls[0][0]).toMatchObject({
       sweptImages: 3,
+      stores: [],
+    });
+  });
+
+  it('沒有任何門市有資料、但薪資官方資料有問題時仍寄出總覽', async () => {
+    await client.exec(
+      'truncate "order", point_transaction, ingredient cascade',
+    );
+    const issues = [{ kind: 'holidaysMissing' as const, years: ['2027'] }];
+
+    const notified = await service.notifyPlatformDailyDigest(NOW, 0, issues);
+
+    expect(notified).toBe(2);
+    expect(sendPlatformDailyDigest.mock.calls[0][0]).toMatchObject({
+      payrollData: { issues, path: '/payroll-rule-sets' },
       stores: [],
     });
   });

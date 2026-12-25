@@ -1,46 +1,39 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gte,
-  inArray,
-  lt,
-  sql,
-  type SQL,
-} from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
-import {
-  PLATFORM_TIMEZONE,
-  platformMonthStart,
-  toPlatformTime,
-} from '../common/constants/timezone.js';
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
-import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { notBanned } from '../common/utils/users.js';
+import {
+  inMilestoneScope,
+  inSerialScope,
+} from '../customer-serials/customer-serials.js';
+import {
+  customerMilestone,
+  customerSerial,
+} from '../db/schema/customer-serials.js';
+import {
+  leaderboardSettlement,
+  leaderboardSnapshot,
+  type LeaderboardBoard,
+} from '../db/schema/leaderboards.js';
 import { order } from '../db/schema/orders.js';
-import { refund } from '../db/schema/refunds.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
-import {
-  COUNTED_AT,
-  isConfirmedRefund,
-  isEffectiveOrder,
-  isNotFullyRefunded,
-} from '../orders/counted-orders.js';
+import { ImageStorageService } from '../images/image-storage.service.js';
 
 import {
   ALL_TIME_PERIOD,
   LEADERBOARD_BOARDS,
-  type LeaderboardBoard,
+  type LeaderboardMilestoneQueryDto,
   type LeaderboardQueryDto,
   type LeaderboardScope,
   type MyLeaderboardQueryDto,
 } from './dto/leaderboard-query.dto.js';
 import type {
   LeaderboardDto,
+  LeaderboardMilestoneDto,
   MyLeaderboardRankDto,
 } from './dto/leaderboard.dto.js';
 import {
@@ -48,9 +41,17 @@ import {
   leaderboardIdentityColumns,
   publicIdentity,
 } from './leaderboard-identity.js';
+import {
+  currentPeriod,
+  rankedOrders,
+  rankOf,
+  selectRanking,
+  VALUE_OF,
+} from './leaderboard-ranking.js';
 
 interface RankedMember {
-  userId: string;
+  // null＝結算後刪除帳號
+  userId: string | null;
   rank: number;
   value: number;
 }
@@ -63,32 +64,11 @@ export interface CustomerRanking {
   spendingRank: number;
   visits: number;
   visitsRank: number;
+  serial: number | null;
 }
 
 const RANKING_TTL_MS = 60_000;
 const RANKING_CACHE_LIMIT = 1_000;
-
-export const currentPeriod = () =>
-  toPlatformTime(new Date()).toISOString().slice(0, 7);
-
-const periodRange = (period: string) => {
-  if (period === ALL_TIME_PERIOD) return {};
-  const [year, month] = period.split('-').map(Number);
-  return {
-    from: platformMonthStart(year, month - 1),
-    to: platformMonthStart(year, month),
-  };
-};
-
-const netAmount = sql`${order.total} - COALESCE((
-  SELECT SUM(${refund.amount}) FROM ${refund}
-  WHERE ${and(eq(refund.orderId, order.id), isConfirmedRefund)}
-), 0)`;
-
-const VALUE_OF = {
-  spending: sql`SUM(${netAmount})`,
-  visits: sql`COUNT(DISTINCT (${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::date)`,
-} satisfies Record<LeaderboardBoard, unknown>;
 
 const assertPastPeriod = (period: string) => {
   if (period !== ALL_TIME_PERIOD && period > currentPeriod())
@@ -99,20 +79,8 @@ const assertPastPeriod = (period: string) => {
     });
 };
 
-const rankedOrders = (sellerId: string | undefined, period: string) => {
-  const { from, to } = periodRange(period);
-  return and(
-    isEffectiveOrder,
-    isNotFullyRefunded,
-    notBanned(new Date()),
-    sellerId === undefined ? undefined : eq(order.sellerId, sellerId),
-    from && gte(COUNTED_AT, utcTimestampParam(from)),
-    to && lt(COUNTED_AT, utcTimestampParam(to)),
-  );
-};
-
-const rankOf = (value: SQL) =>
-  sql<number>`RANK() OVER (ORDER BY ${value} DESC)`.mapWith(Number);
+const isSerialOf = (sellerId: string | null) =>
+  and(eq(customerSerial.userId, user.id), inSerialScope(sellerId));
 
 @Injectable()
 export class LeaderboardsService {
@@ -121,7 +89,10 @@ export class LeaderboardsService {
     { cachedAt: number; members: Promise<RankedMember[]> }
   >();
 
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly imageStorageService: ImageStorageService,
+  ) {}
 
   async list({
     board,
@@ -133,7 +104,10 @@ export class LeaderboardsService {
   }: LeaderboardQueryDto): Promise<LeaderboardDto> {
     const members = await this.ranking(board, scope, organizationSlug, period);
     const page = members.slice(offset, offset + limit);
-    const identities = await this.identities(page.map(({ userId }) => userId));
+    const identities = await this.identities(
+      page.flatMap(({ userId }) => userId ?? []),
+      await this.sellerIdOf(scope, organizationSlug),
+    );
 
     return {
       period,
@@ -141,23 +115,78 @@ export class LeaderboardsService {
       scope,
       total: members.length,
       data: page.map(({ userId, rank, value }) => {
-        const identity = identities.get(userId);
+        const identity = userId ? identities.get(userId) : undefined;
+        const shown = identity ? publicIdentity(identity) : ANONYMOUS_IDENTITY;
         return {
           rank,
           value,
-          ...(identity ? publicIdentity(identity) : ANONYMOUS_IDENTITY),
-          serial: null,
+          ...shown,
+          // 早期號碼容易認出是誰，匿名時不公開
+          serial:
+            shown.display === 'anonymous' ? null : (identity?.serial ?? null),
         };
       }),
     };
   }
 
-  private async identities(userIds: string[]) {
+  async listMilestones({
+    scope,
+    organizationSlug,
+  }: LeaderboardMilestoneQueryDto): Promise<LeaderboardMilestoneDto[]> {
+    const sellerId = await this.sellerIdOf(scope, organizationSlug);
+    const milestones = await this.db
+      .select({
+        serial: customerMilestone.serial,
+        reachedAt: customerMilestone.reachedAt,
+        userId: customerMilestone.userId,
+      })
+      .from(customerMilestone)
+      .where(
+        and(inMilestoneScope(sellerId), isNull(customerMilestone.revokedAt)),
+      )
+      .orderBy(asc(customerMilestone.serial));
+    const identities = await this.identities(
+      milestones.flatMap(({ userId }) => userId ?? []),
+      sellerId,
+    );
+
+    return milestones.map(({ userId, ...milestone }) => {
+      const identity = userId ? identities.get(userId) : undefined;
+      return {
+        ...milestone,
+        ...(identity ? publicIdentity(identity) : ANONYMOUS_IDENTITY),
+      };
+    });
+  }
+
+  private async sellerIdOf(
+    scope: LeaderboardScope,
+    organizationSlug: string | undefined,
+  ): Promise<string | null> {
+    return scope === 'store'
+      ? getOrganizationIdBySlug(this.db, organizationSlug ?? '')
+      : null;
+  }
+
+  private async identities(userIds: string[], sellerId: string | null) {
     const rows = await this.db
-      .select({ id: user.id, ...leaderboardIdentityColumns })
+      .select({
+        id: user.id,
+        serial: customerSerial.serial,
+        ...leaderboardIdentityColumns,
+      })
       .from(user)
-      .where(inArray(user.id, userIds));
-    return new Map(rows.map(({ id, ...row }) => [id, row]));
+      .leftJoin(customerSerial, isSerialOf(sellerId))
+      .where(and(inArray(user.id, userIds), notBanned(new Date())));
+    return new Map(
+      rows.map(({ id, ...row }) => [
+        id,
+        {
+          ...row,
+          image: this.imageStorageService.publicMemberImage(row.image),
+        },
+      ]),
+    );
   }
 
   listMine(
@@ -185,6 +214,11 @@ export class LeaderboardsService {
         };
       }),
     );
+  }
+
+  forget(board: LeaderboardBoard): void {
+    for (const key of this.rankings.keys())
+      if (key.startsWith(`${board}:`)) this.rankings.delete(key);
   }
 
   private async ranking(
@@ -231,29 +265,53 @@ export class LeaderboardsService {
     organizationSlug: string | undefined,
     period: string,
   ): Promise<RankedMember[]> {
-    const sellerId =
-      scope === 'store'
-        ? await getOrganizationIdBySlug(this.db, organizationSlug ?? '')
-        : undefined;
-    const value = VALUE_OF[board];
+    const sellerId = await this.sellerIdOf(scope, organizationSlug);
+    const settlementId = (await this.settlements(sellerId, period)).get(board);
+    if (!settlementId) return selectRanking(this.db, board, sellerId, period);
+
     return this.db
       .select({
-        userId: user.id,
-        rank: rankOf(value),
-        value: sql<number>`${value}`.mapWith(Number),
+        userId: leaderboardSnapshot.userId,
+        rank: leaderboardSnapshot.rank,
+        value: leaderboardSnapshot.value,
       })
-      .from(order)
-      .innerJoin(user, eq(user.id, order.userId))
-      .where(rankedOrders(sellerId, period))
-      .groupBy(user.id)
-      .orderBy(desc(value), asc(user.id));
+      .from(leaderboardSnapshot)
+      .where(eq(leaderboardSnapshot.settlementId, settlementId))
+      .orderBy(asc(leaderboardSnapshot.rank), asc(leaderboardSnapshot.userId));
+  }
+
+  private async settlements(
+    sellerId: string | null,
+    period: string,
+  ): Promise<Map<LeaderboardBoard, string>> {
+    const rows = await this.db
+      .select({
+        board: leaderboardSettlement.board,
+        id: leaderboardSettlement.id,
+      })
+      .from(leaderboardSettlement)
+      .where(
+        and(
+          eq(leaderboardSettlement.period, period),
+          sellerId === null
+            ? isNull(leaderboardSettlement.organizationId)
+            : eq(leaderboardSettlement.organizationId, sellerId),
+        ),
+      );
+    return new Map(rows.map(({ board, id }) => [board, id]));
   }
 
   async customerRanking(
-    sellerId: string | undefined,
+    sellerId: string | null,
     period: string,
   ): Promise<CustomerRanking[]> {
     assertPastPeriod(period);
+    const settlements = await this.settlements(sellerId, period);
+    const spendingId = settlements.get('spending');
+    const visitsId = settlements.get('visits');
+    if (spendingId && visitsId)
+      return this.settledCustomerRanking(sellerId, spendingId, visitsId);
+
     return this.db
       .select({
         userId: user.id,
@@ -263,11 +321,48 @@ export class LeaderboardsService {
         spendingRank: rankOf(VALUE_OF.spending),
         visits: sql<number>`${VALUE_OF.visits}`.mapWith(Number),
         visitsRank: rankOf(VALUE_OF.visits),
+        serial: customerSerial.serial,
       })
       .from(order)
       .innerJoin(user, eq(user.id, order.userId))
+      .leftJoin(customerSerial, isSerialOf(sellerId))
       .where(rankedOrders(sellerId, period))
-      .groupBy(user.id)
+      .groupBy(user.id, customerSerial.serial)
       .orderBy(desc(VALUE_OF.spending), asc(user.id));
+  }
+
+  private settledCustomerRanking(
+    sellerId: string | null,
+    spendingId: string,
+    visitsId: string,
+  ): Promise<CustomerRanking[]> {
+    const spending = alias(leaderboardSnapshot, 'spending');
+    const visits = alias(leaderboardSnapshot, 'visits');
+    const visitors = this.db
+      .select({ last: sql`COUNT(*) + 1` })
+      .from(leaderboardSnapshot)
+      .where(eq(leaderboardSnapshot.settlementId, visitsId));
+    return this.db
+      .select({
+        userId: user.id,
+        name: user.name,
+        email: user.email,
+        spending: spending.value,
+        spendingRank: spending.rank,
+        visits: sql<number>`COALESCE(${visits.value}, 0)`.mapWith(Number),
+        // 只買預購券、沒來過的會員不在來店天數榜，和即時計算一樣並列最後
+        visitsRank:
+          sql<number>`COALESCE(${visits.rank}, (${visitors}))`.mapWith(Number),
+        serial: customerSerial.serial,
+      })
+      .from(spending)
+      .innerJoin(user, eq(user.id, spending.userId))
+      .leftJoin(
+        visits,
+        and(eq(visits.settlementId, visitsId), eq(visits.userId, user.id)),
+      )
+      .leftJoin(customerSerial, isSerialOf(sellerId))
+      .where(eq(spending.settlementId, spendingId))
+      .orderBy(asc(spending.rank), asc(user.id));
   }
 }

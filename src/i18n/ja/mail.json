@@ -32,6 +32,17 @@
     "title": "パスワードが変更されました、{name}さん！",
     "trouble_hint": "上記のボタンをクリックできない場合は、以下のURLをコピーしてブラウザに貼り付けてください。"
   },
+  "on_two_factor_reset": {
+    "action_button": "2段階認証を設定する",
+    "address": "{productName}",
+    "intro": "管理者が {productName} アカウントの2段階認証をリセットしました。認証アプリ、バックアップコード、すべてのパスキーが削除され、すべての端末からログアウトされました。もう一度ログインし、2段階認証を設定し直してください。",
+    "preheader": "管理者が {productName} アカウントの2段階認証をリセットしました。",
+    "salutation": "ありがとうございます。<br>{productName} チーム",
+    "security_notice": "このリセットを依頼していない場合は、直ちに<a href=\"{support_url}\">サポートにお問い合わせ</a>ください。",
+    "subject": "{productName} の2段階認証がリセットされました",
+    "title": "2段階認証がリセットされました、{name}さん！",
+    "trouble_hint": "上記のボタンをクリックできない場合は、以下のURLをコピーしてブラウザに貼り付けてください。"
+  },
   "organization_invitation": {
     "action_button": "招待を承認する",
     "address": "{organizationName}<br />{organizationAddress}",
@@ -117,8 +128,12 @@
       "correction": "打刻修正",
       "overtime": "残業",
       "cancellation": "休暇取消",
+      "overtimeCancellation": "残業の取消",
       "extraWork": "シフト外の時間",
-      "parentalReturn": "早期復職"
+      "parentalReturn": "早期復職",
+      "swap": "シフト交換",
+      "release": "シフト譲渡",
+      "claim": "空きシフト引き受け"
     },
     "results": {
       "approved": "承認されました",
@@ -136,7 +151,45 @@
       "intro": "{reviewerName} さんが {organizationName} での{requestName}の申請（{period}）を審査しました。結果：{result}。",
       "action": "申請履歴を見る"
     },
+    "revocation_requested": {
+      "subject": "{organizationName}：{reviewerName} さんが残業の取り消しを提案しました",
+      "title": "この残業を取り消しますか？",
+      "intro": "{reviewerName} さんが {organizationName} での残業（{period}）の取り消しを提案しました。同意した場合のみ取り消されます。同意しない場合や回答がない場合は、承認済みの残業がそのまま有効です。",
+      "action": "回答する"
+    },
+    "revocation_approved": {
+      "subject": "{organizationName}：{employeeName} さんが残業の取り消しに同意しました",
+      "title": "残業を取り消しました",
+      "intro": "{employeeName} さんが {organizationName} での残業（{period}）の取り消しに同意しました。この残業は取り消されました。",
+      "action": "申請を見る"
+    },
+    "revocation_rejected": {
+      "subject": "{organizationName}：{employeeName} さんは残業の取り消しに同意しませんでした",
+      "title": "残業はそのまま有効です",
+      "intro": "{employeeName} さんは {organizationName} での残業（{period}）の取り消しに同意しませんでした。承認済みの残業のとおりに進めてください。",
+      "action": "申請を見る"
+    },
+    "swap_requested": {
+      "subject": "{organizationName}：{employeeName} さんがシフトの交換を希望しています",
+      "title": "{employeeName} さんとシフトを交換しますか？",
+      "intro": "{employeeName} さんが、自分のシフト（{offeredPeriod}）と {organizationName} でのあなたのシフト（{period}）の交換を希望しています。同意すると責任者が審査します。同意しない場合や回答がない場合、シフトは変わりません。",
+      "action": "回答する"
+    },
+    "release_approved": {
+      "subject": "{organizationName}：譲渡の申請が承認され、募集を開始しました",
+      "title": "引き受ける人を募集しています",
+      "intro": "{reviewerName} さんが {organizationName} でのあなたのシフト（{period}）の譲渡を承認し、募集を開始しました。引き受ける人が決まるまでは、引き続きあなたの担当です。",
+      "action": "申請履歴を見る"
+    },
+    "release_filled": {
+      "subject": "{organizationName}：{employeeName} さんがあなたのシフトを引き受けました",
+      "title": "譲渡したシフトの担当が決まりました",
+      "intro": "{employeeName} さんが {organizationName} であなたが譲渡したシフト（{period}）を引き受けました。このシフトはあなたの担当ではなくなりました。",
+      "action": "自分のシフトを見る"
+    },
     "reason": "審査コメント：{reason}",
+    "revocation_reason": "取り消しの理由：{reason}",
+    "swap_reason": "交換の理由：{reason}",
     "salutation": "ありがとうございます。<br>{productName} チーム",
     "trouble_hint": "上記のボタンをクリックできない場合は、以下のURLをコピーしてブラウザに貼り付けてください。"
   },
@@ -147,12 +200,24 @@
     "rules": "実際の退勤時刻で打刻修正を申請してください。勤怠記録と給与計算に影響する場合があります。",
     "action": "打刻修正を申請する"
   },
+  "shifts_published": {
+    "subject": "{organizationName}：{period} のシフトが公開されました",
+    "title": "新しいシフトが公開されました",
+    "intro": "{organizationName} が {period} のあなたのシフトを公開しました（全 {shiftCount} 回）。",
+    "action": "自分のシフトを見る"
+  },
+  "open_shifts_available": {
+    "subject": "{organizationName}：{period} の空きシフトを募集しています",
+    "title": "引き受けられる空きシフトがあります",
+    "intro": "{organizationName} が {period} の空きシフト（全 {shiftCount} 回）を募集しています。責任者の承認後に担当が決まります。",
+    "action": "空きシフトを見る"
+  },
   "waitlist_notification": {
     "joined": {
       "subject": "{organizationName}：順番待ち番号 {ticketNumber}",
       "title": "順番待ちの受付が完了しました",
       "intro": "{organizationName} の順番待ちを受け付けました。番号は {ticketNumber}（{partySize} 名）です。",
-      "detail": "順番が来ましたら改めてメールでお知らせします。下のボタンからいつでも待ち状況をご確認いただけます。",
+      "detail": "順番が来ましたら改めてお知らせします。下のボタンからいつでも待ち状況をご確認いただけます。",
       "action": "待ち状況を確認"
     },
     "asked": {
@@ -179,13 +244,111 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "reservation_notification": {
+    "booked": {
+      "subject": "{organizationName}：ご予約が完了しました",
+      "title": "ご予約が完了しました",
+      "intro": "{organizationName} のオンライン予約が完了しました。",
+      "action": "予約を確認する"
+    },
+    "rescheduled": {
+      "subject": "{organizationName}：ご予約を変更しました",
+      "title": "ご予約を変更しました",
+      "intro": "{organizationName} のご予約を以下の内容に変更しました。テーブル番号が変わっている場合があります。",
+      "action": "予約を確認する"
+    },
+    "reminded": {
+      "subject": "{organizationName}：{time} のご予約が近づいています",
+      "title": "ご予約が近づいています",
+      "intro": "{organizationName} のご予約のお知らせです。下のボタンから、ご来店の確認またはキャンセルをお願いします。",
+      "action": "来店を確認・キャンセルする"
+    },
+    "cancelled": {
+      "subject": "{organizationName}：ご予約をキャンセルしました",
+      "title": "ご予約をキャンセルしました",
+      "intro": {
+        "customer": "{organizationName} のご予約をキャンセルしました。",
+        "staff": "{organizationName} がお客様のご予約をキャンセルしました。お食事をご希望の場合は、再度ご予約いただくか、店頭で順番待ちをご利用ください。",
+        "storeClosed": "{organizationName} は当日、特別営業時間のため営業しておりません。ご予約はキャンセルとなりました。ご不便をおかけして申し訳ございません。"
+      },
+      "action": "予約を確認する"
+    },
+    "noShow": {
+      "subject": "{organizationName}：ご来店が確認できませんでした",
+      "title": "ご来店が確認できませんでした",
+      "intro": "{organizationName} のご予約はチェックインがなかったため、テーブルを開放しました。",
+      "action": "予約を確認する"
+    },
+    "details": {
+      "party_size": "人数",
+      "party_size_value": "{partySize} 名",
+      "tables": "テーブル番号",
+      "time": "日時"
+    },
+    "notes": {
+      "changes": "開始 2 時間前を過ぎるとご予約を変更できません。ご来店いただけない場合はキャンセルしてください。開始 60 分前以降のキャンセルは、未来店 0.5 回として数えます。",
+      "check_in": "ご来店後は、ご予約のテーブルへ直接お越しいただき、テーブルの QR コードを読み取ってご着席ください。開始 15 分前からご着席いただけます。",
+      "dining_group": "2 名様以上は、満席時に 2 時間制となります。",
+      "dining_single": "お一人様のお食事に時間制限はありません（満席時や席にご予約がある場合は、ほかの空席への移動をお願いすることがあります）。",
+      "hold": "遅れる場合は 10 分間、{heldUntil} までお席をお取りします。",
+      "store": "店舗からのお知らせ：{note}"
+    },
+    "penalty": {
+      "counted": "今回は未来店 {points} 回として数えます。直近 12 か月の合計は {score} 回です。",
+      "rules": "合計が 2 回になるとオンライン予約を 1 か月、3 回以上になるとそのたびに 3 か月停止します。店頭の順番待ちとご注文はご利用いただけます。",
+      "suspended": "オンライン予約は {suspendedUntil} まで停止しています。店頭の順番待ちとご注文はご利用いただけます。"
+    },
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "order_store_closed": {
     "subject": "{organizationName}：ご注文 {orderNumber} をキャンセルし返金しました",
     "title": "ご注文をキャンセルし返金しました",
     "intro": "{organizationName} はご予約の受け取り時間 {pickupTime} に営業しておりません。ご注文 {orderNumber} はキャンセルとなり、{amount} を元のお支払い方法へ返金いたしました。ご迷惑をおかけし申し訳ございません。",
+    "intro_no_refund": "{organizationName} はご予約の受け取り時間 {pickupTime} に営業しておりません。ご注文 {orderNumber} はキャンセルとなりました。ご迷惑をおかけし申し訳ございません。",
     "note": "店舗からのお知らせ：{note}",
     "refund_hint": "返金が反映される時期はカード発行会社によって異なります。商品が必要な場合は、改めてご注文ください。",
     "action": "改めて注文する",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "order_cancelled": {
+    "subject": "{organizationName}：ご注文 {orderNumber} はキャンセルされました",
+    "title": "ご注文がキャンセルされました",
+    "intro": "{organizationName} がご注文 {orderNumber} をキャンセルしました。店舗ではお作りしませんので、受け取りのためのご来店は不要です。",
+    "intro_prepaid": "{organizationName} が前売り券のご注文 {orderNumber} をキャンセルしました。前売り券は発行されません。",
+    "payment_hint": "キャンセル時点で、このご注文のお支払いは完了していませんでした。ちょうどオンライン決済を完了されていた場合は全額返金し、別途メールでお知らせします。",
+    "reorder_hint": "ご希望の場合は、改めてご注文ください。",
+    "reorder_hint_prepaid": "ご希望の場合は、改めてご購入ください。",
+    "action": "注文を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "order_refund": {
+    "subject": "{organizationName}：ご注文 {orderNumber} の返金 {amount}",
+    "title": "ご注文の返金のお知らせ",
+    "intro": "{organizationName} がご注文 {orderNumber} の返金手続きを行いました。今回の返金額は {amount} です。",
+    "scopes": {
+      "full": "このご注文の商品はすべて返金済みとなり、ご注文は終了しました。まだお受け取りでない場合、ご来店の必要はありません。",
+      "partial": "今回は一部の商品のみの返金です。ご注文のその他の商品に影響はありません。"
+    },
+    "channels": {
+      "cash": "返金は店舗にて現金でお渡しします。まだお受け取りでない場合は、店舗までお問い合わせください。",
+      "ecpay": "お支払いに使用されたカード（{paymentMethod}）へ返金しました。返金が反映される時期は、カード発行会社の処理によって異なります。",
+      "manual": "返金は店舗が{paymentMethod}を通じて行います。返金が反映される時期は、決済サービスの処理によって異なります。"
+    },
+    "prepaid": {
+      "scopes": {
+        "full": "今回ご購入の前売り券はすべて返金済みとなり、ご注文は終了しました。",
+        "partial": "未使用の有料券はすべて返金しました。引き換え済みの券に影響はありません。"
+      },
+      "gift_hint": "未使用の特典券がある場合は、同時に無効になります。",
+      "channels": {
+        "ecpay": "代金を保管している銀行から、お支払いに使用されたカード（{paymentMethod}）へ返金します。通常 14〜21 営業日ほどかかり、反映時期はカード発行会社の処理によって異なります。",
+        "manual": "返金は店舗から直接お渡しします。まだお受け取りでない場合は、店舗までお問い合わせください。"
+      }
+    },
+    "action": "注文を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
@@ -248,7 +411,22 @@
     "due_soon": "{days} 日以内に期限：{count} 件",
     "item": "{equipment}：{task}（期限 {date}）",
     "item_servings": "{equipment}：{task}（前回のメンテナンス後 {servings} 杯提供、周期 {interval} 杯）",
-    "action": "ダッシュボードを見る",
+    "action": "設備を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "food_hygiene_digest": {
+    "subject": "{organizationName}：健康診断または衛生教育の対応が必要な従業員 {count} 名",
+    "title": "健康診断と衛生教育のお知らせ",
+    "intro": "{organizationName} には、健康診断または衛生教育が未完了、もしくは {days} 日以内に期限を迎える従業員が {count} 名います。完了後、従業員ページで日付を登録してください。",
+    "health_check_invalid": "健康診断が未登録または期限切れ：{count} 名",
+    "health_check_expiring": "健康診断の期限が {days} 日以内：{count} 名",
+    "hygiene_training_invalid": "衛生教育の時間不足：{count} 名",
+    "hygiene_training_expiring": "衛生教育の年度が {days} 日以内に終了、時間不足：{count} 名",
+    "missed_years": "時間が不足していた過去の年度",
+    "item": "{name}（{email}）",
+    "missed_year": "{name}（{email}）：{period}、{hours} 時間",
+    "action": "従業員を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
@@ -291,6 +469,10 @@
     "sales_unavailable": "この店舗の売上データを取得できませんでした。ダッシュボードで確認してください。",
     "image_storage": "画像ストレージ",
     "swept_images": "7 日以上どのデータにも使われていない画像を削除しました：{count} 枚",
+    "payroll_data": "給与の公的データ",
+    "payroll_rules_unchecked": "最新の給与ルールセットは、政府データとの照合が完了していません。完了するまで、未照合の月の給与の下書きは公開できません。",
+    "minimum_wage_unconfirmed": "{periods} からの時間額最低賃金がまだ確認されていません。労働部の公告に従って入力してください。",
+    "holidays_missing": "{years} 年の祝日データがまだないため、その年のシフト作成と給与計算ができません。",
     "action": "すべての店舗を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
@@ -311,6 +493,69 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "member_tier_changed": {
+    "upgraded": {
+      "subject": "「{toTier}」にランクアップしました",
+      "title": "ランクアップおめでとうございます！",
+      "intro": "会員ランクが「{fromTier}」から「{toTier}」にアップしました。",
+      "gift": "ランクアップ特典を「マイクーポン」に追加しました：お好きなドリンク（12oz）1 杯無料クーポン {giftCount} 枚、有効期限は {giftDate} です。サイズアップやトッピングなどの追加料金は別途かかります。"
+    },
+    "expired": {
+      "subject": "会員ランクが「{toTier}」に変更されました",
+      "title": "会員ランクが変更されました",
+      "intro": "「{fromTier}」の有効期限が切れました。過去 12 か月に獲得したねこ缶がランク維持の条件に届かなかったため、会員ランクは「{toTier}」に変更されました。"
+    },
+    "refund": {
+      "subject": "会員ランクが「{toTier}」に変更されました",
+      "title": "会員ランクが変更されました",
+      "intro": "注文の返金またはキャンセルによりねこ缶が取り消されたため、会員ランクが「{fromTier}」から「{toTier}」に変更されました。",
+      "gift": "そのランクアップで進呈した特典が未使用の場合は、あわせて取り消されました。"
+    },
+    "valid_until": "「{toTier}」の有効期限は {date} です。",
+    "action": "自分の会員ランクを見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "member_tier_retention": {
+    "subject": "あとねこ缶 {points} 個で「{tier}」を維持できます",
+    "title": "会員ランクの有効期限が近づいています",
+    "intro": "「{tier}」の有効期限は {date} です。それまでにねこ缶をあと {points} 個（約 {amount} のご利用）獲得すると、「{tier}」を維持できます。",
+    "action": "自分の会員ランクを見る"
+  },
+  "customer_reward": {
+    "issued": {
+      "subject": "おめでとうございます！特典を獲得しました",
+      "title": "おめでとうございます！",
+      "intro": "いつも {productName} をご利用いただきありがとうございます。会員アカウントに特典を追加しました。"
+    },
+    "revoked": {
+      "subject": "特典を取り消しました",
+      "title": "特典の取り消し",
+      "intro": "特典の対象となったご注文がキャンセルまたは全額返金されたため、次の特典を取り消しました。使用済みのクーポンには影響ありません。使用済みのねこ缶は、今後獲得するねこ缶から差し引かれます。"
+    },
+    "line": {
+      "leaderboard": "{scope} {month} {board}ランキング {rank} 位：{prize}",
+      "milestone": "{scope} {serial} 人目のお客様：{prize}",
+      "referral": "ご紹介のお友だちが初回購入を完了：{prize}"
+    },
+    "board": {
+      "spending": "ご利用金額",
+      "visits": "来店日数"
+    },
+    "prize": {
+      "points": "ねこ缶 {points} 個",
+      "coupon": "クーポン {code}"
+    },
+    "action": "特典を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "marketing": {
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。",
+    "unsubscribe_hint": "このメールは、メール配信を登録されている方にお送りしています。配信停止はプロフィール設定から行えます：",
+    "unsubscribe": "配信を停止する"
+  },
   "invoice_filing_reminder": {
     "subject": "{organizationName}：{period} のインボイス申告のお知らせ（{deadline} までに申告してください）",
     "title": "インボイス申告のお知らせ",
@@ -321,6 +566,7 @@
     "allowances": "値引伝票：{count} 件、{amount}",
     "net": "純額：{amount}（税額 {tax}）",
     "no_sales": "今期はインボイスも値引伝票も発行されていませんが、ゼロ申告が必要です。",
+    "closed_store": "{organizationName} はシステム上で休業になっています。税務署に休業を届け出たか税籍を抹消した場合は、管理画面の店舗の税籍ページに日付を入力すると、このメールは届かなくなります。",
     "anomalies": "未対応の異常：{count} 件",
     "anomaly_item": "注文 {orderNumber}：{kind}",
     "anomaly_kinds": {
@@ -332,9 +578,116 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "checklist_reminder": {
+    "subject": "{organizationName}：チェックリストの記入が終わっていません",
+    "title": "チェックリストの記入が終わっていません",
+    "intro": "{organizationName} の本日のチェックリストに、記入が終わっていないものがあります。{deadline} までに記入してください。それ以降は記入できません。",
+    "checklists": "記入が終わっていないチェックリスト",
+    "item": "{name}：{filled}/{total} 記入済み",
+    "action": "チェックリストを記入",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンが押せない場合は、下記の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "invoice_issue_failed": {
+    "subject": "{organizationName}：注文 {orderNumber} のインボイスが発行されていません",
+    "title": "インボイスが発行されていません",
+    "intro": "{organizationName} の注文 {orderNumber} は支払済みですが、インボイスが発行されていません。解決するまで、毎日午前 9 時以降に再度お知らせします。",
+    "details": "現在の状況",
+    "unissued": "未発行のインボイス：{unissued} 件",
+    "rejection": "ECPay のメッセージ：{rejection}",
+    "merchant_missing": "この店舗には ECPay のインボイス用加盟店が設定されていないため、発行できません。",
+    "no_response": "ECPay から発行結果が返ってきていません。システムは 10 分ごとに照会しますが、このインボイスを自動で再発行することはありません。",
+    "check": "確認事項",
+    "check_merchant": "管理画面の ECPay 加盟店ページで、この店舗のインボイス用加盟店 ID、HashKey、HashIV を入力してください。",
+    "check_words": "ECPay の加盟店管理画面の番号設定（字軌與配號設定）で、今期の番号が追加済みで有効になっており、使い切っていないことを確認してください。",
+    "check_buyer": "この注文だけが失敗している場合は、お客様の統一編号、キャリア、寄付コードを確認してください。",
+    "check_ecpay": "ECPay の加盟店管理画面で、支払日時と金額からこのインボイスが発行済みかどうかを確認してください。",
+    "keep_hint": "システムが 10 分ごとに自動で再発行を試みます。同じ取引で二重に発行されるおそれがあるため、ECPay の管理画面で別途発行しないでください。",
+    "action": "要対応を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンが押せない場合は、下記の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "invoice_numbers": {
+    "exhausted": {
+      "title": "{organizationName}：使用できるインボイス番号がありません",
+      "intro": "ECPay に {period} の使用中のインボイス番号がないか、番号を使い切っています。番号を追加するまで、{organizationName} でインボイスを発行できません。"
+    },
+    "low": {
+      "title": "{organizationName}：インボイス番号が残りわずかです",
+      "intro": "{period} のインボイス番号は残り {remaining} 件です。使い切ると、{organizationName} でインボイスを発行できなくなります。"
+    },
+    "nextTermMissing": {
+      "title": "{organizationName}：次期のインボイス番号が準備できていません",
+      "intro": "{period} に有効なインボイス番号がまだありません。期が替わるまでに追加しないと、初日から {organizationName} でインボイスを発行できなくなります。"
+    },
+    "syncFailed": {
+      "title": "{organizationName}：インボイス番号の同期に失敗しました",
+      "intro": "ECPay からのインボイス番号の取得に 2 回以上続けて失敗したため、{period} の番号が足りているか確認できません。"
+    },
+    "steps": "対応方法",
+    "reason": "エラーメッセージ：{reason}",
+    "step_more": "財政部の電子インボイス統合サービスプラットフォームの番号取得ページで、「增加本數」（冊数の追加）から番号を取得してください。",
+    "step_next": "財政部は偶数月の 18 日に次期の番号を割り当てます。財政部の電子インボイス統合サービスプラットフォームで取得済みか確認してください。",
+    "step_authorize": "番号の使用を ECPay に委任している場合は、システムが 1 時間ごとに自動で追加し有効にします。委任していない場合は、ECPay の加盟店管理画面の番号設定（字軌與配號設定）で追加し、有効にしてください。",
+    "step_check": "ECPay の加盟店管理画面の番号設定（字軌與配號設定）で、今期に使用中の番号があり、残りが足りていることを確認してください。",
+    "step_retry": "システムが 1 時間ごとに再試行します。この通知は同じ日に重ねて送信されず、成功すると届かなくなります。",
+    "action": "管理画面を開く",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンが押せない場合は、下記の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "smtp_test": {
     "subject": "{productName} SMTP テスト",
     "text": "このメールが届いていれば、SMTP の設定は正しく行われています。"
   },
-  "unknown_device": "不明"
+  "unknown_device": "不明",
+  "unmatched_payment_refund": {
+    "subject": "{organizationName}：注文 {orderNumber} の入金を返金してください",
+    "title": "返金が必要な入金があります",
+    "intro_manual": "{organizationName} の注文 {orderNumber} に、注文に充当できない入金があり、入金は確認済みです。{paymentMethod}には返金 API がないため、{where}で下記の取引番号を全額返金し、完了後に管理画面の要対応で「返金済み」を押してください。",
+    "intro_failed": "{organizationName} の注文 {orderNumber} に、注文に充当できない入金があり、自動返金を ECPay が拒否しました。ECPay の加盟店管理画面で下記の取引番号を全額返金し、完了後に管理画面の要対応で「返金済み」を押してください。",
+    "details": "返金する入金",
+    "payment_method": "支払方法：{paymentMethod}",
+    "trade_no": "ECPay 取引番号：{tradeNo}",
+    "merchant_trade_no": "加盟店取引番号：{merchantTradeNo}",
+    "amount": "返金額：{amount}",
+    "reason": "理由：{reason}",
+    "error": "ECPay のメッセージ：{error}",
+    "keep_hint": "この入金だけを返金してください。注文に充当済みの入金は返金しないでください。",
+    "reasons": {
+      "duplicate": "注文はすでに支払済みで、この入金は二重払いです",
+      "cancelled": "入金時に注文はキャンセル済みで、復元できませんでした",
+      "amountMismatch": "入金額が注文金額と一致しません"
+    },
+    "where": {
+      "iPASS": "iPASS MONEY の加盟店管理画面",
+      "Jkopay": "街口支付（JKOPAY）の加盟店管理画面",
+      "TWQR": "O'Pay の加盟店管理画面またはアプリ",
+      "WeiXin": "O'Pay の加盟店管理画面またはアプリ"
+    },
+    "action": "要対応を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンが押せない場合は、下記の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "order_payment_refund": {
+    "refunding": {
+      "subject": "{organizationName}：ご注文 {orderNumber} のお支払い 1 件を返金しています",
+      "title": "お支払いを返金しています",
+      "intro": "{organizationName} のご注文 {orderNumber} に対する {amount} のお支払いを受け取りましたが、ご注文に反映できませんでした。{paymentMethod}を通じて全額返金しています。お客様によるお手続きは不要です。",
+      "hint": "返金が完了しましたら、改めてメールでお知らせします。"
+    },
+    "refunded": {
+      "subject": "{organizationName}：ご注文 {orderNumber} のお支払い 1 件を返金しました",
+      "title": "お支払いを返金しました",
+      "intro": "{organizationName} のご注文 {orderNumber} に対する {amount} のお支払いは、ご注文に反映できなかったため、{paymentMethod}を通じて全額返金しました。",
+      "hint": "返金が反映される時期は、カード会社または決済サービスの処理によって異なります。"
+    },
+    "reasons": {
+      "duplicate": "理由：このご注文はすでにお支払い済みのため、二重のお支払いとなりました。元のご注文に影響はありません。",
+      "cancelled": "理由：お支払い完了時にご注文がすでにキャンセルされていたため、店舗ではお作りしません。ご希望の場合は、改めてご注文ください。",
+      "amountMismatch": "理由：お支払い金額がご注文金額と一致しませんでした。"
+    },
+    "action": "注文を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  }
 }

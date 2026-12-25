@@ -3,6 +3,17 @@
     "title": "{organizationName}：ご注文ができました",
     "body": "{orderNumber} 番のご注文ができました。受け取り口でお受け取りください。"
   },
+  "order_cancelled": {
+    "title": "{organizationName}：ご注文がキャンセルされました",
+    "body": "{orderNumber} 番のご注文は店舗によりキャンセルされました。受け取りのためのご来店は不要です。ご希望の場合は、改めてご注文ください。",
+    "body_prepaid": "{orderNumber} 番の前売り券のご注文は店舗によりキャンセルされました。前売り券は発行されません。ご希望の場合は、改めてご購入ください。"
+  },
+  "order_refunded": {
+    "title": "{organizationName}：ご注文の返金のお知らせ",
+    "body_full": "{orderNumber} 番のご注文は全額返金済みです。今回の返金は {amount}（{paymentMethod}）です。まだお受け取りでない場合、ご来店の必要はありません。",
+    "body_partial": "{orderNumber} 番のご注文の一部を返金しました：{amount}（{paymentMethod}）。その他の商品に影響はありません。",
+    "body_prepaid": "{orderNumber} 番のご注文の前売り券を返金しました：{amount}。未使用の特典券がある場合は無効になります。"
+  },
   "waitlist_called": {
     "title": "{organizationName}：順番が来ました",
     "body": "{ticketNumber} 番の方をお呼びしています。カウンターへお越しください。"
@@ -23,9 +34,41 @@
     "title": "{organizationName}：レシートプリンターがオフラインです",
     "body": "レシートプリンターが応答しません。電源とネットワークを確認してください。"
   },
+  "staff_invoice_failed": {
+    "title": "{organizationName}：インボイスが発行されていません",
+    "body": "注文 {orderNumber} のインボイスについて ECPay から結果が返ってきていません。システムが 10 分ごとに照会します。現在の未発行は {unissued} 件です。",
+    "body_merchant_missing": "この店舗にインボイス用の加盟店が設定されていないため、注文 {orderNumber} のインボイスを発行できませんでした。未発行は {unissued} 件です。ECPay 加盟店ページで設定してください。",
+    "body_rejected": "注文 {orderNumber} のインボイスを ECPay が拒否しました：{rejection}。システムが 10 分ごとに再試行します。現在の未発行は {unissued} 件です。"
+  },
+  "staff_invoice_numbers": {
+    "exhausted": {
+      "title": "{organizationName}：使用できるインボイス番号がありません",
+      "body": "{period} に使用できるインボイス番号がないため、インボイスを発行できません。財政部のプラットフォームで番号を追加取得してください。"
+    },
+    "low": {
+      "title": "{organizationName}：インボイス番号が残りわずかです",
+      "body": "{period} のインボイス番号は残り {remaining} 件です。使い切ると発行できなくなります。財政部のプラットフォームで番号を追加取得してください。"
+    },
+    "nextTermMissing": {
+      "title": "{organizationName}：次期のインボイス番号が準備できていません",
+      "body": "{period} に有効なインボイス番号がまだないため、期が替わると発行できなくなります。財政部のプラットフォームで取得状況を確認してください。"
+    },
+    "syncFailed": {
+      "title": "{organizationName}：インボイス番号の同期に失敗しました",
+      "body": "同期が続けて失敗したため、{period} のインボイス番号が足りているか確認できません。システムが 1 時間ごとに再試行します。"
+    }
+  },
+  "staff_checklist_incomplete": {
+    "title": "{organizationName}：チェックリストの記入が終わっていません",
+    "body": "「{checklists}」の記入が終わっていません。早めに記入してください。"
+  },
   "staff_order_problem": {
     "title": "{organizationName}：決済に問題があります",
     "body": "{orderNumber} 番の注文の決済に問題があります。確認してください。"
+  },
+  "staff_ingredient_oversold": {
+    "title": "{organizationName}：食材の在庫がマイナスです",
+    "body": "{ingredients}の帳簿在庫がマイナスになりました。入荷の登録漏れか分量の誤差が考えられます。入荷を登録するか、棚卸をしてください。"
   },
   "attendance_submitted": {
     "title": "{organizationName}：{requestName}申請の承認待ち",
@@ -34,5 +77,62 @@
   "attendance_reviewed": {
     "title": "{organizationName}：{requestName}の申請が{result}",
     "body": "{reviewerName} さんがあなたの{requestName}申請（{period}）を審査しました。"
+  },
+  "overtime_revocation_requested": {
+    "title": "{organizationName}：{reviewerName} さんが残業の取り消しを提案しました",
+    "body": "期間：{period}。同意した場合のみ取り消されます。回答がない場合、残業はそのまま有効です。"
+  },
+  "overtime_revocation_approved": {
+    "title": "{organizationName}：{employeeName} さんが残業の取り消しに同意しました",
+    "body": "期間：{period}。この残業は取り消されました。"
+  },
+  "overtime_revocation_rejected": {
+    "title": "{organizationName}：{employeeName} さんは残業の取り消しに同意しませんでした",
+    "body": "期間：{period}。残業はそのまま有効です。"
+  },
+  "attendance_shifts_published": {
+    "title": "{organizationName}：新しいシフトが公開されました",
+    "body": "{period}、全 {shiftCount} 回です。"
+  },
+  "shift_swap_requested": {
+    "title": "{organizationName}：{employeeName} さんがシフトの交換を希望しています",
+    "body": "相手のシフト（{offeredPeriod}）とあなたのシフト（{period}）の交換です。同意すると責任者が審査します。"
+  },
+  "shift_release_approved": {
+    "title": "{organizationName}：譲渡するシフトの募集を開始しました",
+    "body": "期間：{period}。引き受ける人が決まるまでは、引き続きあなたの担当です。"
+  },
+  "shift_release_filled": {
+    "title": "{organizationName}：{employeeName} さんがあなたのシフトを引き受けました",
+    "body": "期間：{period}。このシフトはあなたの担当ではなくなりました。"
+  },
+  "open_shifts_available": {
+    "title": "{organizationName}：引き受けられる空きシフトがあります",
+    "body": "{period}、全 {shiftCount} 回です。"
+  },
+  "staff_unmatched_payment": {
+    "title": "{organizationName}：返金が必要な入金があります",
+    "body_manual": "注文 {orderNumber} に充当できない {amount}（{paymentMethod}）の入金がありました。該当の決済サービスで返金し、管理画面で返金済みにしてください。",
+    "body_failed": "注文 {orderNumber} に充当できない {amount} の入金があり、自動返金を ECPay が拒否しました。ECPay で返金し、管理画面で返金済みにしてください。"
+  },
+  "staff_reservation_table_in_use": {
+    "title": "{organizationName}：予約テーブルに別のお客様がいます",
+    "body": "{time} にご予約の {tableNumbers} 番テーブルに別のお客様がいます。お席の移動をお手伝いください。空席がない場合、お一人様はそのままで、ご予約のお客様を最優先でご案内します。"
+  },
+  "staff_reservation_slip_voided": {
+    "title": "{organizationName}：予約席の札を片付けてください",
+    "body": "{time} の {tableNumbers} 番テーブルの予約に変更がありました。テーブルの予約席の札を片付けてください。新しい札が必要な場合は、レシートプリンターから自動で印刷されます。"
+  },
+  "staff_customer_milestone_reached": {
+    "title": "{organizationName}：{serial} 人目のお客様",
+    "body": "{orderNumber} 番のご注文は、{scopes}の {serial} 人目のお客様です。その場でお祝いできます。"
+  },
+  "staff_customer_milestone_approaching": {
+    "title": "{organizationName}：もうすぐ {serial} 人目のお客様",
+    "body": "{scopes}であと {remaining} 人の新しいお客様で {serial} 人目です。お祝いの準備をお願いします。"
+  },
+  "customer_reward": {
+    "title": "おめでとうございます！特典を獲得しました",
+    "body": "{rewards}"
   }
 }

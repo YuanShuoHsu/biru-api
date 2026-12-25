@@ -8,34 +8,20 @@ import {
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const menuErrorCodes = [
-  'addOnMenuSectionNotFound',
-  'addOnNotFound',
-  'addOnSelf',
-  'addOnTargetAttached',
-  'addOnTargetRequired',
   'diningRulesMissing',
   'diningRulesPdfTooLong',
   'eligibleQuantityExceedsDailyLimit',
   'fixedSweetnessLevelRequired',
   'kitchenStationNotFound',
-  'kitchenStationWithPrinter',
-  'menuItemModifierGroupNotFound',
+  'menuItemListed',
   'menuItemNotFound',
   'menuNotFound',
-  'menuPdfTooLong',
   'menuPdfUnsupportedCharacter',
-  'menuSectionNotFound',
-  'modifierGroupAttached',
-  'modifierGroupNotFound',
   'modifierNotFound',
-  'offerExists',
   'offerNotFound',
-  'parentSectionDescendant',
-  'parentSectionNotFound',
-  'parentSectionSelf',
   'priceSetByBrand',
-  'printerNotFound',
   'promoDateRangeInvalid',
+  'promoPriceAbovePrice',
   'selectionCountInvalid',
 ] as const;
 
@@ -55,8 +41,11 @@ export const badRequestError = (
 ) =>
   new BadRequestException({ error: 'Bad Request', ...errorBody(code, args) });
 
-export const conflictError = (code: MenuErrorCode) =>
-  new ConflictException({ error: 'Conflict', ...errorBody(code) });
+export const conflictError = (
+  code: MenuErrorCode,
+  details?: Record<string, unknown>,
+) =>
+  new ConflictException({ error: 'Conflict', ...details, ...errorBody(code) });
 
 export const forbiddenError = (code: MenuErrorCode) =>
   new ForbiddenException({ error: 'Forbidden', ...errorBody(code) });

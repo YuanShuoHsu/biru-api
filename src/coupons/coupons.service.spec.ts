@@ -2,12 +2,13 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { seedStoreMenu } from '../../test/store-menu.js';
 import { createPGlite } from '../../test/pglite.js';
 import { auditLog } from '../db/schema/audit.js';
 import type { Coupon } from '../db/schema/coupons.js';
 import { coupon } from '../db/schema/coupons.js';
 import * as schema from '../db/schema/index.js';
-import { menu, menuItem, menuSection } from '../db/schema/menus.js';
+import { menu } from '../db/schema/menus.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type {
   OrderPricingService,
@@ -22,13 +23,15 @@ const ORG_ID = 'org';
 
 const items = [
   {
-    menuItemId: 'latte',
+    catalogItemId: 'latte',
+    menuItemId: 'latte-listing',
     menuSectionIds: ['coffee'],
     orderQuantity: 2,
     unitPrice: '65.00',
   },
   {
-    menuItemId: 'cake',
+    catalogItemId: 'cake',
+    menuItemId: 'cake-listing',
     menuSectionIds: ['dessert'],
     orderQuantity: 1,
     unitPrice: '89.50',
@@ -49,6 +52,7 @@ const baseCoupon: Partial<Coupon> = {
   menuItemIds: null,
   menuSectionIds: null,
   minSubtotal: null,
+  newCustomerOnly: false,
   perUserLimit: null,
   pointsCost: null,
   requiredMenuSectionIds: null,
@@ -163,92 +167,6 @@ describe('CouponsService.getApplicableCoupon 折扣金額', () => {
   );
 });
 
-describe('CouponsService 自動發券', () => {
-  it('鎖住會員列後才計算消費券缺額並發放', async () => {
-    const calls: string[] = [];
-    const insertValues = vi.fn().mockResolvedValue(undefined);
-    const tx = {
-      insert: vi.fn(() => ({ values: insertValues })),
-      select: vi
-        .fn()
-        .mockReturnValueOnce({
-          from: () => ({
-            where: () => ({
-              for: (strength: string) => {
-                calls.push(`lock:${strength}`);
-                return Promise.resolve([{ birthDate: null }]);
-              },
-            }),
-          }),
-        })
-        .mockReturnValueOnce({
-          from: () => ({
-            innerJoin: () => ({
-              innerJoin: () => ({
-                where: () => ({
-                  groupBy: () => ({
-                    having: () => {
-                      calls.push('qualified');
-                      return Promise.resolve([{ id: 'o1' }, { id: 'o2' }]);
-                    },
-                  }),
-                }),
-              }),
-            }),
-          }),
-        })
-        .mockReturnValueOnce({
-          from: () => ({
-            where: () => {
-              calls.push('issued');
-              return Promise.resolve([{ value: 1 }]);
-            },
-          }),
-        })
-        .mockReturnValueOnce({
-          from: () => ({
-            where: () => {
-              calls.push('capacity');
-              return Promise.resolve([{ totalLimit: null, usedCount: 0 }]);
-            },
-          }),
-        }),
-    };
-    const db = {
-      query: {
-        coupon: {
-          findMany: vi.fn().mockResolvedValue([
-            {
-              ...baseCoupon,
-              issueMinSpend: '100',
-              issueTrigger: 'spend',
-            },
-          ]),
-        },
-      },
-      transaction: vi.fn((callback: (t: typeof tx) => Promise<void>) =>
-        callback(tx),
-      ),
-    };
-    const service = new CouponsService(
-      db as unknown as DrizzleDB,
-      {} as OrderPricingService,
-    );
-
-    await service['issueEligibleCoupons'](ORG_ID, 'user');
-
-    expect(calls).toEqual([
-      'lock:no key update',
-      'qualified',
-      'issued',
-      'capacity',
-    ]);
-    expect(insertValues).toHaveBeenCalledWith([
-      expect.objectContaining({ couponId: 'coupon', source: 'spend' }),
-    ]);
-  });
-});
-
 describe('CouponsService.getApplicableCoupon 每行折扣', () => {
   it('整單折扣依各行小計分攤，加總等於折扣', async () => {
     const { itemDiscounts } = await applicableOf({ discountValue: '50' });
@@ -321,15 +239,80 @@ describe('CouponsService.getApplicableCoupon 每行折扣', () => {
     });
   });
 
+  describe('免費飲品', () => {
+    const drink = (
+      catalogItemId: string,
+      basePrice: string,
+      unitPrice: string,
+      overrides: Partial<ResolvedOrderItem> = {},
+    ) =>
+      ({
+        basePrice,
+        catalogItemId,
+        comboMenuSectionIds: null,
+        menuSectionIds: [],
+        orderQuantity: 1,
+        servingTemperatureLevel: 'Hot',
+        unitPrice,
+        ...overrides,
+      }) as unknown as ResolvedOrderItem;
+    const cake = drink('cake', '150.00', '150.00', {
+      servingTemperatureLevel: null,
+    });
+    const freeDrink = {
+      discountType: 'percentage' as const,
+      discountValue: '100',
+      freeDrink: true,
+      maxDiscountedQuantity: 1,
+      scope: 'item' as const,
+    };
+
+    it('只抵一杯飲品本體的價格，加價照收，不折餐點', async () => {
+      const { discount, itemDiscounts } = await applicableOf(freeDrink, 'TWD', [
+        cake,
+        drink('latte', '100.00', '135.00', { orderQuantity: 2 }),
+      ]);
+
+      expect(discount).toBe(100);
+      expect(itemDiscounts).toEqual([0, 100]);
+    });
+
+    it('取本體價格最高的那杯，不看加價後的單價', async () => {
+      const { itemDiscounts } = await applicableOf(freeDrink, 'TWD', [
+        drink('tea', '60.00', '160.00'),
+        drink('latte', '100.00', '100.00'),
+      ]);
+
+      expect(itemDiscounts).toEqual([0, 100]);
+    });
+
+    it('自備杯已折 5 元時不會折成負的', async () => {
+      const { discount } = await applicableOf(freeDrink, 'TWD', [
+        drink('latte', '100.00', '95.00'),
+      ]);
+
+      expect(discount).toBe(95);
+    });
+
+    it('沒有單點飲品時拒絕，套餐不算', async () => {
+      await expect(
+        applicableOf(freeDrink, 'TWD', [
+          cake,
+          drink('combo', '300.00', '300.00', { comboMenuSectionIds: [] }),
+        ]),
+      ).rejects.toMatchObject({ response: { code: 'notApplicable' } });
+    });
+  });
+
   describe('同單需含分類', () => {
     const line = (
-      menuItemId: string,
+      catalogItemId: string,
       menuSectionIds: string[],
       unitPrice: string,
       orderQuantity = 1,
     ) =>
       ({
-        menuItemId,
+        catalogItemId,
         menuSectionIds,
         orderQuantity,
         unitPrice,
@@ -371,6 +354,42 @@ describe('CouponsService.getApplicableCoupon 每行折扣', () => {
           [cake],
         ),
       ).rejects.toMatchObject({ response: { code: 'requiredSectionMissing' } });
+    });
+
+    it('套餐裡的飲品算有點飲品，套餐裡的甜點不折', async () => {
+      const combo = {
+        ...line('combo', ['combos'], '300.00'),
+        comboMenuSectionIds: ['coffee', 'drinks', 'dessert'],
+      };
+
+      await expect(
+        applicableOf(birthdayGift, 'TWD', [combo, tart]),
+      ).resolves.toMatchObject({ discount: 70, itemDiscounts: [0, 70] });
+      await expect(
+        applicableOf(birthdayGift, 'TWD', [combo]),
+      ).rejects.toMatchObject({ response: { code: 'notApplicable' } });
+    });
+
+    it('放在同分類的套餐不當成免費的那份，指定套餐本身時照折', async () => {
+      const combo = {
+        ...line('combo', ['dessert'], '260.00'),
+        comboMenuSectionIds: [],
+      };
+
+      await expect(
+        applicableOf(birthdayGift, 'TWD', [latte, cake, combo]),
+      ).resolves.toMatchObject({ discount: 90, itemDiscounts: [0, 90, 0] });
+      await expect(
+        applicableOf({ ...birthdayGift, menuItemIds: ['combo'] }, 'TWD', [
+          latte,
+          combo,
+        ]),
+      ).resolves.toMatchObject({ discount: 260 });
+      await expect(
+        applicableOf({ ...birthdayGift, requiredMenuSectionIds: null }, 'TWD', [
+          combo,
+        ]),
+      ).resolves.toMatchObject({ discount: 260 });
     });
 
     it('同一行沒折到的份也算', async () => {
@@ -418,30 +437,32 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
     await db
       .insert(menu)
       .values({ id: 'menu', organizationId: ORG_ID, name: { en: 'Menu' } });
-    await db.insert(menuSection).values([
-      { id: 'drinks', menuId: 'menu', name: { en: 'Drinks' } },
-      {
-        id: 'coffee',
-        menuId: 'menu',
-        name: { en: 'Coffee' },
-        parentSectionId: 'drinks',
-      },
-      { id: 'dessert', menuId: 'menu', name: { en: 'Dessert' } },
-    ]);
-    await db.insert(menuItem).values([
-      {
-        id: 'latte',
-        menuId: 'menu',
-        menuSectionId: 'coffee',
-        name: { en: 'Latte' },
-      },
-      {
-        id: 'cake',
-        menuId: 'menu',
-        menuSectionId: 'dessert',
-        name: { en: 'Cake' },
-      },
-    ]);
+    await seedStoreMenu(db as unknown as DrizzleDB, {
+      sections: [
+        { id: 'drinks', menuId: 'menu', name: { en: 'Drinks' } },
+        {
+          id: 'coffee',
+          menuId: 'menu',
+          name: { en: 'Coffee' },
+          parentCatalogSectionId: 'drinks',
+        },
+        { id: 'dessert', menuId: 'menu', name: { en: 'Dessert' } },
+      ],
+      items: [
+        {
+          id: 'latte',
+          menuId: 'menu',
+          catalogSectionId: 'coffee',
+          name: { en: 'Latte' },
+        },
+        {
+          id: 'cake',
+          menuId: 'menu',
+          catalogSectionId: 'dessert',
+          name: { en: 'Cake' },
+        },
+      ],
+    });
   }, 60_000);
 
   afterAll(async () => {
@@ -467,7 +488,7 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
   };
 
   const audit = (
-    resource: 'coupon' | 'menuItem' | 'menuSection',
+    resource: 'catalogItem' | 'catalogSection' | 'coupon',
     resourceId: string,
     createdAt: Date,
     changes: Record<string, unknown>,
@@ -493,7 +514,7 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
       {
         discount: null,
         id: 'line-latte',
-        menuItemId: 'latte',
+        catalogItemId: 'latte' as string | null,
         menuItemName: '拿鐵',
         orderQuantity: 2,
         unitPrice: '65.00',
@@ -501,7 +522,7 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
       {
         discount: null,
         id: 'line-cake',
-        menuItemId: 'cake',
+        catalogItemId: 'cake' as string | null,
         menuItemName: '蛋糕',
         orderQuantity: 1,
         unitPrice: '90.00',
@@ -601,14 +622,14 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
   });
 
   const auditMenuTree = async () => {
-    await audit('menuItem', 'cake', daysAgo(30), { name: {} });
-    await audit('menuSection', 'dessert', daysAgo(30), { name: {} });
+    await audit('catalogItem', 'cake', daysAgo(30), { name: {} });
+    await audit('catalogSection', 'dessert', daysAgo(30), { name: {} });
   };
 
   it('依分類適用時用目前的分類樹推算，含上層分類', async () => {
     await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
     await auditMenuTree();
-    await audit('menuItem', 'latte', daysAgo(5), { name: {} });
+    await audit('catalogItem', 'latte', daysAgo(5), { name: {} });
 
     await expect(service.inferItemDiscounts(placed())).resolves.toEqual([
       65, 0,
@@ -619,9 +640,11 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
     await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
     await auditMenuTree();
     await audit('coupon', 'other-coupon', daysAgo(5), { menuItemIds: {} });
-    await audit('menuItem', 'other-item', daysAgo(5), { menuSectionId: {} });
-    await audit('menuSection', 'other-section', daysAgo(5), {
-      parentSectionId: {},
+    await audit('catalogItem', 'other-item', daysAgo(5), {
+      catalogSectionId: {},
+    });
+    await audit('catalogSection', 'other-section', daysAgo(5), {
+      parentCatalogSectionId: {},
     });
 
     await expect(service.inferItemDiscounts(placed())).resolves.toEqual([
@@ -631,23 +654,25 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
 
   it('下單時分類的稽核還沒開始就不推算', async () => {
     await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
-    await audit('menuItem', 'cake', daysAgo(30), { name: {} });
+    await audit('catalogItem', 'cake', daysAgo(30), { name: {} });
 
     await expect(service.inferItemDiscounts(placed())).resolves.toBeNull();
   });
 
-  it('品項在下單後換過分類就不推算', async () => {
+  it('目錄品項在下單後換過分類就不推算', async () => {
     await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
     await auditMenuTree();
-    await audit('menuItem', 'latte', daysAgo(5), { menuSectionId: {} });
+    await audit('catalogItem', 'latte', daysAgo(5), { catalogSectionId: {} });
 
     await expect(service.inferItemDiscounts(placed())).resolves.toBeNull();
   });
 
-  it('分類在下單後換過上層就不推算', async () => {
+  it('目錄分類在下單後換過上層就不推算', async () => {
     await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
     await auditMenuTree();
-    await audit('menuSection', 'coffee', daysAgo(5), { parentSectionId: {} });
+    await audit('catalogSection', 'coffee', daysAgo(5), {
+      parentCatalogSectionId: {},
+    });
 
     await expect(service.inferItemDiscounts(placed())).resolves.toBeNull();
   });
@@ -684,7 +709,15 @@ describe('CouponsService.inferItemDiscounts 舊訂單推算每行折扣', () => 
     await seedCoupon({ menuItemIds: null, menuSectionIds: ['drinks'] });
     await auditMenuTree();
     const order = placed();
-    order.items[0].menuItemId = 'gone';
+    order.items[0].catalogItemId = 'gone';
+
+    await expect(service.inferItemDiscounts(order)).resolves.toBeNull();
+  });
+
+  it('舊訂單的品項沒有目錄品項 id 就不推算指定品項的券', async () => {
+    await seedCoupon();
+    const order = placed();
+    order.items[1].catalogItemId = null;
 
     await expect(service.inferItemDiscounts(order)).resolves.toBeNull();
   });

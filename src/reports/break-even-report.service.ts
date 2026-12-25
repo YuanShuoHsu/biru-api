@@ -1,13 +1,28 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { and, asc, desc, eq, lte, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  sql,
+  type SQL,
+  sum,
+} from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
+import { invoice } from '../db/schema/invoices.js';
 import { menu, menuItem } from '../db/schema/menus.js';
 import { operatingCost } from '../db/schema/operating-costs.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
+import { prepaidPlan } from '../db/schema/prepaid-plans.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -26,7 +41,9 @@ import {
 } from '../common/utils/organizations.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { menuItemPriceSql, recipeCostSql } from '../inventory/pricing.js';
+import { itemPackagingSql } from '../inventory/takeaway-packaging.js';
 import { localize } from '../menus/menus-public.service.js';
+import { storeModifiersSql } from '../menus/store-modifier-sql.js';
 import {
   COUNTED_AT,
   isCountedOrder,
@@ -65,7 +82,7 @@ export const breakEvenRevenueOf = (
   costOfGoodsSoldRate: number | null,
   paymentFeeRate: number | null,
 ): number | null => {
-  if (costOfGoodsSoldRate === null) return null;
+  if (fixedCost === 0 || costOfGoodsSoldRate === null) return null;
 
   const contributionPerRevenue = excludingTax(
     1 - costOfGoodsSoldRate - (paymentFeeRate ?? 0),
@@ -77,6 +94,13 @@ export const breakEvenRevenueOf = (
 
 const perDay = (amount: number | null, days: number) =>
   amount === null || days === 0 ? null : roundMoney(amount / days);
+
+// 用預購券兌換的品項，營收在購買預購券時已計入，員工免費的品項沒有營收，品項上都只剩加價；和成本一起算會讓成本率偏高
+export const pricedAtSale = and(
+  isNull(order.prepaidPlanId),
+  isNull(orderItem.prepaidUnitPrice),
+  isNull(orderItem.staffBenefit),
+);
 
 interface ItemCost {
   cost: number | null;
@@ -135,6 +159,7 @@ export class BreakEvenReportService {
       monthFees,
       windowItems,
       windowFees,
+      deemedSaleTax,
     ] = await Promise.all([
       this.openDaysOf(organizationId, org.openingHours, start, end, now),
       this.fixedCostsOf(organizationId, month),
@@ -142,8 +167,9 @@ export class BreakEvenReportService {
       this.salesReportService.orderRows(organizationId, start, end),
       this.itemsOf(organizationId, start, end),
       this.paymentFeesOf(organizationId, start, end),
-      this.itemsOf(organizationId, rateSince, rateUntil),
+      this.itemsOf(organizationId, rateSince, rateUntil, pricedAtSale),
       this.paymentFeesOf(organizationId, rateSince, rateUntil),
+      this.deemedSaleTaxOf(organizationId, start, end),
     ]);
 
     const personnelCost: BreakEvenPersonnelDto =
@@ -169,9 +195,16 @@ export class BreakEvenReportService {
 
     const revenue = roundMoney(sales?.net ?? 0);
     const salesExcludingTax = roundMoney(excludingTax(revenue));
-    const outputTax = roundMoney(revenue - salesExcludingTax);
+    const outputTax = roundMoney(revenue - salesExcludingTax + deemedSaleTax);
 
     const costed = monthItems.filter(({ cost }) => cost !== null);
+    const unpricedIds = monthItems
+      .filter(({ cost, quantity }) => cost === null && quantity !== 0)
+      .map(({ menuItemId }) => menuItemId);
+    const unpricedPlans = await this.db.$count(
+      prepaidPlan,
+      inArray(prepaidPlan.id, unpricedIds),
+    );
     const costOfGoodsSold = costOfGoodsSoldOf(monthItems);
     const costOfGoodsSoldInputTax = costed.reduce(
       (sum, { cost, grossCost }) => sum + (grossCost ?? 0) - (cost ?? 0),
@@ -217,6 +250,7 @@ export class BreakEvenReportService {
       salesExcludingTax -
         costOfGoodsSold -
         (paymentFees - paymentFeeInputTax) -
+        deemedSaleTax -
         fixedCostTotal,
     );
     const incomeTax = roundMoney(monthlyIncomeTax(preTaxProfit));
@@ -254,13 +288,12 @@ export class BreakEvenReportService {
       fixedCostTotal,
       revenue,
       outputTax,
+      deemedSaleTax,
       inputTax,
       businessTaxPayable: roundMoney(outputTax - inputTax),
       salesExcludingTax,
       costOfGoodsSold,
-      unpricedItems: monthItems.filter(
-        ({ cost, quantity }) => cost === null && quantity !== 0,
-      ).length,
+      unpricedItems: unpricedIds.length - unpricedPlans,
       paymentFees,
       unknownFeeOrders: monthFees.unknownFeeOrders,
       rateSince: platformDateString(rateSince),
@@ -321,6 +354,7 @@ export class BreakEvenReportService {
     organizationId: string,
     since: Date,
     until: Date,
+    filter?: SQL,
   ): Promise<CostedItem[]> {
     const [itemSales, itemCosts] = await Promise.all([
       this.salesReportService.itemRows(
@@ -328,13 +362,18 @@ export class BreakEvenReportService {
         since,
         until,
         'menuItem',
+        filter,
       ),
-      this.itemCostsOf(organizationId, since, until),
+      this.itemCostsOf(organizationId, since, until, filter),
     ]);
 
     const lang = toLanguage(I18nContext.current()?.lang);
 
     return itemSales
+      .filter(
+        ({ key, refunded, revenue }) =>
+          itemCosts.has(key) || revenue !== 0 || refunded !== 0,
+      )
       .map((row): CostedItem => {
         const itemRevenue = roundMoney(excludingTax(row.net));
         const { cost, grossCost } = itemCosts.get(row.key) ?? {
@@ -461,6 +500,29 @@ export class BreakEvenReportService {
     };
   }
 
+  private async deemedSaleTaxOf(
+    organizationId: string,
+    since: Date,
+    until: Date,
+  ): Promise<number> {
+    const [row] = await this.db
+      .select({
+        amount: sum(invoice.deemedSaleAmount).mapWith(Number),
+      })
+      .from(invoice)
+      .innerJoin(order, eq(order.id, invoice.orderId))
+      .where(
+        and(
+          eq(order.sellerId, organizationId),
+          eq(invoice.status, 'issued'),
+          gte(invoice.invoiceDate, utcTimestampParam(since)),
+          lt(invoice.invoiceDate, utcTimestampParam(until)),
+        ),
+      );
+
+    return roundMoney(includedTax(row.amount ?? 0));
+  }
+
   private async paymentFeesOf(
     organizationId: string,
     since: Date,
@@ -475,7 +537,7 @@ export class BreakEvenReportService {
       WHERE ${ecpayPaymentAttempt.orderId} = ${order.id}
     )`;
     const isCash = sql`${order.paymentMethod} = 'Cash'`;
-    const known = sql`(${isCash} OR ${paidAttemptFee} IS NOT NULL)`;
+    const known = sql`(${isCash} OR ${order.total} <= 0 OR ${paidAttemptFee} IS NOT NULL)`;
 
     const [row] = await this.db
       .select({
@@ -527,6 +589,7 @@ export class BreakEvenReportService {
     organizationId: string,
     start: Date,
     end: Date,
+    filter?: SQL,
   ): Promise<Map<string, ItemCost>> {
     const { rows } = await this.db.execute<{
       key: string;
@@ -535,27 +598,53 @@ export class BreakEvenReportService {
     }>(sql`
       WITH movements AS (${orderItemMovements(organizationId, start, end)}),
       recipe_cost AS (${recipeCostSql(organizationId)}),
+      store_modifier AS (${storeModifiersSql(organizationId)}),
       sold AS (
-        SELECT ${orderItem.menuItemId} AS menu_item_id, ${orderItem.modifiers} AS modifiers, ${orderItem.addOns} AS add_ons, movements.quantity
+        SELECT
+          ${orderItem.menuItemId} AS menu_item_id,
+          ${orderItem.modifiers} AS modifiers,
+          ${orderItem.addOns} AS add_ons,
+          ${orderItem.servingTemperatureLevel} AS serving_temperature_level,
+          ${orderItem.cupSeal} AS cup_seal,
+          movements.quantity,
+          jsonb_path_exists(COALESCE(${orderItem.addOns}, '[]'::jsonb), '$[*].comboGroupId') AS is_combo
         FROM movements
         JOIN ${orderItem} ON ${orderItem.id} = movements.order_item_id
+        JOIN ${order} ON ${order.id} = ${orderItem.orderId}
+        WHERE ${filter ?? sql`true`}
       ),
       part AS (
-        SELECT menu_item_id AS owner, menu_item_id, NULL::text AS modifier_id, quantity
+        SELECT
+          menu_item_id AS owner,
+          menu_item_id,
+          NULL::text AS modifier_id,
+          NULL::text AS packaging_recipe_id,
+          quantity,
+          is_combo
         FROM sold
         UNION ALL
-        SELECT menu_item_id, NULL, modifier.value ->> 'modifierId', quantity
+        SELECT menu_item_id, NULL, modifier.value ->> 'modifierId', NULL, quantity, is_combo
         FROM sold
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(modifiers, '[]'::jsonb)) AS modifier
         UNION ALL
-        SELECT add_on.value ->> 'menuItemId', add_on.value ->> 'menuItemId', NULL, quantity
+        SELECT add_on.value ->> 'menuItemId', add_on.value ->> 'menuItemId', NULL, NULL, quantity, false
         FROM sold
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(add_ons, '[]'::jsonb)) AS add_on
         UNION ALL
-        SELECT add_on.value ->> 'menuItemId', NULL, modifier.value ->> 'modifierId', quantity
+        SELECT add_on.value ->> 'menuItemId', NULL, modifier.value ->> 'modifierId', NULL, quantity, false
         FROM sold
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(add_ons, '[]'::jsonb)) AS add_on
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(add_on.value -> 'modifiers', '[]'::jsonb)) AS modifier
+        UNION ALL
+        SELECT packaging.menu_item_id, NULL, NULL, packaging.recipe_id, quantity, false
+        FROM sold
+        CROSS JOIN LATERAL (${itemPackagingSql(organizationId, {
+          addOns: sql`sold.add_ons`,
+          cupSeal: sql`sold.cup_seal`,
+          menuItemId: sql`sold.menu_item_id`,
+          modifiers: sql`sold.modifiers`,
+          servingTemperatureLevel: sql`sold.serving_temperature_level`,
+        })}) AS packaging
       )
       SELECT
         part.owner AS key,
@@ -566,10 +655,13 @@ export class BreakEvenReportService {
           THEN ROUND(SUM(part.quantity * COALESCE(recipe_cost.gross_cost, 0)), 2)::text
         END AS "grossCost"
       FROM part
+      LEFT JOIN store_modifier ON store_modifier.catalog_modifier_id = part.modifier_id
       LEFT JOIN recipe_cost ON CASE
+        WHEN part.packaging_recipe_id IS NOT NULL THEN recipe_cost.recipe_id = part.packaging_recipe_id
         WHEN part.modifier_id IS NULL THEN recipe_cost.menu_item_id = part.menu_item_id
-        ELSE recipe_cost.modifier_id = part.modifier_id
+        ELSE recipe_cost.modifier_id = store_modifier.id
       END
+      WHERE NOT (part.is_combo AND recipe_cost.menu_item_id IS NULL AND recipe_cost.modifier_id IS NULL)
       GROUP BY 1
     `);
 

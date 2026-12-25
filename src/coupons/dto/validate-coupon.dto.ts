@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { Type } from 'class-transformer';
 import {
@@ -6,6 +6,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsEnum,
+  IsOptional,
   IsString,
   MaxLength,
   ValidateNested,
@@ -31,11 +32,26 @@ export class ValidateCouponDto {
   @ApiProperty({ enum: orderModeEnum.enumValues })
   @IsEnum(orderModeEnum.enumValues)
   mode: OrderMode;
+
+  @ApiPropertyOptional({
+    description:
+      '點餐平板核銷會員條碼取得的授權：以該會員的優惠券驗證。只能在取得它的平板使用，items 與 mode 須與核銷時相同',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  memberGrantId?: string;
 }
 
 export class ValidateCouponResponseDto {
   @ApiProperty() code: string;
-  @ApiProperty() discount: string;
+  @ApiProperty({ description: '優惠券折抵；不含 ownCupDiscount' })
+  discount: string;
+  @ApiProperty({
+    description:
+      '用預購券的品項自備杯、套用優惠券後還能從其他應付金額折的 5 元',
+  })
+  ownCupDiscount: string;
   @ApiProperty() subtotal: string;
   @ApiProperty() total: string;
 }

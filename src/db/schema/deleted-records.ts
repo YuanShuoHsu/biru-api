@@ -24,4 +24,4 @@ export const deletedRecord = pgTable(
     index('deletedRecord_batchId_idx').on(table.batchId),
     index('deletedRecord_deletedAt_idx').on(table.deletedAt),
   ],
-);
+).enableRLS();

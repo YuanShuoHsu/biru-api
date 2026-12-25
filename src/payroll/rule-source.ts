@@ -1,11 +1,17 @@
 export const DATA_GOV_DATASET_API = 'https://data.gov.tw/api/v2/rest/dataset';
 export const LABOR_GRADE_DATASET = '6258';
+export const LABOR_RATE_DATASET = '6259';
 export const HEALTH_GRADE_DATASET = '20251';
 export const OCCUPATIONAL_GRADE_DATASET = '170557';
 export const HOLIDAY_CALENDAR_DATASET = '14718';
 export const PENSION_GRADE_DATASET = '6274';
 export const MINIMUM_WAGE_DATASET = '6281';
 export const OCCUPATIONAL_RATE_DATASET = '6262';
+export const OUTDATABLE_GRADES = [
+  'laborGrades',
+  'occupationalGrades',
+  'healthGrades',
+] as const;
 
 export interface DataGovResource {
   description: string;
@@ -180,7 +186,13 @@ export const parseMinimumWages = (payload: unknown) =>
       const wage = /月薪\s*([\d,]+)[^\d]*時薪\s*([\d,]+)/.exec(
         text(record['內容/調整金額（新台幣）']),
       );
-      const date = adDate(text(record['實施日期（民國）']));
+      const date = adDate(
+        text(
+          Object.entries(record).find(([name]) =>
+            name.startsWith('實施日期'),
+          )?.[1],
+        ),
+      );
       if (!wage || !date || !amount(wage[1]) || !amount(wage[2])) return [];
 
       return [
@@ -195,6 +207,29 @@ export const parseMinimumWages = (payload: unknown) =>
 
 const percentMicros = (value: unknown) =>
   Math.round(Number(text(value).trim()) * 10000);
+
+const percentBp = (value: unknown) =>
+  Math.round(Number(text(value).replace('%', '').trim()) * 100);
+
+export const parseLaborRates = (payload: unknown) => {
+  const rates = new Map(
+    asRecords(payload).map((record) => {
+      const rate = {
+        laborPercentBp: percentBp(record['勞保普通費率']),
+        employmentPercentBp: percentBp(record['就保費率']),
+      };
+
+      return [JSON.stringify(rate), rate];
+    }),
+  );
+  const [rate] = rates.values();
+
+  return rates.size === 1 &&
+    rate.laborPercentBp > 0 &&
+    rate.employmentPercentBp > 0
+    ? rate
+    : null;
+};
 
 export const parseOccupationalRates = (payload: unknown) => {
   const records = asRecords(payload);

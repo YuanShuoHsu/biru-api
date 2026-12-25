@@ -31,6 +31,7 @@ import {
 } from 'class-validator';
 import { i18nValidationMessage } from 'nestjs-i18n';
 import { DINE_IN_MAX_TABLE_COUNT } from '../../common/constants/dine-in.js';
+import { MAX_ORDER_ITEM_OPTIONS } from '../../common/constants/order-item.js';
 import { IsBusinessNumber } from '../../common/decorators/is-business-number.decorator.js';
 import {
   servingTemperatureLevelEnum,
@@ -132,7 +133,7 @@ class IsCarrierNum implements ValidatorConstraintInterface {
   }
 }
 
-class CreateOrderInvoiceDto {
+export class CreateOrderInvoiceDto {
   @ApiProperty({ enum: ['personal', 'company', 'donate'] })
   @IsEnum(['personal', 'company', 'donate'])
   type: 'personal' | 'company' | 'donate';
@@ -201,6 +202,16 @@ export class CreateOrderItemAddOnDto {
   @IsString()
   menuItemId: string;
 
+  @ApiPropertyOptional({
+    description: '選自哪個套餐群組；加購時省略',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  comboGroupId?: string | null;
+
   @ApiProperty({
     additionalProperties: { items: { type: 'string' }, type: 'array' },
     description: 'modifierGroupId → modifierIds[]',
@@ -242,6 +253,16 @@ export class CreateOrderItemDto {
   @Max(99)
   quantity: number;
 
+  @ApiPropertyOptional({
+    description:
+      'quantity 裡要用預購券（寄杯、餐券）抵的份數，只抵品項本身的售價，客製與加購照收；登入會員才能用',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  prepaidQuantity?: number;
+
   @ApiProperty({
     additionalProperties: { items: { type: 'string' }, type: 'array' },
     description: 'modifierGroupId → modifierIds[]',
@@ -253,8 +274,10 @@ export class CreateOrderItemDto {
 
   @ApiProperty({ type: [CreateOrderItemAddOnDto] })
   @IsArray()
-  @ArrayMaxSize(20)
-  @ArrayUnique((addOn: CreateOrderItemAddOnDto) => addOn.menuItemId)
+  @ArrayMaxSize(MAX_ORDER_ITEM_OPTIONS)
+  @ArrayUnique(({ comboGroupId, menuItemId }: CreateOrderItemAddOnDto) =>
+    JSON.stringify([comboGroupId ?? null, menuItemId]),
+  )
   @ValidateNested({ each: true })
   @Type(() => CreateOrderItemAddOnDto)
   addOns: CreateOrderItemAddOnDto[];
@@ -327,6 +350,15 @@ export class CreateOrderDto {
   @ValidateNested({ each: true })
   @Type(() => CreateOrderItemDto)
   items?: CreateOrderItemDto[];
+
+  @ApiPropertyOptional({
+    description:
+      '點餐平板核銷會員條碼取得的授權：以該會員的身分下單，只能用一次。只能在取得它的平板使用，items 與 mode 須與核銷時相同',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  memberGrantId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

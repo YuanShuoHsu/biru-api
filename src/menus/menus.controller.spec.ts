@@ -1,4 +1,4 @@
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
 import { I18nModule } from 'nestjs-i18n';
@@ -10,6 +10,7 @@ import { LanguageResolver } from '../common/resolvers/language.resolver.js';
 
 import { MenuPdfService } from './menu-pdf.service.js';
 import { MenusController } from './menus.controller.js';
+import { MenusService } from './menus.service.js';
 
 describe('MenusController pdf downloads', () => {
   let app: INestApplication<App>;
@@ -61,5 +62,50 @@ describe('MenusController pdf downloads', () => {
 
     expect(diningRules).toHaveBeenCalledWith('org-1', 'en');
     expect(Buffer.from(response.body as Buffer).toString()).toBe('%PDF-1.4');
+  });
+});
+
+describe('MenusController 上架品項的更新', () => {
+  let app: INestApplication<App>;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        I18nModule.forRoot({
+          fallbackLanguage: 'zh-TW',
+          loaderOptions: { path: join(import.meta.dirname, '../i18n/') },
+          resolvers: [LanguageResolver],
+        }),
+      ],
+      controllers: [MenusController],
+      providers: [{ provide: MenusService, useValue: {} }],
+    })
+      .useMocker(() => ({}))
+      .compile();
+
+    app = moduleRef.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({
+        forbidNonWhitelisted: true,
+        transform: true,
+        whitelist: true,
+      }),
+    );
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it.each([
+    { name: { 'zh-TW': '拿鐵' } },
+    { sweetness: 'Adjustable' },
+    { offer: { price: '100', availability: 'SoldOut' } },
+  ])('上架品項拒絕內容欄位 %j', async (body) => {
+    await request(app.getHttpServer())
+      .patch('/menu-items/item-1')
+      .send(body)
+      .expect(400);
   });
 });

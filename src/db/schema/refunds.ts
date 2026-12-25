@@ -35,6 +35,7 @@ export const refundReasonCodeEnum = pgEnum('refund_reason_code', [
   'longWait',
   'customerMistake',
   'customerCancelled',
+  'customerSelfCancelled',
   'storeClosed',
   'other',
 ]);
@@ -93,7 +94,7 @@ export const refund = pgTable(
       .on(table.updatedAt)
       .where(sql`${table.status} in ('refunded', 'settling')`),
   ],
-);
+).enableRLS();
 
 export type Refund = typeof refund.$inferSelect;
 

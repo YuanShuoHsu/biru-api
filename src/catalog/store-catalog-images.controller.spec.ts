@@ -25,22 +25,24 @@ describe('StoreCatalogImagesController', () => {
     upload.mockReset().mockResolvedValue('https://images.example.com/x.png');
   });
 
-  it.each(['catalogSection', 'catalogItem', 'catalogModifier'] as const)(
-    '%s 檢查本店獨家開關後上傳並回傳網址',
-    async (kind) => {
-      await expect(
-        controller.upload(
-          { organizationSlug: 'store', kind },
-          'org',
-          sessionAs('user'),
-          FILE,
-        ),
-      ).resolves.toEqual({ url: 'https://images.example.com/x.png' });
+  it.each([
+    'catalogSection',
+    'catalogItem',
+    'catalogModifier',
+    'catalogMedia',
+  ] as const)('%s 檢查本店獨家開關後上傳並回傳網址', async (kind) => {
+    await expect(
+      controller.upload(
+        { organizationSlug: 'store', kind },
+        'org',
+        sessionAs('user'),
+        FILE,
+      ),
+    ).resolves.toEqual({ url: 'https://images.example.com/x.png' });
 
-      expect(assertLocalCatalogAllowed).toHaveBeenCalledWith('org', false);
-      expect(upload).toHaveBeenCalledWith(kind, FILE);
-    },
-  );
+    expect(assertLocalCatalogAllowed).toHaveBeenCalledWith('org', false);
+    expect(upload).toHaveBeenCalledWith(kind, FILE);
+  });
 
   it('平台管理員不受本店獨家開關限制', async () => {
     await controller.upload(

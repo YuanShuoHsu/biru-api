@@ -1,5 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { CatalogMediaResponseDto } from '../../catalog/dto/catalog-media.dto.js';
+import {
+  DrinkFactsDto,
+  IngredientOriginsDto,
+} from '../../catalog/dto/drink-facts.dto.js';
 import {
   itemAvailabilityEnum,
   type ItemAvailability,
@@ -8,22 +13,57 @@ import {
   restrictedDietEnum,
   servingTemperatureEnum,
   servingTemperatureLevelEnum,
+  spiceLevelEnum,
   sweetnessEnum,
   sweetnessLevelEnum,
   type RestrictedDiet,
   type ServingTemperature,
   type ServingTemperatureLevel,
+  type SpiceLevel,
   type Sweetness,
   type SweetnessLevel,
 } from '../../db/schema/enums.js';
 import { orderModeEnum, type OrderMode } from '../../db/schema/orders.js';
+
+import { CAFFEINE_LEVELS, type CaffeineLevel } from '../caffeine-level.js';
 
 import {
   EligibleQuantityDto,
   PriceSpecificationDto,
   QuantitativeValueDto,
 } from './create-offer.dto.js';
+import { MenuLabelsDto } from './menu-labels.dto.js';
 import { NutritionInformationDto } from './nutrition-information.dto.js';
+
+class OrderMenuPromotionResponseDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty({ description: '依請求語系的促銷名稱' })
+  name: string;
+
+  @ApiProperty({
+    description:
+      '套用後每份的價格，不含客製與加購；一定低於 offer.price，但可能高於 priceSpecification 的價格',
+  })
+  price: string;
+
+  @ApiProperty({ description: '只有登入的會員才套用' })
+  isMemberOnly: boolean;
+
+  @ApiProperty({
+    description: '每週重複的時段，以下單時間判斷；null = 不限時段',
+    nullable: true,
+    type: String,
+  })
+  availableHours: string | null;
+
+  @ApiProperty({ nullable: true, type: Date })
+  validFrom: Date | null;
+
+  @ApiProperty({ nullable: true, type: Date })
+  validThrough: Date | null;
+}
 
 class OrderMenuOfferResponseDto {
   @ApiProperty()
@@ -73,6 +113,13 @@ class OrderMenuOfferResponseDto {
   @ApiPropertyOptional({ type: PriceSpecificationDto })
   priceSpecification: PriceSpecificationDto | null;
 
+  @ApiProperty({
+    description:
+      '啟用中的自動促銷，含還沒開始、不在時段內與只限會員的；下單只套符合條件的最低價。作為套餐選項時不套用',
+    type: [OrderMenuPromotionResponseDto],
+  })
+  promotions: OrderMenuPromotionResponseDto[];
+
   @ApiProperty()
   createdAt: Date;
 
@@ -93,8 +140,22 @@ class OrderMenuModifierResponseDto {
   @ApiProperty({ type: String, nullable: true })
   imageUrl: string | null;
 
+  @ApiProperty({
+    description: '封面之後的圖片，依排列順序',
+    type: [CatalogMediaResponseDto],
+  })
+  media: CatalogMediaResponseDto[];
+
   @ApiPropertyOptional({ description: '加價金額；null 代表不影響價格' })
   priceAdjustment: string | null;
+
+  @ApiProperty({
+    description:
+      '選了這個自備杯選項時每杯折的金額，最多折到這杯 0 元；同一杯選了多個自備杯選項也只折一次。不是自備杯選項時為 null',
+    nullable: true,
+    type: Number,
+  })
+  ownCupDiscount: number | null;
 
   @ApiProperty({ description: 'priceAdjustment 的幣別；來自店家設定' })
   priceCurrency: string;
@@ -160,6 +221,20 @@ class OrderMenuModifierResponseDto {
   })
   excludesModifierIds: string[];
 
+  @ApiProperty({
+    description: '這個選項代表的辣度；不是辣度選項時為 null',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  spiceLevel: SpiceLevel | null;
+
+  @ApiProperty({
+    type: MenuLabelsDto,
+    description: '由這個選項的食譜推算；選了它時與品項的標示合併',
+  })
+  labels: MenuLabelsDto;
+
   @ApiProperty()
   sortOrder: number;
 
@@ -199,7 +274,18 @@ class OrderMenuModifierGroupResponseDto {
   updatedAt: Date;
 }
 
-class OrderMenuAddOnItemResponseDto {
+class OrderMenuDrinkFactsResponseDto extends DrinkFactsDto {
+  @ApiProperty({
+    description:
+      '咖啡因紅黃綠等級，依 caffeineMaxMg：100 毫克以下綠、101 到 200 黃、201 以上紅；0 或還沒填時為 null',
+    enum: CAFFEINE_LEVELS,
+    enumName: 'CaffeineLevel',
+    nullable: true,
+  })
+  caffeineLevel: CaffeineLevel | null;
+}
+
+class OrderMenuOptionItemResponseDto {
   @ApiProperty()
   id: string;
 
@@ -208,6 +294,12 @@ class OrderMenuAddOnItemResponseDto {
 
   @ApiProperty({ type: String, nullable: true })
   imageUrl: string | null;
+
+  @ApiProperty({
+    description: '封面之後的圖片，依排列順序',
+    type: [CatalogMediaResponseDto],
+  })
+  media: CatalogMediaResponseDto[];
 
   @ApiProperty({
     description: '可販售的點餐模式',
@@ -256,6 +348,47 @@ class OrderMenuAddOnItemResponseDto {
   })
   recommendedSweetnessLevel: SweetnessLevel | null;
 
+  @ApiProperty({
+    description:
+      '推薦的辣度，對應某個辣度選項的 spiceLevel；只在點餐時標示，不自動帶入',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  recommendedSpiceLevel: SpiceLevel | null;
+
+  @ApiProperty({
+    description: '不能調辣度的辣味品項的辣度',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  fixedSpiceLevel: SpiceLevel | null;
+
+  @ApiProperty({
+    description: '飲品各杯型的標示，依杯型由小到大；空陣列為沒有標示',
+    type: [OrderMenuDrinkFactsResponseDto],
+  })
+  drinkFacts: OrderMenuDrinkFactsResponseDto[];
+
+  @ApiProperty({
+    description: '各杯型中最高的咖啡因等級',
+    enum: CAFFEINE_LEVELS,
+    enumName: 'CaffeineLevel',
+    nullable: true,
+  })
+  caffeineLevel: CaffeineLevel | null;
+
+  @ApiProperty({
+    description: '茶、咖啡原料的原產地；不含茶和咖啡或還沒填時為 null',
+    nullable: true,
+    type: IngredientOriginsDto,
+  })
+  ingredientOrigins: IngredientOriginsDto | null;
+
+  @ApiProperty({ type: MenuLabelsDto, description: '由品項的食譜推算' })
+  labels: MenuLabelsDto;
+
   @ApiProperty({ type: [OrderMenuOfferResponseDto] })
   offers: OrderMenuOfferResponseDto[];
 
@@ -270,7 +403,17 @@ class OrderMenuAddOnItemResponseDto {
   excludedModifierIds: string[];
 }
 
-class OrderMenuAddOnResponseDto {
+class OrderMenuAddOnItemResponseDto extends OrderMenuOptionItemResponseDto {
+  @ApiProperty({
+    description:
+      '加購價；比單買（含進行中的促銷）便宜時才有值，null 代表照單買的價格計',
+    type: String,
+    nullable: true,
+  })
+  addOnPrice: string | null;
+}
+
+export class OrderMenuAddOnResponseDto {
   @ApiProperty()
   id: string;
 
@@ -299,12 +442,65 @@ class OrderMenuAddOnResponseDto {
   updatedAt: Date;
 }
 
+class OrderMenuComboChoiceResponseDto extends OrderMenuOptionItemResponseDto {
+  @ApiProperty({
+    description:
+      '選這個品項時套餐另加的金額，不含它自己客製選項的加價；offers 的售價只供對照，不另計',
+  })
+  surcharge: string;
+}
+
+export class OrderMenuComboGroupResponseDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  displayName: string;
+
+  @ApiProperty({
+    description: '最少選擇數量；>= 1 代表必選。同一個品項在群組內只能選一次',
+  })
+  minSelectionCount: number;
+
+  @ApiProperty()
+  maxSelectionCount: number;
+
+  @ApiProperty()
+  sortOrder: number;
+
+  @ApiProperty({
+    type: [OrderMenuComboChoiceResponseDto],
+    description:
+      '可選的品項（以分類設定的已展開）；售完的仍會列出但不可選，是否可選另看點餐模式與供應時段',
+  })
+  menuItems: OrderMenuComboChoiceResponseDto[];
+
+  @ApiProperty()
+  createdAt: Date;
+
+  @ApiProperty()
+  updatedAt: Date;
+}
+
+class ComboSurchargeByModeDto {
+  @ApiProperty({ enum: orderModeEnum.enumValues, enumName: 'OrderMode' })
+  mode: OrderMode;
+
+  @ApiProperty()
+  surcharge: string;
+}
+
 class OrderMenuItemResponseDto {
   @ApiProperty()
   id: string;
 
   @ApiProperty()
   menuId: string;
+
+  @ApiProperty({
+    description: '品牌目錄品項 id，用來對應預購券能換的品項',
+  })
+  catalogItemId: string;
 
   @ApiPropertyOptional()
   menuSectionId: string | null;
@@ -317,6 +513,12 @@ class OrderMenuItemResponseDto {
 
   @ApiProperty({ type: String, nullable: true })
   imageUrl: string | null;
+
+  @ApiProperty({
+    description: '封面之後的圖片，依排列順序',
+    type: [CatalogMediaResponseDto],
+  })
+  media: CatalogMediaResponseDto[];
 
   @ApiPropertyOptional({ enum: restrictedDietEnum.enumValues, isArray: true })
   suitableForDiet: RestrictedDiet[] | null;
@@ -361,6 +563,23 @@ class OrderMenuItemResponseDto {
   recommendedSweetnessLevel: SweetnessLevel | null;
 
   @ApiProperty({
+    description:
+      '推薦的辣度，對應某個辣度選項的 spiceLevel；只在點餐時標示，不自動帶入',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  recommendedSpiceLevel: SpiceLevel | null;
+
+  @ApiProperty({
+    description: '不能調辣度的辣味品項的辣度',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  fixedSpiceLevel: SpiceLevel | null;
+
+  @ApiProperty({
     description: '可販售的點餐模式',
     enum: orderModeEnum.enumValues,
     enumName: 'OrderMode',
@@ -380,11 +599,57 @@ class OrderMenuItemResponseDto {
   })
   sold: number;
 
+  @ApiProperty({
+    description: '飲品各杯型的標示，依杯型由小到大；空陣列為沒有標示',
+    type: [OrderMenuDrinkFactsResponseDto],
+  })
+  drinkFacts: OrderMenuDrinkFactsResponseDto[];
+
+  @ApiProperty({
+    description: '各杯型中最高的咖啡因等級',
+    enum: CAFFEINE_LEVELS,
+    enumName: 'CaffeineLevel',
+    nullable: true,
+  })
+  caffeineLevel: CaffeineLevel | null;
+
+  @ApiProperty({
+    description: '茶、咖啡原料的原產地；不含茶和咖啡或還沒填時為 null',
+    nullable: true,
+    type: IngredientOriginsDto,
+  })
+  ingredientOrigins: IngredientOriginsDto | null;
+
+  @ApiProperty({ type: MenuLabelsDto, description: '由品項的食譜推算' })
+  labels: MenuLabelsDto;
+
   @ApiProperty({ type: [OrderMenuOfferResponseDto] })
   offers: OrderMenuOfferResponseDto[];
 
   @ApiProperty({ type: [OrderMenuAddOnResponseDto] })
   addOns: OrderMenuAddOnResponseDto[];
+
+  @ApiProperty({
+    type: [OrderMenuComboGroupResponseDto],
+    description:
+      '套餐群組；有值的品項就是套餐。每種點餐模式都有必選群組的可選品項不足時，offers 的 availability 為 SoldOut',
+  })
+  comboGroups: OrderMenuComboGroupResponseDto[];
+
+  @ApiProperty({
+    description:
+      '套餐各必選群組選最便宜的品項時的加價合計，加在售價或促銷價上就是起價；不是套餐，或必選群組列出的品項不足時為 null',
+    type: String,
+    nullable: true,
+  })
+  minComboSurcharge: string | null;
+
+  @ApiProperty({
+    type: [ComboSurchargeByModeDto],
+    description:
+      '同 minComboSurcharge，但只計入該點餐模式能點且未售完的品項；不列出選不齊必選群組的模式，不是套餐時為空陣列',
+  })
+  minComboSurchargesByMode: ComboSurchargeByModeDto[];
 
   @ApiProperty({ type: [OrderMenuModifierGroupResponseDto] })
   modifierGroups: OrderMenuModifierGroupResponseDto[];

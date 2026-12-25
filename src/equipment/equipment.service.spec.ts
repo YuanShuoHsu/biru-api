@@ -90,6 +90,57 @@ describe('EquipmentService', () => {
     ).resolves.toEqual({ data: [grinder], total: 2 });
   });
 
+  it.each([
+    ['磨豆', ['磨豆機']],
+    ['mahl', ['磨豆機']],
+    ['EK43', ['磨豆機']],
+    ['2026/01/31', ['磨豆機']],
+    ['吧台', ['咖啡機', '磨豆機']],
+    ['2026/03/02 00:30', ['冰箱']],
+    ['%', []],
+  ])('快速搜尋「%s」只列出符合的設備', async (quickFilterValue, names) => {
+    await service.create('biru', {
+      name: '磨豆機',
+      brand: 'Mahlkönig',
+      model: 'EK43',
+      purchasedOn: '2026-01-31',
+      note: '吧台左側',
+    });
+    await service.create('biru', { name: '咖啡機', note: '吧台右側' });
+    const { id } = await service.create('biru', { name: '冰箱' });
+    await client.exec(
+      `update equipment set created_at = '2026-03-01 16:30:00' where id = '${id}'`,
+    );
+    await service.create('cafe', { name: '磨豆機', note: '吧台' });
+
+    const { data, total } = await service.findAll('biru', { quickFilterValue });
+
+    expect(data.map(({ name }) => name)).toEqual(names);
+    expect(total).toBe(names.length);
+  });
+
+  it('有項目逾期的設備排在最前面，換頁後順序一致', async () => {
+    for (const name of ['A', 'B', 'C']) await service.create('biru', { name });
+    const { data } = await service.findAll('biru');
+    const task = await service.createTask('biru', data[2].id, {
+      name: '更換濾心',
+      intervalDays: 30,
+    });
+    await service.createTask('biru', data[1].id, {
+      name: '清潔',
+      intervalDays: 30,
+    });
+    await client.exec(
+      `update equipment_maintenance_task set created_at = now() - interval '31 days' where id = '${task.id}'`,
+    );
+
+    const namesOf = async (offset: number) =>
+      (await service.findAll('biru', { limit: 2, offset })).data.map(
+        ({ name }) => name,
+      );
+    expect([await namesOf(0), await namesOf(2)]).toEqual([['C', 'A'], ['B']]);
+  });
+
   it('修改只動帶上的欄位，null 清空選填欄位', async () => {
     const created = await service.create('biru', {
       name: '咖啡機',
@@ -272,6 +323,74 @@ describe('EquipmentService', () => {
       await expect(
         service.findLogs('biru', machine.id, task.id, { limit: 1 }),
       ).resolves.toEqual({ data: [latest], total: 2 });
+    });
+
+    it('刪除登記錯的紀錄後，下次保養回到依前一次計算', async () => {
+      const { machine, task } = await setup();
+      const earlier = await service.createLog(
+        'biru',
+        machine.id,
+        task.id,
+        'staff',
+        { performedAt: '2026-11-01T09:00:00+08:00' },
+      );
+      const mistaken = await service.createLog(
+        'biru',
+        machine.id,
+        task.id,
+        'staff',
+        {},
+      );
+
+      await service.removeLog('biru', machine.id, task.id, mistaken.id);
+
+      await expect(service.findOne('biru', machine.id)).resolves.toMatchObject({
+        tasks: [
+          {
+            lastPerformedAt: earlier.performedAt,
+            dueAt: new Date('2026-11-02T01:00:00Z'),
+          },
+        ],
+      });
+      await expect(
+        service.findLogs('biru', machine.id, task.id),
+      ).resolves.toEqual({ data: [earlier], total: 1 });
+    });
+
+    it('別店、別的項目或已刪除的紀錄不能刪', async () => {
+      const { machine, task } = await setup();
+      const other = await service.createTask('biru', machine.id, {
+        name: '除垢',
+        intervalDays: 30,
+      });
+      const log = await service.createLog(
+        'biru',
+        machine.id,
+        task.id,
+        'staff',
+        {},
+      );
+
+      const cases = [
+        [
+          service.removeLog('cafe', machine.id, task.id, log.id),
+          'equipmentNotFound',
+        ],
+        [
+          service.removeLog('biru', machine.id, other.id, log.id),
+          'equipmentMaintenanceLogNotFound',
+        ],
+        [
+          service.removeLog('biru', machine.id, task.id, 'missing'),
+          'equipmentMaintenanceLogNotFound',
+        ],
+      ] as const;
+      for (const [promise, code] of cases)
+        expect((await codeOf(promise)).response).toMatchObject({ code });
+
+      await expect(
+        service.findLogs('biru', machine.id, task.id),
+      ).resolves.toMatchObject({ total: 1 });
     });
 
     it('每個項目各自帶自己的最近完成時間，沒有紀錄的為 null', async () => {
@@ -521,10 +640,14 @@ describe('EquipmentService', () => {
         insert into menu (id, organization_id, name) values
           ('biru-menu', 'biru', '{"zh-TW":"菜單"}'),
           ('cafe-menu', 'cafe', '{"zh-TW":"菜單"}');
-        insert into menu_item (id, menu_id, name) values
-          ('latte', 'biru-menu', '{"zh-TW":"拿鐵"}'),
-          ('cake', 'biru-menu', '{"zh-TW":"蛋糕"}'),
-          ('cafe-latte', 'cafe-menu', '{"zh-TW":"拿鐵"}');
+        insert into catalog_item (id, name) values
+          ('latte', '{"zh-TW":"拿鐵"}'),
+          ('cake', '{"zh-TW":"蛋糕"}'),
+          ('cafe-latte', '{"zh-TW":"拿鐵"}');
+        insert into menu_item (id, menu_id, catalog_item_id) values
+          ('latte', 'biru-menu', 'latte'),
+          ('cake', 'biru-menu', 'cake'),
+          ('cafe-latte', 'cafe-menu', 'cafe-latte');
       `);
     });
 
@@ -681,6 +804,29 @@ describe('EquipmentService', () => {
       await expect(service.findOne('biru', machine.id)).resolves.toMatchObject({
         tasks: [{ id: filter.id, servingsSinceLast: 2 }],
       });
+    });
+
+    it('只設份數週期、已達份數的設備在列表排最前面', async () => {
+      await service.create('biru', { name: 'A' });
+      const machine = await service.create('biru', { name: 'B' });
+      const filter = await service.createTask('biru', machine.id, {
+        name: '換濾心',
+        intervalServings: 3,
+        menuItemIds: ['latte'],
+      });
+      await createdAt(filter.id, '2026-12-01 00:00:00');
+      const names = async () =>
+        (await service.findAll('biru')).data.map(({ name }) => name);
+
+      await serve('OrderDelivered', '2026-12-02 01:00:00', [
+        { menuItemId: 'latte', quantity: 2 },
+      ]);
+      expect(await names()).toEqual(['A', 'B']);
+
+      await serve('OrderDelivered', '2026-12-02 02:00:00', [
+        { menuItemId: 'latte', quantity: 1 },
+      ]);
+      expect(await names()).toEqual(['B', 'A']);
     });
 
     it('已確認的部分退款扣回退掉的份數，主品項與加購一致，未確認的不扣', async () => {
@@ -972,6 +1118,7 @@ describe('EquipmentService', () => {
         { emit: vi.fn() } as unknown as EventEmitter2,
         {} as never,
         {} as never,
+        {} as never,
       );
 
     const withHistory = async () => {
@@ -1009,7 +1156,8 @@ describe('EquipmentService', () => {
       const { machine, task } = await withHistory();
       await client.exec(`
         insert into menu (id, organization_id, name) values ('biru-menu', 'biru', '{"zh-TW":"菜單"}');
-        insert into menu_item (id, menu_id, name) values ('latte', 'biru-menu', '{"zh-TW":"拿鐵"}');
+        insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+        insert into menu_item (id, menu_id, catalog_item_id) values ('latte', 'biru-menu', 'latte');
       `);
       await service.updateTask('biru', machine.id, task.id, {
         menuItemIds: ['latte'],

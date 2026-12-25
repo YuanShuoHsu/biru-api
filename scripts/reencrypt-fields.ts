@@ -18,8 +18,8 @@ import {
 } from '../src/common/utils/field-encryption.js';
 import { db } from '../src/db/index.js';
 import {
-  organizationInvoiceSetting,
-  organizationPaymentMerchant,
+  ecpayInvoiceMerchant,
+  ecpayPaymentMerchant,
   payrollTaxIdentity,
   quantAiKey,
   quantCredential,
@@ -47,15 +47,25 @@ const encryptedFields = (environment: string): EncryptedField[] => [
     column,
     purpose: 'payroll' as const,
   })),
-  ...[organizationPaymentMerchant, organizationInvoiceSetting].flatMap(
-    (table) =>
-      [table.encryptedHashKey, table.encryptedHashIv].map((column) => ({
-        table,
-        id: table.organizationId,
-        column,
-        purpose: 'ecpayMerchant' as const,
-      })),
-  ),
+  ...[
+    ecpayPaymentMerchant.encryptedHashKey,
+    ecpayPaymentMerchant.encryptedHashIv,
+    ecpayPaymentMerchant.encryptedCreditCheckCode,
+  ].map((column) => ({
+    table: ecpayPaymentMerchant,
+    id: ecpayPaymentMerchant.merchantId,
+    column,
+    purpose: 'ecpayMerchant' as const,
+  })),
+  ...[
+    ecpayInvoiceMerchant.encryptedHashKey,
+    ecpayInvoiceMerchant.encryptedHashIv,
+  ].map((column) => ({
+    table: ecpayInvoiceMerchant,
+    id: ecpayInvoiceMerchant.merchantId,
+    column,
+    purpose: 'ecpayMerchant' as const,
+  })),
   ...[quantCredential.encryptedApiKey, quantCredential.encryptedApiSecret].map(
     (column) => ({
       table: quantCredential,
@@ -75,12 +85,7 @@ const encryptedFields = (environment: string): EncryptedField[] => [
 ];
 
 async function main() {
-  const [current] = fieldEncryptionKeys() ?? [];
-  const currentVersion = current?.[1] ? current[0] : undefined;
-  if (apply && !currentVersion)
-    throw new Error(
-      'FIELD_ENCRYPTION_KEYS must start with a v<number> key to re-encrypt to',
-    );
+  const [currentVersion] = fieldEncryptionKeys().keys();
 
   let failed = 0;
   for (const { table, id, column, purpose, scope } of encryptedFields(
@@ -123,7 +128,7 @@ async function main() {
     const pending =
       [...toReencrypt].map(([v, count]) => `${v} ${count}`).join(', ') || '0';
     console.log(
-      `${name}: ${onCurrent} on ${currentVersion ?? 'no v<number> key'}, to re-encrypt ${pending}, ${failedIds.length} failed to decrypt`,
+      `${name}: ${onCurrent} on ${currentVersion}, to re-encrypt ${pending}, ${failedIds.length} failed to decrypt`,
     );
     if (failedIds.length)
       console.log(`${name}: failed rows ${failedIds.join(', ')}`);

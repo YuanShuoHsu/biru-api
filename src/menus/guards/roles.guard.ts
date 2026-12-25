@@ -21,20 +21,13 @@ import { organizationReadOnlyError } from '../../common/utils/organization-closu
 import { twoFactorRequiredError } from '../../common/utils/two-factor-required-error.js';
 import {
   catalogItem,
+  catalogItemComboGroup,
   catalogModifier,
   catalogModifierGroup,
   catalogSection,
 } from '../../db/schema/catalog.js';
 import { ingredient, recipe, supplier } from '../../db/schema/inventory.js';
-import {
-  menu,
-  menuItem,
-  menuItemAddOn,
-  menuSection,
-  modifier,
-  modifierGroup,
-  offer,
-} from '../../db/schema/menus.js';
+import { menu, menuItem, offer } from '../../db/schema/menus.js';
 import { member, organization } from '../../db/schema/organizations.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
@@ -53,7 +46,7 @@ export type AuthRequest = Request & {
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 // 停業後仍須結算薪資、辦理離職、處理售後退款與登記稅籍停業或註銷；復業會讓門市重新上架，不能拿來替代
-export const CLOSED_WRITABLE_RESOURCES = new Set([
+const CLOSED_WRITABLE_RESOURCES = new Set([
   'attendanceRequest',
   'attendanceSetting',
   'employee',
@@ -71,6 +64,22 @@ export const CLOSED_WRITABLE_RESOURCES = new Set([
   'shiftType',
   'taxRegistration',
 ]);
+
+// 停業後仍要收走機台裡剩下的現金並留下紀錄，也要能撤銷平板，否則平板無法改綁別間門市
+const CLOSED_WRITABLE_ACTIONS: Record<string, string[]> = {
+  cashDevice: ['collection'],
+  tablet: ['delete'],
+};
+
+export const isClosedWritable = (request: PermissionRequest): boolean =>
+  Object.entries(request).every(
+    ([resource, actions]) =>
+      CLOSED_WRITABLE_RESOURCES.has(resource) ||
+      (Array.isArray(actions) &&
+        actions.every((action) =>
+          CLOSED_WRITABLE_ACTIONS[resource]?.includes(action),
+        )),
+  );
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -105,9 +114,7 @@ export class RolesGuard implements CanActivate {
 
     if (
       !READ_METHODS.has(request.method) &&
-      Object.keys(requiredRoles.action ?? {}).some(
-        (resource) => !CLOSED_WRITABLE_RESOURCES.has(resource),
-      )
+      !isClosedWritable(requiredRoles.action ?? {})
     ) {
       const org = await this.db.query.organization.findFirst({
         where: eq(organization.id, organizationId),
@@ -165,16 +172,6 @@ export class RolesGuard implements CanActivate {
         return row?.organizationId;
       }
 
-      case 'sectionId': {
-        const row = await this.db.query.menuSection.findFirst({
-          columns: {},
-          where: eq(menuSection.id, params.sectionId),
-          with: { menu: { columns: { organizationId: true } } },
-        });
-
-        return row?.menu?.organizationId;
-      }
-
       case 'menuItemId': {
         const row = await this.db.query.menuItem.findFirst({
           columns: {},
@@ -192,75 +189,12 @@ export class RolesGuard implements CanActivate {
           with: {
             menuItem: {
               columns: {},
-              with: {
-                menu: { columns: { organizationId: true } },
-                menuSection: {
-                  columns: {},
-                  with: { menu: { columns: { organizationId: true } } },
-                },
-              },
-            },
-            menuSection: {
-              columns: {},
               with: { menu: { columns: { organizationId: true } } },
             },
           },
         });
 
-        return (
-          row?.menuItem?.menu?.organizationId ??
-          row?.menuItem?.menuSection?.menu?.organizationId ??
-          row?.menuSection?.menu?.organizationId
-        );
-      }
-
-      case 'addOnId': {
-        const row = await this.db.query.menuItemAddOn.findFirst({
-          columns: {},
-          where: eq(menuItemAddOn.id, params.addOnId),
-          with: {
-            menuItem: {
-              columns: {},
-              with: {
-                menu: { columns: { organizationId: true } },
-                menuSection: {
-                  columns: {},
-                  with: { menu: { columns: { organizationId: true } } },
-                },
-              },
-            },
-          },
-        });
-
-        return (
-          row?.menuItem?.menu?.organizationId ??
-          row?.menuItem?.menuSection?.menu?.organizationId
-        );
-      }
-
-      case 'groupId': {
-        const row = await this.db.query.modifierGroup.findFirst({
-          columns: {},
-          where: eq(modifierGroup.id, params.groupId),
-          with: { menu: { columns: { organizationId: true } } },
-        });
-
-        return row?.menu?.organizationId;
-      }
-
-      case 'modifierId': {
-        const row = await this.db.query.modifier.findFirst({
-          columns: {},
-          where: eq(modifier.id, params.modifierId),
-          with: {
-            modifierGroup: {
-              columns: {},
-              with: { menu: { columns: { organizationId: true } } },
-            },
-          },
-        });
-
-        return row?.modifierGroup?.menu?.organizationId;
+        return row?.menuItem?.menu?.organizationId;
       }
 
       case 'catalogSectionId': {
@@ -279,6 +213,16 @@ export class RolesGuard implements CanActivate {
         });
 
         return row?.ownerOrganizationId ?? undefined;
+      }
+
+      case 'catalogItemComboGroupId': {
+        const row = await this.db.query.catalogItemComboGroup.findFirst({
+          columns: {},
+          where: eq(catalogItemComboGroup.id, params.catalogItemComboGroupId),
+          with: { catalogItem: { columns: { ownerOrganizationId: true } } },
+        });
+
+        return row?.catalogItem?.ownerOrganizationId ?? undefined;
       }
 
       case 'catalogModifierGroupId': {

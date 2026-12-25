@@ -72,6 +72,9 @@ jobs:
       - name: Prepare
         env:
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          # https://www.postgresql.org/docs/current/libpq-envars.html
+          PGSSLMODE: verify-full
+          PGSSLROOTCERT: ${{ github.workspace }}/certs/supabase-prod-ca-2021.crt
         run: |
           set -euo pipefail
           WORK=$RUNNER_TEMP/backup DOWNLOAD=$RUNNER_TEMP/download RESTORE=$RUNNER_TEMP/restore
@@ -90,11 +93,14 @@ jobs:
       - name: Dump the database
         env:
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PGSSLMODE: verify-full
+          PGSSLROOTCERT: ${{ github.workspace }}/certs/supabase-prod-ca-2021.crt
         run: |
           set -euo pipefail
           psql "$BACKUP_DATABASE_URL" -AtF $'\t' -f "$RUNNER_TEMP/counts.sql" > "$RUNNER_TEMP/counts-before.tsv"
           docker run --rm --network host --user "$(id -u):$(id -g)" \
-            -e BACKUP_DATABASE_URL -v "$WORK:/work" "postgres:$PG_MAJOR" \
+            -e BACKUP_DATABASE_URL -e PGSSLMODE -e PGSSLROOTCERT \
+            -v "$PGSSLROOTCERT:$PGSSLROOTCERT:ro" -v "$WORK:/work" "postgres:$PG_MAJOR" \
             sh -c 'pg_dump "$BACKUP_DATABASE_URL" -Fc -n public -n drizzle --no-owner --no-acl -f /work/db.dump'
           psql "$BACKUP_DATABASE_URL" -AtF $'\t' -f "$RUNNER_TEMP/counts.sql" > "$RUNNER_TEMP/counts-after.tsv"
           echo "Dumped $(wc -l < "$RUNNER_TEMP/counts-before.tsv") tables ($(du -h "$WORK/db.dump" | cut -f1))"

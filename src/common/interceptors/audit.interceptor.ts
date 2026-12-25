@@ -19,7 +19,7 @@ import { diffAuditRows } from '../utils/audit-diff.js';
 import {
   auditLog,
   type AuditAction,
-  type AuditResource,
+  type AuditedResource,
 } from '../../db/schema/audit.js';
 import { DRIZZLE, type DrizzleDB } from '../../drizzle/drizzle.module.js';
 
@@ -30,6 +30,7 @@ import {
   type AuditTarget,
 } from '../decorators/audit.decorator.js';
 import {
+  AUDIT_IDENTITY_COLUMNS,
   AUDIT_IGNORED_COLUMNS,
   AUDIT_KEY_COLUMNS,
   AUDIT_SUB_TABLES,
@@ -284,7 +285,7 @@ export class AuditInterceptor implements NestInterceptor {
     const values = [];
     // 每個資源要拿來取名稱與祖先 id 的快照列。刪除後查不到，所以優先用 before；
     // via 目標手上是附屬表的列（offer 沒有品項名），塞 undefined 讓 resolver 補查
-    const snapshots = new Map<AuditResource, Map<string, Row | undefined>>();
+    const snapshots = new Map<AuditedResource, Map<string, Row | undefined>>();
 
     for (const [index, target] of targets.entries()) {
       const before = befores[index];
@@ -307,6 +308,7 @@ export class AuditInterceptor implements NestInterceptor {
           previous?.row,
           next?.row,
           AUDIT_IGNORED_COLUMNS[scopeOf(target)],
+          AUDIT_IDENTITY_COLUMNS[scopeOf(target)],
         );
         if (!Object.keys(changes).length) continue;
 

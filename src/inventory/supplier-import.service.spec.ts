@@ -68,7 +68,9 @@ describe('SupplierImportService', () => {
   it('範本可以原樣匯入', async () => {
     await expect(
       run(Buffer.from(service.template()), { dryRun: true }),
-    ).resolves.toEqual({ rows: [{ row: 2, action: 'create', errors: [] }] });
+    ).resolves.toEqual({
+      rows: [{ row: 2, action: 'create', errors: [], name: '全國食材廣場' }],
+    });
   });
 
   it('dryRun 只回傳每列結果，不寫入', async () => {
@@ -78,8 +80,8 @@ describe('SupplierImportService', () => {
     );
 
     expect(result.rows).toEqual([
-      { row: 2, action: 'update', errors: [] },
-      { row: 3, action: 'create', errors: [] },
+      { row: 2, action: 'update', errors: [], name: '宇治' },
+      { row: 3, action: 'create', errors: [], name: '全國食材廣場' },
     ]);
     expect(await suppliers()).toMatchObject([
       { id: 'uji', telephone: '02-1111-1111' },
@@ -97,15 +99,16 @@ describe('SupplierImportService', () => {
     );
 
     expect((await run(file, { dryRun: true })).rows).toEqual([
-      { row: 2, action: 'create', errors: [] },
+      { row: 2, action: 'create', errors: [], name: '全國食材廣場' },
       {
         row: 3,
+        name: '宇治',
         action: 'error',
-        errors: ['email', 'leadDays', 'uniformInvoice'].map((column) => ({
-          column,
-          code: 'importValueInvalid',
-          message: 'importValueInvalid',
-        })),
+        errors: [
+          ['email', 'importValueInvalid'],
+          ['leadDays', 'importValueInvalid'],
+          ['uniformInvoice', 'importValueNotAllowed'],
+        ].map(([column, code]) => ({ column, code, message: code })),
       },
       {
         row: 5,
@@ -113,8 +116,8 @@ describe('SupplierImportService', () => {
         errors: [
           {
             column: 'name',
-            code: 'importValueInvalid',
-            message: 'importValueInvalid',
+            code: 'importValueRequired',
+            message: 'importValueRequired',
           },
         ],
       },

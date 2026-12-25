@@ -4,6 +4,7 @@ import type { ConfigService } from '@nestjs/config';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -22,6 +23,7 @@ describe('LeaderboardProfileService', () => {
   const serviceWith = (env: Record<string, string>) =>
     new LeaderboardProfileService(
       db,
+      new FakeImageStorageService(),
       new NameModerationService(
         db,
         {
@@ -62,6 +64,16 @@ describe('LeaderboardProfileService', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('自填的外部頭像網址不出現在預覽', async () => {
+    await setColumns(
+      `leaderboard_display = 'name', name_moderation_status = 'passed', image = 'https://tracker.example.com/a.png'`,
+    );
+
+    await expect(service.get('amy')).resolves.toMatchObject({
+      shown: { display: 'name', imageUrl: null },
+    });
   });
 
   it('預設匿名、兩個審核都待審，回傳遮罩名稱供同意前預覽', async () => {

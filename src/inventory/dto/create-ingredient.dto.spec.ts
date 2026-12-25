@@ -28,6 +28,41 @@ const errorsOf = async (fields: object) =>
   ).map(({ property }) => property);
 
 describe('CreateIngredientDto', () => {
+  it.each(['GRM', 'H87'])('accepts unitCode %s', async (unitCode) => {
+    expect(await errorsOf({ unitCode })).toEqual([]);
+  });
+
+  it.each(['MLT', 'LTR', 'KGM'])(
+    'rejects unitCode %s, since stock is weighed in grams or counted',
+    async (unitCode) => {
+      expect(await errorsOf({ unitCode })).toEqual(['unitCode']);
+    },
+  );
+
+  it('accepts an approximate weight per piece with its unit, or null to clear both', async () => {
+    expect(
+      await errorsOf({ pieceUnitText: valid.name, pieceWeight: '55.5' }),
+    ).toEqual([]);
+    expect(await errorsOf({ pieceUnitText: null, pieceWeight: null })).toEqual(
+      [],
+    );
+  });
+
+  it.each(['0', '-55', '55.1234', '1000000000'])(
+    'rejects pieceWeight %s',
+    async (pieceWeight) => {
+      expect(await errorsOf({ pieceWeight })).toEqual(['pieceWeight']);
+    },
+  );
+
+  it.each([
+    { 'zh-TW': '顆' },
+    { ...valid.name, en: ' ' },
+    { ...valid.name, en: 'x'.repeat(21) },
+  ])('rejects pieceUnitText %o', async (pieceUnitText) => {
+    expect(await errorsOf({ pieceUnitText })).toEqual(['pieceUnitText']);
+  });
+
   it.each(['0', '950', '950.5', '99999999.99'])(
     'accepts price %s',
     async (price) => {
@@ -94,24 +129,6 @@ describe('CreateIngredientDto', () => {
       expect(await errorsOf({ inventoryLevel })).toEqual(['inventoryLevel']);
     },
   );
-
-  it.each([
-    null,
-    'data:image/webp;base64,UklGRg==',
-    'data:image/jpeg;base64,/9j/4AAQ',
-    'https://images.example.com/ingredient/0123456789abcdef.png',
-  ])('accepts image %j', async (image) => {
-    expect(await errorsOf({ image })).toEqual([]);
-  });
-
-  it.each([
-    'data:image/svg+xml;base64,PHN2Zz4=',
-    'data:image/gif;base64,R0lGODlh',
-    'data:text/html;base64,PGgxPg==',
-    'http://example.com/matcha.png',
-  ])('rejects image %j', async (image) => {
-    expect(await errorsOf({ image })).toEqual(['image']);
-  });
 });
 
 describe('CreateIngredientDto recipeId', () => {
@@ -187,4 +204,47 @@ describe('CreateIngredientDto openedShelfLifeDays', () => {
       'openedShelfLifeDays',
     ]);
   });
+});
+
+describe('CreateIngredientDto labels', () => {
+  const errorsOf = async (fields: object) =>
+    (await validate(plainToInstance(UpdateIngredientDto, fields))).map(
+      ({ property }) => property,
+    );
+
+  it.each([
+    { animalOrigins: { pork: ['US'] } },
+    { animalOrigins: { pork: ['US', 'CA'], beef: ['AU'] } },
+    { animalOrigins: null },
+    { allergens: ['Milk', 'Gluten'] },
+    { allergens: [] },
+    { geneticallyModified: true, containsMeat: true, containsEgg: false },
+  ])('accepts %j', async (fields) => {
+    expect(await errorsOf(fields)).toEqual([]);
+  });
+
+  it.each([
+    ['小寫的國家代碼', { pork: ['us'] }],
+    ['不是國家的代碼', { pork: ['ZZ'] }],
+    ['歐盟不是國家', { beef: ['EU'] }],
+    ['重複的國家', { pork: ['US', 'US'] }],
+    ['空的產地清單', { beef: [] }],
+    ['產地不是陣列', { pork: 'US' }],
+  ])('rejects %s', async (_, animalOrigins) => {
+    expect(await errorsOf({ animalOrigins })).toEqual(['animalOrigins']);
+  });
+
+  it.each([[['Pork']], [['Milk', 'Milk']], [null], ['Milk']])(
+    'rejects allergens %j',
+    async (allergens) => {
+      expect(await errorsOf({ allergens })).toEqual(['allergens']);
+    },
+  );
+
+  it.each(['geneticallyModified', 'containsFivePungent', 'labelsConfirmed'])(
+    'rejects null %s',
+    async (field) => {
+      expect(await errorsOf({ [field]: null })).toEqual([field]);
+    },
+  );
 });

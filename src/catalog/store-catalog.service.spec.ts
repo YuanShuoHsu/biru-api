@@ -1,13 +1,31 @@
 import { PGlite } from '@electric-sql/pglite';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
-import { catalogItem, catalogSection } from '../db/schema/catalog.js';
+import {
+  catalogItem,
+  catalogModifier,
+  catalogModifierGroup,
+  catalogSection,
+} from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
-import { menu, menuItem, offer } from '../db/schema/menus.js';
+import {
+  ingredient,
+  recipe,
+  recipeIngredient,
+} from '../db/schema/inventory.js';
+import {
+  menu,
+  menuItem,
+  menuSection,
+  modifier,
+  offer,
+} from '../db/schema/menus.js';
+import { orderModeEnum } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { UNDERIVABLE_LABELS } from '../inventory/recipe-labels.js';
 
 import { StoreCatalogService } from './store-catalog.service.js';
 
@@ -101,25 +119,21 @@ describe('StoreCatalogService', () => {
         id: 'mi-latte',
         menuId: 'menu',
         catalogItemId: 'latte',
-        name: name('拿鐵'),
       },
       {
         id: 'mi-americano',
         menuId: 'menu',
         catalogItemId: 'americano',
-        name: name('美式'),
       },
       {
         id: 'mi-mocha',
         menuId: 'menu',
         catalogItemId: 'mocha',
-        name: name('摩卡'),
       },
       {
         id: 'other-mi-bagel',
         menuId: 'other-menu',
         catalogItemId: 'bagel',
-        name: name('貝果'),
       },
     ]);
     await db.insert(offer).values([
@@ -166,9 +180,8 @@ describe('StoreCatalogService', () => {
     expect(total).toBe(5);
     expect(data[0]).toMatchObject({
       catalogSectionName: name('飲品'),
-      imageRef: null,
+      image: null,
     });
-    expect(data[0]).not.toHaveProperty('image');
   });
 
   it('attaches the store’s listing and its first offer', async () => {
@@ -189,9 +202,84 @@ describe('StoreCatalogService', () => {
       menuItemId: 'mi-mocha',
       listed: true,
       offer: null,
+      labels: UNDERIVABLE_LABELS,
+      promoPriceIgnored: false,
     });
     expect(byId.get('bagel')?.listing).toBeNull();
     expect(byId.get('local-tea')?.listing).toBeNull();
+  });
+
+  it('flags a promo price above the suggested price as ignored', async () => {
+    const ignoredWith = async (price: string) => {
+      await db
+        .update(offer)
+        .set({
+          priceSpecification: {
+            price,
+            validFrom: '2026-01-01',
+            validThrough: '2099-12-31',
+          },
+        })
+        .where(eq(offer.id, 'offer-americano'));
+      const { data } = await service.items(ORG, { limit: 100 });
+      return data.find(({ id }) => id === 'americano')?.listing
+        ?.promoPriceIgnored;
+    };
+
+    try {
+      expect(await ignoredWith('80.00')).toBe(false);
+      expect(await ignoredWith('95.00')).toBe(true);
+    } finally {
+      await db
+        .update(offer)
+        .set({ priceSpecification: null })
+        .where(eq(offer.id, 'offer-americano'));
+    }
+  });
+
+  it('derives the menu labels of a listing from the store’s recipe', async () => {
+    const [listing] = await db
+      .select({ id: menuItem.id })
+      .from(menuItem)
+      .innerJoin(menu, eq(menu.id, menuItem.menuId))
+      .where(
+        and(eq(menuItem.catalogItemId, 'latte'), eq(menu.organizationId, ORG)),
+      );
+    await db.insert(ingredient).values({
+      id: 'milk',
+      organizationId: ORG,
+      name: name('鮮奶'),
+      unitCode: 'GRM',
+      allergens: ['Milk'],
+    });
+    await db.insert(recipe).values({
+      id: 'latte-recipe',
+      organizationId: ORG,
+      menuItemId: listing.id,
+      name: name('拿鐵'),
+    });
+    await db.insert(recipeIngredient).values({
+      id: 'latte-milk',
+      recipeId: 'latte-recipe',
+      ingredientId: 'milk',
+      requiredQuantity: '200',
+    });
+
+    try {
+      const { data } = await service.items(ORG);
+      const byId = new Map(data.map((row) => [row.id, row]));
+
+      expect(byId.get('latte')?.listing?.labels).toMatchObject({
+        allergens: ['Milk'],
+        derivable: true,
+      });
+      expect(byId.get('americano')?.listing?.labels).toEqual(
+        UNDERIVABLE_LABELS,
+      );
+    } finally {
+      await db.delete(recipe).where(eq(recipe.id, 'latte-recipe'));
+      await db.delete(ingredient).where(eq(ingredient.id, 'milk'));
+    }
   });
 
   it('pages and counts every matching item', async () => {
@@ -234,6 +322,29 @@ describe('StoreCatalogService', () => {
     expect(await ids({ quickFilterValue: '烏龍' })).toEqual(['local-tea']);
   });
 
+  it('finds items by price and by the listed, exclusive and discontinued labels in the quick search', async () => {
+    expect(await ids({ quickFilterValue: '130' })).toEqual(['latte']);
+    expect(await ids({ quickFilterValue: '140' })).toEqual(['mocha']);
+    expect(
+      await ids({
+        quickFilterEnums: ['listed:false'],
+        quickFilterValue: '未上架',
+      }),
+    ).toEqual(['americano', 'bagel', 'local-tea']);
+    expect(
+      await ids({
+        quickFilterEnums: ['exclusive:true'],
+        quickFilterValue: '門市獨家',
+      }),
+    ).toEqual(['local-tea']);
+    expect(
+      await ids({
+        quickFilterEnums: ['discontinued:true'],
+        quickFilterValue: '停止供應',
+      }),
+    ).toEqual(['bagel']);
+  });
+
   it('sorts by the chosen field with empty values last', async () => {
     expect(
       await ids({ sortBy: 'suggestedPrice', sortDirection: 'desc' }),
@@ -247,6 +358,155 @@ describe('StoreCatalogService', () => {
     ]);
   });
 
+  it('lists brand and own sections with the store’s settings, defaults when it has none', async () => {
+    await db.insert(menuSection).values([
+      {
+        id: 'ms-drinks',
+        menuId: 'menu',
+        catalogSectionId: 'drinks',
+        hidden: true,
+      },
+      {
+        id: 'other-ms-food',
+        menuId: 'other-menu',
+        catalogSectionId: 'food',
+        hidden: true,
+      },
+    ]);
+
+    const sections = await service.sections(ORG);
+
+    expect(sections.map(({ id, settings }) => [id, settings])).toEqual([
+      ['drinks', { hidden: true, kitchenStationId: null }],
+      ['food', { hidden: false, kitchenStationId: null }],
+      ['local', { hidden: false, kitchenStationId: null }],
+    ]);
+    expect(sections[0].image).toBeNull();
+  });
+
+  it('marks sections and items the customer cannot see because a parent section is hidden', async () => {
+    await db.insert(catalogSection).values({
+      id: 'tea',
+      name: name('茶'),
+      parentCatalogSectionId: 'drinks',
+      sortOrder: 2,
+    });
+    await db.insert(catalogItem).values({
+      id: 'black-tea',
+      catalogSectionId: 'tea',
+      name: name('紅茶'),
+    });
+
+    try {
+      const sections = await service.sections(ORG);
+      const { data } = await service.items(ORG, { limit: 100 });
+
+      expect(
+        sections.flatMap(({ id, hiddenByParent }) =>
+          hiddenByParent ? [id] : [],
+        ),
+      ).toEqual(['tea']);
+      expect(
+        data.flatMap(({ id, catalogSectionHidden }) =>
+          catalogSectionHidden ? [id] : [],
+        ),
+      ).toEqual(['americano', 'latte', 'mocha', 'black-tea']);
+      expect(
+        (await service.sections(OTHER_ORG)).some(
+          ({ hiddenByParent }) => hiddenByParent,
+        ),
+      ).toBe(false);
+    } finally {
+      await db.delete(catalogItem).where(eq(catalogItem.id, 'black-tea'));
+      await db.delete(catalogSection).where(eq(catalogSection.id, 'tea'));
+    }
+  });
+
+  it('lists brand and own modifiers with the store’s settings, defaults when it has none', async () => {
+    await db.insert(catalogModifierGroup).values([
+      { id: 'milk', displayName: name('換奶') },
+      {
+        id: 'local-group',
+        ownerOrganizationId: ORG,
+        displayName: name('本店加料'),
+      },
+      {
+        id: 'other-group',
+        ownerOrganizationId: OTHER_ORG,
+        displayName: name('他店加料'),
+      },
+    ]);
+    await db.insert(catalogModifier).values([
+      {
+        id: 'soy',
+        catalogModifierGroupId: 'milk',
+        displayName: name('豆漿'),
+        sortOrder: 1,
+      },
+      {
+        id: 'oat',
+        catalogModifierGroupId: 'milk',
+        displayName: name('燕麥奶'),
+        priceAdjustment: '20.00',
+      },
+      {
+        id: 'pearl',
+        catalogModifierGroupId: 'local-group',
+        displayName: name('珍珠'),
+      },
+      {
+        id: 'other-pearl',
+        catalogModifierGroupId: 'other-group',
+        displayName: name('珍珠'),
+      },
+    ]);
+    await db.insert(modifier).values([
+      {
+        id: 'mo-oat',
+        menuId: 'menu',
+        catalogModifierId: 'oat',
+        availability: 'SoldOut',
+        availableModes: ['pickup'],
+        dailyLimit: 5,
+        priceAdjustment: '25.00',
+      },
+      {
+        id: 'other-mo-soy',
+        menuId: 'other-menu',
+        catalogModifierId: 'soy',
+        availability: 'SoldOut',
+      },
+    ]);
+
+    const modifiers = await service.modifiers(ORG);
+
+    expect(modifiers.map(({ id }) => id)).toEqual(['oat', 'soy', 'pearl']);
+    expect(modifiers[0]).toMatchObject({
+      catalogModifierGroupId: 'milk',
+      catalogModifierGroupName: name('換奶'),
+      ownerOrganizationId: null,
+      priceAdjustment: '20.00',
+      priceCurrency: 'TWD',
+      settings: {
+        autoSoldOut: false,
+        availability: 'SoldOut',
+        availableModes: ['pickup'],
+        dailyLimit: 5,
+        priceAdjustment: '25.00',
+      },
+    });
+    expect(modifiers[1].settings).toEqual({
+      autoSoldOut: false,
+      availability: 'InStock',
+      availableModes: orderModeEnum.enumValues,
+      dailyLimit: null,
+      eligibleQuantity: null,
+      inventoryLevel: null,
+      priceAdjustment: null,
+    });
+    expect(modifiers[2].ownerOrganizationId).toBe(ORG);
+  });
+
   describe('listings', () => {
     it('lists every store’s listing of an item with its first offer and currency', async () => {
       await client.query(
@@ -257,7 +517,6 @@ describe('StoreCatalogService', () => {
         id: 'other-mi-latte',
         menuId: 'other-menu',
         catalogItemId: 'latte',
-        name: name('拿鐵'),
       });
 
       try {

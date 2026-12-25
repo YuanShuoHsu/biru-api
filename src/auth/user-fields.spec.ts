@@ -265,6 +265,29 @@ describe('經由 Better Auth 更新使用者', () => {
     expect(await columns()).toMatchObject({ first_name: 'Ann' });
   });
 
+  it.each([
+    [{ name: 'x'.repeat(101) }, '姓名不能超過 100 個字'],
+    [{ firstName: 'x'.repeat(101) }, '姓名不能超過 100 個字'],
+    [{ lastName: 'x'.repeat(101) }, '姓名不能超過 100 個字'],
+    [{ bio: 'x'.repeat(161) }, '自我介紹不能超過 160 個字'],
+  ])('擋下過長的姓名與自我介紹', async (body, message) => {
+    const response = await request('/update-user', body);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ message });
+  });
+
+  it('可以存長度剛好的姓名與自我介紹', () => {
+    const user = {
+      name: 'x'.repeat(100),
+      firstName: 'x'.repeat(100),
+      lastName: 'x'.repeat(100),
+      bio: 'x'.repeat(160),
+    };
+
+    expect(normalizeUserFields(user, 'update')).toEqual(user);
+  });
+
   it('排行榜的身分與審核欄位不能經由 update-user 寫入', async () => {
     for (const body of [
       { leaderboardDisplay: 'name' },

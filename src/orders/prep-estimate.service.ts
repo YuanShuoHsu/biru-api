@@ -10,11 +10,11 @@ import {
   inArray,
   isNull,
   ne,
-  sql,
 } from 'drizzle-orm';
 
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 
+import { catalogItem } from '../db/schema/catalog.js';
 import { menu, menuItem, offer } from '../db/schema/menus.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
@@ -26,7 +26,7 @@ import type {
   PrepTimeResponseDto,
 } from './dto/prep-estimate-response.dto.js';
 import { BOARD_AT, BOARD_WINDOW_MS } from './order-board-window.js';
-import { awaitsCustomerCup } from './own-cup.js';
+import { PREP_STARTED_AT } from './order-firing.js';
 import {
   type ObservedPace,
   type QueuedOrder,
@@ -125,9 +125,10 @@ export class PrepEstimateService {
 
     const [items, ready] = await Promise.all([
       this.db
-        .select({ menuItemId: menuItem.id, name: menuItem.name })
+        .select({ menuItemId: menuItem.id, name: catalogItem.name })
         .from(menuItem)
         .innerJoin(menu, eq(menuItem.menuId, menu.id))
+        .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
         .where(eq(menu.organizationId, org.id))
         .orderBy(asc(menuItem.createdAt), asc(menuItem.id)),
       this.db.query.order.findMany({
@@ -214,10 +215,7 @@ export class PrepEstimateService {
     const ready = await db
       .select({
         readyAt: order.readyAt,
-        startedAt:
-          sql`COALESCE(${order.paymentDate}, ${order.orderDate})`.mapWith(
-            order.orderDate,
-          ),
+        startedAt: PREP_STARTED_AT,
       })
       .from(order)
       .where(
@@ -256,23 +254,14 @@ export class PrepEstimateService {
       ),
       with: {
         items: {
-          columns: {
-            addOns: true,
-            cupReceivedAt: true,
-            menuItemId: true,
-            modifiers: true,
-          },
+          columns: { addOns: true, menuItemId: true },
         },
       },
-    });
-    const making = processing.flatMap((found) => {
-      const items = found.items.filter((item) => !awaitsCustomerCup(item));
-      return found.items.length && !items.length ? [] : [{ ...found, items }];
     });
 
     const menuItemIds = [
       ...new Set(
-        making.flatMap(({ items }) =>
+        processing.flatMap(({ items }) =>
           items.flatMap((item) => [
             item.menuItemId,
             ...(item.addOns ?? []).map((addOn) => addOn.menuItemId),
@@ -282,7 +271,7 @@ export class PrepEstimateService {
     ];
     const leadTimeOf = await this.leadTimesOf(db, menuItemIds);
 
-    return making.map(({ items, pickupTime }) => ({
+    return processing.map(({ items, pickupTime }) => ({
       pickupTime,
       prepMinutes: orderPrepMinutes(
         items.map((item) =>

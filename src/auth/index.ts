@@ -1,5 +1,6 @@
 // https://www.better-auth.com/docs/authentication/email-password
 // https://better-auth.com/docs/authentication/google
+// https://better-auth.com/docs/authentication/line
 // https://www.better-auth.com/docs/concepts/email
 // https://www.better-auth.com/docs/concepts/rate-limit
 // https://www.better-auth.com/docs/concepts/users-accounts
@@ -30,28 +31,26 @@ import { assertOrganizationDeletable } from './deletion-guards.js';
 import { cancelExpiredInvitations } from './expired-invitations.js';
 import { exportUserData } from './export-user-data.js';
 import {
+  asCoercedId,
   authHookState,
   createAuthHooks,
   passedNameStatus,
   writeAuditEvent,
 } from './hooks.js';
 import type { createAuthI18n } from './i18n.js';
+import { LINE_PROVIDER_ID, lineProviders } from './line-login.js';
 import { impersonatorLoginMethod, loginMethodOf } from './login-method.js';
 import { assertKeepsOwner } from './owner-guards.js';
 import { passkeyRelyingParty } from './passkey-relying-party.js';
 import { ac, admin, member, owner } from './permissions.js';
 import { signUpLanguage } from './sign-up-language.js';
-import { normalizeUserFields } from './user-fields.js';
+import { normalizeUserFields, truncateNames } from './user-fields.js';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
 import { statutoryLeaveTypeSeeds } from '../attendance/statutory-leave-types.js';
 
 import { DINE_IN_MAX_TABLE_COUNT } from '../common/constants/dine-in.js';
-import {
-  IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_DATA_URL_PATTERN,
-} from '../common/constants/image.js';
-import { PICKUP_RULES } from '../common/constants/pickup.js';
+import { IMAGE_DATA_URL_MAX_LENGTH } from '../common/constants/image.js';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import {
   AUTH_CLIENT_IP_HEADER,
@@ -63,13 +62,16 @@ import { isValidOpeningHours } from '../common/utils/opening-hours.js';
 import { db } from '../db/index.js';
 import * as schema from '../db/schema/index.js';
 import { eraseOrderPersonalData } from '../orders/guest-personal-data.js';
+import { newQrSecret } from '../orders/order-qr-token.js';
 import type { CouponsService } from '../coupons/coupons.service.js';
 import type { ImageStorageService } from '../images/image-storage.service.js';
+import { isStorableImageDataUrl } from '../images/image-url.js';
 import type { MailsService } from '../mails/mails.service.js';
 import type { NameModerationService } from '../users/name-moderation.service.js';
 
 const logger = new Logger('OrganizationAudit');
 const signupCouponLogger = new Logger('SignupCoupons');
+const providerAvatarLogger = new Logger('ProviderAvatar');
 const userAuditLogger = new Logger('UserAudit');
 
 const isAccountLinkPath = (context: GenericEndpointContext | null) =>
@@ -77,6 +79,35 @@ const isAccountLinkPath = (context: GenericEndpointContext | null) =>
   (context.path.startsWith('/callback/') ||
     context.path === '/link-social' ||
     context.path === '/sign-in/social');
+
+// admin plugin 改 email 時不動 emailVerified，沒驗證過的信箱會算已驗證
+// 不在這裡寄驗證信：autoSignInAfterVerification 會讓打錯的信箱的主人點信就登入這個帳號
+// https://better-auth.com/docs/plugins/admin#api-method-admin-update-user
+const withAdminEmailUnverified = async <T extends Record<string, unknown>>(
+  data: T,
+  context: GenericEndpointContext | null,
+): Promise<T> => {
+  if (
+    context?.path !== '/admin/update-user' ||
+    typeof data.email !== 'string' ||
+    data.emailVerified !== undefined
+  )
+    return data;
+
+  const userId = asCoercedId(
+    (context.body as { userId?: unknown } | undefined)?.userId,
+  );
+  const current = userId
+    ? await authDb().query.user.findFirst({
+        where: eq(schema.user.id, userId),
+        columns: { email: true },
+      })
+    : undefined;
+
+  return !current || current.email === data.email
+    ? data
+    : { ...data, emailVerified: false };
+};
 
 const getInitialOrganization = async (userId: string) => {
   const membership = await authDb().query.member.findFirst({
@@ -87,19 +118,6 @@ const getInitialOrganization = async (userId: string) => {
 
   return membership?.organization;
 };
-
-// 只送自取欄位的更新若改成 undefined，drizzle 會因沒有欄位可 set 而 500，所以更新時沿用目前的值
-const ignorePickupRules = <T extends Record<string, unknown>>(
-  data: T,
-  current?: Partial<Record<keyof typeof PICKUP_RULES, number>>,
-): T => ({
-  ...data,
-  ...Object.fromEntries(
-    Object.keys(PICKUP_RULES)
-      .filter((key) => Object.hasOwn(data, key))
-      .map((key) => [key, current?.[key as keyof typeof PICKUP_RULES]]),
-  ),
-});
 
 const REQUIRED_TEXT_FIELDS = [
   'name',
@@ -169,6 +187,18 @@ const assertTeamNameNotBlank = (name: unknown) => {
     throw new APIError('BAD_REQUEST', { message: 'name is required' });
 };
 
+// 識別碼直接組成網址與印出的 QR code，前台 proxy 也不處理含 . 的路徑
+const ORGANIZATION_SLUG = /^(?=.*[a-zA-Z])[\p{L}\p{M}\p{N}_-]+$/u;
+
+const assertSlugFormat = (slug: unknown) => {
+  if (typeof slug !== 'string' || !ORGANIZATION_SLUG.test(slug))
+    throw new APIError('BAD_REQUEST', {
+      message:
+        'slug must contain an English letter and only letters, numbers, hyphens and underscores',
+      code: 'INVALID_ORGANIZATION_SLUG',
+    });
+};
+
 const assertSlugAvailable = async (slug: unknown, organizationId?: string) => {
   if (typeof slug !== 'string') return;
 
@@ -185,12 +215,6 @@ const assertSlugAvailable = async (slug: unknown, organizationId?: string) => {
 
 const IMAGE_FIELDS = { user: 'image', organization: 'logo' } as const;
 
-const isCanonicalHttpsUrl = (value: string) => {
-  const url = URL.parse(value);
-
-  return url?.protocol === 'https:' && url.href === value;
-};
-
 const withStoredImage = async <T extends Record<string, unknown>>(
   imageStorage: ImageStorageService,
   kind: keyof typeof IMAGE_FIELDS,
@@ -201,16 +225,41 @@ const withStoredImage = async <T extends Record<string, unknown>>(
   if (typeof image !== 'string') return data;
 
   if (
-    image !== '' &&
-    (image.length > IMAGE_DATA_URL_MAX_LENGTH ||
-      !(isCanonicalHttpsUrl(image) || IMAGE_DATA_URL_PATTERN.test(image)))
+    image === '' ||
+    (image.length <= IMAGE_DATA_URL_MAX_LENGTH &&
+      imageStorage.isAllowedUrl(kind, image))
   )
-    throw new APIError('BAD_REQUEST', {
-      code: 'INVALID_IMAGE',
-      message: `${field} must be a canonical https URL or a png, jpeg or webp data URL of at most ${IMAGE_DATA_URL_MAX_LENGTH} characters`,
-    });
+    return data;
+  if (kind === 'user' && isStorableImageDataUrl(image))
+    return { ...data, [field]: await imageStorage.storeDataUrl(kind, image) };
 
-  return { ...data, [field]: await imageStorage.store(kind, image) };
+  throw new APIError('BAD_REQUEST', {
+    code: 'INVALID_IMAGE',
+    message:
+      kind === 'user'
+        ? `${field} must be the URL of an uploaded image or a png, jpeg or webp data URL of at most ${IMAGE_DATA_URL_MAX_LENGTH} characters`
+        : `${field} must be the URL of an uploaded image`,
+  });
+};
+
+// 登入服務換了頭像主機時只少一張頭像，不能擋下登入與註冊
+const withoutForeignAvatar = <T extends Record<string, unknown>>(
+  imageStorage: ImageStorageService,
+  data: T,
+  context: GenericEndpointContext | null,
+): T => {
+  if (
+    !isAccountLinkPath(context) ||
+    typeof data.image !== 'string' ||
+    imageStorage.isAllowedUrl('user', data.image)
+  )
+    return data;
+
+  providerAvatarLogger.warn(
+    `Ignored provider avatar from ${URL.parse(data.image)?.host}`,
+  );
+
+  return { ...data, image: undefined };
 };
 
 const AUTH_RATE_LIMIT = { window: 10, max: 100 };
@@ -240,8 +289,9 @@ export const createAuth = (
     account: {
       accountLinking: {
         enabled: true,
+        allowDifferentEmails: true,
         allowUnlinkingAll: false,
-        trustedProviders: ['google'],
+        trustedProviders: ['google', LINE_PROVIDER_ID],
         updateUserInfoOnLink: true,
       },
     },
@@ -279,6 +329,10 @@ export const createAuth = (
               userAuditLogger.error('Failed to snapshot audit target', error);
             }
           },
+          after: async (account) => {
+            if (account.providerId === LINE_PROVIDER_ID)
+              await issueSignupCoupons(couponsService, account.userId);
+          },
         },
       },
       session: {
@@ -306,7 +360,10 @@ export const createAuth = (
       },
       user: {
         create: {
-          before: async (input, context) => {
+          before: async (data, context) => {
+            const input = isAccountLinkPath(context)
+              ? truncateNames(data)
+              : data;
             const lang = await signUpLanguage(context);
             // https://developers.google.com/identity/openid-connect/openid-connect#an-id-tokens-payload
             const nameModerationStatus = passedNameStatus(input.name);
@@ -323,7 +380,14 @@ export const createAuth = (
               data: await withStoredImage(
                 imageStorage,
                 'user',
-                normalizeUserFields(lang ? { ...user, lang } : user, 'create'),
+                withoutForeignAvatar(
+                  imageStorage,
+                  normalizeUserFields(
+                    lang ? { ...user, lang } : user,
+                    'create',
+                  ),
+                  context,
+                ),
               ),
             };
           },
@@ -353,9 +417,12 @@ export const createAuth = (
               userAuditLogger.error('Failed to write audit log', error);
             }
           },
-          before: async (input) => {
+          before: async (data, context) => {
+            const input = isAccountLinkPath(context)
+              ? truncateNames(data)
+              : data;
             // UPDATE 的 SET 以更新前的列求值，所以比對的是資料庫裡目前的名稱；重新連結 Google 每次都會帶 name
-            const user = normalizeUserFields(
+            const normalized = normalizeUserFields(
               input.name === undefined
                 ? input
                 : {
@@ -365,6 +432,10 @@ export const createAuth = (
                       sql`CASE WHEN ${schema.user.name} IS DISTINCT FROM ${input.name} THEN 'pending'::moderation_status ELSE ${schema.user.nameModerationStatus} END`,
                   },
               'update',
+            );
+            const user = await withAdminEmailUnverified(
+              withoutForeignAvatar(imageStorage, normalized, context),
+              context,
             );
             if (user.phoneNumber === undefined)
               return {
@@ -402,6 +473,8 @@ export const createAuth = (
         await mailsService.onPasswordReset({ user }, request);
       },
       requireEmailVerification: true,
+      // https://better-auth.com/docs/reference/options#emailandpassword
+      revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url, token }, request) => {
         await mailsService.sendResetPassword({ user, url, token }, request);
       },
@@ -422,6 +495,11 @@ export const createAuth = (
       },
     },
     hooks: createAuthHooks(authI18n.localizeError, nameModeration),
+    // https://better-auth.com/docs/reference/options#onapierror
+    // 少了 oauth 參數，前台不會顯示錯誤
+    onAPIError: {
+      errorURL: `${process.env.NEXT_URL}/auth/sign-in?oauth=google`,
+    },
     plugins: [
       adminPlugin(),
       twoFactor({
@@ -463,6 +541,13 @@ export const createAuth = (
                   })
                   .onConflictDoNothing();
                 await tx
+                  .insert(schema.organizationQrSecret)
+                  .values({
+                    organizationId: organization.id,
+                    secret: newQrSecret(),
+                  })
+                  .onConflictDoNothing();
+                await tx
                   .insert(schema.attendanceLeaveType)
                   .values(statutoryLeaveTypeSeeds(organization.id))
                   .onConflictDoNothing();
@@ -497,14 +582,11 @@ export const createAuth = (
             assertOrganizationDeletable(target.id),
           beforeCreateOrganization: async ({ organization: data }) => {
             assertValidOrganizationInput(data);
+            assertSlugFormat(data.slug);
             await assertSlugAvailable(data.slug);
 
             return {
-              data: await withStoredImage(
-                imageStorage,
-                'organization',
-                ignorePickupRules(data),
-              ),
+              data: await withStoredImage(imageStorage, 'organization', data),
             };
           },
           beforeUpdateOrganization: async ({ organization: data, member }) => {
@@ -521,6 +603,7 @@ export const createAuth = (
               data.slug !== undefined &&
               data.slug !== current.slug
             ) {
+              assertSlugFormat(data.slug);
               await assertSlugAvailable(data.slug, current.id);
               await authDb()
                 .insert(schema.organizationSlugHistory)
@@ -533,11 +616,7 @@ export const createAuth = (
             }
 
             return {
-              data: await withStoredImage(
-                imageStorage,
-                'organization',
-                ignorePickupRules(data, current),
-              ),
+              data: await withStoredImage(imageStorage, 'organization', data),
             };
           },
           afterUpdateOrganization: async ({
@@ -649,18 +728,6 @@ export const createAuth = (
                 required: false,
                 input: false,
               },
-              pickupLeadMinutes: {
-                type: 'number',
-                required: false,
-              },
-              pickupMaxAdvanceDays: {
-                type: 'number',
-                required: false,
-              },
-              pickupCutoffMinutes: {
-                type: 'number',
-                required: false,
-              },
               dineInTableCount: {
                 type: 'number',
                 required: false,
@@ -716,6 +783,7 @@ export const createAuth = (
         },
         prompt: 'select_account',
       },
+      ...lineProviders(),
     },
     trustedOrigins: [process.env.NEXT_URL!, process.env.NEXT_ADMIN_URL!],
     user: {

@@ -50,7 +50,7 @@ export const orderReview = pgTable(
     index('orderReview_repliedBy_idx').on(table.repliedBy),
     check('order_review_rating_check', sql`${table.rating} BETWEEN 1 AND 5`),
   ],
-);
+).enableRLS();
 
 export type OrderReview = typeof orderReview.$inferSelect;
 
@@ -73,7 +73,7 @@ export const orderReviewItem = pgTable(
     ),
     index('orderReviewItem_orderItemId_idx').on(table.orderItemId),
   ],
-);
+).enableRLS();
 
 export const orderReviewRelations = relations(orderReview, ({ many, one }) => ({
   items: many(orderReviewItem),

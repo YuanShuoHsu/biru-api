@@ -17,6 +17,7 @@ import type { MenuEngineeringReportService } from './menu-engineering-report.ser
 import type { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService, toCsv } from './report-csv.service.js';
 import type { SalesReportService } from './sales-report.service.js';
+import type { StaffMealReportService } from './staff-meal-report.service.js';
 
 const translations = (lang: string) =>
   JSON.parse(
@@ -89,6 +90,7 @@ describe('ReportCsvService', () => {
     getInvoiceDetails: vi.fn(),
     getInvoicePeriodReport: vi.fn(),
   };
+  const staffMealReportService = { getStaffMealReport: vi.fn() };
   const customerReportService = { getCustomerReport: vi.fn() };
   const service = new ReportCsvService(
     breakEvenReportService as unknown as BreakEvenReportService,
@@ -99,6 +101,7 @@ describe('ReportCsvService', () => {
     menuEngineeringReportService as unknown as MenuEngineeringReportService,
     personnelCostReportService as unknown as PersonnelCostReportService,
     salesReportService as unknown as SalesReportService,
+    staffMealReportService as unknown as StaffMealReportService,
   );
   const range = {
     since: '2026-10-01T00:00:00+08:00',
@@ -171,6 +174,26 @@ describe('ReportCsvService', () => {
     );
   });
 
+  it('lists each employee with the meal cost and the part that is not deductible', async () => {
+    const amounts = {
+      meals: 20,
+      drinks: 22,
+      cost: 3100,
+      unpricedServings: 1,
+      nonDeductible: 100,
+    };
+    staffMealReportService.getStaffMealReport.mockResolvedValue({
+      rows: [{ employeeId: 'emp', employeeName: 'Amy', ...amounts }],
+      totals: amounts,
+    });
+
+    await expect(service.staffMeals('org', '2026-10')).resolves.toBe(
+      '\uFEFF員工,免費員工餐,免費飲料,食譜成本,未計成本的份數,不可列為費用\r\n' +
+        'Amy,20,22,3100,1,100\r\n' +
+        '合計,20,22,3100,1,100\r\n',
+    );
+  });
+
   it('labels each menu engineering class and marks unclassified items whose cost is not set', async () => {
     const item = {
       revenue: 300,
@@ -221,7 +244,8 @@ describe('ReportCsvService', () => {
     ).toHaveBeenCalledWith('org', range);
   });
 
-  it('writes one row per invoice and credit note in Taiwan time with labelled document, type and status, then the period totals', async () => {
+  it('writes one row per invoice and credit note in Taiwan time with labelled document, type and status, then the period totals, naming the store only when several share a tax ID', async () => {
+    const store = { id: 'org', name: 'Biru', slug: 'biru' };
     invoicePeriodReportService.getInvoiceDetails.mockResolvedValue([
       {
         kind: 'invoice',
@@ -230,7 +254,8 @@ describe('ReportCsvService', () => {
         allowanceNumber: null,
         type: 'personal',
         customerIdentifier: null,
-        orderNumber: '2',
+        confirmationNumber: 'ORD2',
+        storeName: 'Biru',
         amount: 210,
         tax: null,
         status: 'voided',
@@ -243,7 +268,8 @@ describe('ReportCsvService', () => {
         allowanceNumber: 'A1',
         type: 'company',
         customerIdentifier: '04595257',
-        orderNumber: '3',
+        confirmationNumber: 'ORD3',
+        storeName: 'Biru',
         amount: 300,
         tax: 14,
         status: null,
@@ -257,22 +283,31 @@ describe('ReportCsvService', () => {
       net: { amount: 750, tax: 36 },
     });
 
-    await expect(service.invoices('org', '2026-11')).resolves.toBe(
+    await expect(service.invoices([store], '2026-11')).resolves.toBe(
       '\uFEFF單據,開立時間,發票號碼,折讓單號,發票類型,買方統一編號,訂單編號,含稅金額,稅額,狀態,作廢時間\r\n' +
-        '發票,2026-11-10 10:00:00,AB00000001,,個人,,2,210,,已作廢,2026-11-12 10:00:00\r\n' +
-        '折讓,2026-12-25 10:00:00,AB00000002,A1,公司（打統編）,"=""04595257""",3,300,14,,\r\n' +
+        '發票,2026-11-10 10:00:00,AB00000001,,個人,,ORD2,210,,已作廢,2026-11-12 10:00:00\r\n' +
+        '折讓,2026-12-25 10:00:00,AB00000002,A1,公司（打統編）,"=""04595257""",ORD3,300,14,,\r\n' +
         '開立合計,,,,,,,1260,60,,\r\n' +
         '其中作廢合計,,,,,,,210,10,,\r\n' +
         '折讓合計,,,,,,,300,14,,\r\n' +
         '淨額,,,,,,,750,36,,\r\n',
     );
     expect(invoicePeriodReportService.getInvoiceDetails).toHaveBeenCalledWith(
-      'org',
+      ['org'],
       '2026-11',
     );
     expect(
       invoicePeriodReportService.getInvoicePeriodReport,
-    ).toHaveBeenCalledWith('org', '2026-11');
+    ).toHaveBeenCalledWith([store], '2026-11');
+
+    await expect(
+      service.invoices(
+        [store, { id: 'other', name: 'Other', slug: 'other' }],
+        '2026-11',
+      ),
+    ).resolves.toMatch(
+      /作廢時間,門市\r\n發票,.*,2026-11-12 10:00:00,Biru\r\n折讓,.*,,,Biru\r\n開立合計,.*,1260,60,,,\r\n/,
+    );
   });
 
   it('writes hour rows as hh:00 like the reports page', async () => {
@@ -411,6 +446,7 @@ describe('ReportCsvService', () => {
           spendingRank: 1,
           visits: 2,
           visitsRank: 1,
+          serial: 12,
         },
         {
           userId: 'bob',
@@ -420,6 +456,7 @@ describe('ReportCsvService', () => {
           spendingRank: 2,
           visits: 1,
           visitsRank: 2,
+          serial: null,
         },
       ],
     });
@@ -427,9 +464,9 @@ describe('ReportCsvService', () => {
     await expect(
       service.customers(undefined, { period: '2026-12' }),
     ).resolves.toBe(
-      '\uFEFF顧客姓名,顧客電子信箱,淨消費金額,消費金額名次,來店天數,來店天數名次\r\n' +
-        "'=Amy,amy@example.com,300,1,2,1\r\n" +
-        'Bob,bob@example.com,280.5,2,1,2\r\n',
+      '\uFEFF顧客姓名,顧客電子信箱,淨消費金額,消費金額名次,來店天數,來店天數名次,顧客序號\r\n' +
+        "'=Amy,amy@example.com,300,1,2,1,12\r\n" +
+        'Bob,bob@example.com,280.5,2,1,2,\r\n',
     );
     expect(customerReportService.getCustomerReport).toHaveBeenCalledWith(
       undefined,

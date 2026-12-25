@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayUnique,
@@ -10,8 +11,11 @@ import {
   IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
+
+import { trim } from '../../common/utils/trim.js';
 
 import {
   type WasteReason,
@@ -31,7 +35,8 @@ export class CreateProductWasteDto {
 
   @ApiPropertyOptional({
     type: [String],
-    description: '這幾份加上的客製選項，有食譜的選項每份各展開一次',
+    description:
+      '這幾份加上的客製選項（目錄選項 id，與點餐菜單相同），有食譜的選項每份各展開一次',
   })
   @IsOptional()
   @IsArray()
@@ -47,5 +52,7 @@ export class CreateProductWasteDto {
   @ApiPropertyOptional({ description: '異動原因，自由填寫' })
   @IsOptional()
   @IsString()
+  @Transform(trim)
+  @MaxLength(500)
   note?: string | null;
 }

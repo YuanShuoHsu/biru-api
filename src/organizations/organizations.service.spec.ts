@@ -9,7 +9,11 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
-import { createPGlite } from '../../test/pglite.js';
+import {
+  FakeImageStorageService,
+  storedImageUrl,
+} from '../../test/fake-image-storage.js';
+import { createEmptyPGlite, createPGlite } from '../../test/pglite.js';
 import {
   PICKUP_ADVANCE_DAYS,
   PICKUP_RULES,
@@ -20,6 +24,8 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { OrganizationsService } from './organizations.service.js';
+
+const imageStorageService = new FakeImageStorageService();
 
 describe('OrganizationsService 團隊介紹', () => {
   let client: PGlite;
@@ -35,7 +41,7 @@ describe('OrganizationsService 團隊介紹', () => {
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    service = new OrganizationsService(db);
+    service = new OrganizationsService(db, imageStorageService);
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
@@ -119,6 +125,31 @@ describe('OrganizationsService 團隊介紹', () => {
     }
   });
 
+  it('團隊介紹只帶自家儲存空間與 Google 的頭像', async () => {
+    await service.setMemberShowcase('biru', 'm-amy', true, owner);
+    const imageOf = async (image: string) => {
+      await client.query(`update "user" set image = $1 where id = 'amy'`, [
+        image,
+      ]);
+      return (await service.organizationTeam('biru'))[0].image;
+    };
+
+    try {
+      for (const image of [
+        'https://example.com/amy.png',
+        'data:image/png;base64,AAAA',
+      ])
+        expect(await imageOf(image)).toBeNull();
+      for (const image of [
+        storedImageUrl('user'),
+        'https://lh3.googleusercontent.com/a/amy',
+      ])
+        expect(await imageOf(image)).toBe(image);
+    } finally {
+      await client.exec(`update "user" set image = null where id = 'amy'`);
+    }
+  });
+
   it('停權已過期的成員會出現在團隊介紹，期限未到的不會', async () => {
     await service.setMemberShowcase('biru', 'm-bob', true, bob);
 
@@ -170,26 +201,16 @@ describe('OrganizationsService 團隊介紹', () => {
     }
   });
 
-  it('回應的自取規則一律是全品牌常數，不讀門市欄位', async () => {
-    await client.exec(
-      `update organization set pickup_lead_minutes = 60, pickup_max_advance_days = 30, pickup_cutoff_minutes = 90 where id = 'biru'`,
+  it('回應的自取規則一律是全品牌常數', async () => {
+    expect(await service.organizationBySlug('biru')).toMatchObject(
+      PICKUP_RULES,
     );
-
-    try {
-      expect(await service.organizationBySlug('biru')).toMatchObject(
-        PICKUP_RULES,
-      );
-      expect(
-        (await service.organizations()).find(({ id }) => id === 'biru'),
-      ).toMatchObject(PICKUP_RULES);
-      expect(await service.setMenuSettings('biru', {})).toMatchObject(
-        PICKUP_RULES,
-      );
-    } finally {
-      await client.exec(
-        `update organization set pickup_lead_minutes = 15, pickup_max_advance_days = 7, pickup_cutoff_minutes = 15 where id = 'biru'`,
-      );
-    }
+    expect(
+      (await service.organizations()).find(({ id }) => id === 'biru'),
+    ).toMatchObject(PICKUP_RULES);
+    expect(await service.setMenuSettings('biru', {})).toMatchObject(
+      PICKUP_RULES,
+    );
   });
 
   it('門市列表預設不含停業門市，includeClosed 時全部列出，依建立時間排序', async () => {
@@ -354,7 +375,10 @@ describe('OrganizationsService 轉為真正店主', () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
-    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    service = new OrganizationsService(
+      pglite as unknown as DrizzleDB,
+      imageStorageService,
+    );
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
@@ -502,11 +526,20 @@ describe('OrganizationsService.setClosed', () => {
   let client: PGlite;
   let service: OrganizationsService;
 
-  const openWork = (orders: number, unreconciledOrders: number) => ({
+  const openWork = (
+    orders: number,
+    unreconciledOrders: number,
+    reservations = 0,
+  ) => ({
     response: {
       code: 'organizationHasOpenWork',
       message: expect.stringContaining(
-        JSON.stringify({ orders, unreconciledOrders, tickets: 0 }),
+        JSON.stringify({
+          orders,
+          unreconciledOrders,
+          tickets: 0,
+          reservations,
+        }),
       ),
     },
     status: 409,
@@ -516,7 +549,10 @@ describe('OrganizationsService.setClosed', () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
-    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    service = new OrganizationsService(
+      pglite as unknown as DrizzleDB,
+      imageStorageService,
+    );
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
@@ -583,6 +619,25 @@ describe('OrganizationsService.setClosed', () => {
     });
   });
 
+  it('還沒開始的訂位會擋下停業，已結束或已取消的不擋', async () => {
+    await client.exec(`
+      insert into "user" (id, name, first_name, email) values ('amy', 'Amy', 'Amy', 'amy@example.com');
+      insert into reservation (id, organization_id, user_id, service_date, start_at, end_at, party_size, status, cancel_reason, cancelled_at) values
+        ('upcoming', 'biru', 'amy', current_date, now() + interval '1 hour', now() + interval '3 hours', 2, 'booked', null, null),
+        ('ended', 'biru', 'amy', current_date, now() - interval '3 hours', now() - interval '1 hour', 2, 'booked', null, null),
+        ('cancelled', 'biru', 'amy', current_date, now() + interval '1 hour', now() + interval '3 hours', 2, 'cancelled', 'customer', now());
+    `);
+
+    await expect(service.setClosed('biru', true)).rejects.toMatchObject(
+      openWork(0, 0, 1),
+    );
+
+    await client.exec(`delete from reservation where id = 'upcoming'`);
+    await expect(service.setClosed('biru', true)).resolves.toMatchObject({
+      closedAt: expect.any(Date),
+    });
+  });
+
   it('已停業的門市再停業一次，保留原本的停業時間', async () => {
     const { closedAt } = await service.setClosed('biru', true);
     await insertOrder('processing', 'OrderProcessing');
@@ -614,7 +669,7 @@ describe('OrganizationsService.upcomingSpecialHours', () => {
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    service = new OrganizationsService(db);
+    service = new OrganizationsService(db, imageStorageService);
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', '2026-01-01', 'TW', '桃園市', '大園區', '中正東路一段'),
@@ -764,13 +819,16 @@ describe('OrganizationsService 經營型態', () => {
     );
     await writeFile(journalPath, JSON.stringify(journal));
 
-    client = createPGlite();
+    client = createEmptyPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: migrationsBefore });
     await insertOrganization('existing');
     await migrate(pglite, { migrationsFolder: './drizzle' });
     await insertOrganization('created');
-    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    service = new OrganizationsService(
+      pglite as unknown as DrizzleDB,
+      imageStorageService,
+    );
   }, 120_000);
 
   afterAll(async () => {
@@ -828,7 +886,10 @@ describe('OrganizationsService Wi-Fi', () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
-    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    service = new OrganizationsService(
+      pglite as unknown as DrizzleDB,
+      imageStorageService,
+    );
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
@@ -890,7 +951,10 @@ describe('OrganizationsService 目錄開關', () => {
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
         ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
     `);
-    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    service = new OrganizationsService(
+      pglite as unknown as DrizzleDB,
+      imageStorageService,
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -949,7 +1013,10 @@ describe('OrganizationsService Google 評論連結', () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
-    service = new OrganizationsService(pglite as unknown as DrizzleDB);
+    service = new OrganizationsService(
+      pglite as unknown as DrizzleDB,
+      imageStorageService,
+    );
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),

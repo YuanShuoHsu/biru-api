@@ -36,6 +36,7 @@ import {
   EquipmentMaintenanceDueQueryDto,
   EquipmentMaintenanceDueResponseDto,
   EquipmentMaintenanceTaskResponseDto,
+  EquipmentPaginationQueryDto,
   EquipmentQueryDto,
   EquipmentResponseDto,
   UpdateEquipmentDto,
@@ -55,7 +56,7 @@ export class EquipmentController {
   @ApiOperation({ summary: '查詢門市設備與其保養項目' })
   findAll(
     @OrganizationId() organizationId: string,
-    @Query() query: EquipmentQueryDto,
+    @Query() query: EquipmentPaginationQueryDto,
   ): Promise<EquipmentListResponseDto> {
     return this.equipmentService.findAll(organizationId, query);
   }
@@ -211,6 +212,28 @@ export class EquipmentController {
       taskId,
       session.user.id,
       dto,
+    );
+  }
+
+  @Delete(':equipmentId/tasks/:taskId/logs/:logId')
+  @HttpCode(204)
+  @Roles({ equipment: ['update'] }, 'organizationSlug')
+  @Audit('equipmentMaintenanceLog', { param: 'logId' })
+  @ApiNoContentResponse()
+  @ApiOperation({
+    summary: '刪除登記錯的保養紀錄（無法還原），下次保養時間依剩下的紀錄重算',
+  })
+  removeLog(
+    @OrganizationId() organizationId: string,
+    @Param('equipmentId') equipmentId: string,
+    @Param('taskId') taskId: string,
+    @Param('logId') logId: string,
+  ): Promise<void> {
+    return this.equipmentService.removeLog(
+      organizationId,
+      equipmentId,
+      taskId,
+      logId,
     );
   }
 }

@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs';
 
 import { PGlite } from '@electric-sql/pglite';
 import { NotFoundException } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
 import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import {
@@ -16,7 +16,6 @@ import {
   supplier,
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
@@ -61,9 +60,7 @@ describe('食材報價歷史', () => {
       db,
       { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
       history,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
   }, 60_000);
 
@@ -101,7 +98,7 @@ describe('食材報價歷史', () => {
   it('沒有報價的食材不記', async () => {
     const created = await ingredients.create(
       ORG,
-      { name: { 'zh-TW': '水' }, unitCode: 'MLT' },
+      { name: { 'zh-TW': '水' }, unitCode: 'GRM' },
       'amy',
     );
 
@@ -114,12 +111,12 @@ describe('食材報價歷史', () => {
       name: { 'zh-TW': '糖漿' },
       organizationId: ORG,
       recipeYieldQuantity: '1000',
-      recipeYieldUnitCode: 'MLT',
+      recipeYieldUnitCode: 'GRM',
     });
 
     const created = await ingredients.create(
       ORG,
-      { name: { 'zh-TW': '糖漿' }, unitCode: 'MLT', recipeId: 'syrup' },
+      { name: { 'zh-TW': '糖漿' }, unitCode: 'GRM', recipeId: 'syrup' },
       'amy',
     );
 

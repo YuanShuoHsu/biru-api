@@ -39,7 +39,7 @@ describe('EventsGateway prepEstimateUpdated', () => {
       Promise.resolve(ids.filter((id) => id !== 'fake')),
     );
     const emit = vi.fn();
-    const to = vi.fn(() => ({ emit }));
+    const to = vi.fn((_room: string) => ({ emit }));
     const gateway = new EventsGateway(
       {} as AuthService<Auth>,
       {} as PublicMenusService,
@@ -59,7 +59,7 @@ describe('EventsGateway prepEstimateUpdated', () => {
       to,
     } as unknown as Namespace;
 
-    return { emit, estimate, findByOrganizationId, gateway };
+    return { emit, estimate, findByOrganizationId, gateway, to };
   };
 
   const statusUpdated = (gateway: EventsGateway, organizationId = 'org') =>
@@ -97,6 +97,15 @@ describe('EventsGateway prepEstimateUpdated', () => {
     });
     await nextTick();
     expect(findByOrganizationId).toHaveBeenCalledOnce();
+  });
+
+  it('預約單開始製作時通知公開取餐看板', () => {
+    const { emit, gateway, to } = setup([]);
+
+    gateway.handleOrderFired({ orderId: 'o1', organizationId: 'org' });
+
+    expect(to.mock.calls).toEqual([['public-orders-board:org']]);
+    expect(emit).toHaveBeenCalledWith('orderBoardUpdated');
   });
 
   it('沒有訂閱者的店不重算', async () => {
@@ -288,6 +297,22 @@ describe('EventsGateway protected rooms', () => {
     expect(receivedBy('a')).toEqual([['waitlistUpdated']]);
   });
 
+  it('訂位有變動時推給開著訂位頁的店員', async () => {
+    const { connect, gateway, receivedBy } = setup([
+      { id: 'staff', memberRole: 'member' },
+    ]);
+    connect('a', 'reservations:org', 'staff');
+
+    gateway.handleReservationUpdated({
+      change: 'booked',
+      organizationId: 'org',
+      reservationId: 'r1',
+    });
+    await nextTick();
+
+    expect(receivedBy('a')).toEqual([['reservationsUpdated']]);
+  });
+
   it('不是成員的平台管理員照常收到', async () => {
     const { connect, gateway, receivedBy } = setup([
       { id: 'platform', role: 'admin' },
@@ -380,6 +405,7 @@ describe('EventsGateway protected rooms', () => {
     ],
     ['leaveWaitlist', { organizationId: 'org' }, 'waitlist:org'],
     ['leavePublicWaitlist', { organizationId: 'org' }, 'public-waitlist:org'],
+    ['leaveReservations', { organizationId: 'org' }, 'reservations:org'],
     ['leaveInventory', { organizationId: 'org' }, 'inventory:org'],
   ] as const)('%s 離開 room', async (handler, body, room) => {
     const { gateway } = setup([]);
@@ -508,8 +534,10 @@ describe('EventsGateway room joins', () => {
     ['Order', { orderId: 'o1' }, 'order:o1'],
     ['OrdersBoard', { organizationId: 'org' }, 'orders-board:org'],
     ['Waitlist', { organizationId: 'org' }, 'waitlist:org'],
+    ['Reservations', { organizationId: 'org' }, 'reservations:org'],
     ['Inventory', { organizationId: 'org' }, 'inventory:org'],
     ['Tablet', tabletJoin, 'tablet:t1'],
+    ['MemberBarcode', { userId: 'staff' }, 'member-barcode:staff'],
   ] as const;
 
   const authorize = ({ canRead, session }: ReturnType<typeof setup>) => {
@@ -601,7 +629,7 @@ describe('EventsGateway room joins', () => {
   });
 
   const storeJoins = joins.filter(
-    ([name]) => name !== 'Order' && name !== 'Tablet',
+    ([name]) => !['Order', 'Tablet', 'MemberBarcode'].includes(name),
   );
 
   const forbidden = {
@@ -740,6 +768,38 @@ describe('EventsGateway room joins', () => {
     expect(socketsLeave).toHaveBeenCalledWith('tablet:t1');
   });
 
+  it.each([
+    ['沒登入', null],
+    ['其他會員', { user: { id: 'other' } }],
+  ])('%s不能加入會員條碼的 room', async (_, session) => {
+    const context = setup();
+    context.session.resolve(session as never);
+
+    await expect(
+      context.send('joinMemberBarcode', { userId: 'staff' }),
+    ).rejects.toMatchObject(forbidden);
+    expect(context.rooms.has('member-barcode:staff')).toBe(false);
+  });
+
+  it('條碼使用後只通知該會員的 room', () => {
+    const context = setup();
+    const emit = vi.fn();
+    const to = vi.fn(() => ({ emit }));
+    context.gateway.server = { to } as unknown as Namespace;
+
+    context.gateway.handleMemberBarcodeUsed({
+      nonce: 'nonce',
+      organizationName: 'Biru',
+      userId: 'staff',
+    });
+
+    expect(to).toHaveBeenCalledExactlyOnceWith('member-barcode:staff');
+    expect(emit).toHaveBeenCalledExactlyOnceWith('memberBarcodeUsed', {
+      nonce: 'nonce',
+      organizationName: 'Biru',
+    });
+  });
+
   it('離開後再加入時以最後的 join 為準', async () => {
     const context = setup();
 
@@ -852,7 +912,7 @@ describe('EventsGateway room joins', () => {
       expect(context.rooms.has('order:o1')).toBe(true);
       expect(context.canReadOrderById).toHaveBeenCalledWith(
         'o1',
-        { id: 'staff' },
+        { id: 'staff', role: undefined, hasTwoFactorSession: true },
         null,
       );
     },

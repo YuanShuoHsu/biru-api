@@ -38,6 +38,7 @@ import {
   PurchaseOrderListResponseDto,
   PurchaseOrderQueryDto,
   PurchaseOrderResponseDto,
+  SubmitPurchaseOrderDto,
   UpdatePurchaseOrderDto,
 } from './dto/purchase-order.dto.js';
 import { purchaseOrderPdfName } from './purchase-order-pdf.service.js';
@@ -58,7 +59,7 @@ export class PurchaseOrdersController {
   @Get()
   @Roles({ purchasing: ['read'] }, 'organizationSlug')
   @ApiOkResponse({ type: PurchaseOrderListResponseDto })
-  @ApiOperation({ summary: '查詢採購單列表，新的在前' })
+  @ApiOperation({ summary: '查詢採購單列表，預設新的在前' })
   findAll(
     @OrganizationId() organizationId: string,
     @Query() query: PurchaseOrderQueryDto,
@@ -154,11 +155,13 @@ export class PurchaseOrdersController {
   submit(
     @OrganizationId() organizationId: string,
     @Param('purchaseOrderId') purchaseOrderId: string,
+    @Body() dto: SubmitPurchaseOrderDto,
   ): Promise<PurchaseOrderResponseDto> {
     return this.purchaseOrdersService.transition(
       organizationId,
       purchaseOrderId,
       'submit',
+      dto.expectedUpdatedAt,
     );
   }
 

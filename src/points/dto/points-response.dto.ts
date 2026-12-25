@@ -19,13 +19,15 @@ export class PointsCouponDto extends CustomerCouponDto {
 
 class PointTransactionDto {
   @ApiProperty() id: string;
-  @ApiPropertyOptional({ description: 'earn 來源訂單的取餐編號' })
+  @ApiPropertyOptional({ description: 'earn 來源訂單的訂單編號' })
   confirmationNumber?: string | null;
   @ApiPropertyOptional({ description: 'redeem 兌換的優惠券代碼' })
   couponCode?: string | null;
   @ApiProperty() createdAt: Date;
   @ApiPropertyOptional() expiresAt?: Date | null;
-  @ApiPropertyOptional({ description: 'earn 來源訂單編號' })
+  @ApiPropertyOptional({
+    description: 'earn 來源訂單的取餐號碼，每天從 1 重編',
+  })
   orderNumber?: string | null;
   @ApiPropertyOptional({ description: '交易發生店家；redeem 屬品牌層為 null' })
   organizationName?: string | null;
@@ -33,6 +35,10 @@ class PointTransactionDto {
     description: 'earn 為正；redeem、revoke 為負；adjust 正負皆可',
   })
   points: number;
+  @ApiProperty({
+    description: '排行榜或里程碑獎勵的發放與收回；type 為 adjust，不是門市調整',
+  })
+  isReward: boolean;
   @ApiProperty({ enum: pointTransactionTypeEnum.enumValues })
   type: PointTransactionType;
 }
@@ -41,8 +47,19 @@ export class OrganizationPointTransactionDto {
   @ApiProperty() id: string;
   @ApiProperty() createdAt: Date;
   @ApiPropertyOptional() expiresAt: Date | null;
+  @ApiProperty({
+    description: '排行榜或里程碑獎勵的發放與收回；type 為 adjust，沒有操作者',
+  })
+  isReward: boolean;
   @ApiPropertyOptional() orderId: string | null;
-  @ApiPropertyOptional() orderNumber: string | null;
+  @ApiPropertyOptional({
+    description: '訂單編號',
+    nullable: true,
+    type: String,
+  })
+  confirmationNumber: string | null;
+  @ApiPropertyOptional({ description: '取餐號碼，每天從 1 重編' })
+  orderNumber: string | null;
   @ApiPropertyOptional({ description: 'adjust 的調整原因' })
   note: string | null;
   @ApiProperty({ description: 'earn 為正、revoke 為負，adjust 正負皆可' })

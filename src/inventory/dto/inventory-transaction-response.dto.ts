@@ -1,6 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { UNIT_FACTORS } from '../../common/constants/units.js';
+import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
+import type { LocalizedText } from '../../db/schema/enums.js';
 import {
+  type UnitCode,
   type WasteReason,
   wasteReasonEnum,
 } from '../../db/schema/inventory.js';
@@ -47,7 +51,14 @@ export class InventoryTransactionResponseDto {
   @ApiPropertyOptional({ nullable: true, type: String })
   receiptId: string | null;
   @ApiPropertyOptional() orderId: string | null;
-  @ApiPropertyOptional() orderNumber: string | null;
+  @ApiPropertyOptional({
+    description: '訂單編號',
+    nullable: true,
+    type: String,
+  })
+  confirmationNumber: string | null;
+  @ApiPropertyOptional({ description: '取餐號碼，每天從 1 重編' })
+  orderNumber: string | null;
   @ApiPropertyOptional() note: string | null;
   @ApiProperty({
     description: '新增食材時填的期初庫存；庫存報表把它算進期初，不算調整',
@@ -59,8 +70,34 @@ export class InventoryTransactionResponseDto {
     type: String,
   })
   createdBy: string | null;
+  @ApiPropertyOptional({
+    description: '只有食材的庫存進出會回傳；沒有操作者或帳號已刪除時為 null',
+    nullable: true,
+    type: String,
+  })
+  createdByName?: string | null;
+  @ApiPropertyOptional({
+    description: '只有食材的庫存進出會回傳；沒有操作者或帳號已刪除時為 null',
+    nullable: true,
+    type: String,
+  })
+  createdByEmail?: string | null;
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
+}
+
+export class IngredientShortfallDto {
+  @ApiProperty() id: string;
+  @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
+  @ApiProperty({ enum: Object.keys(UNIT_FACTORS), enumName: 'UnitCode' })
+  unitCode: UnitCode;
+  @ApiProperty({ description: '這次操作中帳上不夠扣的量（基準單位）' })
+  shortfall: string;
+}
+
+export class InventoryTransactionWithShortfallsResponseDto extends InventoryTransactionResponseDto {
+  @ApiProperty({ type: [IngredientShortfallDto] })
+  shortfalls: IngredientShortfallDto[];
 }
 
 export class InventoryTransactionListResponseDto {

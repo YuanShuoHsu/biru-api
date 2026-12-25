@@ -1,5 +1,5 @@
 import { APIError } from 'better-auth/api';
-import { sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 
 import * as schema from '../db/schema/index.js';
 
@@ -28,11 +28,64 @@ const findSoleOwnerIds = async (userIds: string[]) => {
   return new Set(rows.map(({ id }) => id));
 };
 
+const findUnusedPrepaidTicketHolderIds = async (userIds: string[]) => {
+  if (!userIds.length) return new Set<string>();
+
+  const { order, prepaidPurchase, prepaidTicket } = schema;
+  const rows = await authDb()
+    .selectDistinct({ userId: order.userId })
+    .from(prepaidPurchase)
+    .innerJoin(order, eq(order.id, prepaidPurchase.orderId))
+    .leftJoin(
+      prepaidTicket,
+      and(
+        eq(prepaidTicket.orderId, prepaidPurchase.orderId),
+        eq(prepaidTicket.status, 'unused'),
+      ),
+    )
+    .where(
+      and(
+        inArray(order.userId, userIds),
+        isNotNull(order.paymentDate),
+        or(
+          and(
+            isNull(prepaidPurchase.issuedAt),
+            isNull(prepaidPurchase.refundId),
+          ),
+          isNotNull(prepaidTicket.id),
+        ),
+      ),
+    );
+
+  return new Set(rows.flatMap(({ userId }) => userId ?? []));
+};
+
+const findUnpaidPrepaidBuyerIds = async (userIds: string[]) => {
+  if (!userIds.length) return new Set<string>();
+
+  const { order } = schema;
+  const rows = await authDb()
+    .selectDistinct({ userId: order.userId })
+    .from(order)
+    .where(
+      and(
+        inArray(order.userId, userIds),
+        isNotNull(order.prepaidPlanId),
+        eq(order.orderStatus, 'OrderPaymentDue'),
+      ),
+    );
+
+  return new Set(rows.flatMap(({ userId }) => userId ?? []));
+};
+
 export const assertUserDeletable = async (userId: string) => {
-  const [blockedIds, soleOwnerIds] = await Promise.all([
-    findBlockedIds('user', [userId]),
-    findSoleOwnerIds([userId]),
-  ]);
+  const [blockedIds, soleOwnerIds, unpaidBuyerIds, ticketHolderIds] =
+    await Promise.all([
+      findBlockedIds('user', [userId]),
+      findSoleOwnerIds([userId]),
+      findUnpaidPrepaidBuyerIds([userId]),
+      findUnusedPrepaidTicketHolderIds([userId]),
+    ]);
 
   if (blockedIds.size)
     throw new APIError('CONFLICT', {
@@ -45,16 +98,37 @@ export const assertUserDeletable = async (userId: string) => {
       message: 'The user is the only owner of an organization',
       code: 'USER_IS_SOLE_ORGANIZATION_OWNER',
     });
+
+  if (unpaidBuyerIds.size)
+    throw new APIError('CONFLICT', {
+      message: 'The user has a prepaid order waiting for payment',
+      code: 'USER_HAS_UNPAID_PREPAID_ORDER',
+    });
+
+  if (ticketHolderIds.size)
+    throw new APIError('CONFLICT', {
+      message: 'The user still has unused prepaid tickets',
+      code: 'USER_HAS_UNUSED_PREPAID_TICKETS',
+    });
 };
 
 export const getDeletableUserIds = async (userIds: string[]) => {
-  const [blockedIds, soleOwnerIds] = await Promise.all([
-    findBlockedIds('user', userIds),
-    findSoleOwnerIds(userIds),
-  ]);
+  const [blockedIds, soleOwnerIds, unpaidBuyerIds, ticketHolderIds] =
+    await Promise.all([
+      findBlockedIds('user', userIds),
+      findSoleOwnerIds(userIds),
+      findUnpaidPrepaidBuyerIds(userIds),
+      findUnusedPrepaidTicketHolderIds(userIds),
+    ]);
 
   return new Set(
-    userIds.filter((id) => !blockedIds.has(id) && !soleOwnerIds.has(id)),
+    userIds.filter(
+      (id) =>
+        !blockedIds.has(id) &&
+        !soleOwnerIds.has(id) &&
+        !unpaidBuyerIds.has(id) &&
+        !ticketHolderIds.has(id),
+    ),
   );
 };
 

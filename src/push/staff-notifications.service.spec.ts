@@ -14,6 +14,7 @@ import { printer } from '../db/schema/printers.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { EventsGateway } from '../events/events.gateway.js';
 import { PrintersService } from '../printers/printers.service.js';
+import type { AdminReservationsService } from '../reservations/admin-reservations.service.js';
 
 import type { NotificationsService } from './notifications.service.js';
 import { StaffNotificationsService } from './staff-notifications.service.js';
@@ -70,14 +71,17 @@ describe('StaffNotificationsService', () => {
       );
   };
 
-  const insertOrder = (id: string, paidMinutesAgo: number, at = OPEN_AT) =>
+  const claimTablesInUse = vi.fn();
+
+  const insertOrder = (id: string, firedMinutesAgo: number, at = OPEN_AT) =>
     db.insert(order).values({
       customer: { name: '客人' },
+      firedAt: new Date(at.getTime() - firedMinutesAgo * MINUTE),
       id,
       mode: 'counter',
       orderNumber: id,
       orderStatus: 'OrderProcessing',
-      paymentDate: new Date(at.getTime() - paidMinutesAgo * MINUTE),
+      paymentDate: new Date(at.getTime() - firedMinutesAgo * MINUTE),
       paymentMethod: 'Cash',
       sellerId: ORG,
       subtotal: '100',
@@ -103,9 +107,6 @@ describe('StaffNotificationsService', () => {
          ('m-ben', '${ORG}', 'ben', 'member', now()),
          ('m-cat', '${ORG}', 'cat', 'member', now()),
          ('m-banned', '${ORG}', 'banned', 'admin', now());
-       insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}'), ('cake', 'menu', '{"zh-TW":"蛋糕"}');
-       insert into offer (id, menu_item_id, price, delivery_lead_time_minutes, created_at) values ('latte-offer', 'latte', 100, null, now()), ('cake-offer', 'cake', 80, 40, now());
        insert into attendance_employee (id, organization_id, user_id, hired_at) values
          ('amy', '${ORG}', 'amy', now() - interval '1 year'),
          ('ben', '${ORG}', 'ben', now() - interval '1 year'),
@@ -122,6 +123,7 @@ describe('StaffNotificationsService', () => {
           getOrThrow: () => 'https://api.example.com',
         } as unknown as ConfigService,
       ),
+      { claimTablesInUse } as unknown as AdminReservationsService,
     );
   }, 120_000);
 
@@ -196,8 +198,50 @@ describe('StaffNotificationsService', () => {
     });
   });
 
+  it('訂位桌還有其他客人時推給在班的店員，寫明時間與桌號', async () => {
+    await punch('amy', ['clockIn']);
+    claimTablesInUse.mockResolvedValue([
+      {
+        id: 'r1',
+        organizationId: ORG,
+        startAt: new Date('2027-01-15T12:00:00+08:00'),
+        tableNumbers: [1, 2],
+      },
+    ]);
+
+    await expect(service.notifyReservedTablesInUse()).resolves.toBe(1);
+    expect(pushToAdminUsers).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Array),
+      expect.objectContaining({
+        args: { organizationName: '碧露', tableNumbers: '1＋2', time: '12:00' },
+        path: '/reservations?organization=biru',
+        tag: 'reservation-table-in-use:r1',
+      }),
+    );
+  });
+
+  it('印過的預約小單失效時，請在班的店員收掉原桌的牌子', async () => {
+    await punch('amy', ['clockIn']);
+
+    await service.onReservationSlipVoided({
+      organizationId: ORG,
+      reservationId: 'r1',
+      startAt: new Date('2027-01-15T12:00:00+08:00'),
+      tableNumbers: [3],
+    });
+
+    expect(pushToAdminUsers).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Array),
+      expect.objectContaining({
+        args: { organizationName: '碧露', tableNumbers: '3', time: '12:00' },
+        path: '/reservations?organization=biru',
+        tag: 'reservation-slip-voided:r1',
+      }),
+    );
+  });
+
   describe('notifyUnattendedOrders', () => {
-    it('付款超過 60 秒、15 分鐘內且仍在製作中的訂單只推一次', async () => {
+    it('開始製作超過 60 秒、15 分鐘內且仍在製作中的訂單只推一次', async () => {
       await insertOrder('fresh', 0.5);
       await insertOrder('due', 2);
       await insertOrder('stale', 20);
@@ -228,66 +272,60 @@ describe('StaffNotificationsService', () => {
       await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(1);
     });
 
-    const pickupAfterPayment = (id: string, minutes: number) =>
-      db
+    it('預約單付款後先不推，開始製作超過 60 秒才推', async () => {
+      await insertOrder('scheduled', 0);
+      await db
         .update(order)
         .set({
-          pickupTime: new Date(OPEN_AT.getTime() + (minutes - 2) * MINUTE),
+          firedAt: null,
+          mode: 'pickup',
+          paymentDate: new Date(OPEN_AT.getTime() - 300 * MINUTE),
+          pickupTime: new Date(OPEN_AT.getTime() + 15 * MINUTE),
         })
-        .where(eq(order.id, id));
+        .where(eq(order.id, 'scheduled'));
 
-    it('門市準備時間加一個時段內取餐的自取單照推，遠期的預約單不推', async () => {
-      await insertOrder('asap', 2);
-      await insertOrder('scheduled', 2);
-      await pickupAfterPayment('asap', 30);
-      await pickupAfterPayment('scheduled', 31);
+      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(0);
 
-      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(1);
+      await db
+        .update(order)
+        .set({ firedAt: OPEN_AT })
+        .where(eq(order.id, 'scheduled'));
+
+      await expect(
+        service.notifyUnattendedOrders(
+          new Date(OPEN_AT.getTime() + 0.5 * MINUTE),
+        ),
+      ).resolves.toBe(0);
+      await expect(
+        service.notifyUnattendedOrders(new Date(OPEN_AT.getTime() + MINUTE)),
+      ).resolves.toBe(1);
       expect(pushedTo().map(({ tag }) => tag)).toEqual([
-        'order-unattended:asap',
+        'order-unattended:scheduled',
       ]);
     });
 
-    it('門市準備時間拉長時，選最早時段的自取單仍會推', async () => {
-      await client.query(
-        `update organization set pickup_lead_minutes = 30 where id = $1`,
-        [ORG],
-      );
-      await insertOrder('asap', 2);
-      await insertOrder('scheduled', 2);
-      await pickupAfterPayment('asap', 45);
-      await pickupAfterPayment('scheduled', 46);
+    it('在班員工都沒收到推播時改推 owner、admin', async () => {
+      await insertOrder('o1', 2);
+      await punch('amy', ['clockIn']);
+      pushToAdminUsers.mockResolvedValueOnce(false);
 
-      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(1);
-      expect(pushedTo().map(({ tag }) => tag)).toEqual([
-        'order-unattended:asap',
+      await service.notifyUnattendedOrders(OPEN_AT);
+
+      expect(pushedTo()).toEqual([
+        { tag: 'order-unattended:o1', userIds: ['amy'] },
+        { tag: 'order-unattended:o1', userIds: ['admin', 'owner'] },
       ]);
-      await client.query(
-        `update organization set pickup_lead_minutes = 15 where id = $1`,
-        [ORG],
-      );
     });
 
-    it('品項或加購品的準備時間拉長時，選最早時段的自取單仍會推', async () => {
-      await insertOrder('item', 2);
-      await insertOrder('addOn', 2);
-      await insertOrder('scheduled', 2);
-      await client.query(
-        `insert into order_item (id, order_id, menu_item_id, menu_item_name, unit_price, order_quantity, add_ons) values
-           ('item-1', 'item', 'cake', '蛋糕', 100, 1, null),
-           ('addOn-1', 'addOn', 'latte', '拿鐵', 100, 1, '[{"menuItemId":"cake","menuItemName":"蛋糕","unitPrice":"80","modifiers":[]}]'),
-           ('scheduled-1', 'scheduled', 'cake', '蛋糕', 100, 1, null)`,
-      );
-      await pickupAfterPayment('item', 55);
-      await pickupAfterPayment('addOn', 55);
-      await pickupAfterPayment('scheduled', 56);
+    it('沒人在班而 owner、admin 也沒收到時，不對同一批人再推一次', async () => {
+      await insertOrder('o1', 2);
+      pushToAdminUsers.mockResolvedValueOnce(false);
 
-      await expect(service.notifyUnattendedOrders(OPEN_AT)).resolves.toBe(2);
-      expect(
-        pushedTo()
-          .map(({ tag }) => tag)
-          .toSorted(),
-      ).toEqual(['order-unattended:addOn', 'order-unattended:item']);
+      await service.notifyUnattendedOrders(OPEN_AT);
+
+      expect(pushedTo()).toEqual([
+        { tag: 'order-unattended:o1', userIds: ['admin', 'owner'] },
+      ]);
     });
 
     it('一筆推播失敗不影響其他訂單', async () => {
@@ -327,6 +365,7 @@ describe('StaffNotificationsService', () => {
   });
 
   describe('notifyOfflinePrinters', () => {
+    const OFFLINE_SINCE = new Date('2026-12-01T00:00:00Z');
     const insertPrinter = (lastSeenAt: Date | null) =>
       db.insert(printer).values({
         digestHa1: 'ha1',
@@ -338,7 +377,7 @@ describe('StaffNotificationsService', () => {
       });
 
     it('營業時間內離線的發票機只推一次，恢復上線後重置', async () => {
-      await insertPrinter(null);
+      await insertPrinter(OFFLINE_SINCE);
 
       await expect(service.notifyOfflinePrinters(OPEN_AT)).resolves.toBe(1);
       await expect(service.notifyOfflinePrinters(OPEN_AT)).resolves.toBe(0);
@@ -367,8 +406,15 @@ describe('StaffNotificationsService', () => {
       await expect(service.notifyOfflinePrinters(OPEN_AT)).resolves.toBe(1);
     });
 
-    it('營業時間外不推，也不記為已通知', async () => {
+    it('剛設定或重設、還沒連過線的發票機不推', async () => {
       await insertPrinter(null);
+
+      await expect(service.notifyOfflinePrinters(OPEN_AT)).resolves.toBe(0);
+      expect(pushToAdminUsers).not.toHaveBeenCalled();
+    });
+
+    it('營業時間外不推，也不記為已通知', async () => {
+      await insertPrinter(OFFLINE_SINCE);
 
       await expect(service.notifyOfflinePrinters(CLOSED_AT)).resolves.toBe(0);
       expect(pushToAdminUsers).not.toHaveBeenCalled();
@@ -377,7 +423,7 @@ describe('StaffNotificationsService', () => {
     });
 
     it('開店 15 分鐘內不推，也不記為已通知，之後才推', async () => {
-      await insertPrinter(null);
+      await insertPrinter(OFFLINE_SINCE);
 
       await expect(
         service.notifyOfflinePrinters(new Date('2026-12-15T23:14:00Z')),
@@ -392,7 +438,7 @@ describe('StaffNotificationsService', () => {
 
     it('推給在班員工', async () => {
       await punch('amy', ['clockIn']);
-      await insertPrinter(null);
+      await insertPrinter(OFFLINE_SINCE);
 
       await service.notifyOfflinePrinters(OPEN_AT);
 
@@ -422,6 +468,25 @@ describe('StaffNotificationsService', () => {
       );
     });
 
+    it('連結用訂單編號查，不用每天重編的取餐號碼', async () => {
+      await insertOrder('o1', 2);
+      await client.exec(
+        `update "order" set confirmation_number = 'ORD123' where id = 'o1'`,
+      );
+
+      await service.onStatusUpdated({
+        orderId: 'o1',
+        orderStatus: 'OrderProblem',
+        organizationId: ORG,
+        direction: 'cancel',
+      });
+
+      expect(pushToAdminUsers.mock.calls[0][1]).toMatchObject({
+        args: { orderNumber: 'o1' },
+        path: '/orders/list?organization=biru&quickFilterValue=ORD123',
+      });
+    });
+
     it('其他狀態不推', async () => {
       await insertOrder('o1', 2);
 
@@ -433,6 +498,133 @@ describe('StaffNotificationsService', () => {
       });
 
       expect(pushToAdminUsers).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('onLowStockReached', () => {
+    const milk = { id: 'milk', name: { en: 'Milk', 'zh-TW': '牛奶' } };
+    const beans = { id: 'beans', name: { 'zh-TW': '咖啡豆' } };
+
+    it('食材帳上變負數時推給在班員工，只列變負數的食材', async () => {
+      await punch('amy', ['clockIn']);
+
+      await service.onLowStockReached({
+        organizationId: ORG,
+        ingredients: [
+          { ...milk, oversold: true },
+          { id: 'sugar', name: { 'zh-TW': '砂糖' } },
+          { ...beans, oversold: true },
+        ],
+      });
+
+      expect(pushedTo()).toEqual([
+        {
+          tag: expect.stringMatching(/^ingredient-oversold:/),
+          userIds: ['amy'],
+        },
+      ]);
+      const [, message] = pushToAdminUsers.mock.calls[0];
+      expect(message.path).toBe('/inventory/ingredients?organization=biru');
+      expect(message.localizedArgs?.('zh-TW')).toEqual({
+        ingredients: '牛奶和咖啡豆',
+      });
+      expect(message.localizedArgs?.('en')).toEqual({
+        ingredients: 'Milk and 咖啡豆',
+      });
+    });
+
+    it('沒有 inventory:read 的角色即使在班也不推，改推 owner、admin', async () => {
+      await punch('amy', ['clockIn']);
+      vi.mocked(permissions.isAuthorized).mockImplementation(
+        (role, action) =>
+          !(role === 'member' && 'inventory' in action) &&
+          actualIsAuthorized(role, action),
+      );
+
+      await service.onLowStockReached({
+        organizationId: ORG,
+        ingredients: [{ ...milk, oversold: true }],
+      });
+
+      expect(pushedTo()).toEqual([
+        {
+          tag: expect.stringMatching(/^ingredient-oversold:/),
+          userIds: ['admin', 'owner'],
+        },
+      ]);
+    });
+
+    it('同一食材再次變負數時不取代前一則推播', async () => {
+      const event = {
+        organizationId: ORG,
+        ingredients: [{ ...milk, oversold: true }],
+      };
+      await service.onLowStockReached(event);
+      await service.onLowStockReached(event);
+
+      const [first, second] = pushedTo();
+      expect(first.tag).not.toBe(second.tag);
+    });
+
+    it('只是低於低庫存門檻時不推', async () => {
+      await service.onLowStockReached({
+        organizationId: ORG,
+        ingredients: [milk],
+      });
+
+      expect(pushToAdminUsers).not.toHaveBeenCalled();
+    });
+  });
+
+  it('同一張訂單的全品牌與門市里程碑合成一則，推給當班與主管', async () => {
+    pushToAdminUsers.mockResolvedValue(true);
+    await insertOrder('A7', 1);
+    const reached = {
+      kind: 'reached' as const,
+      orderId: 'A7',
+      sellerId: ORG,
+      serial: 100,
+    };
+
+    await service.onCustomerMilestone({
+      notices: [
+        { ...reached, organizationId: null },
+        { ...reached, organizationId: ORG },
+      ],
+    });
+
+    expect(pushToAdminUsers).toHaveBeenCalledTimes(1);
+    const [userIds, message] = pushToAdminUsers.mock.calls[0];
+    expect(userIds).toEqual(expect.arrayContaining(['admin', 'owner']));
+    expect(message).toMatchObject({
+      args: { orderNumber: 'A7', organizationName: '碧露', serial: '100' },
+      tag: 'customer-milestone-reached:A7:100',
+      title: 'push.staff_customer_milestone_reached.title',
+    });
+    expect(message.localizedArgs?.('zh-TW')).toEqual({
+      scopes: '全品牌和碧露',
+    });
+  });
+
+  it('快到全品牌里程碑時提醒每間營業中的門市', async () => {
+    pushToAdminUsers.mockResolvedValue(true);
+
+    await service.onCustomerMilestone({
+      notices: [
+        {
+          kind: 'approaching',
+          organizationId: null,
+          remaining: 10,
+          serial: 100,
+        },
+      ],
+    });
+
+    expect(pushedTo().map(({ tag }) => tag)).toEqual([
+      `customer-milestone-approaching:${ORG}:100`,
+    ]);
+    expect(pushToAdminUsers.mock.calls[0][1]).toMatchObject({
+      args: { remaining: '10', serial: '100' },
     });
   });
 });

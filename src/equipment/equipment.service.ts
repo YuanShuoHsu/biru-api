@@ -7,9 +7,12 @@ import {
   count,
   desc,
   eq,
+  exists,
   getTableColumns,
+  ilike,
   inArray,
   lt,
+  lte,
   notInArray,
   or,
   sql,
@@ -17,6 +20,11 @@ import {
 } from 'drizzle-orm';
 
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
+import {
+  buildQuickFilterCondition,
+  escapeLike,
+  localTimeText,
+} from '../common/utils/data-grid-filters.js';
 import {
   isForeignKeyViolation,
   pgConstraint,
@@ -45,6 +53,7 @@ import type {
   EquipmentMaintenanceDueQueryDto,
   EquipmentMaintenanceDueResponseDto,
   EquipmentMaintenanceTaskResponseDto,
+  EquipmentPaginationQueryDto,
   EquipmentQueryDto,
   EquipmentResponseDto,
   UpdateEquipmentDto,
@@ -88,16 +97,49 @@ export class EquipmentService {
 
   async findAll(
     organizationId: string,
-    { limit = 10, offset = 0 }: EquipmentQueryDto = {},
+    {
+      limit = 10,
+      offset = 0,
+      quickFilterValue,
+    }: EquipmentPaginationQueryDto = {},
+    now = new Date(),
   ): Promise<EquipmentListResponseDto> {
-    const where = eq(equipment.organizationId, organizationId);
+    const where = and(
+      eq(equipment.organizationId, organizationId),
+      buildQuickFilterCondition({
+        fieldMap: {},
+        quickFilterEnums: undefined,
+        quickFilterValue,
+        textConditions: (value) =>
+          [
+            equipment.name,
+            equipment.brand,
+            equipment.model,
+            sql`to_char(${equipment.purchasedOn}, 'YYYY/MM/DD')`,
+            equipment.note,
+            localTimeText(equipment.createdAt),
+            localTimeText(equipment.updatedAt),
+          ].map((column) => ilike(column, `%${escapeLike(value)}%`)),
+      }),
+    );
+    const hasOverdueTask = exists(
+      this.db
+        .select({ id: equipmentMaintenanceTask.id })
+        .from(equipmentMaintenanceTask)
+        .where(
+          and(
+            eq(equipmentMaintenanceTask.equipmentId, equipment.id),
+            or(lte(dueAtSql(), utcTimestampParam(now)), servingsReachedSql()),
+          ),
+        ),
+    );
 
     const [rows, [{ total }]] = await Promise.all([
       this.db
         .select()
         .from(equipment)
         .where(where)
-        .orderBy(asc(equipment.name), asc(equipment.id))
+        .orderBy(desc(hasOverdueTask), asc(equipment.name), asc(equipment.id))
         .limit(limit)
         .offset(offset),
       this.db.select({ total: count() }).from(equipment).where(where),
@@ -344,7 +386,7 @@ export class EquipmentService {
     { limit = 10, offset = 0 }: EquipmentQueryDto = {},
   ): Promise<EquipmentMaintenanceLogListResponseDto> {
     await this.findEquipment(organizationId, equipmentId);
-    await this.findTask(equipmentId, taskId);
+    await this.assertTask(equipmentId, taskId);
 
     const where = eq(equipmentMaintenanceLog.taskId, taskId);
 
@@ -374,7 +416,7 @@ export class EquipmentService {
     { performedAt, note }: CreateEquipmentMaintenanceLogDto,
   ): Promise<EquipmentMaintenanceLogResponseDto> {
     await this.findEquipment(organizationId, equipmentId);
-    await this.findTask(equipmentId, taskId);
+    await this.assertTask(equipmentId, taskId);
 
     const now = new Date();
     const performed = performedAt ? new Date(performedAt) : now;
@@ -403,6 +445,27 @@ export class EquipmentService {
     );
 
     return row;
+  }
+
+  async removeLog(
+    organizationId: string,
+    equipmentId: string,
+    taskId: string,
+    id: string,
+  ): Promise<void> {
+    await this.findEquipment(organizationId, equipmentId);
+    await this.assertTask(equipmentId, taskId);
+
+    const deleted = await this.db
+      .delete(equipmentMaintenanceLog)
+      .where(
+        and(
+          eq(equipmentMaintenanceLog.taskId, taskId),
+          eq(equipmentMaintenanceLog.id, id),
+        ),
+      )
+      .returning({ id: equipmentMaintenanceLog.id });
+    if (!deleted.length) throw notFoundError('equipmentMaintenanceLogNotFound');
   }
 
   private assertIntervals({
@@ -488,6 +551,14 @@ export class EquipmentService {
     if (!row) throw notFoundError('equipmentMaintenanceTaskNotFound');
 
     return row;
+  }
+
+  private async assertTask(equipmentId: string, taskId: string) {
+    const [row] = await this.db
+      .select({ id: equipmentMaintenanceTask.id })
+      .from(equipmentMaintenanceTask)
+      .where(this.ownTask(equipmentId, taskId));
+    if (!row) throw notFoundError('equipmentMaintenanceTaskNotFound');
   }
 
   private async selectTasks(

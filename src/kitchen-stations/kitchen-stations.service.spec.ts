@@ -1,17 +1,12 @@
 import type { PGlite } from '@electric-sql/pglite';
-import type { ConfigService } from '@nestjs/config';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
-import type { I18nService } from 'nestjs-i18n';
 
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import type { I18nTranslations } from '../generated/i18n.generated.js';
-import { OrderTicketService } from '../orders/order-ticket.service.js';
-import { PrintersService } from '../printers/printers.service.js';
 
 import { KitchenStationsService } from './kitchen-stations.service.js';
 
@@ -30,20 +25,7 @@ describe('KitchenStationsService（PGlite）', () => {
     client = createPGlite();
     const db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new KitchenStationsService(
-      db as unknown as DrizzleDB,
-      new OrderTicketService(
-        db as unknown as DrizzleDB,
-        { emit: vi.fn() } as unknown as EventEmitter2,
-        { t: (key: string) => key } as unknown as I18nService<I18nTranslations>,
-        new PrintersService(
-          db as unknown as DrizzleDB,
-          {
-            getOrThrow: () => 'http://api.test',
-          } as unknown as ConfigService,
-        ),
-      ),
-    );
+    service = new KitchenStationsService(db as unknown as DrizzleDB);
     deletedRecords = new DeletedRecordsService(
       db as unknown as DrizzleDB,
       {} as never,
@@ -51,6 +33,7 @@ describe('KitchenStationsService（PGlite）', () => {
       {} as never,
       {} as never,
       { emit: vi.fn() } as unknown as EventEmitter2,
+      {} as never,
       {} as never,
       {} as never,
     );
@@ -62,7 +45,7 @@ describe('KitchenStationsService（PGlite）', () => {
 
   beforeEach(async () => {
     await client.exec(`
-      truncate printer, organization, deleted_record cascade;
+      truncate organization, deleted_record cascade;
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
         ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
@@ -137,8 +120,10 @@ describe('KitchenStationsService（PGlite）', () => {
     const station = await service.create('org', '甜點');
     await client.exec(`
       insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-      insert into menu_section (id, menu_id, name, kitchen_station_id) values ('food', 'menu', '{"zh-TW":"餐點"}', '${station.id}');
-      insert into menu_item (id, menu_id, menu_section_id, name, kitchen_station_id) values ('cake', 'menu', 'food', '{"zh-TW":"蛋糕"}', '${station.id}');
+      insert into catalog_section (id, name) values ('food', '{"zh-TW":"餐點"}');
+      insert into menu_section (id, menu_id, catalog_section_id, kitchen_station_id) values ('food', 'menu', 'food', '${station.id}');
+      insert into catalog_item (id, catalog_section_id, name) values ('cake', 'food', '{"zh-TW":"蛋糕"}');
+      insert into menu_item (id, menu_id, catalog_item_id, kitchen_station_id) values ('cake', 'menu', 'cake', '${station.id}');
     `);
 
     await service.remove('org', station.id);
@@ -155,49 +140,6 @@ describe('KitchenStationsService（PGlite）', () => {
       `select record_id from deleted_record where table_name = 'kitchen_station'`,
     );
     expect(captured.rows).toEqual([{ record_id: station.id }]);
-  });
-
-  it('刪除時比照移除工作單印表機：印表機一併刪除、預設改派、工作單取消或交給店員確認', async () => {
-    await client.exec(`
-      insert into kitchen_station (id, organization_id, name, sort_order) values ('bar', 'org', '吧台', 0), ('kitchen', 'org', '廚房', 1);
-      insert into printer (id, organization_id, purpose, name, username, digest_ha1, is_default, kitchen_station_id) values
-        ('bar', 'org', 'orderTicket', '吧台', 'biru-bar', 'ha1', true, 'bar'),
-        ('kitchen', 'org', 'orderTicket', '廚房', 'biru-kitchen', 'ha1', false, 'kitchen'),
-        ('invoice', 'org', 'invoice', null, 'biru-invoice', 'ha1', false, null);
-      insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-      insert into menu_section (id, menu_id, name, kitchen_station_id, order_ticket_printer_id) values ('drinks', 'menu', '{"zh-TW":"飲品"}', 'bar', 'bar');
-      insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, order_status)
-        values ('o1', '{"name":"王小明"}', 'counter', '1', 'Cash', 'org', 100, 'OrderDelivered');
-      insert into order_ticket_job (id, order_id, printer_id, organization_id, kind, copy, order_item_ids, status) values
-        ('queued', 'o1', 'bar', 'org', 'order', 'original', '{}', 'queued'),
-        ('sent', 'o1', 'bar', 'org', 'order', 'original', '{}', 'sent');
-    `);
-
-    await service.remove('org', 'bar');
-
-    await expect(names('org')).resolves.toEqual([
-      { name: '廚房', sortOrder: 1 },
-    ]);
-    const printers = await client.query(
-      `select id, is_default from printer order by id`,
-    );
-    expect(printers.rows).toEqual([
-      { id: 'invoice', is_default: false },
-      { id: 'kitchen', is_default: true },
-    ]);
-    const section = await client.query(
-      `select kitchen_station_id, order_ticket_printer_id from menu_section`,
-    );
-    expect(section.rows).toEqual([
-      { kitchen_station_id: null, order_ticket_printer_id: null },
-    ]);
-    const jobs = await client.query(
-      `select id, printer_id, status from order_ticket_job order by id`,
-    );
-    expect(jobs.rows).toEqual([
-      { id: 'queued', printer_id: null, status: 'cancelled' },
-      { id: 'sent', printer_id: null, status: 'unknown' },
-    ]);
   });
 
   it('刪除的工作站可由能管理門市設定的成員還原', async () => {
@@ -227,5 +169,60 @@ describe('KitchenStationsService（PGlite）', () => {
     await expect(service.findAll('org')).resolves.toMatchObject([
       { id: station.id, name: '甜點' },
     ]);
+  });
+
+  it('還原時接回仍未指定工作站的分類與品項，不蓋掉後來改選的，異動紀錄不含引用', async () => {
+    const station = await service.create('org', '甜點');
+    const bar = await service.create('org', '吧台');
+    await client.exec(`
+      insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
+      insert into catalog_section (id, name) values ('food', '{"zh-TW":"餐點"}');
+      insert into menu_section (id, menu_id, catalog_section_id, kitchen_station_id) values ('food', 'menu', 'food', '${station.id}');
+      insert into catalog_item (id, catalog_section_id, name) values
+        ('cake', 'food', '{"zh-TW":"蛋糕"}'),
+        ('cookie', 'food', '{"zh-TW":"餅乾"}'),
+        ('gone', 'food', '{"zh-TW":"布丁"}'),
+        ('unassigned', 'food', '{"zh-TW":"麵包"}');
+      insert into menu_item (id, menu_id, catalog_item_id, kitchen_station_id) values
+        ('cake', 'menu', 'cake', '${station.id}'),
+        ('cookie', 'menu', 'cookie', '${station.id}'),
+        ('gone', 'menu', 'gone', '${station.id}'),
+        ('unassigned', 'menu', 'unassigned', null);
+    `);
+
+    await service.remove('org', station.id);
+    await client.exec(`
+      update menu_item set kitchen_station_id = '${bar.id}' where id = 'cookie';
+      delete from menu_item where id = 'gone';
+    `);
+    const {
+      rows: [{ batch_id: batchId }],
+    } = await client.query<{ batch_id: number }>(
+      `select batch_id from deleted_record where record_id = $1`,
+      [station.id],
+    );
+    await deletedRecords.restore([batchId], {
+      id: 'admin',
+      name: 'admin',
+      email: 'admin@example.com',
+    });
+
+    const linked = await client.query(
+      `select id, kitchen_station_id from menu_section union all select id, kitchen_station_id from menu_item order by id`,
+    );
+    expect(linked.rows).toEqual([
+      { id: 'cake', kitchen_station_id: station.id },
+      { id: 'cookie', kitchen_station_id: bar.id },
+      { id: 'food', kitchen_station_id: station.id },
+      { id: 'unassigned', kitchen_station_id: null },
+    ]);
+    const {
+      rows: [{ changes }],
+    } = await client.query<{ changes: Record<string, unknown> }>(
+      `select changes from audit_log where resource_id = $1`,
+      [station.id],
+    );
+    expect(changes).toHaveProperty('name');
+    expect(JSON.stringify(changes)).not.toMatch(/references|cake/i);
   });
 });

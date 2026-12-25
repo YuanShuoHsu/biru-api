@@ -5,9 +5,11 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   StreamableFile,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   ApiOkResponse,
@@ -19,6 +21,8 @@ import {
 
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
+import type { Auth } from '../auth/index.js';
+import { IdsDto } from '../common/dto/ids.dto.js';
 import { clientIp } from '../common/trusted-proxy.js';
 import {
   OrganizationMember,
@@ -60,6 +64,8 @@ import {
   CreateAttendanceShiftsDto,
   UpdateAttendanceShiftDto,
 } from './dto/create-attendance-shifts.dto.js';
+import { AttendanceBatchResponseDto } from './dto/review-attendance-request.dto.js';
+import { SetMealSignatureDto } from './dto/set-meal-signature.dto.js';
 import { StaffBenefitsResponseDto } from './dto/staff-benefits-response.dto.js';
 import { StaffBenefitsService } from './staff-benefits.service.js';
 
@@ -107,6 +113,23 @@ export class AttendanceShiftsController {
     @Session() session: UserSession,
   ): Promise<StaffBenefitsResponseDto> {
     return this.staffBenefitsService.today(actor(req, session));
+  }
+
+  @Put('me/meal-signature')
+  @OrganizationMember('organizationSlug')
+  @ApiOperation({ summary: '同意或撤回以電子方式簽署就食名單' })
+  setMyMealSignature(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession<Auth>,
+    @Body() dto: SetMealSignatureDto,
+  ): Promise<StaffBenefitsResponseDto> {
+    // 平台管理員模擬登入時不能代替本人同意
+    if (session.session.impersonatedBy) throw new ForbiddenException();
+
+    return this.staffBenefitsService.setMealSignature(
+      actor(req, session),
+      dto.agreed,
+    );
   }
 
   @Get('shifts')
@@ -250,6 +273,21 @@ export class AttendanceShiftsController {
     @Body() dto: CopyAttendanceWeekDto,
   ): Promise<AttendanceCopyWeekResponseDto> {
     return this.attendanceShiftsService.copyWeek(actor(req, session), dto);
+  }
+
+  @Patch('shifts/cancel')
+  @Roles({ shift: ['update'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '批次取消班別',
+    description:
+      '逐筆取消，無法取消的班次（已有打卡或申請、已開始、薪資單已發布等）會跳過並附上原因。',
+  })
+  cancelShifts(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Body() { ids }: IdsDto,
+  ): Promise<AttendanceBatchResponseDto> {
+    return this.attendanceShiftsService.cancelShifts(actor(req, session), ids);
   }
 
   @Patch('shifts/:id')

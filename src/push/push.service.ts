@@ -2,14 +2,13 @@ import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, eq, inArray, isNull, lt, notExists, or, sql } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { toLanguage } from '../common/utils/language.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
-import { ORDER_ENDED_STATUSES, order } from '../db/schema/orders.js';
+import { order } from '../db/schema/orders.js';
 import { pushSubscription, pushSubscriptionTarget } from '../db/schema/push.js';
 import {
   WAITLIST_ENDED_STATUSES,
@@ -17,7 +16,8 @@ import {
 } from '../db/schema/waitlist.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
-import { OrdersService } from '../orders/orders.service.js';
+import { isEndedOrder } from '../orders/guest-personal-data.js';
+import { OrdersService, type OrderViewer } from '../orders/orders.service.js';
 import { isProblemAwaitingRecheck } from '../orders/problem-recheck.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
 
@@ -27,8 +27,6 @@ import type {
 } from './dto/push-subscription.dto.js';
 
 const ENDED_REOPEN_GRACE_MS = 24 * 60 * 60 * 1000;
-
-type PushViewer = Pick<UserSession['user'], 'id' | 'role'>;
 
 @Injectable()
 export class PushService {
@@ -49,7 +47,7 @@ export class PushService {
       organizationSlug,
       waitlistTicketId,
     }: CreatePushSubscriptionDto,
-    viewer: PushViewer | null,
+    viewer: OrderViewer | null,
   ): Promise<void> {
     if (!viewer && (app === 'admin' || (!orderId && !waitlistTicketId)))
       throw accessForbiddenError();
@@ -122,7 +120,7 @@ export class PushService {
               .from(order)
               .where(
                 and(
-                  inArray(order.orderStatus, [...ORDER_ENDED_STATUSES]),
+                  isEndedOrder(new Date(now)),
                   lt(order.updatedAt, settled),
                   sql`NOT (${isProblemAwaitingRecheck(now)})`,
                 ),

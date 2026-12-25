@@ -4,14 +4,13 @@ import { and, asc, desc, eq, gte, inArray, lt } from 'drizzle-orm';
 
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
-import { notBanned } from '../common/utils/users.js';
+import { findStoreMembers } from '../common/utils/users.js';
 import {
   ingredient,
   ingredientPriceHistory,
   supplier,
 } from '../db/schema/inventory.js';
-import { member, organization } from '../db/schema/organizations.js';
-import { user } from '../db/schema/users.js';
+import { member } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { MailsService } from '../mails/mails.service.js';
 import { localize } from '../menus/menus-public.service.js';
@@ -24,7 +23,7 @@ import {
   unitPriceChangeRate,
   unitPriceOfQuote,
 } from './ingredient-price-history.service.js';
-import { lowStockSql } from './low-stock.js';
+import { inOpenStore, lowStockSql } from './low-stock.js';
 
 const INGREDIENTS_PAGE = '/inventory/ingredients';
 
@@ -66,36 +65,22 @@ export class InventoryNotificationsService {
         })
         .from(ingredient)
         .leftJoin(supplier, eq(supplier.id, ingredient.supplierId))
-        .where(lowStockSql)
+        .where(and(lowStockSql, inOpenStore(this.db)))
         .orderBy(asc(supplier.name), asc(ingredient.sortOrder)),
       findExpiringIngredients(this.db, now),
     ]);
-    const organizationIds = new Set(
-      [...lowStock, ...expiringToday, ...expired].map(
-        ({ organizationId }) => organizationId,
-      ),
+    const organizationIds = [...lowStock, ...expiringToday, ...expired].map(
+      ({ organizationId }) => organizationId,
     );
-    if (!organizationIds.size) return 0;
+    if (!organizationIds.length) return 0;
 
-    const recipients = await this.db
-      .select({
-        organizationId: member.organizationId,
-        email: user.email,
-        lang: user.lang,
-        storeName: organization.name,
-        storeSlug: organization.slug,
-      })
-      .from(member)
-      .innerJoin(user, eq(user.id, member.userId))
-      .innerJoin(organization, eq(organization.id, member.organizationId))
-      .where(
-        and(
-          inArray(member.organizationId, [...organizationIds]),
-          inArray(member.role, ['owner', 'admin']),
-          eq(member.joinedAsPlatformAdmin, false),
-          notBanned(now),
-        ),
-      );
+    const recipients = await findStoreMembers(
+      this.db,
+      organizationIds,
+      now,
+      inArray(member.role, ['owner', 'admin']),
+      eq(member.joinedAsPlatformAdmin, false),
+    );
 
     let notified = 0;
     for (const recipient of recipients) {
@@ -199,28 +184,12 @@ export class InventoryNotificationsService {
       );
     if (!changes.length) return 0;
 
-    const recipients = await this.db
-      .select({
-        organizationId: member.organizationId,
-        email: user.email,
-        lang: user.lang,
-        storeName: organization.name,
-        storeSlug: organization.slug,
-        currency: organization.currency,
-      })
-      .from(member)
-      .innerJoin(user, eq(user.id, member.userId))
-      .innerJoin(organization, eq(organization.id, member.organizationId))
-      .where(
-        and(
-          inArray(
-            member.organizationId,
-            changes.map(({ organizationId }) => organizationId),
-          ),
-          eq(member.role, 'owner'),
-          notBanned(now),
-        ),
-      );
+    const recipients = await findStoreMembers(
+      this.db,
+      changes.map(({ organizationId }) => organizationId),
+      now,
+      eq(member.role, 'owner'),
+    );
 
     let notified = 0;
     for (const recipient of recipients) {

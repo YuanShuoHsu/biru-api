@@ -11,6 +11,7 @@ import { and, eq } from 'drizzle-orm';
 import { I18nContext, I18nService } from 'nestjs-i18n';
 import type { NodemailerError } from 'nodemailer';
 import type { AttendanceNotificationKind } from '../attendance/attendance-notification.events.js';
+import { FOOD_HYGIENE_NOTICE_DAYS } from '../attendance/food-hygiene-status.js';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import {
@@ -18,22 +19,42 @@ import {
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
 import { isLanguage, pickLanguage } from '../common/utils/language.js';
+import { mailSender } from '../common/utils/mail-sender.js';
+import { currencyFormat } from '../common/utils/money.js';
 import { notBanned } from '../common/utils/users.js';
+import {
+  customerRewardLines,
+  customerRewardPath,
+  type CustomerRewardNotice,
+} from '../customer-rewards/customer-reward-text.js';
+import type { HygieneTrainingMissedYear } from '../db/schema/attendance.js';
 import { type Language } from '../db/schema/enums.js';
+import type { EcpayAttemptRefundReason } from '../db/schema/ecpay-payment-attempts.js';
 import type { UnitCode } from '../db/schema/inventory.js';
+import type { MemberTier } from '../db/schema/member-tiers.js';
+import type { PaymentMethod } from '../db/schema/orders.js';
+import type { RefundChannel, RefundScope } from '../db/schema/refunds.js';
 import {
   memberRoleEnum,
   organization,
   type MemberRole,
 } from '../db/schema/organizations.js';
+import type { ReservationCancelReason } from '../db/schema/reservations.js';
 import { user, type User } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   MAINTENANCE_REMINDER_DAYS,
   servingsReached,
 } from '../equipment/maintenance-due.js';
-import { I18nTranslations } from '../generated/i18n.generated.js';
+import type {
+  I18nPath,
+  I18nTranslations,
+} from '../generated/i18n.generated.js';
+import { getRefundChannel } from '../orders/order-transitions.js';
+import type { PayrollDataIssue } from '../payroll/payroll-rules.service.js';
+import { AMOUNT_PER_POINT } from '../points/point-rate.js';
 import type { InvoicePeriodReportResponseDto } from '../reports/dto/invoice-period-report.dto.js';
+import { GROUP_PARTY_SIZE } from '../reservations/reservation-rules.js';
 import { UAParser } from 'ua-parser-js';
 
 import { SendTestEmailDto } from './dto/send-test-email.dto.js';
@@ -174,6 +195,8 @@ type MaintenanceDueLine = {
   servingsSinceLast: number | null;
 };
 
+type FoodHygieneLine = { name: string; email: string };
+
 type AccountMailRecipient = Pick<User, 'email' | 'name'> &
   Partial<Pick<User, 'lang'>>;
 
@@ -181,6 +204,7 @@ const ACCOUNT_MAIL_SUBJECTS = {
   'after-email-verification': 'mail.after_email_verification.subject',
   'on-existing-user-sign-up': 'mail.on_existing_user_sign_up.subject',
   'on-password-reset': 'mail.on_password_reset.subject',
+  'on-two-factor-reset': 'mail.on_two_factor_reset.subject',
   'send-change-email-confirmation':
     'mail.send_change_email_confirmation.subject',
   'send-delete-account-verification':
@@ -191,6 +215,30 @@ const ACCOUNT_MAIL_SUBJECTS = {
 } as const;
 
 type AccountMailTemplate = keyof typeof ACCOUNT_MAIL_SUBJECTS;
+
+// https://better-auth.com/docs/concepts/users-accounts#change-email
+const isEmailChangeToken = (token: string | null | undefined): boolean => {
+  const payload = token?.split('.')[1];
+  if (!payload) return false;
+
+  try {
+    const { requestType } = JSON.parse(
+      Buffer.from(payload, 'base64url').toString(),
+    ) as { requestType?: string };
+
+    return requestType === 'change-email-verification';
+  } catch {
+    return false;
+  }
+};
+
+const NOTIFICATION_REASONS: Record<
+  string,
+  'revocation_reason' | 'swap_reason' | undefined
+> = {
+  revocation_requested: 'revocation_reason',
+  swap_requested: 'swap_reason',
+};
 
 @Injectable()
 export class MailsService {
@@ -207,7 +255,7 @@ export class MailsService {
   }
 
   private get supportUrl(): string {
-    return `mailto:${this.configService.get<string>('MAIL_USER')}`;
+    return `mailto:${mailSender(this.configService)}`;
   }
 
   private languageFor(
@@ -326,6 +374,199 @@ export class MailsService {
     return true;
   }
 
+  public async sendMemberTierChanged(
+    member: Pick<User, 'email' | 'lang'>,
+    {
+      expiresAt,
+      fromTier,
+      gifts,
+      kind,
+      toTier,
+    }: {
+      expiresAt: Date;
+      fromTier: MemberTier;
+      gifts: { count: number; expiresAt: Date } | null;
+      kind: 'expired' | 'refund' | 'upgraded';
+      toTier: MemberTier;
+    },
+  ): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(member.lang);
+    const baseUrl = this.configService.get<string>('NEXT_URL');
+    const options = { lang };
+    const dateFormat = new Intl.DateTimeFormat(lang, {
+      dateStyle: 'medium',
+      timeZone: PLATFORM_TIMEZONE,
+    });
+    const translate = {
+      args: {
+        date: dateFormat.format(expiresAt),
+        fromTier: this.i18n.t(`common.memberTiers.${fromTier}`, options),
+        giftCount: gifts?.count,
+        // 到期當下即失效，寫最後可用的那天
+        giftDate:
+          gifts && dateFormat.format(new Date(gifts.expiresAt.getTime() - 1)),
+        productName,
+        toTier: this.i18n.t(`common.memberTiers.${toTier}`, options),
+      },
+      lang,
+    };
+
+    await this.sendOrThrow({
+      to: member.email,
+      subject: this.i18n.t(
+        `mail.member_tier_changed.${kind}.subject`,
+        translate,
+      ),
+      template: 'member-tier-changed',
+      context: {
+        action: this.i18n.t('mail.member_tier_changed.action', options),
+        gift:
+          kind === 'refund' || (kind === 'upgraded' && gifts)
+            ? this.i18n.t(`mail.member_tier_changed.${kind}.gift`, translate)
+            : null,
+        home_url: `${baseUrl}/${lang}`,
+        i18nLang: lang,
+        intro: this.i18n.t(`mail.member_tier_changed.${kind}.intro`, translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.member_tier_changed.salutation',
+          translate,
+        ),
+        title: this.i18n.t(`mail.member_tier_changed.${kind}.title`, options),
+        trouble_hint: this.i18n.t(
+          'mail.member_tier_changed.trouble_hint',
+          options,
+        ),
+        url: `${baseUrl}/${lang}/auth/points/transactions`,
+        valid_until:
+          toTier === 'starter'
+            ? null
+            : this.i18n.t('mail.member_tier_changed.valid_until', translate),
+      },
+    });
+  }
+
+  public async sendCustomerReward(
+    member: Pick<User, 'email' | 'lang'>,
+    kind: 'issued' | 'revoked',
+    rewards: CustomerRewardNotice[],
+  ): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(member.lang);
+    const home_url = `${this.configService.get<string>('NEXT_URL')}/${lang}`;
+    const options = { lang };
+    const translate = { args: { productName }, lang };
+
+    await this.sendOrThrow({
+      to: member.email,
+      subject: this.i18n.t(`mail.customer_reward.${kind}.subject`, options),
+      template: 'customer-reward',
+      context: {
+        action: this.i18n.t('mail.customer_reward.action', options),
+        home_url,
+        i18nLang: lang,
+        intro: this.i18n.t(`mail.customer_reward.${kind}.intro`, translate),
+        productName,
+        rewards: customerRewardLines(this.i18n, rewards, lang),
+        salutation: this.i18n.t('mail.customer_reward.salutation', translate),
+        title: this.i18n.t(`mail.customer_reward.${kind}.title`, options),
+        trouble_hint: this.i18n.t('mail.customer_reward.trouble_hint', options),
+        url: `${home_url}${customerRewardPath(rewards)}`,
+      },
+    });
+  }
+
+  public async sendMemberTierRetentionReminder({
+    expiresAt,
+    points,
+    tier,
+    userId,
+  }: {
+    expiresAt: Date;
+    points: number;
+    tier: MemberTier;
+    userId: string;
+  }): Promise<boolean> {
+    return this.sendMarketingMail(userId, (lang) => {
+      const translate = {
+        args: {
+          amount: new Intl.NumberFormat(lang, {
+            style: 'currency',
+            currency: 'TWD',
+            maximumFractionDigits: 0,
+          }).format(points * AMOUNT_PER_POINT),
+          date: new Intl.DateTimeFormat(lang, {
+            dateStyle: 'medium',
+            timeZone: PLATFORM_TIMEZONE,
+          }).format(expiresAt),
+          points: new Intl.NumberFormat(lang).format(points),
+          tier: this.i18n.t(`common.memberTiers.${tier}`, { lang }),
+        },
+        lang,
+      };
+
+      return {
+        action: this.i18n.t('mail.member_tier_retention.action', translate),
+        intro: this.i18n.t('mail.member_tier_retention.intro', translate),
+        path: '/auth/points/transactions',
+        subject: this.i18n.t('mail.member_tier_retention.subject', translate),
+        title: this.i18n.t('mail.member_tier_retention.title', translate),
+      };
+    });
+  }
+
+  // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20
+  private async sendMarketingMail(
+    userId: string,
+    contentFor: (
+      lang: Language,
+    ) => Record<'action' | 'intro' | 'path' | 'subject' | 'title', string>,
+  ): Promise<boolean> {
+    const member = await this.db.query.user.findFirst({
+      columns: { email: true, lang: true },
+      where: and(
+        eq(user.id, userId),
+        eq(user.emailSubscribed, true),
+        eq(user.emailVerified, true),
+        notBanned(new Date()),
+      ),
+    });
+    if (!member) return false;
+
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(member.lang);
+    const home_url = `${this.configService.get<string>('NEXT_URL')}/${lang}`;
+    const options = { lang };
+    const { path, subject, ...content } = contentFor(lang);
+
+    await this.sendOrThrow({
+      to: member.email,
+      subject,
+      template: 'marketing',
+      context: {
+        ...content,
+        home_url,
+        i18nLang: lang,
+        productName,
+        salutation: this.i18n.t('mail.marketing.salutation', {
+          args: { productName },
+          lang,
+        }),
+        trouble_hint: this.i18n.t('mail.marketing.trouble_hint', options),
+        unsubscribe: this.i18n.t('mail.marketing.unsubscribe', options),
+        unsubscribe_hint: this.i18n.t(
+          'mail.marketing.unsubscribe_hint',
+          options,
+        ),
+        unsubscribe_url: `${home_url}/auth/settings`,
+        url: `${home_url}${path}`,
+      },
+    });
+
+    return true;
+  }
+
   public async sendNameRejected(
     member: Pick<User, 'email' | 'lang'>,
   ): Promise<void> {
@@ -359,6 +600,12 @@ export class MailsService {
     { user }: { user: AccountMailRecipient },
     request?: Request,
   ): Promise<void> {
+    if (
+      request &&
+      isEmailChangeToken(new URL(request.url).searchParams.get('token'))
+    )
+      return;
+
     await this.sendAccountMail(
       'after-email-verification',
       user,
@@ -388,6 +635,19 @@ export class MailsService {
       user,
       request,
       (home_url) => ({ sign_in_url: `${home_url}/auth/sign-in` }),
+    );
+  }
+
+  public async onTwoFactorReset({
+    user,
+  }: {
+    user: AccountMailRecipient;
+  }): Promise<void> {
+    await this.sendAccountMail(
+      'on-two-factor-reset',
+      user,
+      undefined,
+      (home_url) => ({ url: `${home_url}/auth/settings` }),
     );
   }
 
@@ -583,6 +843,12 @@ export class MailsService {
     }: { user: AccountMailRecipient; url: string; token: string },
     request?: Request,
   ): Promise<void> {
+    if (isEmailChangeToken(token))
+      return this.sendChangeEmailConfirmation(
+        { user, newEmail: user.email, url, token },
+        request,
+      );
+
     await this.sendAccountMail(
       'send-verification-email',
       user,
@@ -608,10 +874,19 @@ export class MailsService {
     reviewerName = '',
     startsAt,
     endsAt,
+    offered,
     status = 'approved',
   }: {
     recipient: { email: string; lang: Language };
-    direction: 'submitted' | 'reviewed';
+    direction:
+      | 'submitted'
+      | 'reviewed'
+      | 'revocation_requested'
+      | 'revocation_approved'
+      | 'revocation_rejected'
+      | 'swap_requested'
+      | 'release_approved'
+      | 'release_filled';
     kind: AttendanceNotificationKind;
     employeeName: string;
     organizationName: string;
@@ -620,20 +895,25 @@ export class MailsService {
     reviewerName?: string;
     startsAt: Date;
     endsAt: Date;
+    offered?: { startsAt: Date; endsAt: Date };
     status?: 'approved' | 'rejected';
   }): Promise<void> {
     const productName = PRODUCT_NAME;
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
     const options = { lang };
+    const periodFormat = new Intl.DateTimeFormat(lang, {
+      dateStyle: 'medium',
+      hourCycle: 'h23',
+      timeStyle: 'short',
+      timeZone: PLATFORM_TIMEZONE,
+    });
     const args = {
       employeeName,
       organizationName,
-      period: new Intl.DateTimeFormat(lang, {
-        dateStyle: 'medium',
-        hourCycle: 'h23',
-        timeStyle: 'short',
-        timeZone: PLATFORM_TIMEZONE,
-      }).formatRange(startsAt, endsAt),
+      period: periodFormat.formatRange(startsAt, endsAt),
+      offeredPeriod: offered
+        ? periodFormat.formatRange(offered.startsAt, offered.endsAt)
+        : '',
       productName,
       requestName: this.i18n.t(
         `mail.attendance_notification.kinds.${kind}`,
@@ -668,10 +948,10 @@ export class MailsService {
         productName,
         reason:
           reason &&
-          this.i18n.t('mail.attendance_notification.reason', {
-            args: { reason },
-            lang,
-          }),
+          this.i18n.t(
+            `mail.attendance_notification.${NOTIFICATION_REASONS[direction] ?? 'reason'}`,
+            { args: { reason }, lang },
+          ),
         salutation: this.i18n.t(
           'mail.attendance_notification.salutation',
           translate,
@@ -800,6 +1080,400 @@ export class MailsService {
           'mail.attendance_notification.trouble_hint',
           options,
         ),
+        url,
+      },
+    });
+  }
+
+  public async sendShiftsPublished({
+    announcement = 'shifts_published',
+    recipient: { email, lang },
+    organizationName,
+    path,
+    period,
+    shiftCount,
+  }: {
+    announcement?: 'open_shifts_available' | 'shifts_published';
+    recipient: { email: string; lang: Language };
+    organizationName: string;
+    path: string;
+    period: string;
+    shiftCount: string;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: { organizationName, period, productName, shiftCount },
+      lang,
+    };
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t(`mail.${announcement}.subject`, translate),
+      template: 'attendance-notification',
+      context: {
+        action: this.i18n.t(`mail.${announcement}.action`, options),
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t(`mail.${announcement}.intro`, translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.attendance_notification.salutation',
+          translate,
+        ),
+        title: this.i18n.t(`mail.${announcement}.title`, options),
+        trouble_hint: this.i18n.t(
+          'mail.attendance_notification.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendUnmatchedPaymentRefund({
+    alert,
+    path,
+    recipient: { email, lang: recipientLang },
+  }: {
+    alert: {
+      amount: string | null;
+      currency: string;
+      merchantTradeNo: string;
+      orderNumber: string;
+      organizationName: string;
+      paymentMethod: PaymentMethod;
+      refundError: string | null;
+      refundReason: EcpayAttemptRefundReason | null;
+      refundStatus: 'failed' | 'manual';
+      tradeNo: string | null;
+    };
+    path: string;
+    recipient: { email: string; lang: Language | null };
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const paymentMethod = this.i18n.t(
+      `common.reports.paymentMethods.${alert.paymentMethod}`,
+      options,
+    );
+    const manualPlatform =
+      alert.refundStatus === 'manual' &&
+      (alert.paymentMethod === 'iPASS' ||
+        alert.paymentMethod === 'Jkopay' ||
+        alert.paymentMethod === 'TWQR' ||
+        alert.paymentMethod === 'WeiXin')
+        ? alert.paymentMethod
+        : null;
+    const translate = {
+      args: {
+        orderNumber: alert.orderNumber,
+        organizationName: alert.organizationName,
+        paymentMethod,
+        productName,
+        where: manualPlatform
+          ? this.i18n.t(
+              `mail.unmatched_payment_refund.where.${manualPlatform}`,
+              options,
+            )
+          : '',
+      },
+      lang,
+    };
+    const line = (
+      key:
+        | 'amount'
+        | 'error'
+        | 'merchant_trade_no'
+        | 'payment_method'
+        | 'reason'
+        | 'trade_no',
+      args: Record<string, string>,
+    ) => this.i18n.t(`mail.unmatched_payment_refund.${key}`, { args, lang });
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.unmatched_payment_refund.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.unmatched_payment_refund.action', options),
+        groups: [
+          {
+            heading: this.i18n.t(
+              'mail.unmatched_payment_refund.details',
+              options,
+            ),
+            items: [
+              line('payment_method', { paymentMethod }),
+              ...(alert.tradeNo
+                ? [line('trade_no', { tradeNo: alert.tradeNo })]
+                : []),
+              line('merchant_trade_no', {
+                merchantTradeNo: alert.merchantTradeNo,
+              }),
+              ...(alert.amount
+                ? [
+                    line('amount', {
+                      amount: currencyFormat(lang, alert.currency).format(
+                        Number(alert.amount),
+                      ),
+                    }),
+                  ]
+                : []),
+              ...(alert.refundReason
+                ? [
+                    line('reason', {
+                      reason: this.i18n.t(
+                        `mail.unmatched_payment_refund.reasons.${alert.refundReason}`,
+                        options,
+                      ),
+                    }),
+                  ]
+                : []),
+              ...(alert.refundStatus === 'failed' && alert.refundError
+                ? [line('error', { error: alert.refundError })]
+                : []),
+              this.i18n.t('mail.unmatched_payment_refund.keep_hint', options),
+            ],
+          },
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: manualPlatform
+          ? this.i18n.t('mail.unmatched_payment_refund.intro_manual', translate)
+          : this.i18n.t(
+              'mail.unmatched_payment_refund.intro_failed',
+              translate,
+            ),
+        productName,
+        salutation: this.i18n.t(
+          'mail.unmatched_payment_refund.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.unmatched_payment_refund.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.unmatched_payment_refund.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendInvoiceIssueFailed({
+    alert,
+    path,
+    recipient: { email, lang: recipientLang },
+  }: {
+    alert: {
+      merchantMissing: boolean;
+      orderNumber: string;
+      organizationName: string;
+      rejection: string | null;
+      unissued: number;
+    };
+    path: string;
+    recipient: { email: string; lang: Language | null };
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const translate = {
+      args: {
+        orderNumber: alert.orderNumber,
+        organizationName: alert.organizationName,
+        productName,
+        rejection: alert.rejection ?? '',
+        unissued: alert.unissued,
+      },
+      lang,
+    };
+    const text = (
+      key: keyof I18nTranslations['mail']['invoice_issue_failed'],
+    ) => this.i18n.t(`mail.invoice_issue_failed.${key}`, translate);
+
+    await this.sendOrThrow({
+      to: email,
+      subject: text('subject'),
+      template: 'digest',
+      context: {
+        action: text('action'),
+        groups: [
+          {
+            heading: text('details'),
+            items: [
+              text('unissued'),
+              text(
+                alert.merchantMissing
+                  ? 'merchant_missing'
+                  : alert.rejection
+                    ? 'rejection'
+                    : 'no_response',
+              ),
+            ],
+          },
+          {
+            heading: text('check'),
+            items: alert.merchantMissing
+              ? [text('check_merchant')]
+              : alert.rejection
+                ? [text('check_words'), text('check_buyer'), text('keep_hint')]
+                : [text('check_ecpay')],
+          },
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: text('intro'),
+        productName,
+        salutation: text('salutation'),
+        title: text('title'),
+        trouble_hint: text('trouble_hint'),
+        url,
+      },
+    });
+  }
+
+  public async sendInvoiceNumberRangeAlert({
+    issue,
+    path,
+    recipient: { email, lang: recipientLang },
+  }: {
+    issue: {
+      kind: 'exhausted' | 'low' | 'nextTermMissing' | 'syncFailed';
+      organizationName: string;
+      period: string;
+      reason: string | null;
+      remaining: number;
+    };
+    path: string;
+    recipient: { email: string; lang: Language | null };
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const translate = {
+      args: {
+        organizationName: issue.organizationName,
+        period: issue.period,
+        productName,
+        reason: issue.reason ?? '',
+        remaining: issue.remaining,
+      },
+      lang,
+    };
+    const text = (
+      key: Exclude<
+        keyof I18nTranslations['mail']['invoice_numbers'],
+        typeof issue.kind
+      >,
+    ) => this.i18n.t(`mail.invoice_numbers.${key}`, translate);
+    const title = this.i18n.t(
+      `mail.invoice_numbers.${issue.kind}.title`,
+      translate,
+    );
+
+    await this.sendOrThrow({
+      to: email,
+      subject: title,
+      template: 'digest',
+      context: {
+        action: text('action'),
+        groups: [
+          {
+            heading: text('steps'),
+            items:
+              issue.kind === 'syncFailed'
+                ? [
+                    ...(issue.reason ? [text('reason')] : []),
+                    text('step_check'),
+                    text('step_retry'),
+                  ]
+                : [
+                    text(
+                      issue.kind === 'nextTermMissing'
+                        ? 'step_next'
+                        : 'step_more',
+                    ),
+                    text('step_authorize'),
+                  ],
+          },
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t(
+          `mail.invoice_numbers.${issue.kind}.intro`,
+          translate,
+        ),
+        productName,
+        salutation: text('salutation'),
+        title,
+        trouble_hint: text('trouble_hint'),
+        url,
+      },
+    });
+  }
+
+  public async sendChecklistReminder({
+    checklists,
+    deadline,
+    organizationName,
+    path,
+    recipient: { email, lang },
+  }: {
+    checklists: { filled: number; name: string; total: number }[];
+    deadline: Date;
+    organizationName: string;
+    path: string;
+    recipient: { email: string; lang: Language };
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const translate = {
+      args: {
+        deadline: new Intl.DateTimeFormat(lang, {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+          timeZone: PLATFORM_TIMEZONE,
+        }).format(deadline),
+        organizationName,
+        productName,
+      },
+      lang,
+    };
+    const text = (
+      key: Exclude<
+        keyof I18nTranslations['mail']['checklist_reminder'],
+        'item'
+      >,
+    ) => this.i18n.t(`mail.checklist_reminder.${key}`, translate);
+
+    await this.sendOrThrow({
+      to: email,
+      subject: text('subject'),
+      template: 'digest',
+      context: {
+        action: text('action'),
+        groups: [
+          {
+            heading: text('checklists'),
+            items: checklists.map((checklist) =>
+              this.i18n.t('mail.checklist_reminder.item', {
+                args: checklist,
+                lang,
+              }),
+            ),
+          },
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: text('intro'),
+        productName,
+        salutation: text('salutation'),
+        title: text('title'),
+        trouble_hint: text('trouble_hint'),
         url,
       },
     });
@@ -937,11 +1611,7 @@ export class MailsService {
     const productName = PRODUCT_NAME;
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
     const options = { lang };
-    const money = new Intl.NumberFormat(lang, {
-      style: 'currency',
-      currency,
-      trailingZeroDisplay: 'stripIfInteger',
-    });
+    const money = currencyFormat(lang, currency);
     const quantity = new Intl.NumberFormat(lang, { maximumFractionDigits: 3 });
     const rate = new Intl.NumberFormat(lang, {
       style: 'percent',
@@ -1159,7 +1829,123 @@ export class MailsService {
     });
   }
 
+  public async sendFoodHygieneDigest({
+    recipient: { email, lang },
+    organizationName,
+    path,
+    count,
+    missedYears,
+    ...due
+  }: {
+    recipient: { email: string; lang: Language };
+    organizationName: string;
+    path: string;
+    count: number;
+    healthCheckInvalid: FoodHygieneLine[];
+    healthCheckExpiring: FoodHygieneLine[];
+    hygieneTrainingInvalid: FoodHygieneLine[];
+    hygieneTrainingExpiring: FoodHygieneLine[];
+    missedYears: (FoodHygieneLine & HygieneTrainingMissedYear)[];
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: {
+        count,
+        days: FOOD_HYGIENE_NOTICE_DAYS,
+        organizationName,
+        productName,
+      },
+      lang,
+    };
+    const dateFormat = new Intl.DateTimeFormat(lang, {
+      dateStyle: 'medium',
+      timeZone: 'UTC',
+    });
+    const groups = (
+      [
+        [
+          'mail.food_hygiene_digest.health_check_invalid',
+          due.healthCheckInvalid,
+        ],
+        [
+          'mail.food_hygiene_digest.health_check_expiring',
+          due.healthCheckExpiring,
+        ],
+        [
+          'mail.food_hygiene_digest.hygiene_training_invalid',
+          due.hygieneTrainingInvalid,
+        ],
+        [
+          'mail.food_hygiene_digest.hygiene_training_expiring',
+          due.hygieneTrainingExpiring,
+        ],
+      ] as const
+    ).flatMap(([heading, lines]) =>
+      lines.length
+        ? [
+            {
+              heading: this.i18n.t(heading, {
+                args: { count: lines.length, days: FOOD_HYGIENE_NOTICE_DAYS },
+                lang,
+              }),
+              items: lines.map((line) =>
+                this.i18n.t('mail.food_hygiene_digest.item', {
+                  args: { name: line.name, email: line.email },
+                  lang,
+                }),
+              ),
+            },
+          ]
+        : [],
+    );
+    if (missedYears.length)
+      groups.push({
+        heading: this.i18n.t('mail.food_hygiene_digest.missed_years', options),
+        items: missedYears.map((line) =>
+          this.i18n.t('mail.food_hygiene_digest.missed_year', {
+            args: {
+              name: line.name,
+              email: line.email,
+              period: dateFormat.formatRange(
+                new Date(line.from),
+                new Date(line.to),
+              ),
+              hours: line.minutes / 60,
+            },
+            lang,
+          }),
+        ),
+      });
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.food_hygiene_digest.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.food_hygiene_digest.action', options),
+        groups,
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.food_hygiene_digest.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.food_hygiene_digest.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.food_hygiene_digest.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.food_hygiene_digest.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
   public async sendInvoiceFilingReminder({
+    closedInSystem,
     recipient: { email, lang },
     organizationName,
     currency,
@@ -1167,6 +1953,7 @@ export class MailsService {
     deadline,
     report,
   }: {
+    closedInSystem: boolean;
     recipient: { email: string; lang: Language };
     organizationName: string;
     currency: string;
@@ -1177,11 +1964,7 @@ export class MailsService {
     const productName = PRODUCT_NAME;
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
     const options = { lang };
-    const money = new Intl.NumberFormat(lang, {
-      style: 'currency',
-      currency,
-      trailingZeroDisplay: 'stripIfInteger',
-    });
+    const money = currencyFormat(lang, currency);
     const translate = {
       args: {
         deadline: new Intl.DateTimeFormat(lang, {
@@ -1241,6 +2024,14 @@ export class MailsService {
                       options,
                     ),
                   ]),
+              ...(closedInSystem
+                ? [
+                    this.i18n.t(
+                      'mail.invoice_filing_reminder.closed_store',
+                      translate,
+                    ),
+                  ]
+                : []),
             ],
           },
           ...(anomalies.length
@@ -1253,12 +2044,12 @@ export class MailsService {
                   items: [
                     ...anomalies
                       .slice(0, INVOICE_ANOMALY_LINE_LIMIT)
-                      .map(({ orderNumber, kind }) =>
+                      .map(({ confirmationNumber, orderNumber, kind }) =>
                         this.i18n.t(
                           'mail.invoice_filing_reminder.anomaly_item',
                           {
                             args: {
-                              orderNumber,
+                              orderNumber: confirmationNumber ?? orderNumber,
                               kind: this.i18n.t(
                                 `mail.invoice_filing_reminder.anomaly_kinds.${kind}`,
                                 options,
@@ -1447,12 +2238,14 @@ export class MailsService {
     date,
     path,
     sweptImages,
+    payrollData,
     stores,
   }: {
     recipient: { email: string; lang: Language };
     date: Date;
     path: string;
     sweptImages: number;
+    payrollData: { issues: PayrollDataIssue[]; path: string };
     stores: {
       organizationName: string;
       currency: string;
@@ -1670,6 +2463,37 @@ export class MailsService {
                       lang,
                     }),
                   ],
+                }
+              : [],
+            payrollData.issues.length
+              ? {
+                  heading: this.i18n.t(
+                    'mail.platform_daily_digest.payroll_data',
+                    options,
+                  ),
+                  url: `${adminUrl}${payrollData.path}`,
+                  items: payrollData.issues.map((issue) => {
+                    switch (issue.kind) {
+                      case 'rulesUnchecked':
+                        return this.i18n.t(
+                          'mail.platform_daily_digest.payroll_rules_unchecked',
+                          options,
+                        );
+                      case 'minimumWageUnconfirmed':
+                        return this.i18n.t(
+                          'mail.platform_daily_digest.minimum_wage_unconfirmed',
+                          {
+                            args: { periods: list.format(issue.periods) },
+                            lang,
+                          },
+                        );
+                      case 'holidaysMissing':
+                        return this.i18n.t(
+                          'mail.platform_daily_digest.holidays_missing',
+                          { args: { years: list.format(issue.years) }, lang },
+                        );
+                    }
+                  }),
                 }
               : [],
           ),
@@ -1898,8 +2722,173 @@ export class MailsService {
     });
   }
 
+  public async sendReservationNotification({
+    cancelReason,
+    email,
+    endAt,
+    heldUntil,
+    kind,
+    lang: recipientLang,
+    organizationName,
+    partySize,
+    path,
+    penalty,
+    startAt,
+    storeNote,
+    tableNumbers,
+  }: {
+    cancelReason: ReservationCancelReason | null;
+    email: string;
+    endAt: Date;
+    heldUntil: Date;
+    kind: 'booked' | 'cancelled' | 'noShow' | 'reminded' | 'rescheduled';
+    lang: Language;
+    organizationName: string;
+    partySize: number;
+    path: string;
+    penalty: {
+      points: number;
+      score: number;
+      suspendedUntil: Date | null;
+    } | null;
+    startAt: Date;
+    storeNote: string | null;
+    tableNumbers: number[];
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang);
+    const url = `${this.configService.get<string>('NEXT_URL')}/${lang}${path}`;
+    const number = new Intl.NumberFormat(lang);
+    const time = new Intl.DateTimeFormat(lang, {
+      hour: '2-digit',
+      hourCycle: 'h23',
+      minute: '2-digit',
+      timeZone: PLATFORM_TIMEZONE,
+    });
+    const dateTime = new Intl.DateTimeFormat(lang, {
+      day: 'numeric',
+      hour: '2-digit',
+      hourCycle: 'h23',
+      minute: '2-digit',
+      month: 'long',
+      timeZone: PLATFORM_TIMEZONE,
+      weekday: 'short',
+      year: 'numeric',
+    });
+    const translate = {
+      args: {
+        heldUntil: time.format(heldUntil),
+        note: storeNote,
+        organizationName,
+        partySize,
+        points: penalty && number.format(penalty.points),
+        productName,
+        score: penalty && number.format(penalty.score),
+        suspendedUntil:
+          penalty?.suspendedUntil && dateTime.format(penalty.suspendedUntil),
+        time: time.format(startAt),
+      },
+      lang,
+    };
+    const upcoming = kind !== 'cancelled' && kind !== 'noShow';
+    const notes: I18nPath[] = upcoming
+      ? [
+          'mail.reservation_notification.notes.hold',
+          'mail.reservation_notification.notes.check_in',
+          partySize >= GROUP_PARTY_SIZE
+            ? 'mail.reservation_notification.notes.dining_group'
+            : 'mail.reservation_notification.notes.dining_single',
+          'mail.reservation_notification.notes.changes',
+        ]
+      : [
+          ...(storeNote
+            ? (['mail.reservation_notification.notes.store'] as const)
+            : []),
+          ...(penalty
+            ? ([
+                'mail.reservation_notification.penalty.counted',
+                penalty.suspendedUntil
+                  ? 'mail.reservation_notification.penalty.suspended'
+                  : 'mail.reservation_notification.penalty.rules',
+              ] as const)
+            : []),
+        ];
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t(
+        `mail.reservation_notification.${kind}.subject`,
+        translate,
+      ),
+      template: 'reservation-notification',
+      context: {
+        action: this.i18n.t(
+          `mail.reservation_notification.${kind}.action`,
+          translate,
+        ),
+        details: [
+          {
+            label: this.i18n.t(
+              'mail.reservation_notification.details.time',
+              translate,
+            ),
+            value: dateTime.formatRange(
+              startAt,
+              partySize >= GROUP_PARTY_SIZE ? endAt : startAt,
+            ),
+          },
+          {
+            label: this.i18n.t(
+              'mail.reservation_notification.details.party_size',
+              translate,
+            ),
+            value: this.i18n.t(
+              'mail.reservation_notification.details.party_size_value',
+              translate,
+            ),
+          },
+          ...(upcoming
+            ? [
+                {
+                  label: this.i18n.t(
+                    'mail.reservation_notification.details.tables',
+                    translate,
+                  ),
+                  value: tableNumbers.join('＋'),
+                },
+              ]
+            : []),
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t(
+          kind === 'cancelled'
+            ? `mail.reservation_notification.cancelled.intro.${cancelReason ?? 'staff'}`
+            : `mail.reservation_notification.${kind}.intro`,
+          translate,
+        ),
+        notes: notes.map((note) => this.i18n.t(note, translate)),
+        productName,
+        salutation: this.i18n.t(
+          'mail.reservation_notification.salutation',
+          translate,
+        ),
+        title: this.i18n.t(
+          `mail.reservation_notification.${kind}.title`,
+          translate,
+        ),
+        trouble_hint: this.i18n.t(
+          'mail.reservation_notification.trouble_hint',
+          translate,
+        ),
+        url,
+      },
+    });
+  }
+
   public async sendOrderStoreClosed({
     amount,
+    awaitingOnlinePayment,
     currency,
     email,
     lang: recipientLang,
@@ -1909,6 +2898,7 @@ export class MailsService {
     pickupTime,
   }: {
     amount: string;
+    awaitingOnlinePayment: boolean;
     currency: string;
     email: string;
     lang: Language | null;
@@ -1918,10 +2908,11 @@ export class MailsService {
     pickupTime: Date;
   }): Promise<void> {
     const productName = PRODUCT_NAME;
-    const template = 'order-store-closed';
+    const template = 'order-refund-notice';
     const lang = this.languageFor(recipientLang ?? undefined);
     const url = `${this.configService.get<string>('NEXT_URL')}/${lang}`;
     const options = { lang };
+    const refunded = Number(amount) > 0;
     const translate = {
       args: {
         amount: new Intl.NumberFormat(lang, {
@@ -1945,28 +2936,262 @@ export class MailsService {
 
     await this.send({
       to: email,
-      subject: this.i18n.t('mail.order_store_closed.subject', translate),
+      subject: this.i18n.t(
+        refunded
+          ? 'mail.order_store_closed.subject'
+          : 'mail.order_cancelled.subject',
+        translate,
+      ),
       template,
       context: {
         action: this.i18n.t('mail.order_store_closed.action', options),
-        detail: note && this.i18n.t('mail.order_store_closed.note', translate),
+        detail: [
+          awaitingOnlinePayment &&
+            this.i18n.t('mail.order_cancelled.payment_hint', options),
+          note && this.i18n.t('mail.order_store_closed.note', translate),
+        ]
+          .filter(Boolean)
+          .join(lang === 'en' || lang === 'ko' ? ' ' : ''),
         home_url: url,
         i18nLang: lang,
-        intro: this.i18n.t('mail.order_store_closed.intro', translate),
+        intro: this.i18n.t(
+          refunded
+            ? 'mail.order_store_closed.intro'
+            : 'mail.order_store_closed.intro_no_refund',
+          translate,
+        ),
         productName,
         refund_hint: this.i18n.t(
-          'mail.order_store_closed.refund_hint',
+          refunded
+            ? 'mail.order_store_closed.refund_hint'
+            : 'mail.order_cancelled.reorder_hint',
           options,
         ),
         salutation: this.i18n.t(
           'mail.order_store_closed.salutation',
           translate,
         ),
-        title: this.i18n.t('mail.order_store_closed.title', options),
+        title: this.i18n.t(
+          refunded
+            ? 'mail.order_store_closed.title'
+            : 'mail.order_cancelled.title',
+          options,
+        ),
         trouble_hint: this.i18n.t(
           'mail.order_store_closed.trouble_hint',
           options,
         ),
+        url,
+      },
+    });
+  }
+
+  public async sendOrderCancelled({
+    awaitingOnlinePayment,
+    email,
+    isPrepaidPurchase,
+    lang: recipientLang,
+    orderNumber,
+    organizationName,
+    path,
+  }: {
+    awaitingOnlinePayment: boolean;
+    email: string;
+    isPrepaidPurchase: boolean;
+    lang: Language | null;
+    orderNumber: string;
+    organizationName: string;
+    path: string;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: { orderNumber, organizationName, productName },
+      lang,
+    };
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t('mail.order_cancelled.subject', translate),
+      template: 'order-refund-notice',
+      context: {
+        action: this.i18n.t('mail.order_cancelled.action', options),
+        detail:
+          awaitingOnlinePayment &&
+          this.i18n.t('mail.order_cancelled.payment_hint', options),
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t(
+          isPrepaidPurchase
+            ? 'mail.order_cancelled.intro_prepaid'
+            : 'mail.order_cancelled.intro',
+          translate,
+        ),
+        productName,
+        refund_hint: this.i18n.t(
+          isPrepaidPurchase
+            ? 'mail.order_cancelled.reorder_hint_prepaid'
+            : 'mail.order_cancelled.reorder_hint',
+          options,
+        ),
+        salutation: this.i18n.t('mail.order_cancelled.salutation', translate),
+        title: this.i18n.t('mail.order_cancelled.title', options),
+        trouble_hint: this.i18n.t('mail.order_cancelled.trouble_hint', options),
+        url,
+      },
+    });
+  }
+
+  public async sendOrderPaymentRefund({
+    amount,
+    currency,
+    email,
+    kind,
+    lang: recipientLang,
+    orderNumber,
+    organizationName,
+    path,
+    paymentMethod,
+    reason,
+  }: {
+    amount: string;
+    currency: string;
+    email: string;
+    kind: 'refunded' | 'refunding';
+    lang: Language | null;
+    orderNumber: string;
+    organizationName: string;
+    path: string;
+    paymentMethod: PaymentMethod;
+    reason: EcpayAttemptRefundReason;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: {
+        amount: currencyFormat(lang, currency).format(Number(amount)),
+        orderNumber,
+        organizationName,
+        paymentMethod: this.i18n.t(
+          `common.reports.paymentMethods.${paymentMethod}`,
+          options,
+        ),
+        productName,
+      },
+      lang,
+    };
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t(
+        `mail.order_payment_refund.${kind}.subject`,
+        translate,
+      ),
+      template: 'order-refund-notice',
+      context: {
+        action: this.i18n.t('mail.order_payment_refund.action', options),
+        detail: this.i18n.t(
+          `mail.order_payment_refund.reasons.${reason}`,
+          options,
+        ),
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t(
+          `mail.order_payment_refund.${kind}.intro`,
+          translate,
+        ),
+        productName,
+        refund_hint: this.i18n.t(
+          `mail.order_payment_refund.${kind}.hint`,
+          options,
+        ),
+        salutation: this.i18n.t(
+          'mail.order_payment_refund.salutation',
+          translate,
+        ),
+        title: this.i18n.t(`mail.order_payment_refund.${kind}.title`, options),
+        trouble_hint: this.i18n.t(
+          'mail.order_payment_refund.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendOrderRefund({
+    amount,
+    currency,
+    email,
+    lang: recipientLang,
+    orderNumber,
+    organizationName,
+    path,
+    paymentMethod,
+    prepaidChannel = null,
+    scope,
+  }: {
+    amount: string;
+    currency: string;
+    email: string;
+    lang: Language | null;
+    orderNumber: string;
+    organizationName: string;
+    path: string;
+    paymentMethod: PaymentMethod;
+    // 退預購券時款項是銀行退或門市退，和付款方式無關
+    prepaidChannel?: RefundChannel | null;
+    scope: RefundScope;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(recipientLang ?? undefined);
+    const url = `${this.configService.get<string>('NEXT_URL')}/${lang}${path}`;
+    const options = { lang };
+    const translate = {
+      args: {
+        amount: currencyFormat(lang, currency).format(Number(amount)),
+        orderNumber,
+        organizationName,
+        paymentMethod: this.i18n.t(
+          `common.reports.paymentMethods.${paymentMethod}`,
+          options,
+        ),
+        productName,
+      },
+      lang,
+    };
+    const channel =
+      paymentMethod === 'Cash' ? 'cash' : getRefundChannel(paymentMethod);
+
+    await this.send({
+      to: email,
+      subject: this.i18n.t('mail.order_refund.subject', translate),
+      template: 'order-refund-notice',
+      context: {
+        action: this.i18n.t('mail.order_refund.action', options),
+        detail: prepaidChannel
+          ? [
+              this.i18n.t(`mail.order_refund.prepaid.scopes.${scope}`, options),
+              this.i18n.t('mail.order_refund.prepaid.gift_hint', options),
+            ].join(lang === 'en' || lang === 'ko' ? ' ' : '')
+          : this.i18n.t(`mail.order_refund.scopes.${scope}`, options),
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.order_refund.intro', translate),
+        productName,
+        refund_hint: this.i18n.t(
+          prepaidChannel
+            ? `mail.order_refund.prepaid.channels.${prepaidChannel}`
+            : `mail.order_refund.channels.${channel}`,
+          translate,
+        ),
+        salutation: this.i18n.t('mail.order_refund.salutation', translate),
+        title: this.i18n.t('mail.order_refund.title', options),
+        trouble_hint: this.i18n.t('mail.order_refund.trouble_hint', options),
         url,
       },
     });

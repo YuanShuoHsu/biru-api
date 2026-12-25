@@ -100,7 +100,7 @@ export class CreateCouponDto {
     // 把 $ref 展開成 inline union,前端就拿不到共用的 enum 常數
     enumSchema: {
       description:
-        '自動發放觸發：signup 註冊禮／birthday 生日月／spend 單筆滿額',
+        '自動發放觸發：signup 註冊禮／birthday 生日月／spend 單筆滿額／ownCup 用預購券時自備杯、memberTier 會員升級禮（這兩種由系統建立，不能自訂）',
     },
     nullable: true,
   })
@@ -119,13 +119,20 @@ export class CreateCouponDto {
   @Max(9999)
   maxDiscountedQuantity?: number | null;
 
-  @ApiPropertyOptional({ type: [String] })
+  @ApiPropertyOptional({
+    description: '指定的目錄品項 id；單店獨家的品項只能用在只適用該店家的券',
+    type: [String],
+  })
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
   @IsString({ each: true })
   menuItemIds?: string[];
 
-  @ApiPropertyOptional({ type: [String] })
+  @ApiPropertyOptional({
+    description:
+      '指定的目錄分類 id，含下層分類；單店獨家的分類只能用在只適用該店家的券',
+    type: [String],
+  })
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
   @IsString({ each: true })
@@ -137,6 +144,14 @@ export class CreateCouponDto {
   @Min(0)
   @Max(99999999.99)
   minSubtotal?: number | null;
+
+  @ApiPropertyOptional({
+    description:
+      '限會員第一次消費使用；每人只能享一次新客優惠。點數兌換券與滿額券一律為 false',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  newCustomerOnly?: boolean;
 
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()

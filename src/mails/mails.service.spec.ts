@@ -9,6 +9,7 @@ import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 
 import { PGlite } from '@electric-sql/pglite';
+import { createEmailVerificationToken } from 'better-auth/api';
 import type { OTPOptions } from 'better-auth/plugins';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -17,8 +18,9 @@ import { I18nModule } from 'nestjs-i18n';
 import { join } from 'node:path';
 
 import { createPGlite } from '../../test/pglite.js';
+import { PRODUCT_NAME } from '../common/constants/product.js';
 import { AdminGuard } from '../common/guards/admin.guard.js';
-import { type Language } from '../db/schema/enums.js';
+import { type Language, languagesEnum } from '../db/schema/enums.js';
 import * as schema from '../db/schema/index.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -29,6 +31,7 @@ describe('MailsService 語系', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: MailsService;
+  let options: MailerOptions;
   let sent: { subject: string; html: string }[];
   let sendMail: MailerService['sendMail'];
 
@@ -53,7 +56,8 @@ describe('MailsService 語系', () => {
             () => ({
               FALLBACK_LANGUAGE: 'zh-TW',
               MAIL_PREVIEW: 'true',
-              MAIL_USER: 'support@example.com',
+              MAIL_USER: 'smtp-user',
+              MAIL_FROM: 'support@example.com',
               NEXT_URL: 'http://localhost:3000',
             }),
           ],
@@ -70,7 +74,7 @@ describe('MailsService 語系', () => {
       .useValue({})
       .compile();
 
-    const options = moduleRef.get<MailerOptions>(MAILER_OPTIONS);
+    options = moduleRef.get<MailerOptions>(MAILER_OPTIONS);
     sendMail = vi
       .spyOn(moduleRef.get(MailerService), 'sendMail')
       .mockImplementation(
@@ -165,6 +169,46 @@ describe('MailsService 語系', () => {
     await sendVerificationEmail('fr' as Language, 'zh-Hant-HK');
 
     expect(sent[1].subject).toBe('歡迎來到 Biru Coffee！請確認您的電子郵件');
+  });
+
+  it('更換 email 時，新信箱收到的是確認更換的信，完成後不寄歡迎信', async () => {
+    const user = { email: 'new@example.com', name: 'Ann', lang: 'en' as const };
+    const tokenOf = (requestType?: string) =>
+      createEmailVerificationToken(
+        'secret',
+        'old@example.com',
+        'new@example.com',
+        3600,
+        { requestType, userId: 'ann' },
+      );
+    const verified = (token: string) =>
+      service.afterEmailVerification(
+        { user },
+        new Request(
+          `http://localhost:3001/api/auth/verify-email?token=${token}`,
+        ),
+      );
+    const token = await tokenOf('change-email-verification');
+
+    await service.sendVerificationEmail(
+      {
+        user,
+        url: `http://localhost:3001/api/auth/verify-email?token=${token}`,
+        token,
+      },
+      request(),
+    );
+    await verified(token);
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].subject).toBe(
+      'Confirm your Biru Coffee email address change',
+    );
+    expect(sent[0].html).toContain('<strong>new@example.com</strong>');
+
+    await verified(await tokenOf());
+
+    expect(sent[1].subject).toContain('Welcome');
   });
 
   it('都沒有時用 FALLBACK_LANGUAGE', async () => {
@@ -315,6 +359,12 @@ describe('MailsService 語系', () => {
     await sendVerificationEmail('en');
 
     expect(sent[0].html).not.toContain('Street Rd.');
+  });
+
+  it('寄件人用 MAIL_FROM，不用 SMTP 帳號', () => {
+    expect(options.defaults).toEqual({
+      from: `"${PRODUCT_NAME}" <support@example.com>`,
+    });
   });
 
   it('聯絡客服的連結寄到寄件信箱，不指向前台不存在的頁面', async () => {
@@ -495,6 +545,148 @@ describe('MailsService 語系', () => {
     });
   });
 
+  describe('sendMemberTierChanged', () => {
+    const member = { email: 'invitee@example.com', lang: 'en' } as const;
+    const expiresAt = new Date('2027-12-22T15:59:59.999Z');
+
+    it('用會員的 lang 寫等級名稱與新的有效期限，不附取消訂閱', async () => {
+      await service.sendMemberTierChanged(member, {
+        expiresAt,
+        fromTier: 'starter',
+        gifts: { count: 3, expiresAt: new Date('2027-03-22T16:00:00Z') },
+        kind: 'upgraded',
+        toTier: 'gold',
+      });
+
+      expect(sent[0].subject).toBe("You've been upgraded to Cat Alien");
+      expect(sent[0].html).toContain('from Kitten to Cat Alien');
+      expect(sent[0].html).toContain('valid until Dec 22, 2027');
+      expect(sent[0].html).toContain('× 3, valid until Mar 22, 2027');
+      expect(sent[0].html).toContain(
+        'href="http://localhost:3000/en/auth/points/transactions"',
+      );
+      expect(sent[0].html).not.toContain('auth/settings');
+    });
+
+    it('降回 starter 時不寫有效期限，並說明是退款造成', async () => {
+      await service.sendMemberTierChanged(member, {
+        expiresAt,
+        fromTier: 'bronze',
+        gifts: null,
+        kind: 'refund',
+        toTier: 'starter',
+      });
+
+      expect(sent[0].html).toContain('refunded or canceled');
+      expect(sent[0].html).toContain('taken back as well');
+      expect(sent[0].html).not.toContain('valid until');
+    });
+
+    it('寄送失敗時往外丟，讓呼叫端重試', async () => {
+      vi.mocked(sendMail).mockRejectedValueOnce(smtpError());
+
+      await expect(
+        service.sendMemberTierChanged(member, {
+          expiresAt,
+          fromTier: 'gold',
+          gifts: null,
+          kind: 'expired',
+          toTier: 'silver',
+        }),
+      ).rejects.toThrow('Failed to send member-tier-changed email');
+    });
+  });
+
+  describe('sendCustomerReward', () => {
+    const prize = { couponCode: null, organizationName: null, points: 1200 };
+
+    it('每份獎勵一行，用會員的 lang 寫範圍、名次與獎勵', async () => {
+      await service.sendCustomerReward(
+        { email: 'invitee@example.com', lang: 'zh-TW' },
+        'issued',
+        [
+          { ...prize, board: 'visits', period: '2026-12', rank: 2 },
+          {
+            couponCode: 'THANKS',
+            organizationName: 'A 店',
+            points: null,
+            serial: 1000,
+          },
+        ],
+      );
+
+      expect(sent[0].subject).toBe('恭喜，您獲得獎勵！');
+      expect(sent[0].html).toContain(
+        '全品牌 2026年12月 來店天數排行榜第 2 名：1,200 個貓罐頭',
+      );
+      expect(sent[0].html).toContain('A 店第 1,000 位顧客：優惠券 THANKS');
+      expect(sent[0].html).toContain(
+        'href="http://localhost:3000/zh-TW/auth/coupons"',
+      );
+    });
+
+    it('收回時說明是全額退款造成', async () => {
+      await service.sendCustomerReward(
+        { email: 'invitee@example.com', lang: 'en' },
+        'revoked',
+        [{ ...prize, serial: 10 }],
+      );
+
+      expect(sent[0].html).toContain('fully refunded');
+      expect(sent[0].html).toContain(
+        'Customer No. 10 of All stores: 1,200 Cat Treats',
+      );
+    });
+  });
+
+  describe('sendMemberTierRetentionReminder', () => {
+    const remind = (userId: string) =>
+      service.sendMemberTierRetentionReminder({
+        expiresAt: new Date('2027-01-21T15:59:59.999Z'),
+        points: 30,
+        tier: 'silver',
+        userId,
+      });
+
+    beforeAll(async () => {
+      const members = [
+        { id: 'tier-subscribed' },
+        { id: 'tier-unsubscribed', emailSubscribed: false },
+        { id: 'tier-unverified', emailVerified: false },
+        { id: 'tier-banned', banned: true },
+      ];
+      await db.insert(schema.user).values(
+        members.map((member) => ({
+          email: `${member.id}@example.com`,
+          emailSubscribed: true,
+          emailVerified: true,
+          firstName: 'Ann',
+          name: 'Ann',
+          ...member,
+        })),
+      );
+    });
+
+    it('寫還差的點數與約當消費，附個人資料設定頁的取消訂閱連結', async () => {
+      await expect(remind('tier-subscribed')).resolves.toBe(true);
+
+      expect(sent[0].subject).toBe('再獲得 30 個貓罐頭，即可保留成貓資格');
+      expect(sent[0].html).toContain('2027年1月21日');
+      expect(sent[0].html).toContain('約消費 $1,500');
+      expect(sent[0].html).toMatch(
+        /href="http:\/\/localhost:3000\/zh-TW\/auth\/settings"[^>]*>取消訂閱</,
+      );
+    });
+
+    it.each(['tier-unsubscribed', 'tier-unverified', 'tier-banned'])(
+      '%s 不寄',
+      async (userId) => {
+        await expect(remind(userId)).resolves.toBe(false);
+        expect(sent).toEqual([]);
+      },
+    );
+  });
+
   describe('sendNameRejected', () => {
     it('用會員的 lang，附個人資料設定連結', async () => {
       await service.sendNameRejected({
@@ -562,6 +754,7 @@ describe('MailsService 語系', () => {
       date: new Date('2026-10-21T16:00:00Z'),
       path: '/organizations',
       sweptImages: 0,
+      payrollData: { issues: [], path: '/payroll-rule-sets' },
       stores: [
         {
           ...store,
@@ -719,6 +912,7 @@ describe('MailsService 語系', () => {
       date: new Date('2026-10-21T16:00:00Z'),
       path: '/organizations',
       sweptImages: 2,
+      payrollData: { issues: [], path: '/payroll-rule-sets' },
       stores: [],
     });
 
@@ -735,6 +929,37 @@ describe('MailsService 語系', () => {
         item.trim(),
       ),
     ).toEqual(['已刪除超過 7 天沒有任何資料使用的圖片：2 張']);
+  });
+
+  it('平台總覽列出薪資官方資料的問題，並連到薪資規則集頁', async () => {
+    await service.sendPlatformDailyDigest({
+      recipient: { email: 'root@example.com', lang: 'zh-TW' },
+      date: new Date('2026-10-21T16:00:00Z'),
+      path: '/organizations',
+      sweptImages: 0,
+      payrollData: {
+        issues: [
+          { kind: 'rulesUnchecked' },
+          { kind: 'minimumWageUnconfirmed', periods: ['2027-01'] },
+          { kind: 'holidaysMissing', years: ['2026', '2027'] },
+        ],
+        path: '/payroll-rule-sets',
+      },
+      stores: [],
+    });
+
+    expect(sent[0].html).toMatch(
+      /href="[^"]*\/zh-TW\/payroll-rule-sets"[^>]*>薪資官方資料</,
+    );
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual([
+      '薪資規則集最新一期尚未完成與政府資料的核對。完成前，還沒核對過的月份無法產生可發布的薪資草稿。',
+      '2027-01 起的每小時最低工資尚未確認，請依勞動部公告填入。',
+      '還沒有 2026和2027 年的國定假日資料，該年無法排班與計薪。',
+    ]);
   });
 
   it('門市低庫存摘要在供應商分組後列出今天到期與已過期的食材', async () => {
@@ -891,8 +1116,46 @@ describe('MailsService 語系', () => {
     ]);
   });
 
-  it('發票申報提醒列出上一期的摘要與最多 10 筆異常，主旨帶期別與台灣時間的申報期限', async () => {
+  it('健康檢查與衛生訓練提醒只列員工與過去未滿的年度，不寫健康檢查的日期', async () => {
+    const amy = { name: '王小美', email: 'amy@example.com' };
+    await service.sendFoodHygieneDigest({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      path: '/attendance/settings/employees?organization=biru',
+      count: 1,
+      healthCheckInvalid: [],
+      healthCheckExpiring: [amy],
+      hygieneTrainingInvalid: [amy],
+      hygieneTrainingExpiring: [],
+      missedYears: [
+        { ...amy, from: '2025-12-01', to: '2026-11-30', minutes: 90 },
+      ],
+    });
+
+    expect(sent[0].subject).toBe('Biru：1 位員工的健康檢查或衛生訓練需要處理');
+    expect(
+      [...sent[0].html.matchAll(/<h2[^>]*>(.*?)<\/h2>/gs)].map(([, heading]) =>
+        heading.trim(),
+      ),
+    ).toEqual([
+      '健康檢查 30 天內到期：1 位',
+      '衛生訓練時數不足：1 位',
+      '過去時數未滿的年度',
+    ]);
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual([
+      '王小美（amy@example.com）',
+      '王小美（amy@example.com）',
+      '王小美（amy@example.com）：2025/12/1至2026/11/30，1.5 小時',
+    ]);
+  });
+
+  it('發票申報提醒列出上一期的摘要與最多 10 筆異常（沒有訂單編號時印取餐號碼），主旨帶期別與台灣時間的申報期限', async () => {
     await service.sendInvoiceFilingReminder({
+      closedInSystem: false,
       recipient: { email: 'ann@example.com', lang: 'zh-TW' },
       organizationName: 'Biru',
       currency: 'TWD',
@@ -902,12 +1165,17 @@ describe('MailsService 語系', () => {
         period: '2026-11',
         since: new Date('2026-10-31T16:00:00Z'),
         until: new Date('2026-12-31T16:00:00Z'),
+        stores: [{ name: 'Biru', slug: 'biru' }],
         issued: { count: 7, amount: 1555, tax: 74 },
+        deemedSales: { count: 0, amount: 0, tax: 0 },
         voided: { count: 1, amount: 210, tax: 10 },
         allowances: { count: 1, amount: 300, tax: 14 },
         net: { amount: 1045, tax: 50 },
+        reconciliation: null,
         anomalies: Array.from({ length: 12 }, (_, index) => ({
+          organizationSlug: 'biru',
           orderId: `order-${index}`,
+          confirmationNumber: index === 1 ? null : `BIRU${index + 1}`,
           orderNumber: String(index + 1),
           total: 100,
           countedAt: new Date('2026-11-05T02:00:00Z'),
@@ -936,10 +1204,11 @@ describe('MailsService 語系', () => {
       '其中作廢：1 張，$210',
       '折讓：1 張，$300',
       '淨額：$1,045（稅額 $50）',
-      '訂單 1：退款發票處理失敗',
+      '訂單 BIRU1：退款發票處理失敗',
+      '訂單 2：未開立發票',
       ...Array.from(
-        { length: 9 },
-        (_, index) => `訂單 ${index + 2}：未開立發票`,
+        { length: 8 },
+        (_, index) => `訂單 BIRU${index + 3}：未開立發票`,
       ),
       '另有 2 筆',
     ]);
@@ -953,6 +1222,7 @@ describe('MailsService 語系', () => {
   it('期內沒有開立發票或折讓時，發票申報提醒註明仍須零申報', async () => {
     const zero = { count: 0, amount: 0, tax: 0 };
     await service.sendInvoiceFilingReminder({
+      closedInSystem: true,
       recipient: { email: 'ann@example.com', lang: 'zh-TW' },
       organizationName: 'Biru',
       currency: 'TWD',
@@ -962,10 +1232,13 @@ describe('MailsService 語系', () => {
         period: '2026-11',
         since: new Date('2026-10-31T16:00:00Z'),
         until: new Date('2026-12-31T16:00:00Z'),
+        stores: [{ name: 'Biru', slug: 'biru' }],
         issued: zero,
+        deemedSales: zero,
         voided: zero,
         allowances: zero,
         net: { amount: 0, tax: 0 },
+        reconciliation: null,
         anomalies: [],
       },
     });
@@ -980,12 +1253,14 @@ describe('MailsService 語系', () => {
       '折讓：0 張，$0',
       '淨額：$0（稅額 $0）',
       '本期沒有開立發票或折讓，仍須辦理零申報。',
+      'Biru 在系統裡已停業。已向國稅局核備停業或註銷稅籍時，請到後台門市的「稅籍」頁填上日期，之後就不會再寄這封信。',
     ]);
   });
 
   it('期內沒有開立發票但有未開立的已付款訂單時，不寫零申報', async () => {
     const zero = { count: 0, amount: 0, tax: 0 };
     await service.sendInvoiceFilingReminder({
+      closedInSystem: false,
       recipient: { email: 'ann@example.com', lang: 'zh-TW' },
       organizationName: 'Biru',
       currency: 'TWD',
@@ -995,13 +1270,18 @@ describe('MailsService 語系', () => {
         period: '2026-11',
         since: new Date('2026-10-31T16:00:00Z'),
         until: new Date('2026-12-31T16:00:00Z'),
+        stores: [{ name: 'Biru', slug: 'biru' }],
         issued: zero,
+        deemedSales: zero,
         voided: zero,
         allowances: zero,
         net: { amount: 0, tax: 0 },
+        reconciliation: null,
         anomalies: [
           {
+            organizationSlug: 'biru',
             orderId: 'order-1',
+            confirmationNumber: 'BIRU1',
             orderNumber: '1',
             total: 80,
             countedAt: new Date('2026-12-05T02:00:00Z'),
@@ -1014,7 +1294,7 @@ describe('MailsService 語系', () => {
       },
     });
 
-    expect(sent[0].html).toContain('訂單 1：未開立發票');
+    expect(sent[0].html).toContain('訂單 BIRU1：未開立發票');
     expect(sent[0].html).not.toContain('零申報');
   });
 
@@ -1165,6 +1445,48 @@ describe('MailsService 語系', () => {
     },
   );
 
+  it.each<[Language, string, string]>([
+    [
+      'en',
+      'Two-step verification for your Biru Coffee account has been reset',
+      'An administrator reset two-step verification',
+    ],
+    [
+      'ja',
+      'Biru Coffee の2段階認証がリセットされました',
+      '管理者が Biru Coffee アカウントの2段階認証をリセットしました',
+    ],
+    [
+      'ko',
+      'Biru Coffee 2단계 인증이 재설정되었습니다',
+      '관리자가 Biru Coffee 계정의 2단계 인증을 재설정했습니다',
+    ],
+    ['zh-CN', '您的 Biru Coffee 两步验证已重置', '管理员已重置您 Biru Coffee'],
+    [
+      'zh-TW',
+      '您的 Biru Coffee 兩步驟驗證已重設',
+      '管理員已重設您 Biru Coffee',
+    ],
+  ])(
+    '重設兩步驟驗證的通知信用收件人的 %s 寄出',
+    async (lang, subject, intro) => {
+      await service.onTwoFactorReset({
+        user: { email: 'ann@example.com', lang, name: 'Ann' },
+      });
+
+      expect(vi.mocked(sendMail).mock.calls.at(-1)?.[0].to).toBe(
+        'ann@example.com',
+      );
+      expect(sent[0].subject).toBe(subject);
+      expect(sent[0].html).toContain(intro);
+      expect(sent[0].html).toContain(
+        `href="http://localhost:3000/${lang}/auth/settings"`,
+      );
+      expect(sent[0].html).toContain('href="mailto:support@example.com"');
+      expect(sent[0].html).not.toContain('mail.on_two_factor_reset');
+    },
+  );
+
   it('better-auth 的連結無法解析時不寄信', async () => {
     const calls = vi.mocked(sendMail).mock.calls.length;
 
@@ -1180,6 +1502,7 @@ describe('MailsService 語系', () => {
   it('門市公休退款信用會員的語系，附上跳脫後的門市說明、門市幣別的退款金額與 24 小時制取餐時間；訪客用預設語系', async () => {
     const order = {
       amount: '120.00',
+      awaitingOnlinePayment: false,
       currency: 'TWD',
       email: 'amy@example.com',
       note: '<b>颱風</b>',
@@ -1204,6 +1527,327 @@ describe('MailsService 語系', () => {
     expect(sent[1].html).toMatch(/2026\/11\/21\s12:30/);
     expect(sent[1].subject).toBe('Biru：訂單 A-001 已取消並退款');
     expect(sent[1].html).not.toContain('門市說明');
+  });
+
+  it.each(languagesEnum.enumValues)(
+    '%s 的公休通知在訂單金額是 0 元時只說已取消，不提退款',
+    async (lang) => {
+      await service.sendOrderStoreClosed({
+        amount: '0.00',
+        awaitingOnlinePayment: false,
+        currency: 'TWD',
+        email: 'amy@example.com',
+        lang,
+        note: '颱風',
+        orderNumber: 'A-001',
+        organizationName: 'Biru',
+        pickupTime: new Date('2026-11-21T04:30:00Z'),
+      });
+
+      expect(sent[0].subject).toContain('A-001');
+      expect(sent[0].html).toContain('颱風');
+      expect(sent[0].html).toMatch(/2026/);
+      expect(`${sent[0].subject}${sent[0].html}`).not.toMatch(
+        /\$|退款|refund|返金|환불/i,
+      );
+    },
+  );
+
+  it('公休取消未付款訂單的信同時寫明剛好付款會退回與門市說明', async () => {
+    await service.sendOrderStoreClosed({
+      amount: '0',
+      awaitingOnlinePayment: true,
+      currency: 'TWD',
+      email: 'amy@example.com',
+      lang: 'zh-TW',
+      note: '颱風停業',
+      orderNumber: 'A-001',
+      organizationName: 'Biru',
+      pickupTime: new Date('2026-11-21T04:30:00Z'),
+    });
+
+    expect(sent[0].subject).toBe('Biru：訂單 A-001 已取消');
+    expect(sent[0].html).toContain('不營業');
+    expect(sent[0].html).toContain(
+      '款項會全額退回，並另外寄信通知您。門市說明：颱風停業',
+    );
+  });
+
+  it('待退回款項的店長通知寫明退款平台、交易編號與金額，自動退刷失敗時附上綠界訊息', async () => {
+    const alert = {
+      amount: '120.00',
+      currency: 'TWD',
+      merchantTradeNo: 'PAY1',
+      orderNumber: 'A-001',
+      organizationName: 'Biru',
+      refundReason: 'duplicate' as const,
+      tradeNo: '2512220000001',
+    };
+
+    await service.sendUnmatchedPaymentRefund({
+      alert: {
+        ...alert,
+        paymentMethod: 'Jkopay',
+        refundError: null,
+        refundStatus: 'manual',
+      },
+      path: '/orders/list?organization=biru',
+      recipient: { email: 'owner@example.com', lang: 'zh-TW' },
+    });
+    await service.sendUnmatchedPaymentRefund({
+      alert: {
+        ...alert,
+        paymentMethod: 'Credit',
+        refundError: '<b>已關帳</b>',
+        refundStatus: 'failed',
+      },
+      path: '/orders/list?organization=biru',
+      recipient: { email: 'owner@example.com', lang: 'en' },
+    });
+
+    expect(sent[0].subject).toBe('Biru：訂單 A-001 有一筆款項要退回給顧客');
+    expect(sent[0].html).toContain('街口支付商家後台');
+    expect(sent[0].html).toContain('綠界交易編號：2512220000001');
+    expect(sent[0].html).toContain('退款金額：$120');
+    expect(sent[0].html).toContain('同一張訂單已有付款，這筆是重複付款');
+    expect(sent[0].html).not.toContain('綠界訊息');
+    expect(sent[1].subject).toBe(
+      'Biru: a payment for order A-001 needs to be refunded',
+    );
+    expect(sent[1].html).toContain('ECPay merchant dashboard');
+    expect(sent[1].html).toContain('ECPay message: &lt;b&gt;已關帳&lt;/b&gt;');
+  });
+
+  it('發票未開立的店長通知附上綠界訊息與張數，沒有回覆時改請店長到綠界查詢', async () => {
+    const alert = {
+      merchantMissing: false,
+      orderNumber: 'A-001',
+      organizationName: 'Biru',
+      unissued: 3,
+    };
+
+    await service.sendInvoiceIssueFailed({
+      alert: { ...alert, rejection: '5070350 <b>字軌</b>' },
+      path: '/orders/list?organization=biru',
+      recipient: { email: 'owner@example.com', lang: 'zh-TW' },
+    });
+    await service.sendInvoiceIssueFailed({
+      alert: { ...alert, rejection: null },
+      path: '/orders/list?organization=biru',
+      recipient: { email: 'owner@example.com', lang: 'en' },
+    });
+
+    await service.sendInvoiceIssueFailed({
+      alert: { ...alert, merchantMissing: true, rejection: null },
+      path: '/orders/list?organization=biru',
+      recipient: { email: 'owner@example.com', lang: 'zh-TW' },
+    });
+
+    expect(sent[0].subject).toBe('Biru：訂單 A-001 的發票沒有開出來');
+    expect(sent[0].html).toContain('未開立的發票：共 3 張');
+    expect(sent[0].html).toContain('綠界訊息：5070350 &lt;b&gt;字軌&lt;/b&gt;');
+    expect(sent[0].html).toContain('請先不要到綠界後台另外開立');
+    expect(sent[1].html).not.toContain('ECPay message');
+    expect(sent[1].html).toContain('search by payment time and amount');
+    expect(sent[2].html).toContain('還沒有設定綠界發票特店');
+    expect(sent[2].html).toContain('到後台的「綠界特店」頁');
+    expect(sent[2].html).not.toContain('字軌與配號設定');
+  });
+
+  it('檢查表提醒列出每張表的進度與補填期限', async () => {
+    const reminder = {
+      checklists: [
+        { filled: 0, name: '<b>開店</b>', total: 15 },
+        { filled: 3, name: '打烊', total: 17 },
+      ],
+      deadline: new Date('2026-12-16T18:00:00Z'),
+      organizationName: 'Biru',
+      path: '/checklists/today?organization=biru',
+    };
+
+    await service.sendChecklistReminder({
+      ...reminder,
+      recipient: { email: 'owner@example.com', lang: 'zh-TW' },
+    });
+    await service.sendChecklistReminder({
+      ...reminder,
+      recipient: { email: 'amy@example.com', lang: 'en' },
+    });
+
+    expect(sent[0].subject).toBe('Biru：檢查表還沒填完');
+    expect(sent[0].html).toContain('&lt;b&gt;開店&lt;/b&gt;：已填 0/15');
+    expect(sent[0].html).toContain('打烊：已填 3/17');
+    expect(sent[0].html).toContain('2026年12月17日 凌晨2:00');
+    expect(sent[0].html).toContain('/zh-TW/checklists/today?organization=biru');
+    expect(sent[1].subject).toBe('Biru: checklists not finished');
+    expect(sent[1].html).toContain('Dec 17, 2026');
+  });
+
+  it('字軌通知依情況寫明期別、剩餘張數與處理方式', async () => {
+    const recipient = { email: 'platform@example.com', lang: 'zh-TW' as const };
+    const issue = {
+      organizationName: 'Biru',
+      period: '2026/11-12',
+      reason: null,
+      remaining: 0,
+    };
+
+    await service.sendInvoiceNumberRangeAlert({
+      issue: { ...issue, kind: 'low', remaining: 120 },
+      path: '/organizations',
+      recipient,
+    });
+    await service.sendInvoiceNumberRangeAlert({
+      issue: { ...issue, kind: 'nextTermMissing', period: '2027/01-02' },
+      path: '/organizations',
+      recipient,
+    });
+    await service.sendInvoiceNumberRangeAlert({
+      issue: { ...issue, kind: 'syncFailed', reason: '<b>500</b>' },
+      path: '/organizations',
+      recipient,
+    });
+
+    expect(sent[0].subject).toBe('Biru：發票號碼快用完了');
+    expect(sent[0].html).toContain('2026/11-12 的發票號碼只剩 120 張');
+    expect(sent[0].html).toContain('增加本數');
+    expect(sent[1].html).toContain('2027/01-02 還沒有啟用的字軌');
+    expect(sent[1].html).toContain('雙月 18 日');
+    expect(sent[2].html).toContain('錯誤訊息：&lt;b&gt;500&lt;/b&gt;');
+  });
+
+  it('付款退回通知寫明金額、付款方式與原因，並分成退回中與已退回', async () => {
+    const notice = {
+      amount: '120.00',
+      currency: 'TWD',
+      email: 'amy@example.com',
+      orderNumber: 'A-001',
+      organizationName: '<b>Biru</b>',
+      path: '/order/pickup/biru/complete?orderId=1&accessToken=t',
+      paymentMethod: 'Jkopay' as const,
+    };
+
+    await service.sendOrderPaymentRefund({
+      ...notice,
+      kind: 'refunding',
+      lang: 'zh-TW',
+      reason: 'duplicate',
+    });
+    await service.sendOrderPaymentRefund({
+      ...notice,
+      kind: 'refunded',
+      lang: 'en',
+      reason: 'cancelled',
+    });
+
+    expect(sent[0].subject).toBe('<b>Biru</b>：訂單 A-001 的一筆付款正在退回');
+    expect(sent[0].html).toContain('支付的 $120');
+    expect(sent[0].html).toContain('透過街口支付全額退回');
+    expect(sent[0].html).toContain('重複付款');
+    expect(sent[0].html).toContain('&lt;b&gt;Biru&lt;/b&gt;');
+    expect(sent[0].html).toContain('/zh-TW/order/pickup/biru/complete?orderId');
+    expect(sent[1].html).toContain('refunded in full through JKO Pay');
+    expect(sent[1].html).toContain('already been cancelled');
+  });
+
+  it('店員退款通知寫明這次的金額，並依付款方式說明怎麼退回', async () => {
+    const notice = {
+      amount: '120.00',
+      currency: 'TWD',
+      email: 'amy@example.com',
+      orderNumber: 'A-001',
+      organizationName: '<b>Biru</b>',
+      path: '/order/pickup/biru/complete?orderId=1&accessToken=t',
+    };
+
+    await service.sendOrderRefund({
+      ...notice,
+      lang: 'zh-TW',
+      paymentMethod: 'Credit',
+      scope: 'partial',
+    });
+    await service.sendOrderRefund({
+      ...notice,
+      lang: 'zh-TW',
+      paymentMethod: 'Cash',
+      scope: 'full',
+    });
+    await service.sendOrderRefund({
+      ...notice,
+      lang: 'en',
+      paymentMethod: 'TWQR',
+      scope: 'full',
+    });
+
+    expect(sent[0].subject).toBe('<b>Biru</b>：訂單 A-001 退款 $120');
+    expect(sent[0].html).toContain('這次的退款金額是 $120');
+    expect(sent[0].html).toContain('只退部分品項');
+    expect(sent[0].html).toContain('您付款的卡片（信用卡）');
+    expect(sent[0].html).toContain('&lt;b&gt;Biru&lt;/b&gt;');
+    expect(sent[0].html).toContain('/zh-TW/order/pickup/biru/complete?orderId');
+    expect(sent[1].html).toContain('已全部退款');
+    expect(sent[1].html).toContain('以現金退還');
+    expect(sent[2].html).toContain(
+      'refunds this amount through Mobile Payment',
+    );
+  });
+
+  it('退預購券的通知說明銀行退款要多久，或由門市直接退', async () => {
+    const notice = {
+      amount: '330.00',
+      currency: 'TWD',
+      email: 'amy@example.com',
+      lang: 'zh-TW' as const,
+      orderNumber: 'P-001',
+      organizationName: 'Biru',
+      path: '/order/pickup/biru/complete?orderId=1',
+      paymentMethod: 'Credit' as const,
+      scope: 'partial' as const,
+    };
+
+    await service.sendOrderRefund({ ...notice, prepaidChannel: 'ecpay' });
+    await service.sendOrderRefund({ ...notice, prepaidChannel: 'manual' });
+
+    expect(sent[0].html).toContain('沒使用的付費券已全部退回');
+    expect(sent[0].html).toContain('贈送券，也同時失效');
+    expect(sent[0].html).toContain('約 14 到 21 個工作天');
+    expect(sent[1].html).toContain('由門市直接退還');
+  });
+
+  it('訂單取消通知只在還沒線上付款時說明剛好付款會退回', async () => {
+    const notice = {
+      email: 'amy@example.com',
+      isPrepaidPurchase: false,
+      lang: 'zh-TW' as const,
+      orderNumber: 'A-001',
+      organizationName: '<b>Biru</b>',
+      path: '/order/pickup/biru/complete?orderId=1&accessToken=t',
+    };
+
+    await service.sendOrderCancelled({
+      ...notice,
+      awaitingOnlinePayment: true,
+    });
+    await service.sendOrderCancelled({
+      ...notice,
+      awaitingOnlinePayment: false,
+    });
+    await service.sendOrderCancelled({
+      ...notice,
+      awaitingOnlinePayment: true,
+      isPrepaidPurchase: true,
+    });
+
+    expect(sent[0].subject).toBe('<b>Biru</b>：訂單 A-001 已取消');
+    expect(sent[0].html).toContain('&lt;b&gt;Biru&lt;/b&gt;');
+    expect(sent[0].html).toContain('款項會全額退回');
+    expect(sent[0].html).toContain('/zh-TW/order/pickup/biru/complete?orderId');
+    expect(sent[1].html).not.toContain('款項會全額退回');
+    expect(sent[1].html).toContain('請重新下單');
+    expect(sent[2].html).toContain('不會發行預購券');
+    expect(sent[2].html).toContain('款項會全額退回');
+    expect(sent[2].html).not.toContain('取餐');
+    expect(sent[2].html).not.toContain('請重新下單');
   });
 
   it('回饋回覆信用收件者的語系，附上跳脫後的回覆與訂單連結；沒有語系時用預設語系', async () => {
@@ -1287,5 +1931,99 @@ describe('MailsService 語系', () => {
     expect(sent[1].html).not.toContain('門市說明');
     expect(sent[1].html).not.toMatch(/<p\b[^>]*>\s*<\/p>/);
     expect(paragraphs(sent[1].html)).toBe(paragraphs(sent[0].html)! - 1);
+  });
+
+  describe('訂位通知', () => {
+    const notice = {
+      cancelReason: null,
+      email: 'amy@example.com',
+      endAt: new Date('2027-01-15T14:00:00+08:00'),
+      heldUntil: new Date('2027-01-15T12:10:00+08:00'),
+      lang: 'zh-TW' as const,
+      organizationName: '<i>Biru</i>',
+      partySize: 6,
+      path: '/reservations/biru/r1',
+      penalty: null,
+      startAt: new Date('2027-01-15T12:00:00+08:00'),
+      storeNote: null,
+      tableNumbers: [1, 2],
+    };
+
+    it.each(languagesEnum.enumValues)(
+      '%s 的每一種通知都有翻譯，沒有留下未代入的參數',
+      async (lang) => {
+        const penalty = {
+          points: 0.5,
+          score: 2,
+          suspendedUntil: new Date('2027-02-15T12:00:00+08:00'),
+        };
+        for (const kind of ['booked', 'rescheduled', 'reminded'] as const)
+          for (const partySize of [1, 2])
+            await service.sendReservationNotification({
+              ...notice,
+              kind,
+              lang,
+              partySize,
+            });
+        for (const cancelReason of schema.reservationCancelReasonEnum
+          .enumValues)
+          await service.sendReservationNotification({
+            ...notice,
+            cancelReason,
+            kind: 'cancelled',
+            lang,
+            storeNote: '颱風停業',
+          });
+        for (const suspendedUntil of [null, penalty.suspendedUntil])
+          await service.sendReservationNotification({
+            ...notice,
+            kind: 'noShow',
+            lang,
+            penalty: { ...penalty, suspendedUntil },
+          });
+
+        expect(sent).toHaveLength(11);
+        for (const { html, subject } of sent) {
+          const text = `${subject}${html.replace(/<style[\s\S]*?<\/style>/g, '')}`;
+          expect(text).not.toMatch(/reservation_notification|\{\w+\}/);
+          expect(html).not.toContain('<i>Biru</i>');
+        }
+      },
+    );
+
+    it('成立信寫明時間、人數、桌號、保留時間與用餐時間規則', async () => {
+      await service.sendReservationNotification({ ...notice, kind: 'booked' });
+
+      const [{ html, subject }] = sent;
+      expect(subject).toBe('<i>Biru</i>：訂位成功');
+      expect(html).toContain('2027/1/15（週五）');
+      expect(html).toMatch(/12:00.{1,3}14:00/);
+      expect(html).toContain('6 位');
+      expect(html).toContain('1＋2');
+      expect(html).toContain('到 12:10。');
+      expect(html).toContain('2 人以上團體，客滿時限 2 小時。');
+      expect(html).toContain(
+        'http://localhost:3000/zh-TW/reservations/biru/r1',
+      );
+    });
+
+    it('取消與未到的信不寫桌號與入座規則，有記點才寫累計次數', async () => {
+      await service.sendReservationNotification({
+        ...notice,
+        cancelReason: 'customer',
+        kind: 'cancelled',
+      });
+      await service.sendReservationNotification({
+        ...notice,
+        kind: 'noShow',
+        penalty: { points: 1, score: 1, suspendedUntil: null },
+      });
+
+      expect(sent[0].html).not.toContain('桌號');
+      expect(sent[0].html).not.toContain('累計');
+      expect(sent[1].html).not.toContain('遲到');
+      expect(sent[1].html).toContain('最近 12 個月累計 1 次');
+      expect(sent[1].html).toContain('累計滿 2 次會暫停線上訂位 1 個月');
+    });
   });
 });

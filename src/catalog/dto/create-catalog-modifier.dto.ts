@@ -1,37 +1,89 @@
-import { ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayNotEmpty,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsEnum,
   IsNotEmpty,
+  IsNumberString,
   IsOptional,
   IsString,
+  Matches,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 
+import {
+  IsCompleteLocalizedText,
+  IsLocalizedText,
+} from '../../common/decorators/is-localized-text.decorator.js';
+import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import {
   cupSealEnum,
   cupSizeEnum,
   servingTemperatureEnum,
+  spiceLevelEnum,
   type CupSeal,
   type CupSize,
+  type LocalizedText,
   type ServingTemperature,
+  type SpiceLevel,
 } from '../../db/schema/enums.js';
-import { normalizeServingTemperatures } from '../../menus/dto/create-menu-item.dto.js';
-import { CreateModifierDto } from '../../menus/dto/create-modifier.dto.js';
+
+import {
+  CATALOG_MEDIA_DESCRIPTION,
+  CatalogMediaDto,
+  catalogMediaKey,
+  MAX_CATALOG_MEDIA,
+} from './catalog-media.dto.js';
+import { normalizeServingTemperatures } from './create-catalog-item.dto.js';
 
 const uniqueIds = ({ value }: { value: unknown }) =>
   Array.isArray(value) ? [...new Set(value)] : value;
 
-export class CreateCatalogModifierDto extends PickType(CreateModifierDto, [
-  'displayName',
-  'image',
-  'priceAdjustment',
-]) {
+export class CreateCatalogModifierDto {
+  @ApiProperty({
+    type: LocalizedTextDto,
+    description: '選項名稱，如「半糖」「珍珠」',
+    example: { 'zh-TW': '半糖', en: 'Half Sugar' },
+  })
+  @IsLocalizedText()
+  @IsCompleteLocalizedText()
+  displayName: LocalizedText;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  @IsOptional()
+  @IsString()
+  image?: string | null;
+
+  @ApiPropertyOptional({
+    description: CATALOG_MEDIA_DESCRIPTION,
+    maxItems: MAX_CATALOG_MEDIA,
+    type: [CatalogMediaDto],
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(MAX_CATALOG_MEDIA)
+  @ArrayUnique(catalogMediaKey)
+  @ValidateNested({ each: true })
+  @Type(() => CatalogMediaDto)
+  media?: CatalogMediaDto[];
+
+  @ApiPropertyOptional({
+    description: '加價金額；省略代表不影響價格',
+    example: '10.00',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @Matches(/^\d{1,8}(\.\d{1,2})?$/)
+  @IsNumberString()
+  priceAdjustment?: string | null;
+
   @ApiPropertyOptional({
     description: '客人自備杯：每杯扣自備杯折扣（最低 0）；省略代表否',
   })
@@ -58,6 +110,17 @@ export class CreateCatalogModifierDto extends PickType(CreateModifierDto, [
   @IsOptional()
   @IsEnum(cupSealEnum.enumValues)
   cupSeal?: CupSeal | null;
+
+  @ApiPropertyOptional({
+    description:
+      '這個選項代表的辣度，用在辣度群組；同一個群組內不能重複。null 代表不是辣度選項',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsEnum(spiceLevelEnum.enumValues)
+  spiceLevel?: SpiceLevel | null;
 
   @ApiPropertyOptional({
     description:

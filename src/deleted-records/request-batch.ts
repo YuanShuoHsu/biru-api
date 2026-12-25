@@ -20,10 +20,20 @@ export const startDeletedRecordBatch = async (
   );
 };
 
-const PRE_DELETED_CHILD_PAIRS = Object.entries(PRE_DELETED_CHILDREN).flatMap(
-  ([parent, children]) =>
+const CATALOG_PRE_DELETED_CHILDREN = {
+  catalog_item: ['menu_item', 'offer'],
+  catalog_modifier: ['modifier'],
+  catalog_modifier_group: ['modifier'],
+};
+
+const PRE_DELETED_CHILD_PAIRS = [
+  ...Object.entries(PRE_DELETED_CHILDREN).flatMap(([parent, children]) =>
     children.map(({ table }) => ({ parent, child: table })),
-);
+  ),
+  ...Object.entries(CATALOG_PRE_DELETED_CHILDREN).flatMap(
+    ([parent, children]) => children.map((child) => ({ parent, child })),
+  ),
+];
 
 export const isPreDeletedChild = (
   tableName: string,

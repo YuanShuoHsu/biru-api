@@ -1,11 +1,17 @@
 import { Transform } from 'class-transformer';
-import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PickType,
+} from '@nestjs/swagger';
 
 import {
   IsBoolean,
   IsISO8601,
   IsNumber,
   IsOptional,
+  IsRFC3339,
   IsString,
   IsUUID,
   Matches,
@@ -61,6 +67,18 @@ export class FillChecklistItemDto {
   @Matches(DATE_PATTERN)
   @IsISO8601({ strict: true })
   businessDate?: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    format: 'date-time',
+    description:
+      '畫面上這個項目的 filledAt，尚未填寫時為 null；數值項目與伺服器不同時回 409 checklistItemAlreadyFilled',
+  })
+  @IsOptional()
+  @IsRFC3339()
+  @IsISO8601({ strict: true })
+  previousFilledAt?: string | null;
 }
 
 export class ChecklistRunQueryDto extends PickType(PaginationQueryDto, [
@@ -101,6 +119,11 @@ export class ChecklistRunQueryDto extends PickType(PaginationQueryDto, [
   @IsBoolean()
   outOfRange?: boolean;
 }
+
+export class ChecklistRunExportQueryDto extends OmitType(ChecklistRunQueryDto, [
+  'limit',
+  'offset',
+] as const) {}
 
 class ChecklistRunItemDto {
   @ApiProperty() id: string;

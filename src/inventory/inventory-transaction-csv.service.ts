@@ -40,6 +40,8 @@ export class InventoryTransactionCsvService {
         ...(canReadPurchasing ? [t('unitCost')] : []),
         t('orderNumber'),
         t('note'),
+        t('createdByName'),
+        t('createdByEmail'),
         t('createdAt'),
       ],
       ...rows.map((row) => [
@@ -56,8 +58,10 @@ export class InventoryTransactionCsvService {
         row.quantity,
         row.balance,
         ...(canReadPurchasing ? [row.unitCost] : []),
-        row.orderNumber,
+        row.confirmationNumber,
         row.note,
+        row.createdByName,
+        row.createdByEmail,
         toPlatformTime(row.createdAt)
           .toISOString()
           .slice(0, 19)

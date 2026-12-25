@@ -7,6 +7,7 @@ import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
 export const POINT_TRANSACTION_STRING_FILTER_FIELDS = [
   'userEmail',
   'userName',
+  'confirmationNumber',
   'orderNumber',
   'note',
   'adjustedByEmail',

@@ -7,17 +7,25 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
   UseInterceptors,
 } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { I18nLang } from 'nestjs-i18n';
 
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { IdsDto } from '../common/dto/ids.dto.js';
+import { toLanguage } from '../common/utils/language.js';
 
 import { ReorderDto } from '../menus/dto/reorder.dto.js';
 
 import { HasPermission } from '../menus/decorators/permission.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
+import { MenuEventsInterceptor } from '../menus/interceptors/menu-events.interceptor.js';
+import {
+  ApiQrCardPdf,
+  qrCardPdfFile,
+} from '../orders/qr-card-pdf.decorator.js';
 
 import {
   CreateRecipeIngredientDto,
@@ -28,16 +36,21 @@ import { RecipeIngredientPaginationQueryDto } from './dto/recipe-ingredient-pagi
 import {
   RecipeIngredientListResponseDto,
   RecipeIngredientResponseDto,
+  RecipeRatioTextResponseDto,
   RecipeResponseDto,
 } from './dto/recipe-response.dto.js';
-import { MenuStockInterceptor } from './menu-stock.interceptor.js';
+import { recipePdfName } from './recipe-pdf.service.js';
+import { RecipeRatioTextService } from './recipe-ratio-text.service.js';
 import { RecipesService } from './recipes.service.js';
 
 @ApiTags('inventory')
-@UseInterceptors(MenuStockInterceptor)
+@UseInterceptors(MenuEventsInterceptor)
 @Controller('recipes/:recipeId')
 export class RecipesController {
-  constructor(private readonly recipesService: RecipesService) {}
+  constructor(
+    private readonly recipeRatioTextService: RecipeRatioTextService,
+    private readonly recipesService: RecipesService,
+  ) {}
 
   @Get()
   @Roles({ inventory: ['read'] }, 'recipeId')
@@ -47,6 +60,40 @@ export class RecipesController {
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
   ): Promise<RecipeResponseDto> {
     return this.recipesService.findOne(recipeId, canReadPurchasing);
+  }
+
+  @Get('pdf')
+  @Roles({ inventory: ['read'] }, 'recipeId')
+  @ApiOperation({ summary: '下載食譜 PDF（A4）' })
+  @ApiQrCardPdf()
+  async pdf(
+    @Param('recipeId') recipeId: string,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+    @I18nLang() lang: string,
+  ): Promise<StreamableFile> {
+    return qrCardPdfFile(
+      await this.recipesService.pdf(
+        recipeId,
+        canReadPurchasing,
+        toLanguage(lang),
+      ),
+      recipePdfName(recipeId),
+    );
+  }
+
+  @Get('ratio-text')
+  @Roles({ inventory: ['read'] }, 'recipeId')
+  @ApiOperation({ summary: '取得食譜比例小抄的文字' })
+  async ratioText(
+    @Param('recipeId') recipeId: string,
+    @I18nLang() lang: string,
+  ): Promise<RecipeRatioTextResponseDto> {
+    return {
+      text: await this.recipeRatioTextService.render(
+        recipeId,
+        toLanguage(lang),
+      ),
+    };
   }
 
   @Patch()

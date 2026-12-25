@@ -10,6 +10,10 @@ import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
 import { CheckoutEcpayDto } from './checkout-ecpay.dto.js';
 
+const EMBEDDED_SERVER_TYPES = ['Prod', 'Stage'] as const;
+
+export type EmbeddedServerType = (typeof EMBEDDED_SERVER_TYPES)[number];
+
 export class CreateEmbeddedTokenEcpayDto extends PickType(CheckoutEcpayDto, [
   'TradeDesc',
   'accessToken',
@@ -27,6 +31,14 @@ export class CreateEmbeddedTokenEcpayResponseDto {
 
   @ApiProperty({ description: '這次付款嘗試的特店交易編號，建立交易時帶回' })
   merchantTradeNo: string;
+
+  // https://developers.ecpay.com.tw/8998/
+  @ApiProperty({
+    description: '初始化綠界 Web SDK 的環境，也決定要載入哪個網域的 SDK',
+    enum: EMBEDDED_SERVER_TYPES,
+    enumName: 'EmbeddedServerType',
+  })
+  serverType: EmbeddedServerType;
 }
 
 // https://developers.ecpay.com.tw/9053/

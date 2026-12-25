@@ -1,4 +1,14 @@
-import { type SQL, and, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
+import {
+  type SQL,
+  and,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  sql,
+} from 'drizzle-orm';
 import { order, orderItem, type OrderStatus } from '../db/schema/orders.js';
 import { refund, type RefundStatus } from '../db/schema/refunds.js';
 
@@ -33,7 +43,7 @@ export const isNotFullyRefunded = sql`NOT EXISTS (
   WHERE ${and(eq(refund.orderId, order.id), eq(refund.scope, 'full'), isConfirmedRefund)}
 )`;
 
-// 綠界回調未帶 PaymentDate 時 payment_date 會是 null，退回下單時間
+// 舊訂單的 payment_date 可能是 null（當時綠界回調未帶 PaymentDate），退回下單時間
 export const COUNTED_AT = sql`COALESCE(${order.paymentDate}, ${order.orderDate})`;
 
 // 銷售依計入時間、退款依退款時間各自歸期，與營收的退款口徑一致；退款列為負份數
@@ -48,6 +58,8 @@ export const orderItemMovements = (
   WHERE ${and(
     eq(order.sellerId, organizationId),
     isCountedOrder,
+    // 預購券在兌換時才算賣出餐點，購買時不算
+    isNull(order.prepaidPlanId),
     gte(COUNTED_AT, utcTimestampParam(from)),
     to && lt(COUNTED_AT, utcTimestampParam(to)),
   )}
@@ -59,6 +71,7 @@ export const orderItemMovements = (
   WHERE ${and(
     eq(order.sellerId, organizationId),
     isConfirmedRefund,
+    isNull(order.prepaidPlanId),
     gte(refund.createdAt, utcTimestampParam(from)),
     to && lt(refund.createdAt, utcTimestampParam(to)),
   )}

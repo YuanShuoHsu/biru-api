@@ -17,8 +17,10 @@ import {
 import { I18nContext } from 'nestjs-i18n';
 
 import { startDeletedRecordBatch } from '../deleted-records/request-batch.js';
+import { deleteRetainingReferences } from '../deleted-records/set-null-references.js';
 import {
   buildFilterCondition,
+  buildLocalizedTextFilterCondition,
   buildQuickFilterCondition,
   escapeLike,
   localTimeText,
@@ -30,6 +32,7 @@ import {
 import { toLanguage } from '../common/utils/language.js';
 import { localizedTextSql } from '../common/utils/localized-text.js';
 import { ingredient, supplier } from '../db/schema/inventory.js';
+import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import {
@@ -49,6 +52,7 @@ import {
 } from './dto/supplier-response.dto.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { badRequestError, notFoundError } from './inventory-errors.js';
+import { baseQuantityOf } from './pricing.js';
 
 type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
 
@@ -133,6 +137,22 @@ export class SuppliersService {
           ilike(supplier.email, `%${escapeLike(value)}%`),
           ilike(supplier.url, `%${escapeLike(value)}%`),
           ilike(supplier.note, `%${escapeLike(value)}%`),
+          inArray(
+            supplier.id,
+            this.db
+              .select({ id: ingredient.supplierId })
+              .from(ingredient)
+              .where(
+                and(
+                  eq(ingredient.organizationId, organizationId),
+                  buildLocalizedTextFilterCondition(
+                    ingredient.name,
+                    'contains',
+                    value,
+                  ),
+                ),
+              ),
+          ),
           ilike(localTimeText(supplier.createdAt), `%${escapeLike(value)}%`),
           ilike(localTimeText(supplier.updatedAt), `%${escapeLike(value)}%`),
         ],
@@ -163,10 +183,19 @@ export class SuppliersService {
     const rows = await this.db
       .select({
         id: ingredient.id,
+        eligibleQuantity: ingredient.eligibleQuantity,
+        eligibleQuantityUnitCode: ingredient.eligibleQuantityUnitCode,
+        inventoryLevel: ingredient.inventoryLevel,
+        inventoryLevelUnitText: ingredient.inventoryLevelUnitText,
         name: ingredient.name,
+        price: ingredient.price,
+        priceCurrency: organization.currency,
         supplierId: ingredient.supplierId,
+        unitCode: ingredient.unitCode,
+        unlimitedStock: ingredient.unlimitedStock,
       })
       .from(ingredient)
+      .innerJoin(organization, eq(organization.id, ingredient.organizationId))
       .where(inArray(ingredient.supplierId, supplierIds))
       .orderBy(
         asc(
@@ -178,12 +207,25 @@ export class SuppliersService {
       );
 
     const ingredients = new Map<string, SupplierIngredientResponseDto[]>();
-    for (const { supplierId, ...row } of rows) {
+    for (const {
+      eligibleQuantity,
+      eligibleQuantityUnitCode,
+      supplierId,
+      ...row
+    } of rows) {
       if (!supplierId) continue;
 
       ingredients.set(supplierId, [
         ...(ingredients.get(supplierId) ?? []),
-        row,
+        {
+          ...row,
+          packageBaseQuantity: baseQuantityOf({
+            eligibleQuantity,
+            eligibleQuantityUnitCode,
+          }),
+          packageQuantity: eligibleQuantity,
+          packageUnitCode: eligibleQuantityUnitCode,
+        },
       ]);
     }
 
@@ -332,10 +374,14 @@ export class SuppliersService {
   }
 
   async remove(supplierId: string): Promise<void> {
-    const deleted = await this.db
-      .delete(supplier)
-      .where(eq(supplier.id, supplierId))
-      .returning({ id: supplier.id });
+    const deleted = await this.db.transaction((tx) =>
+      deleteRetainingReferences(tx, 'supplier', supplierId, () =>
+        tx
+          .delete(supplier)
+          .where(eq(supplier.id, supplierId))
+          .returning({ id: supplier.id }),
+      ),
+    );
     if (!deleted.length) throw notFoundError('supplierNotFound');
   }
 
@@ -343,15 +389,21 @@ export class SuppliersService {
     await this.db.transaction(async (tx) => {
       for (const id of ids) {
         await startDeletedRecordBatch(tx);
-        const deleted = await tx
-          .delete(supplier)
-          .where(
-            and(
-              eq(supplier.organizationId, organizationId),
-              eq(supplier.id, id),
-            ),
-          )
-          .returning({ id: supplier.id });
+        const deleted = await deleteRetainingReferences(
+          tx,
+          'supplier',
+          id,
+          () =>
+            tx
+              .delete(supplier)
+              .where(
+                and(
+                  eq(supplier.organizationId, organizationId),
+                  eq(supplier.id, id),
+                ),
+              )
+              .returning({ id: supplier.id }),
+        );
         if (!deleted.length) throw notFoundError('supplierNotFound');
       }
     });

@@ -17,13 +17,21 @@ import {
 import { ReturnEcpayDto } from './dto/return-ecpay.dto.js';
 import { SyncInvoiceWordSettingResultDto } from './dto/sync-invoice-word-setting-result.dto.js';
 
-import { badRequestError } from '../orders/order-errors.js';
-import { OrdersService } from '../orders/orders.service.js';
+import type { Auth } from '../auth/index.js';
+import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
+import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { badRequestError, conflictError } from '../orders/order-errors.js';
+import { OrdersService, toOrderViewer } from '../orders/orders.service.js';
+
+import { badRequestError as invoiceBadRequestError } from './invoice-errors.js';
 
 import { EcpayBaseService } from './services/ecpay-base.service.js';
 import { EcpayCallbackLogService } from './services/ecpay-callback-log.service.js';
 import { EcpayCheckBarcodeService } from './services/ecpay-check-barcode.service.js';
 import { EcpayEmbeddedService } from './services/ecpay-embedded.service.js';
+import { EcpayInvoiceMerchantService } from './services/ecpay-invoice-merchant.service.js';
+import { EcpayPaymentMerchantService } from './services/ecpay-payment-merchant.service.js';
+import { EcpayPreviousPaymentService } from './services/ecpay-previous-payment.service.js';
 import { EcpaySyncInvoiceWordSettingsService } from './services/ecpay-sync-invoice-word-settings.service.js';
 
 import {
@@ -32,6 +40,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  Inject,
   Logger,
   Param,
   Post,
@@ -40,17 +49,14 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiBody, ApiCreatedResponse, ApiOperation } from '@nestjs/swagger';
-import { hours, minutes, SkipThrottle, Throttle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import {
   AllowAnonymous,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import {
-  ANONYMOUS_THROTTLER,
-  HOURLY_THROTTLER,
-} from '../common/constants/throttle.js';
+import { IN_STORE_ORDER_THROTTLE } from '../common/constants/throttle.js';
 import { AdminGuard } from '../common/guards/admin.guard.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
@@ -82,8 +88,12 @@ export class EcpayController {
     private readonly ecpayCallbackLogService: EcpayCallbackLogService,
     private readonly ecpayCheckBarcodeService: EcpayCheckBarcodeService,
     private readonly ecpayEmbeddedService: EcpayEmbeddedService,
+    private readonly ecpayPreviousPaymentService: EcpayPreviousPaymentService,
     private readonly ecpaySyncInvoiceWordSettingsService: EcpaySyncInvoiceWordSettingsService,
     private readonly ordersService: OrdersService,
+    private readonly ecpayPaymentMerchantService: EcpayPaymentMerchantService,
+    private readonly ecpayInvoiceMerchantService: EcpayInvoiceMerchantService,
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
     configService: ConfigService,
   ) {
     this.fallbackUrl = configService.getOrThrow<string>('NEXT_URL');
@@ -147,19 +157,30 @@ export class EcpayController {
   private async toEmbeddedCallback(
     notification: unknown,
   ): Promise<VerifiedCallback> {
-    const result = this.ecpayEmbeddedService.toPaymentResult(notification);
+    const { MerchantID, RpHeader, TransCode, TransMsg } = (
+      typeof notification === 'object' && notification ? notification : {}
+    ) as Record<string, unknown>;
+
+    // 交易編號在密文裡，先以外層的特店編號解密，再核對付款嘗試記下的特店
+    const credentials =
+      typeof MerchantID === 'string'
+        ? await this.ecpayPaymentMerchantService.find(MerchantID)
+        : null;
+    const result =
+      credentials &&
+      this.ecpayEmbeddedService.toPaymentResult(notification, credentials);
 
     if (
       result &&
       (await this.ordersService.isEmbeddedPaymentAttempt(
         result.MerchantTradeNo,
-      ))
+      )) &&
+      (await this.ecpayPaymentMerchantService.forNotification({
+        MerchantID,
+        MerchantTradeNo: result.MerchantTradeNo,
+      }))
     )
       return { body: result, macValid: true };
-
-    const { MerchantID, RpHeader, TransCode, TransMsg } = (
-      typeof notification === 'object' && notification ? notification : {}
-    ) as Record<string, unknown>;
 
     return {
       body: Object.fromEntries(
@@ -175,6 +196,20 @@ export class EcpayController {
           .map(([key, value]) => [key, String(value)]),
       ),
       macValid: false,
+    };
+  }
+
+  private async toAioCallback(
+    body: Record<string, string>,
+  ): Promise<VerifiedCallback> {
+    const credentials =
+      await this.ecpayPaymentMerchantService.forNotification(body);
+
+    return {
+      body,
+      macValid:
+        !!credentials &&
+        this.ecpayBaseService.isCheckMacValueValid(body, credentials),
     };
   }
 
@@ -217,7 +252,7 @@ export class EcpayController {
         return outcomeOf(false);
       }
 
-      if (outcome === 'handled')
+      if (outcome === 'handled' || outcome === 'refundPending')
         await this.ecpayCallbackLogService.markHandled(logId);
 
       return outcomeOf(true);
@@ -247,14 +282,11 @@ export class EcpayController {
 
   @Post()
   @AllowAnonymous()
-  @Throttle({
-    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
-    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
-  })
+  @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiCreatedResponse({ type: CheckoutEcpayResponseDto })
   async checkout(
     @Body() dto: CheckoutEcpayDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
   ) {
     const { accessToken, orderId, returnUrl, ...base } = dto;
 
@@ -263,83 +295,105 @@ export class EcpayController {
     if (
       !(await this.ordersService.canReadOrderById(
         orderId,
-        session?.user ?? null,
+        toOrderViewer(session),
         accessToken ?? null,
       ))
     )
       throw accessForbiddenError();
 
+    if (await this.ecpayPreviousPaymentService.recoverPreviousPayment(orderId))
+      throw conflictError('orderAlreadyPaid');
+
+    const { credentials, storeMerchantId } =
+      await this.ecpayPaymentMerchantService.forOrder(orderId);
     const order = await this.ordersService.createPaymentAttempt(
       orderId,
       'aio',
       returnUrl ?? null,
+      storeMerchantId,
     );
 
-    return this.ecpayBaseService.aioCheckOutAll(order, base, !!returnUrl);
+    return this.ecpayBaseService.aioCheckOutAll(
+      order,
+      base,
+      !!returnUrl,
+      credentials,
+    );
   }
 
   @Post('embedded/token')
   @AllowAnonymous()
-  @Throttle({
-    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
-    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
-  })
+  @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiCreatedResponse({ type: CreateEmbeddedTokenEcpayResponseDto })
   async createEmbeddedToken(
     @Body()
     { accessToken, orderId, returnUrl, TradeDesc }: CreateEmbeddedTokenEcpayDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
   ): Promise<CreateEmbeddedTokenEcpayResponseDto> {
     this.assertReturnUrlAllowed(returnUrl);
 
     if (
       !(await this.ordersService.canReadOrderById(
         orderId,
-        session?.user ?? null,
+        toOrderViewer(session),
         accessToken ?? null,
       ))
     )
       throw accessForbiddenError();
 
+    if (await this.ecpayPreviousPaymentService.recoverPreviousPayment(orderId))
+      throw conflictError('orderAlreadyPaid');
+
+    const { credentials, storeMerchantId } =
+      await this.ecpayPaymentMerchantService.forOrder(orderId);
     const order = await this.ordersService.createPaymentAttempt(
       orderId,
       'embedded',
       returnUrl ?? null,
+      storeMerchantId,
     );
 
     const { Token, TokenExpireDate } = await this.requestEmbedded(
       order.merchantTradeNo,
-      () => this.ecpayEmbeddedService.getTokenbyTrade(order, TradeDesc),
+      () =>
+        this.ecpayEmbeddedService.getTokenbyTrade(
+          order,
+          TradeDesc,
+          credentials,
+        ),
     );
 
     return {
       expiresAt: fromEcpayDateTime(TokenExpireDate),
       merchantTradeNo: order.merchantTradeNo,
+      serverType: this.ecpayEmbeddedService.serverType,
       token: Token,
     };
   }
 
   @Post('embedded/payment')
   @AllowAnonymous()
-  @Throttle({
-    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
-    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
-  })
+  @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiCreatedResponse({ type: CreateEmbeddedPaymentEcpayResponseDto })
   async createEmbeddedPayment(
     @Body()
     { accessToken, merchantTradeNo, payToken }: CreateEmbeddedPaymentEcpayDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
   ): Promise<CreateEmbeddedPaymentEcpayResponseDto> {
     const requestedAt = await this.ordersService.startEmbeddedPayment(
       merchantTradeNo,
-      session?.user ?? null,
+      toOrderViewer(session),
       accessToken ?? null,
     );
 
     const { ThreeDInfo, TWQRlInfo, UnionPayInfo } = await this.requestEmbedded(
       merchantTradeNo,
-      () => this.ecpayEmbeddedService.createPayment(payToken, merchantTradeNo),
+      async () =>
+        this.ecpayEmbeddedService.createPayment(
+          payToken,
+          merchantTradeNo,
+          await this.ecpayPaymentMerchantService.forTrade(merchantTradeNo),
+        ),
       () =>
         this.ordersService.releaseEmbeddedPaymentRequest(
           merchantTradeNo,
@@ -358,16 +412,21 @@ export class EcpayController {
 
   @Post('check-barcode')
   @AllowAnonymous()
-  @Throttle({
-    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
-    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
-  })
+  @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiCreatedResponse({ type: CheckBarcodeEcpayResponseDto })
   async checkBarcode(
-    @Body() { barCode }: CheckBarcodeEcpayDto,
+    @Body() { barCode, organizationSlug }: CheckBarcodeEcpayDto,
   ): Promise<CheckBarcodeEcpayResponseDto> {
+    const merchant = await this.ecpayInvoiceMerchantService.forStore(
+      await getOrganizationIdBySlug(this.db, organizationSlug),
+    );
+    if (!merchant) throw invoiceBadRequestError('invoiceMerchantMissing');
+
     return {
-      isExist: await this.ecpayCheckBarcodeService.checkBarcode(barCode),
+      isExist: await this.ecpayCheckBarcodeService.checkBarcode(
+        merchant.credentials,
+        barCode,
+      ),
     };
   }
 
@@ -377,14 +436,11 @@ export class EcpayController {
   @SkipThrottle()
   @ApiBody({ type: ReturnEcpayDto })
   async return(@Body() body: Record<string, string>) {
-    const result = this.ecpayBaseService.isCheckMacValueValid(body);
+    const { handled, macValid } = await this.handleCallback('return', () =>
+      this.toAioCallback(body),
+    );
 
-    const { handled } = await this.handleCallback('return', async () => ({
-      body,
-      macValid: result === '1|OK',
-    }));
-
-    return handled ? result : '0|FAIL';
+    return macValid && handled ? '1|OK' : '0|FAIL';
   }
 
   @Post('result')
@@ -393,12 +449,7 @@ export class EcpayController {
   @ApiBody({ type: ReturnEcpayDto })
   @Redirect()
   async result(@Body() body: Record<string, string>) {
-    const result = this.ecpayBaseService.isCheckMacValueValid(body);
-
-    await this.handleCallback('result', async () => ({
-      body,
-      macValid: result === '1|OK',
-    }));
+    await this.handleCallback('result', () => this.toAioCallback(body));
 
     return {
       statusCode: 303,

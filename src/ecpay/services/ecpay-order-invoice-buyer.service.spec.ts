@@ -7,6 +7,10 @@ import type { EcpayInvalidInvoiceService } from './ecpay-invalid-invoice.service
 import type { EcpayIssueInvoiceService } from './ecpay-issue-invoice.service.js';
 import { EcpayOrderInvoiceService } from './ecpay-order-invoice.service.js';
 import type { InvoicePrinterService } from './invoice-printer.service.js';
+import {
+  TEST_INVOICE_CREDENTIALS,
+  testInvoiceMerchants,
+} from '../../../test/ecpay-merchants.js';
 
 const stored = {
   carrierNum: null,
@@ -14,6 +18,7 @@ const stored = {
   customerAddr: '台北市信義區',
   customerIdentifier: '12345678',
   customerName: '比如股份有限公司',
+  deemedSaleAmount: null,
   donateCode: '168',
   email: null,
   id: 'inv',
@@ -68,9 +73,10 @@ const issuedPayloadOf = async (data: Partial<Invoice>) => {
       enqueueIssued: vi.fn().mockResolvedValue(undefined),
     } as unknown as InvoicePrinterService,
     new EventEmitter2(),
+    testInvoiceMerchants,
   ).issueForOrder('biru', 'order');
 
-  return issueInvoice.mock.calls[0][0] as Record<string, unknown>;
+  return issueInvoice.mock.calls[0][1] as Record<string, unknown>;
 };
 
 describe('EcpayOrderInvoiceService 開立的買受人', () => {
@@ -80,6 +86,12 @@ describe('EcpayOrderInvoiceService 開立的買受人', () => {
       CustomerIdentifier: '12345678',
       CustomerName: '比如股份有限公司',
     });
+  });
+
+  it('公司發票沒存地址時帶門市地址，作廢補打統編的發票才開得出來', async () => {
+    expect(
+      await issuedPayloadOf({ customerAddr: null, type: 'company' }),
+    ).toMatchObject({ CustomerAddr: '桃園市大園區中正東路一段' });
   });
 
   it('公司發票沒存抬頭時用訂購人姓名', async () => {
@@ -98,6 +110,30 @@ describe('EcpayOrderInvoiceService 開立的買受人', () => {
     expect(payload.CustomerName).toBe('王小明');
     expect(payload.CustomerIdentifier).toBeUndefined();
     expect(payload.CustomerAddr).not.toBe('台北市信義區');
+  });
+
+  it.each([
+    [{ carrierNum: '/ABC1234', carrierType: 'mobile' }, '3', '/ABC1234'],
+    [
+      { carrierNum: 'AB12345678901234', carrierType: 'certificate' },
+      '2',
+      'AB12345678901234',
+    ],
+  ] as const)(
+    '個人發票 %j 把載具送給綠界，不印紙本',
+    async (data, CarrierType, CarrierNum) => {
+      expect(
+        await issuedPayloadOf({ ...data, type: 'personal' }),
+      ).toMatchObject({ CarrierNum, CarrierType, Donation: '0', Print: '0' });
+    },
+  );
+
+  it('捐贈發票把愛心碼送給綠界，不印紙本', async () => {
+    expect(await issuedPayloadOf({ type: 'donate' })).toMatchObject({
+      Donation: '1',
+      LoveCode: '168',
+      Print: '0',
+    });
   });
 
   it('個人發票不帶已存的捐贈碼', async () => {
@@ -141,6 +177,7 @@ describe('EcpayOrderInvoiceService.voidForOrder 更正買受人抬頭', () => {
       { invalidInvoice } as unknown as EcpayInvalidInvoiceService,
       {} as never,
       new EventEmitter2(),
+      testInvoiceMerchants,
     ).voidForOrder('biru', 'order', { ...dto, reason: '抬頭錯誤' });
 
     return { invalidInvoice, result };
@@ -216,10 +253,12 @@ describe('EcpayOrderInvoiceService.voidForOrder 作廢紀錄', () => {
         { invalidInvoice } as unknown as EcpayInvalidInvoiceService,
         {} as never,
         new EventEmitter2(),
+        testInvoiceMerchants,
       ).voidForOrder('biru', 'order', { reason: '抬頭錯誤' }, 'staff'),
     ).rejects.toThrow();
 
     expect(invalidInvoice).toHaveBeenCalledWith(
+      TEST_INVOICE_CREDENTIALS,
       expect.objectContaining({ Reason: '抬頭錯誤' }),
     );
     expect(set).toHaveBeenCalledWith(

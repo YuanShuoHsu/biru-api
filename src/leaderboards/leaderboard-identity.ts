@@ -1,5 +1,3 @@
-import { sql } from 'drizzle-orm';
-
 import { user, type User } from '../db/schema/users.js';
 import { UNPRINTABLE_CHARACTERS } from '../shared-carts/dto/shared-cart.dto.js';
 
@@ -39,12 +37,9 @@ export const maskName = (name: string) => {
     : `${characters[0] ?? ''}*`;
 };
 
-// 會員頭像只有存在 Storage 或 Google 的 https 網址能公開；data URL 只能經平台管理員的 /api/users/:id/image 取得，會洩漏會員 id
 export const leaderboardIdentityColumns = {
   name: user.name,
-  image: sql<
-    string | null
-  >`CASE WHEN starts_with(${user.image}, 'https://') THEN ${user.image} END`,
+  image: user.image,
   leaderboardDisplay: user.leaderboardDisplay,
   leaderboardNickname: user.leaderboardNickname,
   leaderboardNicknameMemberAvatar: user.leaderboardNicknameMemberAvatar,

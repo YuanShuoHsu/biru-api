@@ -12,6 +12,7 @@ import {
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
+import type { RecipePdfService } from './recipe-pdf.service.js';
 import { RecipesService } from './recipes.service.js';
 
 const ORG = 'org';
@@ -20,12 +21,20 @@ describe('RecipesService', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: RecipesService;
+  const render = vi.fn<RecipePdfService['render']>(async () =>
+    Buffer.from('pdf'),
+  );
 
   beforeAll(async () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new RecipesService(db as unknown as DrizzleDB);
+    service = new RecipesService(
+      db as unknown as DrizzleDB,
+      {
+        render,
+      } as unknown as RecipePdfService,
+    );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
       [ORG],
@@ -43,8 +52,17 @@ describe('RecipesService', () => {
     );
     await client.exec(`
       insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
-      insert into menu_item (id, menu_id, name) values ('latte-item', 'menu', '{"zh-TW":"拿鐵"}');
+      insert into catalog_item (id, name) values
+        ('latte-item', '{"zh-TW":"拿鐵"}'),
+        ('tea-item', '{"zh-TW":"紅茶"}');
+      insert into menu_item (id, menu_id, catalog_item_id) values
+        ('latte-item', 'menu', 'latte-item'),
+        ('tea-item', 'menu', 'tea-item');
     `);
+    // 品項名稱讀品牌目錄
+    await client.exec(
+      `update catalog_item set name = '{"zh-TW":"錫蘭紅茶"}' where id = 'tea-item'`,
+    );
     await db.insert(recipe).values([
       {
         id: 'latte',
@@ -86,19 +104,52 @@ describe('RecipesService', () => {
       ({ ingredientId }) => ingredientId,
     );
 
-  it('售價取品項的第一筆 offer，第一筆沒有價格時不改用後面的 offer', async () => {
+  it('售價取上架列的 offer，沒有價格時回 null', async () => {
     try {
-      await client.exec(`
-        insert into offer (id, menu_item_id, created_at) values ('unpriced', 'latte-item', '2026-01-01');
-        insert into offer (id, menu_item_id, price, created_at) values ('priced', 'latte-item', 120, '2026-01-02');
-      `);
+      await client.exec(
+        `insert into offer (id, menu_item_id) values ('latte-offer', 'latte-item')`,
+      );
       expect((await service.findOne('latte')).price).toBeNull();
 
-      await client.exec(`update offer set price = 90 where id = 'unpriced'`);
+      await client.exec(`update offer set price = 90 where id = 'latte-offer'`);
       expect((await service.findOne('latte')).price).toBe(90);
     } finally {
-      await client.exec(`delete from offer where id in ('unpriced', 'priced')`);
+      await client.exec(`delete from offer where id = 'latte-offer'`);
     }
+  });
+
+  it('食譜 PDF 帶門市名稱、幣別與依排序的材料，沒有採購權限時不帶成本與單價', async () => {
+    await service.pdf('latte', false, 'zh-TW');
+
+    const [store, [latte], canReadPurchasing, lang] = render.mock.lastCall!;
+    expect(store).toEqual({ name: 'Biru', currency: 'TWD' });
+    expect(canReadPurchasing).toBe(false);
+    expect(lang).toBe('zh-TW');
+    expect(latte).toMatchObject({ id: 'latte', menuItemId: 'latte-item' });
+    expect(latte).not.toHaveProperty('cost');
+    expect(
+      latte.recipeIngredients.map(({ ingredientId }) => ingredientId),
+    ).toEqual(['milk', 'beans']);
+    expect(latte.recipeIngredients[0]).not.toHaveProperty('unitPrice');
+  });
+
+  it('整本食譜 PDF 包含門市的每份食譜，有採購權限時帶成本', async () => {
+    await service.bookPdf(ORG, true, 'en');
+
+    const [, recipes, canReadPurchasing] = render.mock.lastCall!;
+    expect(canReadPurchasing).toBe(true);
+    expect(recipes.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(['latte', 'mocha']),
+    );
+    const latte = recipes.find(({ id }) => id === 'latte')!;
+    expect(latte).toHaveProperty('cost', null);
+    expect(latte.recipeIngredients[0]).toHaveProperty('unitPrice', null);
+  });
+
+  it('找不到食譜時 PDF 回 404', async () => {
+    await expect(service.pdf('missing', true, 'zh-TW')).rejects.toMatchObject({
+      response: { code: 'recipeNotFound' },
+    });
   });
 
   it('食譜名稱的快速搜尋與篩選不比對語系鍵', async () => {
@@ -122,8 +173,13 @@ describe('RecipesService', () => {
 
   it('依客製選項取得綁定的食譜，沒綁的選項回 null', async () => {
     await client.exec(`
-      insert into modifier_group (id, menu_id, display_name) values ('milk-options', 'menu', '{"zh-TW":"奶類"}');
-      insert into modifier (id, modifier_group_id, display_name) values ('oat-milk', 'milk-options', '{"zh-TW":"燕麥奶"}'), ('no-milk', 'milk-options', '{"zh-TW":"不加奶"}');
+      insert into catalog_modifier_group (id, display_name) values ('milk-options', '{"zh-TW":"奶類"}');
+      insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values
+        ('oat-milk', 'milk-options', '{"zh-TW":"燕麥奶"}'),
+        ('no-milk', 'milk-options', '{"zh-TW":"不加奶"}');
+      insert into modifier (id, menu_id, catalog_modifier_id) values
+        ('oat-milk', 'menu', 'oat-milk'),
+        ('no-milk', 'menu', 'no-milk');
     `);
     await db.insert(recipe).values({
       id: 'oat-milk-recipe',
@@ -132,17 +188,20 @@ describe('RecipesService', () => {
       modifierId: 'oat-milk',
     });
 
-    expect(await service.findOneByModifier('oat-milk')).toMatchObject({
+    expect(
+      await service.findOneByCatalogModifier(ORG, 'oat-milk'),
+    ).toMatchObject({
       id: 'oat-milk-recipe',
       modifierId: 'oat-milk',
     });
-    expect(await service.findOneByModifier('no-milk')).toBeNull();
+    expect(await service.findOneByCatalogModifier(ORG, 'no-milk')).toBeNull();
   });
 
   it('未綁定的食譜不含綁客製選項的食譜', async () => {
     await client.exec(`
-      insert into modifier_group (id, menu_id, display_name) values ('syrup-options', 'menu', '{"zh-TW":"糖漿"}');
-      insert into modifier (id, modifier_group_id, display_name) values ('vanilla', 'syrup-options', '{"zh-TW":"香草"}');
+      insert into catalog_modifier_group (id, display_name) values ('syrup-options', '{"zh-TW":"糖漿"}');
+      insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values ('vanilla', 'syrup-options', '{"zh-TW":"香草"}');
+      insert into modifier (id, menu_id, catalog_modifier_id) values ('vanilla', 'menu', 'vanilla');
     `);
     await db.insert(recipe).values({
       id: 'vanilla-recipe',
@@ -199,6 +258,37 @@ describe('RecipesService', () => {
     expect(created.menuItemId).toBeNull();
   });
 
+  it('更新食譜時只有帶名稱才依名稱綁定，只改步驟不會綁到同名品項', async () => {
+    const name = { 'zh-TW': '錫蘭紅茶' };
+    const { id } = await service.create(ORG, { menuItemId: null, name });
+    const recipeInstructions = [{ 'zh-TW': '沖泡 3 分鐘' }];
+
+    expect(await service.update(id, { recipeInstructions })).toMatchObject({
+      menuItemId: null,
+      recipeInstructions,
+    });
+    expect(await service.update(id, { name })).toMatchObject({
+      menuItemId: 'tea-item',
+    });
+
+    await service.remove(id);
+  });
+
+  it('依名稱綁定與回應的品項名稱都看目錄品項，不看上架列舊的名稱', async () => {
+    const byLegacyName = await service.create(ORG, {
+      name: { 'zh-TW': '紅茶' },
+    });
+    expect(byLegacyName.menuItemId).toBeNull();
+
+    const byCatalogName = await service.create(ORG, {
+      name: { 'zh-TW': '錫蘭紅茶' },
+    });
+    expect(byCatalogName).toMatchObject({
+      menuItemId: 'tea-item',
+      menuItemName: { 'zh-TW': '錫蘭紅茶' },
+    });
+  });
+
   it('新增材料沒給排序時排在最後，給了就照給的；詳細資料帶出全部材料', async () => {
     const { id: recipeId } = await service.create(ORG, {
       menuItemId: null,
@@ -225,6 +315,41 @@ describe('RecipesService', () => {
         ({ ingredientId }) => ingredientId,
       ),
     ).toEqual(['milk', 'beans']);
+  });
+
+  it('材料列表與詳細資料依每個約重帶出約略個數，沒設定的食材為 null', async () => {
+    const unitText = { 'zh-TW': '顆' };
+    await db.insert(ingredient).values({
+      id: 'egg',
+      name: { 'zh-TW': '雞蛋' },
+      organizationId: ORG,
+      pieceUnitText: unitText,
+      pieceWeight: '55',
+      unitCode: 'GRM',
+    });
+    const { id: recipeId } = await service.create(ORG, {
+      menuItemId: null,
+      name: { 'zh-TW': '巴斯克蛋糕' },
+    });
+    const created = await service.createIngredient(recipeId, {
+      ingredientId: 'egg',
+      requiredQuantity: '160',
+    });
+    await service.createIngredient(recipeId, {
+      ingredientId: 'milk',
+      requiredQuantity: '150',
+    });
+
+    const approximatePieces = { count: 3, unitText };
+    expect(created).toMatchObject({ approximatePieces });
+    for (const materials of [
+      (await service.findAllIngredients(recipeId, {}, false)).data,
+      (await service.findOne(recipeId)).recipeIngredients,
+    ])
+      expect(materials).toMatchObject([
+        { ingredientId: 'egg', approximatePieces },
+        { ingredientId: 'milk', approximatePieces: null },
+      ]);
   });
 
   it('空的更新不寫入，回傳現有的食譜與材料；找不到時回 404', async () => {

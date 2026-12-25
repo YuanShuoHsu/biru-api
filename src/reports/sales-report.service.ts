@@ -17,7 +17,8 @@ import {
   type LocalizedText,
   languagesEnum,
 } from '../db/schema/enums.js';
-import { menuItem, menuSection } from '../db/schema/menus.js';
+import { catalogItem, catalogSection } from '../db/schema/catalog.js';
+import { menuItem } from '../db/schema/menus.js';
 import { orderReviewItem } from '../db/schema/order-reviews.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import { refund } from '../db/schema/refunds.js';
@@ -239,18 +240,19 @@ export class SalesReportService {
     since: Date,
     until: Date,
     groupBy: ItemSalesReportGroupBy,
+    filter?: SQL,
   ): Promise<SalesReportRowDto[]> {
     const [key, name] = {
       menuItem: [
         sql`part.menu_item_id`,
         sql`COALESCE(
-          (array_agg(${menuItem.name}))[1],
+          (array_agg(${catalogItem.name}))[1],
           jsonb_build_object(${DEFAULT_LANGUAGE}::text, (array_agg(part.menu_item_name ORDER BY ${orderItem.createdAt} DESC))[1])
         )`,
       ],
       category: [
-        sql`COALESCE(${menuSection.id}, ${UNCATEGORIZED_KEY})`,
-        sql`(array_agg(${menuSection.name}))[1]`,
+        sql`COALESCE(${catalogSection.id}, ${UNCATEGORIZED_KEY})`,
+        sql`(array_agg(${catalogSection.name}))[1]`,
       ],
     }[groupBy];
 
@@ -358,29 +360,51 @@ export class SalesReportService {
         COALESCE(SUM(line.dislikes) FILTER (WHERE part.is_main), 0)::int AS dislikes
       FROM line
       JOIN ${orderItem} ON ${orderItem.id} = line.order_item_id
+      JOIN ${order} ON ${order.id} = ${orderItem.orderId}
       CROSS JOIN LATERAL (
         WITH add_on AS (
           SELECT
             add_on.value ->> 'menuItemId' AS menu_item_id,
+            add_on.value ->> 'catalogItemId' AS catalog_item_id,
             add_on.value ->> 'menuItemName' AS menu_item_name,
-            (add_on.value ->> 'unitPrice')::numeric + COALESCE((
+            add_on.value ->> 'comboGroupId' IS NOT NULL AS in_combo,
+            COALESCE(add_on.value ->> 'listPrice', add_on.value ->> 'unitPrice')::numeric + COALESCE((
               SELECT SUM((modifier.value ->> 'priceAdjustment')::numeric)
               FROM jsonb_array_elements(add_on.value -> 'modifiers') AS modifier
             ), 0) AS price
           FROM jsonb_array_elements(COALESCE(${orderItem.addOns}, '[]'::jsonb)) AS add_on
+        ),
+        base AS (
+          SELECT
+            ${orderItem.unitPrice} - COALESCE(SUM(price) FILTER (WHERE NOT in_combo), 0) AS price,
+            NULLIF(SUM(price) FILTER (WHERE in_combo), 0) AS combo_list_price
+          FROM add_on
         )
         SELECT
           ${orderItem.menuItemId},
+          ${orderItem.catalogItemId},
           ${orderItem.menuItemName},
-          (${orderItem.unitPrice} - COALESCE((SELECT SUM(price) FROM add_on), 0))
+          CASE WHEN base.combo_list_price IS NULL THEN base.price ELSE 0 END
             / NULLIF(${orderItem.unitPrice}, 0),
           true
+        FROM base
         UNION ALL
-        SELECT menu_item_id, menu_item_name, price / NULLIF(${orderItem.unitPrice}, 0), false
+        SELECT
+          add_on.menu_item_id,
+          add_on.catalog_item_id,
+          add_on.menu_item_name,
+          CASE WHEN add_on.in_combo
+            THEN COALESCE(base.price * add_on.price / base.combo_list_price, 0)
+            ELSE add_on.price
+          END / NULLIF(${orderItem.unitPrice}, 0),
+          false
         FROM add_on
-      ) AS part(menu_item_id, menu_item_name, share, is_main)
+        CROSS JOIN base
+      ) AS part(menu_item_id, catalog_item_id, menu_item_name, share, is_main)
       LEFT JOIN ${menuItem} ON ${menuItem.id} = part.menu_item_id
-      LEFT JOIN ${menuSection} ON ${menuSection.id} = ${menuItem.menuSectionId}
+      LEFT JOIN ${catalogItem} ON ${catalogItem.id} = COALESCE(part.catalog_item_id, ${menuItem.catalogItemId})
+      LEFT JOIN ${catalogSection} ON ${catalogSection.id} = ${catalogItem.catalogSectionId}
+      WHERE ${filter ?? sql`true`}
       GROUP BY 1
     `);
 

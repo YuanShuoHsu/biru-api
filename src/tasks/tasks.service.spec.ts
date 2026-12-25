@@ -1,12 +1,17 @@
 import { Logger } from '@nestjs/common';
 import { CronExpression } from '@nestjs/schedule';
 
+import type { ChecklistRemindersService } from '../checklists/checklist-reminders.service.js';
 import { CRON_ENABLED } from '../common/constants/cron.js';
 import type { ImageOrphansService } from '../images/image-orphans.service.js';
 import type { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import type { MenuStockService } from '../inventory/menu-stock.service.js';
+import type { MemberTierNotificationsService } from '../member-tiers/member-tier-notifications.service.js';
+import type { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import type { OrderNotificationsService } from '../orders/order-notifications.service.js';
+import type { PayrollRulesService } from '../payroll/payroll-rules.service.js';
 import type { StaffNotificationsService } from '../push/staff-notifications.service.js';
+import type { InvoiceReconciliationService } from '../reports/invoice-reconciliation.service.js';
 import type { NameModerationService } from '../users/name-moderation.service.js';
 import type { WaitlistService } from '../waitlist/waitlist.service.js';
 
@@ -57,6 +62,23 @@ describe('TasksService.handleOfferDailyLimitResetCron', () => {
   });
 });
 
+describe('TasksService.handleInvoiceFilingReminderCron', () => {
+  it('單數月 1 日到申報期限 15 日，台灣時間每天 9 點執行', () => {
+    expect(
+      Reflect.getMetadata(
+        'SCHEDULE_CRON_OPTIONS',
+        Object.getOwnPropertyDescriptor(
+          TasksService.prototype,
+          'handleInvoiceFilingReminderCron',
+        )?.value as object,
+      ),
+    ).toMatchObject({
+      cronTime: '0 9 1-15 1,3,5,7,9,11 *',
+      timeZone: 'Asia/Taipei',
+    });
+  });
+});
+
 describe('TasksService.handleExpiredLotsCron', () => {
   const wasteExpiredLots =
     vi.fn<InventoryTransactionsService['wasteExpiredLots']>();
@@ -91,6 +113,43 @@ describe('TasksService.handleExpiredLotsCron', () => {
     await service.handleExpiredLotsCron();
 
     expect(refresh.mock.calls).toEqual([['a'], ['b']]);
+  });
+});
+
+describe('TasksService 會員等級通知', () => {
+  const expireDue = vi.fn<MemberTiersService['expireDue']>();
+  const notifyPending =
+    vi.fn<MemberTierNotificationsService['notifyPending']>();
+  const service = new (
+    TasksService as unknown as new (...args: unknown[]) => TasksService
+  )(...Array<undefined>(8), { expireDue }, ...Array<undefined>(12), {
+    notifyPending,
+  });
+
+  it.each([
+    ['handleMemberTierChangesCron', CronExpression.EVERY_HOUR],
+    ['handleMemberTierRetentionReminderCron', CronExpression.EVERY_DAY_AT_10AM],
+  ])('%s 只在 CRON_ENABLED 時執行', (handler, cronTime) => {
+    expect(
+      Reflect.getMetadata(
+        'SCHEDULE_CRON_OPTIONS',
+        Object.getOwnPropertyDescriptor(TasksService.prototype, handler)
+          ?.value as object,
+      ),
+    ).toMatchObject({ cronTime, disabled: !CRON_ENABLED });
+  });
+
+  it('到期評定失敗時仍寄出尚未通知的變更', async () => {
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    expireDue.mockRejectedValue(new Error('db down'));
+    notifyPending.mockResolvedValue(0);
+
+    await service.handleMemberTierExpiryCron();
+
+    expect(notifyPending).toHaveBeenCalledWith();
+    logged.mockRestore();
   });
 });
 
@@ -162,14 +221,21 @@ describe('TasksService.handlePlatformDailyDigestCron', () => {
   const sweep = vi.fn<ImageOrphansService['sweep']>();
   const notifyPlatformDailyDigest =
     vi.fn<OrderNotificationsService['notifyPlatformDailyDigest']>();
+  const dataIssues = vi.fn<PayrollRulesService['dataIssues']>();
   const service = new (
     TasksService as unknown as new (...args: unknown[]) => TasksService
-  )(...Array<undefined>(5), { sweep }, ...Array<undefined>(4), {
-    notifyPlatformDailyDigest,
-  });
+  )(
+    ...Array<undefined>(5),
+    { sweep },
+    ...Array<undefined>(4),
+    { notifyPlatformDailyDigest },
+    undefined,
+    { dataIssues },
+  );
 
   beforeEach(() => {
-    sweep.mockReset();
+    sweep.mockReset().mockResolvedValue({ applied: true, kinds: [] });
+    dataIssues.mockReset().mockResolvedValue([]);
     notifyPlatformDailyDigest.mockReset().mockResolvedValue(1);
   });
 
@@ -200,7 +266,11 @@ describe('TasksService.handlePlatformDailyDigestCron', () => {
     await service.handlePlatformDailyDigestCron();
 
     expect(sweep).toHaveBeenCalledWith(true);
-    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(expect.any(Date), 3);
+    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(
+      expect.any(Date),
+      3,
+      [],
+    );
   });
 
   it('清除失敗時記錄錯誤，總覽照常寄出', async () => {
@@ -213,7 +283,41 @@ describe('TasksService.handlePlatformDailyDigestCron', () => {
     await service.handlePlatformDailyDigestCron();
 
     expect(logged).toHaveBeenCalledWith('清除孤兒圖片失敗', error);
-    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(expect.any(Date), 0);
+    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(
+      expect.any(Date),
+      0,
+      [],
+    );
+    logged.mockRestore();
+  });
+
+  it('把薪資官方資料的問題列進總覽', async () => {
+    dataIssues.mockResolvedValue([{ kind: 'rulesUnchecked' }]);
+
+    await service.handlePlatformDailyDigestCron();
+
+    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(
+      expect.any(Date),
+      0,
+      [{ kind: 'rulesUnchecked' }],
+    );
+  });
+
+  it('檢查薪資官方資料失敗時記錄錯誤，總覽照常寄出', async () => {
+    const error = new Error('db down');
+    dataIssues.mockRejectedValue(error);
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    await service.handlePlatformDailyDigestCron();
+
+    expect(logged).toHaveBeenCalledWith('檢查薪資官方資料失敗', error);
+    expect(notifyPlatformDailyDigest).toHaveBeenCalledWith(
+      expect.any(Date),
+      0,
+      [],
+    );
     logged.mockRestore();
   });
 });
@@ -324,6 +428,62 @@ describe('TasksService.handleStaffAlertsCron', () => {
     await expect(service.handleStaffAlertsCron()).resolves.toBe(undefined);
     expect(notifyOfflinePrinters).toHaveBeenCalled();
     expect(logged).toHaveBeenCalledWith('推播沒人看的新訂單失敗', error);
+    logged.mockRestore();
+  });
+});
+
+describe('TasksService.handleChecklistRemindersCron', () => {
+  const checkStores = vi.fn<ChecklistRemindersService['checkStores']>();
+  const service = new (
+    TasksService as unknown as new (...args: unknown[]) => TasksService
+  )(...Array<undefined>(22), { checkStores });
+
+  it('每 10 分鐘執行，且寫入共用資料庫所以受 CRON_ENABLED 控制', () => {
+    expect(
+      Reflect.getMetadata(
+        'SCHEDULE_CRON_OPTIONS',
+        Object.getOwnPropertyDescriptor(
+          TasksService.prototype,
+          'handleChecklistRemindersCron',
+        )?.value as object,
+      ),
+    ).toMatchObject({
+      cronTime: CronExpression.EVERY_10_MINUTES,
+      disabled: !CRON_ENABLED,
+    });
+  });
+
+  it('檢查失敗時記錄錯誤且不拋出', async () => {
+    const error = new Error('db down');
+    checkStores.mockRejectedValue(error);
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    await expect(service.handleChecklistRemindersCron()).resolves.toBe(
+      undefined,
+    );
+    expect(logged).toHaveBeenCalledWith('檢查未填完的檢查表失敗', error);
+    logged.mockRestore();
+  });
+});
+
+describe('TasksService.handleInvoiceReconciliationCron', () => {
+  const reconcile = vi.fn<InvoiceReconciliationService['reconcile']>();
+  const service = new (
+    TasksService as unknown as new (...args: unknown[]) => TasksService
+  )(...Array<undefined>(23), { reconcile });
+
+  it('失敗時記錄錯誤而不拋出', async () => {
+    const error = new Error('db down');
+    reconcile.mockRejectedValue(error);
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    await service.handleInvoiceReconciliationCron();
+
+    expect(logged).toHaveBeenCalledWith('和綠界核對發票失敗', error);
     logged.mockRestore();
   });
 });

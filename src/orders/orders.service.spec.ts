@@ -5,10 +5,12 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { I18nContext } from 'nestjs-i18n';
 
 import type { SpecialOpeningHours } from '../common/utils/opening-hours.js';
+import type { CashDeviceStatus } from '../db/schema/cash-devices.js';
 import { invoice } from '../db/schema/invoices.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import type { CouponsService } from '../coupons/coupons.service.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { findPaymentResolution } from '../ecpay/utils/find-payment-resolution.js';
 import { LOW_STOCK_REACHED_EVENT } from '../events/low-stock-reached.event.js';
 import {
   InsufficientStockError,
@@ -16,14 +18,23 @@ import {
 } from '../inventory/inventory-transactions.service.js';
 import type { MenuStockService } from '../inventory/menu-stock.service.js';
 import type { PointsService } from '../points/points.service.js';
+import type { PairedTablet } from '../tablets/tablets.service.js';
 
 import type { CreateOrderDto } from './dto/create-order.dto.js';
 import { issueOrderQrSession } from './order-qr-token.js';
 import type { OrderQrService } from './order-qr.service.js';
 import type { OrderPricingService } from './order-pricing.service.js';
-import { OrdersService } from './orders.service.js';
+import { OrdersService, toOrderViewer } from './orders.service.js';
 import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 import type { PrepEstimateService } from './prep-estimate.service.js';
+
+vi.mock('../ecpay/utils/find-payment-resolution.js', () => ({
+  findPaymentResolution: vi.fn(() => Promise.resolve({ source: 'brand' })),
+}));
+
+vi.mock('./staff-discount.js', () => ({
+  staffDiscountOf: () => Promise.resolve(null),
+}));
 
 const ORG_ID = 'org';
 const QR_SECRET = 'qr-secret';
@@ -33,6 +44,7 @@ const resolvedItems = [
     id: 'i1',
     leadTimeMinutes: 0,
     menuItemId: 'm1',
+    promotions: [],
     orderQuantity: 2,
     unitPrice: '60.00',
   },
@@ -40,6 +52,7 @@ const resolvedItems = [
     id: 'i2',
     leadTimeMinutes: 0,
     menuItemId: 'm2',
+    promotions: [],
     orderQuantity: 1,
     unitPrice: '35.50',
   },
@@ -47,7 +60,7 @@ const resolvedItems = [
 
 const dtoOf = (overrides: Partial<CreateOrderDto> = {}) =>
   ({
-    customer: { name: '王小明' },
+    customer: { name: '王小明', telephone: '+886912345678' },
     invoice: { type: 'B2C' },
     items: [],
     mode: 'counter',
@@ -61,8 +74,19 @@ const sessionOf = (
   mode: 'counter' | 'dineIn' | 'driveThru',
   tableNumber: number | null = null,
   organizationId = ORG_ID,
-  qrSecret: string | null = QR_SECRET,
+  qrSecret = QR_SECRET,
 ) => issueOrderQrSession(organizationId, qrSecret, mode, tableNumber).value;
+
+const tabletOf = (overrides: Partial<PairedTablet> = {}): PairedTablet => ({
+  id: 'tablet',
+  name: '櫃檯左',
+  purpose: 'order',
+  organizationId: ORG_ID,
+  organizationSlug: 'slug',
+  organizationName: 'Biru',
+  dineInTableCount: 12,
+  ...overrides,
+});
 
 const fingerprintOf = (dto: CreateOrderDto) =>
   createHash('sha256').update(JSON.stringify(dto)).digest('hex');
@@ -70,14 +94,20 @@ const fingerprintOf = (dto: CreateOrderDto) =>
 const selectChain = (rows: unknown[]) => {
   const chain = {
     from: () => chain,
+    innerJoin: () => chain,
     where: () =>
-      Object.assign(Promise.resolve(rows), { for: () => Promise.resolve([]) }),
+      Object.assign(Promise.resolve(rows), {
+        for: () => Promise.resolve([]),
+        groupBy: () => Promise.resolve(rows),
+        orderBy: () => Promise.resolve(rows),
+      }),
   };
   return chain;
 };
 
 const createService = ({
   applied = null,
+  cashDeviceStatuses = ['active'],
   closedAt = null,
   consumeError,
   lowStock = [],
@@ -94,12 +124,13 @@ const createService = ({
     discount: number;
     itemDiscounts: number[];
   } | null;
+  cashDeviceStatuses?: CashDeviceStatus[];
   closedAt?: Date | null;
   consumeError?: Error;
   lowStock?: { id: string; name: Record<string, string> }[];
   offerStockChanged?: boolean;
   openingHours?: string | null;
-  qrSecret?: string | null;
+  qrSecret?: string;
   queuedPrepMinutes?: number;
   replayed?: { id: string; idempotencyFingerprint: string | null };
   specialHours?: SpecialOpeningHours[];
@@ -125,20 +156,37 @@ const createService = ({
 
   const db = {
     query: {
+      cashDevice: {
+        findMany: vi.fn().mockResolvedValue(
+          cashDeviceStatuses.map((status) => ({
+            organizationId: ORG_ID,
+            status,
+          })),
+        ),
+      },
       order: {
         findFirst: vi.fn(({ columns }: { columns: object }) =>
           Promise.resolve(
             'idempotencyFingerprint' in columns
               ? replayed
-              : { id: 'receipt', invoices: [], items: [] },
+              : {
+                  id: 'receipt',
+                  invoices: [],
+                  items: [],
+                  paymentMethod: 'Cash',
+                },
           ),
         ),
+      },
+      diningTable: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ tableNumber: 7 }, { tableNumber: 12 }]),
       },
       organization: {
         findFirst: vi.fn().mockResolvedValue({
           closedAt,
           currency: 'TWD',
-          dineInTableCount: 12,
           id: ORG_ID,
           openingHours,
         }),
@@ -164,6 +212,7 @@ const createService = ({
   };
   const orderPricingService = {
     assertMemberEligibleQuantities: vi.fn(),
+    quoteOrderItems: vi.fn(),
     resolveOrderItems: vi.fn().mockResolvedValue(resolvedItems),
   };
   const eventEmitter = new EventEmitter2();
@@ -236,8 +285,204 @@ describe('OrdersService.createOrder', () => {
           null,
         ),
       ).rejects.toThrow('cashUnavailableForMode');
-      expect(db.query.organization.findFirst).not.toHaveBeenCalled();
+      expect(db.transaction).not.toHaveBeenCalled();
     });
+
+    it('門市的現金機台都停用時不能付現金', async () => {
+      const { db, service } = createService({
+        cashDeviceStatuses: ['inactive'],
+      });
+
+      await expect(
+        service.createOrder(
+          'slug',
+          dtoOf({ payment: 'Cash' }),
+          null,
+          'zh-TW',
+          null,
+          sessionOf('counter'),
+        ),
+      ).rejects.toThrow('cashUnavailableForStore');
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['staff', []],
+      ['cashDevice', ['active']],
+    ] as const)('可以付現金，由 %s 收', async (cashCollector, statuses) => {
+      const { service } = createService({ cashDeviceStatuses: [...statuses] });
+
+      await expect(
+        service.createOrder(
+          'slug',
+          dtoOf({ payment: 'Cash' }),
+          null,
+          'zh-TW',
+          null,
+          sessionOf('counter'),
+        ),
+      ).resolves.toMatchObject({ cashCollector, id: 'receipt' });
+    });
+
+    it('付現的訂單送出後機台才停用，重送仍回原本的訂單', async () => {
+      const dto = dtoOf({ payment: 'Cash' });
+      const { service } = createService({
+        cashDeviceStatuses: ['inactive'],
+        replayed: {
+          id: 'receipt',
+          idempotencyFingerprint: fingerprintOf(dto),
+        },
+      });
+
+      await expect(
+        service.createOrder(
+          'slug',
+          dto,
+          null,
+          'zh-TW',
+          'key',
+          sessionOf('counter'),
+        ),
+      ).resolves.toMatchObject({ id: 'receipt' });
+    });
+
+    it.each([undefined, '+886223456789'])(
+      '走站內付的付款方式沒有合格的信箱或手機時不建單（%s）',
+      async (telephone) => {
+        const { db, service } = createService();
+
+        await expect(
+          service.createOrder(
+            'slug',
+            dtoOf({ customer: { name: '王小明', telephone } }),
+            null,
+            'zh-TW',
+            null,
+          ),
+        ).rejects.toMatchObject({
+          response: { code: 'paymentContactRequired' },
+        });
+        expect(db.query.organization.findFirst).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['ApplePay', 'Credit'] as const)(
+      '店內平板送出 %s 會被擋',
+      async (payment) => {
+        const { db, service } = createService();
+
+        await expect(
+          service.createOrder(
+            'slug',
+            dtoOf({ payment }),
+            null,
+            'zh-TW',
+            null,
+            undefined,
+            undefined,
+            tabletOf(),
+          ),
+        ).rejects.toThrow('cardUnavailableOnTablet');
+        expect(db.transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it('門市不能線上付款時擋下線上付款，現金照常', async () => {
+      vi.mocked(findPaymentResolution).mockResolvedValueOnce({
+        source: null,
+        reason: 'unclassified',
+      });
+      const { db, service } = createService();
+
+      await expect(
+        service.createOrder(
+          'slug',
+          dtoOf({ payment: 'TWQR' }),
+          null,
+          'zh-TW',
+          null,
+          undefined,
+          undefined,
+          tabletOf(),
+        ),
+      ).rejects.toThrow('onlinePaymentUnavailableForStore');
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it('店內平板不必掃店內 QR code 就能送出掃碼付款，並記下是哪台平板', async () => {
+      const { inserted, service } = createService();
+
+      await expect(
+        service.createOrder(
+          'slug',
+          dtoOf({ payment: 'TWQR' }),
+          null,
+          'zh-TW',
+          null,
+          undefined,
+          undefined,
+          tabletOf(),
+        ),
+      ).resolves.toMatchObject({ id: 'receipt' });
+      expect(inserted.get(order)).toMatchObject({
+        mode: 'counter',
+        tabletDeviceId: 'tablet',
+      });
+    });
+
+    it('店內平板內用選桌號就能下單', async () => {
+      const { inserted, service } = createService();
+
+      await service.createOrder(
+        'slug',
+        dtoOf({ mode: 'dineIn', payment: 'Cash', tableNumber: 7 }),
+        null,
+        'zh-TW',
+        null,
+        undefined,
+        undefined,
+        tabletOf(),
+      );
+
+      expect(inserted.get(order)).toMatchObject({
+        tableNumber: 7,
+        tabletDeviceId: 'tablet',
+      });
+    });
+
+    it.each([
+      ['別店的平板', 'counter', undefined, { organizationId: 'other-org' }],
+      ['候位取號機', 'counter', undefined, { purpose: 'waitlist' }],
+      ['得來速', 'driveThru', undefined, {}, 'modeUnavailableOnTablet'],
+      ['自取', 'pickup', undefined, {}, 'modeUnavailableOnTablet'],
+      ['沒選桌號', 'dineIn', undefined, {}, 'tableNumberOutOfRange'],
+      ['不存在的桌號', 'dineIn', 13, {}, 'tableNumberOutOfRange'],
+    ] as const)(
+      '平板送單：%s會被擋',
+      async (
+        _,
+        mode,
+        tableNumber,
+        tablet,
+        code: string = 'tabletPurposeNotAllowed',
+      ) => {
+        const { db, service } = createService();
+
+        await expect(
+          service.createOrder(
+            'slug',
+            dtoOf({ mode, payment: 'TWQR', tableNumber }),
+            null,
+            'zh-TW',
+            null,
+            mode === 'counter' ? sessionOf('counter') : undefined,
+            undefined,
+            tabletOf(tablet),
+          ),
+        ).rejects.toMatchObject({ response: { code } });
+        expect(db.transaction).not.toHaveBeenCalled();
+      },
+    );
 
     it('非自取帶 pickupTime 會被擋', async () => {
       const { service } = createService();
@@ -257,7 +502,10 @@ describe('OrdersService.createOrder', () => {
       ['沒掃過桌上 QR code', () => undefined],
       ['掃的是別桌', () => sessionOf('dineIn', 8)],
       ['掃的是別店', () => sessionOf('dineIn', 7, 'other-org')],
-      ['掃碼後門市換過 QR secret', () => sessionOf('dineIn', 7, ORG_ID, null)],
+      [
+        '掃碼後門市換過 QR secret',
+        () => sessionOf('dineIn', 7, ORG_ID, 'old-secret'),
+      ],
       ['掃的是櫃台 QR code', () => sessionOf('counter')],
     ])('內用%s會被擋', async (_, qrSessionOf) => {
       const { db, service } = createService();
@@ -340,21 +588,6 @@ describe('OrdersService.createOrder', () => {
       );
 
       expect(inserted.get(order)).toMatchObject({ locale: 'ja' });
-    });
-
-    it('尚未換過 QR secret 的門市沿用舊金鑰', async () => {
-      const { inserted, service } = createService({ qrSecret: null });
-
-      await service.createOrder(
-        'slug',
-        dtoOf({ mode: 'dineIn', partySize: 2, tableNumber: 7 }),
-        null,
-        'zh-TW',
-        null,
-        sessionOf('dineIn', 7, ORG_ID, null),
-      );
-
-      expect(inserted.get(order)).toMatchObject({ tableNumber: 7 });
     });
 
     it.each<
@@ -1075,14 +1308,38 @@ describe('OrdersService.createOrder', () => {
   });
 });
 
+describe('OrdersService.quote', () => {
+  it('以網址上的門市計價', async () => {
+    const { orderPricingService, service } = createService();
+    const quote = { items: [], subtotal: '0.00' };
+    orderPricingService.quoteOrderItems.mockResolvedValue(quote);
+
+    await expect(
+      service.quote('slug', { items: [], mode: 'pickup' }, 'ann'),
+    ).resolves.toEqual(quote);
+    expect(orderPricingService.quoteOrderItems).toHaveBeenCalledWith(
+      ORG_ID,
+      [],
+      'pickup',
+      'ann',
+      { staffContext: { canSignMeals: false, pickupTime: null } },
+    );
+  });
+});
+
 describe('OrdersService.estimatePoints', () => {
   const dto = { items: [], mode: 'pickup' as const };
 
   it('沒帶優惠碼時以品項小計估點', async () => {
-    const { couponsService, pointsService, service } = createService();
+    const { couponsService, orderPricingService, pointsService, service } =
+      createService();
 
     await expect(service.estimatePoints('slug', dto, null)).resolves.toEqual({
       expectedPoints: 155,
+    });
+    // 估的是登入後可得的點數，沒登入也用會員價
+    expect(orderPricingService.resolveOrderItems.mock.calls[0].at(-1)).toEqual({
+      isMember: true,
     });
     expect(couponsService.getApplicableCoupon).not.toHaveBeenCalled();
     expect(pointsService.estimatePoints).toHaveBeenCalledWith(155.5, 0);
@@ -1135,6 +1392,23 @@ describe('OrdersService.estimatePoints', () => {
   });
 });
 
+describe('toOrderViewer', () => {
+  it.each([
+    ['twoFactor', true],
+    ['passkey', true],
+    ['password', false],
+    ['social', false],
+    ['emailOtp', false],
+  ])('以 %s 登入時 hasTwoFactorSession 為 %s', (loginMethod, expected) => {
+    expect(
+      toOrderViewer({
+        user: { id: 'staff', role: 'user', twoFactorEnabled: true },
+        session: { loginMethod },
+      } as unknown as Parameters<typeof toOrderViewer>[0]),
+    ).toEqual({ id: 'staff', role: 'user', hasTwoFactorSession: expected });
+  });
+});
+
 describe('OrdersService.canReadOrderById', () => {
   const serviceWith = (role: string | null) => {
     const { db, service } = createService();
@@ -1156,7 +1430,11 @@ describe('OrdersService.canReadOrderById', () => {
     const { findMember, service } = serviceWith(null);
 
     await expect(
-      service.canReadOrderById('o1', { id: 'platform', role: 'admin' }, null),
+      service.canReadOrderById(
+        'o1',
+        { id: 'platform', role: 'admin', hasTwoFactorSession: true },
+        null,
+      ),
     ).resolves.toBe(true);
     expect(findMember).not.toHaveBeenCalled();
   });
@@ -1165,7 +1443,7 @@ describe('OrdersService.canReadOrderById', () => {
     await expect(
       serviceWith(null).service.canReadOrderById(
         'o1',
-        { id: 'stranger', role: 'user' },
+        { id: 'stranger', role: 'user', hasTwoFactorSession: true },
         null,
       ),
     ).resolves.toBe(false);
@@ -1175,7 +1453,30 @@ describe('OrdersService.canReadOrderById', () => {
     await expect(
       serviceWith('member').service.canReadOrderById(
         'o1',
-        { id: 'staff', role: 'user' },
+        { id: 'staff', role: 'user', hasTwoFactorSession: true },
+        null,
+      ),
+    ).resolves.toBe(true);
+  });
+
+  it.each([
+    ['平台管理員', 'admin', null],
+    ['門市成員', 'user', 'member'],
+  ])('%s沒通過兩步驟驗證時不能讀', async (_, role, memberRole) => {
+    await expect(
+      serviceWith(memberRole).service.canReadOrderById(
+        'o1',
+        { id: 'staff', role, hasTwoFactorSession: false },
+        null,
+      ),
+    ).resolves.toBe(false);
+  });
+
+  it('下單的會員不需要兩步驟驗證', async () => {
+    await expect(
+      serviceWith(null).service.canReadOrderById(
+        'o1',
+        { id: 'customer', role: 'user', hasTwoFactorSession: false },
         null,
       ),
     ).resolves.toBe(true);

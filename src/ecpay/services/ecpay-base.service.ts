@@ -17,6 +17,8 @@ import {
 
 import type { OrderResponseDto } from '../../orders/dto/order-response.dto.js';
 
+import type { EcpayCredentials } from './ecpay-payment-merchant.service.js';
+
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -35,19 +37,12 @@ const toStringRecord = (input: Record<string, any>): Record<string, string> =>
 
 @Injectable()
 export class EcpayBaseService {
-  private readonly merchantId: string;
-  private readonly hashKey: string;
-  private readonly hashIV: string;
   private readonly apiUrl: string;
   private readonly returnUrl: string;
   private readonly resultUrl: string;
   private readonly backUrl: string;
 
   constructor(private readonly configService: ConfigService) {
-    this.merchantId = configService.getOrThrow('ECPAY_BASE_MERCHANT_ID');
-    this.hashKey = configService.getOrThrow('ECPAY_BASE_HASH_KEY');
-    this.hashIV = configService.getOrThrow('ECPAY_BASE_HASH_IV');
-
     this.apiUrl = getEcpayBaseApiUrl(getEcpayMode(configService));
 
     this.returnUrl = configService.getOrThrow('ECPAY_BASE_RETURN_URL');
@@ -55,11 +50,14 @@ export class EcpayBaseService {
     this.backUrl = new URL('./back/', this.returnUrl).toString();
   }
 
-  generateCheckMacValue(params: Record<string, string>): string {
+  generateCheckMacValue(
+    params: Record<string, string>,
+    { hashIv, hashKey }: EcpayCredentials,
+  ): string {
     const sorted = Object.keys(params).sort((a, b) =>
       a.toLowerCase() < b.toLowerCase() ? -1 : 1,
     );
-    const raw = `HashKey=${this.hashKey}&${sorted.map((k) => `${k}=${params[k]}`).join('&')}&HashIV=${this.hashIV}`;
+    const raw = `HashKey=${hashKey}&${sorted.map((k) => `${k}=${params[k]}`).join('&')}&HashIV=${hashIv}`;
     const urlEncoded = encodeURIComponent(raw)
       .replace(
         /[!'()*~]/g,
@@ -89,9 +87,13 @@ export class EcpayBaseService {
     },
     base: Pick<CheckoutEcpayDto, 'Language' | 'TradeDesc'>,
     hasReturnUrl: boolean,
+    credentials: EcpayCredentials,
   ): CheckoutEcpayResponseDto {
-    const choosePayment =
-      ECPAY_PAYMENT_ROUTES[order.paymentMethod]?.choosePayment;
+    const route = ECPAY_PAYMENT_ROUTES[order.paymentMethod];
+    if (route?.integration !== 'aio')
+      throw new Error(`${order.paymentMethod} is not an aio payment method`);
+
+    const { choosePayment } = route;
 
     const raw = {
       ...base,
@@ -103,7 +105,7 @@ export class EcpayBaseService {
         ChooseSubPayment: order.paymentMethod,
       }),
       EncryptType: '1',
-      MerchantID: this.merchantId,
+      MerchantID: credentials.merchantId,
       MerchantTradeDate: toEcpayTradeDate(),
       MerchantTradeNo: order.merchantTradeNo,
       NeedExtraPaidInfo: 'Y',
@@ -120,21 +122,24 @@ export class EcpayBaseService {
     };
 
     const payload = toStringRecord(raw);
-    payload.CheckMacValue = this.generateCheckMacValue(payload);
+    payload.CheckMacValue = this.generateCheckMacValue(payload, credentials);
 
     return { action: this.apiUrl, fields: payload };
   }
 
-  isCheckMacValueValid({
-    CheckMacValue,
-    ...rest
-  }: Record<string, string>): '1|OK' | '0|FAIL' {
+  isCheckMacValueValid(
+    { CheckMacValue, ...rest }: Record<string, string>,
+    credentials: EcpayCredentials,
+  ): boolean {
     const payload = toStringRecord(rest);
-    const expected = Buffer.from(this.generateCheckMacValue(payload));
+    const expected = Buffer.from(
+      this.generateCheckMacValue(payload, credentials),
+    );
     const actual = Buffer.from(String(CheckMacValue ?? ''));
 
-    if (expected.length !== actual.length) return '0|FAIL';
-
-    return crypto.timingSafeEqual(expected, actual) ? '1|OK' : '0|FAIL';
+    return (
+      expected.length === actual.length &&
+      crypto.timingSafeEqual(expected, actual)
+    );
   }
 }

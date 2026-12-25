@@ -31,14 +31,19 @@ import { SentryUserInterceptor } from './common/interceptors/sentry-user.interce
 import { LanguageResolver } from './common/resolvers/language.resolver.js';
 import { setAuthClientIpHeader } from './common/trusted-proxy.js';
 import { CouponsModule } from './coupons/coupons.module.js';
+import { CustomerRewardsModule } from './customer-rewards/customer-rewards.module.js';
+import { CustomerSerialsModule } from './customer-serials/customer-serials.module.js';
 import { CouponsService } from './coupons/coupons.service.js';
+import { DiningTablesModule } from './dining-tables/dining-tables.module.js';
 import { DonateCodesModule } from './donate-codes/donate-codes.module.js';
 import { DeletedRecordsModule } from './deleted-records/deleted-records.module.js';
 import { DrizzleModule } from './drizzle/drizzle.module.js';
+import { RowLevelSecurityCheckService } from './drizzle/row-level-security-check.service.js';
 import { EcpayModule } from './ecpay/ecpay.module.js';
 import { envSchema } from './env.validation.js';
 import { EquipmentModule } from './equipment/equipment.module.js';
 import { EventsModule } from './events/events.module.js';
+import { GameRunsModule } from './game-runs/game-runs.module.js';
 import { GcisModule } from './gcis/gcis.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ImageStorageService } from './images/image-storage.service.js';
@@ -48,6 +53,7 @@ import { InventoryModule } from './inventory/inventory.module.js';
 import { KitchenStationsModule } from './kitchen-stations/kitchen-stations.module.js';
 import { LeaderboardsModule } from './leaderboards/leaderboards.module.js';
 import { MailsModule } from './mails/mails.module.js';
+import { MemberBarcodesModule } from './member-barcodes/member-barcodes.module.js';
 import { MemberTiersModule } from './member-tiers/member-tiers.module.js';
 import { MailsService } from './mails/mails.service.js';
 import { RolesGuard } from './menus/guards/roles.guard.js';
@@ -57,9 +63,13 @@ import { OrdersModule } from './orders/orders.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
 import { PointsModule } from './points/points.module.js';
+import { PrepaidPlansModule } from './prepaid-plans/prepaid-plans.module.js';
+import { PromotionsModule } from './promotions/promotions.module.js';
 import { PushModule } from './push/push.module.js';
 import { QuantModule } from './quant/quant.module.js';
+import { ReferralsModule } from './referrals/referrals.module.js';
 import { ReportsModule } from './reports/reports.module.js';
+import { ReservationsModule } from './reservations/reservations.module.js';
 import { SharedCartsModule } from './shared-carts/shared-carts.module.js';
 import { StoreLayoutModule } from './store-layout/store-layout.module.js';
 import { StorePhotosModule } from './store-photos/store-photos.module.js';
@@ -121,13 +131,17 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     ChecklistsModule,
     ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
     CouponsModule,
+    CustomerRewardsModule,
+    CustomerSerialsModule,
     DeletedRecordsModule,
+    DiningTablesModule,
     DonateCodesModule,
     DrizzleModule,
     EcpayModule,
     EquipmentModule,
     EventEmitterModule.forRoot(),
     EventsModule,
+    GameRunsModule,
     GcisModule,
     HealthModule,
     ImagesModule,
@@ -151,6 +165,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     KitchenStationsModule,
     LeaderboardsModule,
     MailsModule,
+    MemberBarcodesModule,
     MemberTiersModule,
     MenusModule,
     OperatingCostsModule,
@@ -158,10 +173,14 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     OrganizationsModule,
     PayrollModule,
     PointsModule,
+    PrepaidPlansModule,
+    PromotionsModule,
     PushModule,
     QuantModule,
+    ReferralsModule,
     ReportsModule,
     ScheduleModule.forRoot(),
+    ReservationsModule,
     SharedCartsModule,
     StoreLayoutModule,
     StorePhotosModule,
@@ -178,6 +197,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     WaitlistModule,
   ],
   providers: [
+    RowLevelSecurityCheckService,
     {
       provide: APP_GUARD,
       useClass: RolesGuard,

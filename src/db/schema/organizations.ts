@@ -55,11 +55,6 @@ export const organization = pgTable(
 
     currency: text('currency').notNull().default('TWD'),
 
-    pickupLeadMinutes: integer('pickup_lead_minutes').notNull().default(15),
-    pickupMaxAdvanceDays: integer('pickup_max_advance_days')
-      .notNull()
-      .default(7),
-    pickupCutoffMinutes: integer('pickup_cutoff_minutes').notNull().default(15),
     dineInTableCount: integer('dine_in_table_count'),
     closedAt: timestamp('closed_at'),
     allowLocalMenuItems: boolean('allow_local_menu_items')
@@ -78,7 +73,7 @@ export const organization = pgTable(
       sql`btrim(${table.addressCountry}) <> '' and btrim(${table.addressLocality}) <> '' and btrim(${table.addressRegion}) <> '' and btrim(${table.streetAddress}) <> ''`,
     ),
   ],
-);
+).enableRLS();
 
 export type Organization = typeof organization.$inferSelect;
 
@@ -98,17 +93,17 @@ export const organizationSlugHistory = pgTable(
       table.organizationId,
     ),
   ],
-);
+).enableRLS();
 
-// 不放進 organization：那張表整列會被公開查詢回傳。secret 為 NULL 表示沿用 BETTER_AUTH_SECRET 推導的舊金鑰
+// 不放進 organization：那張表整列會被公開查詢回傳
 export const organizationQrSecret = pgTable('organization_qr_secret', {
   organizationId: text('organization_id')
     .primaryKey()
     .references(() => organization.id, { onDelete: 'cascade' }),
-  secret: text('secret'),
+  secret: text('secret').notNull(),
   previousSecret: text('previous_secret'),
-  rotatedAt: timestamp('rotated_at').notNull().defaultNow(),
-});
+  rotatedAt: timestamp('rotated_at'),
+}).enableRLS();
 
 // 不放進 organization：那張表整列會被公開查詢回傳。沒有資料列的門市視為 unclassified
 export const organizationOperatingType = pgTable(
@@ -120,7 +115,7 @@ export const organizationOperatingType = pgTable(
     operatingType: organizationOperatingTypeEnum('operating_type').notNull(),
     ...timestamps,
   },
-);
+).enableRLS();
 
 // 不放進 organization：那張表整列會被公開查詢回傳
 export const organizationWifi = pgTable('organization_wifi', {
@@ -130,7 +125,7 @@ export const organizationWifi = pgTable('organization_wifi', {
   ssid: text('ssid').notNull(),
   password: text('password').notNull(),
   ...timestamps,
-});
+}).enableRLS();
 
 // 同一門市的區間不可重疊：EXCLUDE 約束手寫在 migration，drizzle schema 表達不出來
 export const organizationSpecialHours = pgTable(
@@ -152,7 +147,7 @@ export const organizationSpecialHours = pgTable(
       sql`${table.validFrom} <= ${table.validThrough}`,
     ),
   ],
-);
+).enableRLS();
 
 export type OrganizationSpecialHours =
   typeof organizationSpecialHours.$inferSelect;
@@ -173,7 +168,7 @@ export const team = pgTable(
     index('team_organizationId_idx').on(table.organizationId),
     check('team_name_not_blank', sql`btrim(${table.name}) <> ''`),
   ],
-);
+).enableRLS();
 
 export type Team = typeof team.$inferSelect;
 
@@ -198,7 +193,7 @@ export const teamMember = pgTable(
     ),
     uniqueIndex('teamMember_membershipKey_uidx').on(table.membershipKey),
   ],
-);
+).enableRLS();
 
 export type TeamMember = typeof teamMember.$inferSelect;
 
@@ -226,7 +221,7 @@ export const member = pgTable(
       table.userId,
     ),
   ],
-);
+).enableRLS();
 
 export type Member = typeof member.$inferSelect;
 
@@ -254,7 +249,7 @@ export const invitation = pgTable(
       .on(table.organizationId, sql`lower(${table.email})`)
       .where(sql`${table.status} = 'pending'`),
   ],
-);
+).enableRLS();
 
 export type Invitation = typeof invitation.$inferSelect;
 

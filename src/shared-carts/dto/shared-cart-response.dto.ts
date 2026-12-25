@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, IntersectionType } from '@nestjs/swagger';
 
 import { orderModeEnum, type OrderMode } from '../../db/schema/orders.js';
 import {
@@ -7,8 +7,11 @@ import {
   type SharedCartAvatar,
   type SharedCartParticipantStatus,
 } from '../../db/schema/shared-carts.js';
-import { CreateOrderItemDto } from '../../orders/dto/create-order.dto.js';
-import { orderErrorCodes } from '../../orders/order-errors.js';
+import { SharedCartItemDto } from './shared-cart.dto.js';
+import {
+  OrderItemPriceDto,
+  OrderItemUnavailableDto,
+} from '../../orders/dto/order-quote.dto.js';
 
 class SharedCartProfileResponseDto {
   id: string;
@@ -53,47 +56,15 @@ class SharedCartParticipantResponseDto extends SharedCartProfileResponseDto {
 
 class SharedCartRequestResponseDto extends SharedCartProfileResponseDto {
   requestedAt: Date;
+  expiresAt: Date;
 }
 
-export type SharedCartItemUnavailableCode = (typeof orderErrorCodes)[number];
-
-class SharedCartItemUnavailableDto {
-  @ApiProperty({
-    description: '與送單時會回的錯誤代碼相同',
-    enum: orderErrorCodes,
-    enumName: 'OrderErrorCode',
-  })
-  code: SharedCartItemUnavailableCode;
-
-  @ApiProperty({ description: '依請求語系翻譯的原因' })
-  message: string;
-}
-
-class SharedCartItemResponseDto extends CreateOrderItemDto {
+class SharedCartItemResponseDto extends IntersectionType(
+  SharedCartItemDto,
+  OrderItemPriceDto,
+) {
   id: string;
   participantId: string;
-
-  @ApiProperty({
-    description:
-      '每份單價，含客製選項、加購與自備杯折抵；品項或選項目前無法點選（自取以外的模式含現在不在供應時段）時為 null，送單會被拒絕。限購等跨品項的檢查在送單時才做，所以不是 null 也可能被拒絕',
-    nullable: true,
-    type: String,
-  })
-  unitPrice: string | null;
-
-  @ApiProperty({
-    description: 'unitPrice × quantity；unitPrice 為 null 時為 null',
-    nullable: true,
-    type: String,
-  })
-  amount: string | null;
-
-  @ApiProperty({
-    description: 'unitPrice 為 null 的原因；能計價時為 null',
-    nullable: true,
-    type: SharedCartItemUnavailableDto,
-  })
-  unavailable: SharedCartItemUnavailableDto | null;
 }
 
 class SharedCartOutgoingRequestDto {
@@ -179,7 +150,7 @@ export class SharedCartResponseDto {
   socketToken: string;
 }
 
-class SharedCartRejectedItemDto extends SharedCartItemUnavailableDto {
+class SharedCartRejectedItemDto extends OrderItemUnavailableDto {
   @ApiProperty({ description: '在請求 items 中的位置（從 0 起算）' })
   index: number;
 }

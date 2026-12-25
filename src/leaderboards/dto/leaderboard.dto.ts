@@ -1,14 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
 
+import type { LeaderboardBoard } from '../../db/schema/leaderboards.js';
 import {
   leaderboardDisplayEnum,
   type LeaderboardDisplay,
 } from '../../db/schema/users.js';
 
+import { LeaderboardIdentityDto } from './leaderboard-profile.dto.js';
 import {
   LEADERBOARD_BOARDS,
   LEADERBOARD_SCOPES,
-  type LeaderboardBoard,
   type LeaderboardScope,
 } from './leaderboard-query.dto.js';
 
@@ -17,7 +18,9 @@ export const LEADERBOARD_DISPLAYS = leaderboardDisplayEnum.enumValues;
 export class LeaderboardEntryDto {
   @ApiProperty({ description: '同分同名次（1、1、3）' })
   rank: number;
-  @ApiProperty({ description: 'spending：淨消費金額；visits：來店天數' })
+  @ApiProperty({
+    description: 'spending：淨消費金額；visits：來店天數；game：小遊戲最高分',
+  })
   value: number;
   @ApiProperty({ enum: LEADERBOARD_DISPLAYS, enumName: 'LeaderboardDisplay' })
   display: LeaderboardDisplay;
@@ -25,8 +28,18 @@ export class LeaderboardEntryDto {
   name: string | null;
   @ApiProperty({ nullable: true, type: String })
   imageUrl: string | null;
-  @ApiProperty({ nullable: true, type: Number })
+  @ApiProperty({
+    description: '這個範圍的第幾位顧客；匿名時不公開，為 null',
+    nullable: true,
+    type: Number,
+  })
   serial: number | null;
+}
+
+export class LeaderboardMilestoneDto extends LeaderboardIdentityDto {
+  @ApiProperty({ description: '第幾位顧客', example: 100 })
+  serial: number;
+  @ApiProperty() reachedAt: Date;
 }
 
 export class LeaderboardDto {

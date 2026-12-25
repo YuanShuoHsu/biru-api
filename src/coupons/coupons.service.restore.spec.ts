@@ -66,6 +66,24 @@ describe('CouponsService.restore', () => {
       orderId: 'o1',
     });
 
+  it('用過後已收回的獎勵券不還給會員', async () => {
+    await addCoupon('gift', 'SPRING', '2026-05-01 00:00');
+    await db.insert(userCoupon).values({
+      couponId: 'gift',
+      id: 'held',
+      orderId: 'o1',
+      revokedAt: new Date(),
+      source: 'memberTier',
+      usedAt: new Date(),
+      userId: 'a',
+    });
+
+    await restore();
+
+    expect(await db.select().from(userCoupon)).toEqual([]);
+    expect(await usedCountOf('gift')).toBe(0);
+  });
+
   it('錢包券依訂單還原，並清掉使用紀錄', async () => {
     await addCoupon('wallet', 'SPRING', '2026-05-01 00:00');
     await db.insert(userCoupon).values({

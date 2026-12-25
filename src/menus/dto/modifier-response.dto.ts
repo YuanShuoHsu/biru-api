@@ -1,7 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
-import type { LocalizedText } from '../../db/schema/enums.js';
 import {
   itemAvailabilityEnum,
   type ItemAvailability,
@@ -18,13 +16,10 @@ export class ModifierResponseDto {
   id: string;
 
   @ApiProperty()
-  modifierGroupId: string;
+  menuId: string;
 
-  @ApiProperty({ type: LocalizedTextDto })
-  displayName: LocalizedText;
-
-  @ApiProperty({ type: String, nullable: true })
-  imageUrl: string | null;
+  @ApiProperty()
+  catalogModifierId: string;
 
   @ApiPropertyOptional({ description: '加價金額；null 代表不影響價格' })
   priceAdjustment: string | null;
@@ -70,16 +65,8 @@ export class ModifierResponseDto {
   availableModes: OrderMode[];
 
   @ApiProperty()
-  sortOrder: number;
-
-  @ApiProperty()
   createdAt: Date;
 
   @ApiProperty()
   updatedAt: Date;
-}
-
-export class ModifierListResponseDto {
-  @ApiProperty({ type: [ModifierResponseDto] }) data: ModifierResponseDto[];
-  @ApiProperty() total: number;
 }

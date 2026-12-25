@@ -59,6 +59,6 @@ export const operatingCost = pgTable(
       sql`${table.monthlyAmount} >= 0`,
     ),
   ],
-);
+).enableRLS();
 
 export type OperatingCost = typeof operatingCost.$inferSelect;

@@ -41,6 +41,7 @@ export interface MedicalRecord {
   kind: MedicalKind;
   startsAt: Date;
   endsAt: Date;
+  paidPercent?: number | null;
 }
 
 interface MedicalShift extends ScheduledShift {
@@ -60,6 +61,19 @@ interface MedicalSegment {
 
 const yearOf = (time: number) =>
   toPlatformTime(new Date(time)).getUTCFullYear();
+const mergedWork = (shifts: MedicalShift[]) => {
+  const merged: TimeInterval[] = [];
+  for (const interval of shifts
+    .flatMap(scheduledWorkIntervals)
+    .sort((a, b) => a.start - b.start)) {
+    const previous = merged.at(-1);
+    if (previous && interval.start <= previous.end)
+      previous.end = Math.max(previous.end, interval.end);
+    else merged.push({ ...interval });
+  }
+  return merged;
+};
+
 export function medicalLedger(
   records: MedicalRecord[],
   shifts: MedicalShift[],
@@ -73,17 +87,10 @@ export function medicalLedger(
   let episodeEnd = -Infinity;
   let episodeUnits = 0;
   let calendarFrom = Infinity;
-  const scheduled = shifts
-    .filter((shift) => shift.dayKind === 'workday')
-    .flatMap(scheduledWorkIntervals)
-    .sort((a, b) => a.start - b.start);
-  const merged: TimeInterval[] = [];
-  for (const interval of scheduled) {
-    const previous = merged.at(-1);
-    if (previous && interval.start <= previous.end)
-      previous.end = Math.max(previous.end, interval.end);
-    else merged.push({ ...interval });
-  }
+  const scheduled = mergedWork(shifts);
+  const workdays = mergedWork(
+    shifts.filter((shift) => shift.dayKind === 'workday'),
+  );
   for (const record of ordered) {
     if (record.kind !== 'menstrual') {
       let undocumentedGap = false;
@@ -108,7 +115,7 @@ export function medicalLedger(
       if (
         undocumentedGap ||
         (record.startsAt.getTime() > episodeEnd &&
-          merged.some(
+          workdays.some(
             (interval) =>
               interval.start < record.startsAt.getTime() &&
               interval.end > episodeEnd,
@@ -131,7 +138,7 @@ export function medicalLedger(
     ) {
       const start = Math.max(day, record.startsAt.getTime()),
         end = Math.min(day + DAY_MS, record.endsAt.getTime());
-      const dailyWork = merged
+      const dailyWork = scheduled
         .map((interval) => ({
           start: Math.max(day, interval.start),
           end: Math.min(day + DAY_MS, interval.end),
@@ -197,6 +204,12 @@ export function medicalLedger(
       menstrualDays: Set<number>;
     }
   >();
+  const paidFractions = new Map(
+    records.map(({ id, paidPercent }) => [
+      id,
+      Math.max(0.5, (paidPercent ?? 0) / 100),
+    ]),
+  );
   const paidSegments: MedicalSegment[] = [];
   for (const segment of segments) {
     const year = years.get(segment.year) ?? {
@@ -208,8 +221,9 @@ export function medicalLedger(
     years.set(segment.year, year);
     if (segment.kind === 'menstrual')
       year.menstrualDays.add(platformMidnight(segment.start));
+    const paidFraction = paidFractions.get(segment.requestId)!;
     const exempt = segment.kind === 'menstrual' && year.menstrualDays.size <= 3;
-    if (exempt) paidSegments.push({ ...segment, paidFraction: 0.5 });
+    if (exempt) paidSegments.push({ ...segment, paidFraction });
     else {
       const paidUnits = Math.min(segment.units, Math.max(0, 30 - year.paid));
       const paidEnd =
@@ -220,7 +234,7 @@ export function medicalLedger(
           ...segment,
           end: paidEnd,
           units: paidUnits,
-          paidFraction: 0.5,
+          paidFraction,
         });
       if (paidEnd < segment.end)
         paidSegments.push({

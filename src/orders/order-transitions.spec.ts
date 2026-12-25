@@ -66,6 +66,32 @@ describe('訂單狀態轉換規則表', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  it.each([
+    ['OrderPaymentDue', ['OrderCancelled']],
+    ['OrderDelivered', []],
+  ] as const)(
+    '預購券訂單在 %s 時，店員只能取消未付款的',
+    (orderStatus, expected) => {
+      expect(
+        getAvailableTransitions({
+          orderStatus,
+          paymentMethod: 'Credit',
+          prepaidPlanId: 'plan',
+        }).map(({ toStatus }) => toStatus),
+      ).toEqual(expected);
+    },
+  );
+
+  it('預購券訂單不能走一般退款', () => {
+    const paid = {
+      orderStatus: 'OrderDelivered',
+      paymentDate: new Date(),
+    } as const;
+
+    expect(isRefundable(paid)).toBe(true);
+    expect(isRefundable({ ...paid, prepaidPlanId: 'plan' })).toBe(false);
+  });
+
   it('店員不能把線上付款的訂單手動標為已付款', () => {
     const rule = findTransition('admin', 'OrderPaymentDue', 'OrderProcessing');
 
@@ -222,6 +248,14 @@ const createService = ({
     select: vi.fn(() => {
       const chain = {
         from: () => chain,
+        innerJoin: () => ({
+          innerJoin: () => ({
+            leftJoin: () => ({ where: () => Promise.resolve([]) }),
+          }),
+          where: () => ({
+            orderBy: () => ({ for: () => Promise.resolve([]) }),
+          }),
+        }),
         where: () =>
           Object.assign(Promise.resolve(current ? [current] : []), {
             for: () => Promise.resolve(current ? [current] : []),
@@ -251,7 +285,10 @@ const createService = ({
     transaction: vi.fn((callback: (t: typeof tx) => unknown) => callback(tx)),
   };
 
-  const couponsService = { restore: vi.fn() };
+  const couponsService = {
+    restore: vi.fn(),
+    revokeUnearnedSpendCoupons: vi.fn(),
+  };
   const inventory = { consume: vi.fn(), restoreAll: vi.fn() };
   const menuStock = {
     refresh: vi.fn(),
@@ -324,6 +361,25 @@ describe('OrdersService.applyTransitions', () => {
     expect(emittedEvents(emit)).toEqual([ORDER_STATUS_UPDATED_EVENT]);
   });
 
+  it('帶取消原因時，狀態事件一併帶出原因', async () => {
+    const { emit, service } = createService({
+      current: unpaid,
+      updated: [{ ...unpaid, orderStatus: 'OrderCancelled' }],
+    });
+
+    await service.applyTransitions(
+      'slug',
+      ['o1'],
+      'OrderCancelled',
+      'storeClosed',
+    );
+
+    expect(emit).toHaveBeenCalledWith(
+      ORDER_STATUS_UPDATED_EVENT,
+      expect.objectContaining({ cancelReason: 'storeClosed' }),
+    );
+  });
+
   it('製作中推進到可取餐時，狀態事件帶出推進方向', async () => {
     const processing = { ...unpaid, orderStatus: 'OrderProcessing' as const };
     const { emit, service } = createService({
@@ -367,7 +423,7 @@ describe('OrdersService.applyTransitions', () => {
       items: [{ id: 'i1' }],
       orderStatus: 'OrderProcessing',
     };
-    const { firing, points, service } = createService({
+    const { couponsService, firing, points, service } = createService({
       current: processing,
       updated: [{ ...processing, orderStatus: 'OrderPaymentDue' }],
     });
@@ -376,6 +432,10 @@ describe('OrdersService.applyTransitions', () => {
 
     expect(firing.schedule).not.toHaveBeenCalled();
     expect(points.withdrawUnusedEarn).toHaveBeenCalledWith(
+      expect.anything(),
+      'o1',
+    );
+    expect(couponsService.revokeUnearnedSpendCoupons).toHaveBeenCalledWith(
       expect.anything(),
       'o1',
     );
@@ -470,7 +530,7 @@ describe('OrdersService.recordPaymentResult', () => {
     await expect(service.recordPaymentResult(paymentBody())).resolves.toBe(
       'handled',
     );
-    expect(sets[0]).toMatchObject({
+    expect(sets[1]).toMatchObject({
       merchantTradeNo: 'mtn1',
       orderStatus: 'OrderProcessing',
       tradeNo: 'tn1',
@@ -480,34 +540,59 @@ describe('OrdersService.recordPaymentResult', () => {
     expect(firing.schedule).toHaveBeenCalledOnce();
   });
 
-  it('付款成功時把綠界回報的交易服務金額記在這次付款嘗試上', async () => {
+  it('付款成功時把綠界回報的交易、金額與交易服務金額記在這次付款嘗試上', async () => {
     const { service, sets } = createService({
       current: pending,
       updated: [{ ...pending, orderStatus: 'OrderProcessing' }],
     });
 
     await service.recordPaymentResult(
-      paymentBody({ PaymentTypeChargeFee: '4.65' }),
+      paymentBody({ PaymentTypeChargeFee: '4.65', gwsr: '12345' }),
     );
 
-    expect(sets[0]).toEqual({ chargeFee: '4.65', updatedAt: expect.any(Date) });
+    expect(sets[0]).toEqual({
+      authorizationNo: '12345',
+      chargeFee: '4.65',
+      paidAmount: '155',
+      paidAt: new Date('2026-10-22T12:00:00+08:00'),
+      tradeNo: 'tn1',
+      updatedAt: expect.any(Date),
+    });
     expect(sets[1]).toMatchObject({ orderStatus: 'OrderProcessing' });
   });
 
-  it.each([
-    ['付款失敗', { PaymentTypeChargeFee: '4.65', RtnCode: '10100058' }],
-    ['金額格式不對', { PaymentTypeChargeFee: 'abc' }],
-  ])('%s時不記交易服務金額', async (_, overrides) => {
+  it('付款失敗時不記付款資訊', async () => {
     const { service, sets } = createService({
       current: pending,
       updated: [{ ...pending, orderStatus: 'OrderProblem' }],
     });
 
-    await service.recordPaymentResult(paymentBody(overrides));
+    await service.recordPaymentResult(
+      paymentBody({ PaymentTypeChargeFee: '4.65', RtnCode: '10100058' }),
+    );
 
+    expect(sets).not.toContainEqual(
+      expect.objectContaining({ paidAmount: expect.anything() }),
+    );
     expect(sets).not.toContainEqual(
       expect.objectContaining({ chargeFee: expect.anything() }),
     );
+  });
+
+  it('金額格式不對時不記該欄', async () => {
+    const { service, sets } = createService({
+      current: pending,
+      updated: [{ ...pending, orderStatus: 'OrderProcessing' }],
+    });
+
+    await service.recordPaymentResult(
+      paymentBody({ PaymentTypeChargeFee: 'abc', TradeAmt: '1e3' }),
+    );
+
+    expect(sets[0]).toMatchObject({
+      chargeFee: undefined,
+      paidAmount: undefined,
+    });
   });
 
   it('付款失敗轉異常並還券、還庫存、收回殘留的點數，不入點', async () => {
@@ -566,13 +651,15 @@ describe('OrdersService.recordPaymentResult', () => {
         paymentBody({ card4no: '4242', gwsr: '123' }),
       ),
     ).resolves.toBe('handled');
-    expect(sets[0]).toMatchObject({
+    expect(sets[1]).toMatchObject({
       authorizationNo: '123',
       orderStatus: 'OrderProcessing',
       paymentDate: expect.any(Date),
       paymentMethodId: '4242',
     });
-    expect(inventory.consume).toHaveBeenCalledWith('o1', expect.anything());
+    expect(inventory.consume).toHaveBeenCalledWith('o1', expect.anything(), {
+      enforceStock: false,
+    });
     expect(emit).toHaveBeenCalledWith(LOW_STOCK_REACHED_EVENT, {
       ingredients,
       organizationId: 'org',
@@ -642,40 +729,75 @@ describe('OrdersService.recordPaymentResult', () => {
     expect(emittedEvents(emit)).not.toContain(LOW_STOCK_REACHED_EVENT);
   });
 
-  it('金額不符時不認列', async () => {
-    const { emit, service } = createService({
-      current: pending,
-      found: { ...pending, paymentDate: null, total: '200' },
+  it('金額不符時不認列，標記待退回', async () => {
+    const { emit, service, sets } = createService({
+      current: { ...pending, paymentDate: null, total: '200' },
       updated: [],
     });
 
     await expect(service.recordPaymentResult(paymentBody())).resolves.toBe(
-      'unmatched',
+      'refundPending',
+    );
+    expect(sets).toContainEqual(
+      expect.objectContaining({ refundReason: 'amountMismatch' }),
     );
     expect(emit).not.toHaveBeenCalled();
   });
 
-  it('同一筆付款重送視為已處理', async () => {
-    const { service } = createService({
-      current: { ...pending, orderStatus: 'OrderProcessing' },
-      found: { paymentDate: new Date(), total: '155', tradeNo: 'tn1' },
+  it('付款失敗的通知不標記待退回', async () => {
+    const { service, sets } = createService({
+      current: { ...pending, orderStatus: 'OrderCancelled', total: '155' },
+      found: { orderStatus: 'OrderCancelled', total: '155' },
+      updated: [],
+    });
+
+    await expect(
+      service.recordPaymentResult(paymentBody({ RtnCode: '10100058' })),
+    ).resolves.toBe('unmatched');
+    expect(sets).not.toContainEqual(
+      expect.objectContaining({ refundStatus: expect.anything() }),
+    );
+  });
+
+  it('同一筆付款重送視為已處理，不標記待退回', async () => {
+    const recognized: OrderRow = {
+      ...pending,
+      orderStatus: 'OrderProcessing',
+      paymentDate: new Date(),
+      total: '155',
+      tradeNo: 'tn1',
+    };
+    const { service, sets } = createService({
+      current: recognized,
+      found: recognized,
       updated: [],
     });
 
     await expect(service.recordPaymentResult(paymentBody())).resolves.toBe(
       'handled',
     );
+    expect(sets).not.toContainEqual(
+      expect.objectContaining({ refundStatus: expect.anything() }),
+    );
   });
 
-  it('已付款的訂單又收到另一筆付款，要人工退款', async () => {
-    const { service } = createService({
-      current: { ...pending, orderStatus: 'OrderProcessing' },
-      found: { paymentDate: new Date(), total: '155', tradeNo: 'tn-old' },
+  it('已付款的訂單又收到另一筆付款，標記待退回', async () => {
+    const { service, sets } = createService({
+      current: {
+        ...pending,
+        orderStatus: 'OrderProcessing',
+        paymentDate: new Date(),
+        total: '155',
+        tradeNo: 'tn-old',
+      },
       updated: [],
     });
 
     await expect(service.recordPaymentResult(paymentBody())).resolves.toBe(
-      'unmatched',
+      'refundPending',
+    );
+    expect(sets).toContainEqual(
+      expect.objectContaining({ refundReason: 'duplicate' }),
     );
   });
 

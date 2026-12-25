@@ -1,13 +1,12 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 
 import { and, asc, eq, sql } from 'drizzle-orm';
 
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 import { kitchenStation } from '../db/schema/kitchen-stations.js';
-import { printer } from '../db/schema/printers.js';
+import { deleteRetainingReferences } from '../deleted-records/set-null-references.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
-import { OrderTicketService } from '../orders/order-ticket.service.js';
 
 import type { KitchenStationResponseDto } from './dto/kitchen-station.dto.js';
 import { conflictError, notFoundError } from './kitchen-station-errors.js';
@@ -31,10 +30,7 @@ const rethrowNameTaken = (error: unknown): never => {
 
 @Injectable()
 export class KitchenStationsService {
-  constructor(
-    @Inject(DRIZZLE) private readonly db: DrizzleDB,
-    private readonly orderTicketService: OrderTicketService,
-  ) {}
+  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
   findAll(organizationId: string): Promise<KitchenStationResponseDto[]> {
     return this.db
@@ -90,42 +86,19 @@ export class KitchenStationsService {
   }
 
   async remove(organizationId: string, id: string): Promise<void> {
-    const printers = await this.db
-      .select({ id: printer.id })
-      .from(printer)
-      .where(
-        and(
-          eq(printer.kitchenStationId, id),
-          eq(printer.organizationId, organizationId),
-        ),
-      );
-    if (printers.length) {
-      for (const linked of printers)
-        await this.orderTicketService
-          .removePrinter(organizationId, linked.id)
-          .catch((error: unknown) => {
-            if (error instanceof NotFoundException)
-              throw notFoundError('kitchenStationNotFound');
-            throw error;
-          });
-
-      return;
-    }
-
-    await this.db.transaction(async (tx) => {
-      const [found] = await tx
-        .select({ id: kitchenStation.id })
-        .from(kitchenStation)
-        .where(
-          and(
-            eq(kitchenStation.id, id),
-            eq(kitchenStation.organizationId, organizationId),
-          ),
-        )
-        .for('update');
-      if (!found) throw notFoundError('kitchenStationNotFound');
-
-      await tx.delete(kitchenStation).where(eq(kitchenStation.id, id));
-    });
+    const [deleted] = await this.db.transaction((tx) =>
+      deleteRetainingReferences(tx, 'kitchen_station', id, () =>
+        tx
+          .delete(kitchenStation)
+          .where(
+            and(
+              eq(kitchenStation.id, id),
+              eq(kitchenStation.organizationId, organizationId),
+            ),
+          )
+          .returning({ id: kitchenStation.id }),
+      ),
+    );
+    if (!deleted) throw notFoundError('kitchenStationNotFound');
   }
 }

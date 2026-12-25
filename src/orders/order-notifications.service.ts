@@ -1,6 +1,17 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { type SQL, and, asc, eq, gte, inArray, lt, lte, or } from 'drizzle-orm';
+import {
+  type SQL,
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  lte,
+  or,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import { isAuthorized } from '../auth/permissions.js';
@@ -9,6 +20,7 @@ import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { notBanned } from '../common/utils/users.js';
 import type { Language, LocalizedText } from '../db/schema/enums.js';
 import { ingredient, supplier } from '../db/schema/inventory.js';
+import { catalogItem } from '../db/schema/catalog.js';
 import { menuItem } from '../db/schema/menus.js';
 import { orderReview } from '../db/schema/order-reviews.js';
 import { order } from '../db/schema/orders.js';
@@ -20,8 +32,10 @@ import {
   type ExpiringIngredient,
   findExpiringIngredients,
 } from '../inventory/expiring-lots.js';
+import { inOpenStore, lowStockSql } from '../inventory/low-stock.js';
 import { MailsService } from '../mails/mails.service.js';
 import { localize } from '../menus/menus-public.service.js';
+import type { PayrollDataIssue } from '../payroll/payroll-rules.service.js';
 
 import { COUNTED_AT, isCountedOrder } from './counted-orders.js';
 import { MenuItemSalesService } from './menu-item-sales.service.js';
@@ -29,6 +43,7 @@ import { OrderStatsService } from './order-stats.service.js';
 
 const DASHBOARD_PAGE = '/dashboard';
 const ORGANIZATIONS_PAGE = '/organizations';
+const PAYROLL_RULE_SETS_PAGE = '/payroll-rule-sets';
 const REVIEWS_PAGE = '/orders/reviews';
 const LOW_REVIEW_MAX_RATING = 2;
 const TOP_ITEM_LIMIT = 5;
@@ -41,6 +56,8 @@ const yesterdayOf = (now: Date) => {
 const adjustedBetween = (since: Date, until: Date) =>
   and(
     eq(pointTransaction.type, 'adjust'),
+    // 排行榜和里程碑獎勵由系統發，不是人工調整
+    isNotNull(pointTransaction.adjustedBy),
     gte(pointTransaction.createdAt, utcTimestampParam(since)),
     lt(pointTransaction.createdAt, utcTimestampParam(until)),
   );
@@ -224,6 +241,7 @@ export class OrderNotificationsService {
   async notifyPlatformDailyDigest(
     now = new Date(),
     sweptImages = 0,
+    payrollDataIssues: PayrollDataIssue[] = [],
   ): Promise<number> {
     const admins = await this.db
       .select({ email: user.email, lang: user.lang })
@@ -254,15 +272,7 @@ export class OrderNotificationsService {
               this.db
                 .select({ id: ingredient.organizationId })
                 .from(ingredient)
-                .where(
-                  and(
-                    eq(ingredient.unlimitedStock, false),
-                    lte(
-                      ingredient.inventoryLevel,
-                      ingredient.lowStockThreshold,
-                    ),
-                  ),
-                ),
+                .where(and(lowStockSql, inOpenStore(this.db))),
             ),
             inArray(organization.id, [
               ...new Set(
@@ -287,12 +297,7 @@ export class OrderNotificationsService {
         })
         .from(ingredient)
         .leftJoin(supplier, eq(supplier.id, ingredient.supplierId))
-        .where(
-          and(
-            eq(ingredient.unlimitedStock, false),
-            lte(ingredient.inventoryLevel, ingredient.lowStockThreshold),
-          ),
-        )
+        .where(and(lowStockSql, inOpenStore(this.db)))
         .orderBy(asc(supplier.name), asc(ingredient.sortOrder)),
     ]);
 
@@ -344,7 +349,7 @@ export class OrderNotificationsService {
         expired: expired.filter(({ organizationId }) => organizationId === id),
       });
     }
-    if (!sections.length && !sweptImages) return 0;
+    if (!sections.length && !sweptImages && !payrollDataIssues.length) return 0;
 
     let notified = 0;
     for (const recipient of admins) {
@@ -354,6 +359,10 @@ export class OrderNotificationsService {
           date: since,
           path: ORGANIZATIONS_PAGE,
           sweptImages,
+          payrollData: {
+            issues: payrollDataIssues,
+            path: PAYROLL_RULE_SETS_PAGE,
+          },
           stores: sections.map((section) => ({
             ...section,
             sales: section.sales && {
@@ -460,8 +469,9 @@ export class OrderNotificationsService {
     const names = new Map(
       (
         await this.db
-          .select({ id: menuItem.id, name: menuItem.name })
+          .select({ id: menuItem.id, name: catalogItem.name })
           .from(menuItem)
+          .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
           .where(
             inArray(
               menuItem.id,

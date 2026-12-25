@@ -3,7 +3,11 @@ import { validate } from 'class-validator';
 
 import { CancelAttendanceShiftDto } from '../attendance/dto/create-attendance-shifts.dto.js';
 import { CreateCatalogItemDto } from '../catalog/dto/create-catalog-item.dto.js';
+import { CreateCatalogModifierGroupDto } from '../catalog/dto/create-catalog-modifier-group.dto.js';
 import { UpdateCatalogItemDto } from '../catalog/dto/update-catalog-item.dto.js';
+import { UpdateCatalogModifierGroupDto } from '../catalog/dto/update-catalog-modifier-group.dto.js';
+import { UpdateCatalogModifierDto } from '../catalog/dto/update-catalog-modifier.dto.js';
+import { UpdateCatalogSectionDto } from '../catalog/dto/update-catalog-section.dto.js';
 import {
   CreateCouponDto,
   UpdateCouponDto,
@@ -19,15 +23,18 @@ import {
   CreateSupplierDto,
   UpdateSupplierDto,
 } from '../inventory/dto/create-supplier.dto.js';
-import { CreateModifierGroupDto } from '../menus/dto/create-modifier-group.dto.js';
-import { CreateModifierDto } from '../menus/dto/create-modifier.dto.js';
 import { CreateOfferDto } from '../menus/dto/create-offer.dto.js';
-import { UpdateMenuSectionDto } from '../menus/dto/update-menu-section.dto.js';
+import {
+  CreateMenuItemListingDto,
+  UpdateCatalogModifierSettingsDto,
+} from '../menus/dto/store-listing.dto.js';
 import { UpdateMenuDto } from '../menus/dto/update-menu.dto.js';
-import { UpdateModifierGroupDto } from '../menus/dto/update-modifier-group.dto.js';
-import { UpdateModifierDto } from '../menus/dto/update-modifier.dto.js';
 import { UpdateOfferDto } from '../menus/dto/update-offer.dto.js';
 import { PayrollReviewDto } from '../payroll/dto/payroll-review.dto.js';
+import {
+  CreatePromotionDto,
+  UpdatePromotionDto,
+} from '../promotions/dto/create-promotion.dto.js';
 import {
   AiConfigDto,
   DcaConfigDto,
@@ -55,17 +62,15 @@ const notNullable: [Dto, string][] = [
   [PayrollReviewDto, 'reason'],
   [PayrollReviewDto, 'acknowledgedViolations'],
   [UpdateMenuDto, 'name'],
-  [UpdateMenuSectionDto, 'name'],
+  [UpdateCatalogSectionDto, 'name'],
   [UpdateOfferDto, 'price'],
   [CreateOfferDto, 'availability'],
-  [CreateModifierGroupDto, 'minSelectionCount'],
-  [UpdateModifierGroupDto, 'displayName'],
-  [UpdateModifierGroupDto, 'minSelectionCount'],
-  [CreateModifierDto, 'availability'],
-  [CreateModifierDto, 'availableModes'],
-  [UpdateModifierDto, 'displayName'],
-  [UpdateModifierDto, 'availability'],
-  [UpdateModifierDto, 'availableModes'],
+  [CreateCatalogModifierGroupDto, 'minSelectionCount'],
+  [UpdateCatalogModifierGroupDto, 'displayName'],
+  [UpdateCatalogModifierGroupDto, 'minSelectionCount'],
+  [UpdateCatalogModifierSettingsDto, 'availableModes'],
+  [CreateMenuItemListingDto, 'availableModes'],
+  [UpdateCatalogModifierDto, 'displayName'],
   [UpdateIngredientDto, 'name'],
   [UpdateIngredientDto, 'unitCode'],
   [UpdateIngredientDto, 'price'],
@@ -89,11 +94,17 @@ const notNullable: [Dto, string][] = [
   [CreateCouponDto, 'isActive'],
   [CreateCouponDto, 'isClaimable'],
   [CreateCouponDto, 'isPublic'],
+  [CreateCouponDto, 'newCustomerOnly'],
   [CreateCouponDto, 'scope'],
   [CreateCouponDto, 'menuItemIds'],
   [CreateCouponDto, 'menuSectionIds'],
   [UpdateCouponDto, 'isActive'],
   [UpdateCouponDto, 'scope'],
+  [UpdatePromotionDto, 'name'],
+  [UpdatePromotionDto, 'discountValue'],
+  [CreatePromotionDto, 'catalogItemIds'],
+  [CreatePromotionDto, 'isMemberOnly'],
+  [CreatePromotionDto, 'isActive'],
   [PreviewFuturesOrderDto, 'price'],
   [FuturesGridStopDto, 'limitPrice'],
   [GridConfigDto, 'slippage'],
@@ -137,11 +148,10 @@ describe('不能存成 null 的欄位', () => {
 const clearable: [Dto, string][] = [
   [UpdateMenuDto, 'description'],
   [UpdateMenuDto, 'image'],
-  [UpdateMenuSectionDto, 'parentSectionId'],
-  [UpdateMenuSectionDto, 'orderTicketPrinterId'],
+  [UpdateCatalogSectionDto, 'parentCatalogSectionId'],
   [UpdateOfferDto, 'availableHours'],
-  [UpdateModifierGroupDto, 'maxSelectionCount'],
-  [UpdateModifierDto, 'priceAdjustment'],
+  [UpdateCatalogModifierGroupDto, 'maxSelectionCount'],
+  [UpdateCatalogModifierDto, 'priceAdjustment'],
   [UpdateIngredientDto, 'supplierId'],
   [UpdateIngredientDto, 'note'],
   [UpdateSupplierDto, 'telephone'],
@@ -149,6 +159,9 @@ const clearable: [Dto, string][] = [
   [UpdateCouponDto, 'applicableOrganizationIds'],
   [UpdateCouponDto, 'issueTrigger'],
   [UpdateCouponDto, 'validThrough'],
+  [UpdatePromotionDto, 'applicableOrganizationIds'],
+  [UpdatePromotionDto, 'availableHours'],
+  [UpdatePromotionDto, 'validThrough'],
   [FuturesGridOperationDto, 'lossStop'],
   [FuturesGridOperationDto, 'profitStop'],
 ];

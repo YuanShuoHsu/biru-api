@@ -33,7 +33,7 @@ export const quantCredential = pgTable(
     ...timestamps,
   },
   (table) => [index('quant_credential_user_id_idx').on(table.userId)],
-);
+).enableRLS();
 
 // 每位平台管理員自己的 Claude API key；和交易所金鑰一樣依環境分開，別環境的解不開
 export const quantAiKey = pgTable(
@@ -54,7 +54,7 @@ export const quantAiKey = pgTable(
       table.environment,
     ),
   ],
-);
+).enableRLS();
 
 export const quantBotTypeEnum = pgEnum('quant_bot_type', [
   'grid',
@@ -109,7 +109,7 @@ export const quantBot = pgTable(
       table.pionexBotId,
     ),
   ],
-);
+).enableRLS();
 
 export type QuantBot = typeof quantBot.$inferSelect;
 
@@ -124,7 +124,7 @@ export const quantBotEquity = pgTable(
     pnl: decimal('pnl').notNull(),
   },
   (table) => [primaryKey({ columns: [table.botId, table.time] })],
-);
+).enableRLS();
 
 export const quantBotOrderStatusEnum = pgEnum('quant_bot_order_status', [
   'open',
@@ -157,7 +157,7 @@ export const quantBotOrder = pgTable(
   (table) => [
     index('quant_bot_order_bot_id_idx').on(table.botId, table.status),
   ],
-);
+).enableRLS();
 
 export type QuantBotOrder = typeof quantBotOrder.$inferSelect;
 
@@ -181,7 +181,7 @@ export const quantBotFill = pgTable(
   (table) => [
     index('quant_bot_fill_bot_id_idx').on(table.botId, table.filledAt),
   ],
-);
+).enableRLS();
 
 export type QuantBotFill = typeof quantBotFill.$inferSelect;
 
@@ -199,14 +199,14 @@ export const quantBotEvent = pgTable(
   (table) => [
     index('quant_bot_event_bot_id_idx').on(table.botId, table.createdAt),
   ],
-);
+).enableRLS();
 
 // 同一環境只允許一台伺服器執行機器人；連線池是 transaction 模式，advisory lock 不可靠
 export const quantEngineLease = pgTable('quant_engine_lease', {
   environment: text('environment').primaryKey(),
   holderId: text('holder_id').notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-});
+}).enableRLS();
 
 export const quantAiSourceEnum = pgEnum('quant_ai_source', [
   'claude_api',
@@ -234,7 +234,7 @@ export const quantAiAgentToken = pgTable(
     ),
     uniqueIndex('quant_ai_agent_token_hash_idx').on(table.tokenHash),
   ],
-);
+).enableRLS();
 
 export const quantAiBacktestStatusEnum = pgEnum('quant_ai_backtest_status', [
   'running',
@@ -273,7 +273,7 @@ export const quantAiBacktest = pgTable(
       table.createdAt,
     ),
   ],
-);
+).enableRLS();
 
 export type QuantAiBacktest = typeof quantAiBacktest.$inferSelect;
 
@@ -319,6 +319,6 @@ export const quantAiRequest = pgTable(
       table.candleTime,
     ),
   ],
-);
+).enableRLS();
 
 export type QuantAiRequest = typeof quantAiRequest.$inferSelect;

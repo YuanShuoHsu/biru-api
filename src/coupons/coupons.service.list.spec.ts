@@ -133,6 +133,13 @@ describe('CouponsService 券列表的 grantable', () => {
         usedAt: new Date(),
         userId: 'member',
       },
+      {
+        couponId: 'one-left',
+        expiresAt: new Date(Date.now() - 1000),
+        id: 'lapsed',
+        source: 'granted',
+        userId: 'member',
+      },
     ]);
   }, 60_000);
 
@@ -154,6 +161,17 @@ describe('CouponsService 券列表的 grantable', () => {
       'shared',
       'upcoming',
     ]);
+  });
+
+  it('列表回報已在錢包、尚未使用的張數', async () => {
+    const { data } = await service.findAll({ limit: 100, offset: 0 });
+    const counts = new Map(
+      data.map(({ id, reservedCount }) => [id, reservedCount]),
+    );
+
+    expect(counts.get('reserved-out')).toBe(1);
+    expect(counts.get('one-left')).toBe(0);
+    expect(counts.get('open')).toBe(0);
   });
 
   it('門市列表只有本店專屬券可發放', async () => {
@@ -510,5 +528,83 @@ describe('CouponsService 門市範圍的券列表', () => {
     });
 
     expect(data.map(({ id }) => id)).toEqual(['exclusive', 'shared']);
+  });
+});
+
+describe('CouponsService 券列表的品項與分類名稱', () => {
+  let client: PGlite;
+  let service: CouponsService;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new CouponsService(
+      db as unknown as DrizzleDB,
+      {} as OrderPricingService,
+    );
+
+    await db.insert(schema.catalogSection).values({
+      id: 'coffee',
+      name: { 'zh-TW': '咖啡' },
+    });
+    await db.insert(schema.catalogItem).values({
+      catalogSectionId: 'coffee',
+      id: 'latte',
+      name: { 'zh-TW': '拿鐵' },
+    });
+    await db.insert(coupon).values({
+      code: 'LATTE',
+      discountType: 'fixed',
+      discountValue: '10',
+      id: 'latte-coupon',
+      menuItemIds: ['latte', 'gone'],
+      menuSectionIds: ['coffee'],
+      scope: 'item',
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('品項與分類名稱讀目錄；找不到時顯示 id', async () => {
+    const { data } = await service.findAll({ lang: 'zh-TW' });
+
+    expect(data).toMatchObject([
+      { menuItemNames: ['拿鐵', 'gone'], menuSectionNames: ['咖啡'] },
+    ]);
+  });
+
+  it.each([
+    ['拿鐵', 1],
+    ['咖啡', 1],
+    ['紅茶', 0],
+  ])('搜尋「%s」比對目錄名稱，找到 %i 張', async (quickFilterValue, total) => {
+    const { data } = await service.findAll({
+      lang: 'zh-TW',
+      quickFilterValue,
+    });
+
+    expect(data).toHaveLength(total);
+  });
+
+  it('依目錄的品項與分類名稱排序', async () => {
+    await client.exec(
+      `insert into catalog_section (id, name) values ('dessert', '{"zh-TW":"A 甜點"}');
+       insert into catalog_item (id, catalog_section_id, name) values ('cake', 'dessert', '{"zh-TW":"A 蛋糕"}');
+       insert into coupon (id, code, discount_type, discount_value, scope, menu_item_ids, menu_section_ids, created_at) values
+         ('cake-coupon', 'CAKE', 'fixed', 10, 'item', array['cake'], array['dessert'], '2020-01-01');`,
+    );
+
+    for (const sortBy of ['menuItemIds', 'menuSectionIds'] as const) {
+      const { data } = await service.findAll({
+        lang: 'zh-TW',
+        sortBy,
+        sortDirection: 'asc',
+      });
+
+      expect(data.map(({ id }) => id)).toEqual(['cake-coupon', 'latte-coupon']);
+    }
   });
 });

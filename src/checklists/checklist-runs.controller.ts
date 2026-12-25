@@ -1,8 +1,17 @@
-import { Body, Controller, Get, Param, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Put,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
 import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
 
@@ -11,9 +20,11 @@ import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { OrganizationMember } from '../menus/decorators/roles.decorator.js';
 
+import { ChecklistRunCsvService } from './checklist-run-csv.service.js';
 import { ChecklistRunsService } from './checklist-runs.service.js';
 import {
   ChecklistRunDto,
+  ChecklistRunExportQueryDto,
   ChecklistRunListResponseDto,
   ChecklistRunQueryDto,
   FillChecklistItemDto,
@@ -23,7 +34,10 @@ import {
 @ApiParam({ name: 'organizationSlug', type: String })
 @Controller('organizations/:organizationSlug/checklists')
 export class ChecklistRunsController {
-  constructor(private readonly runsService: ChecklistRunsService) {}
+  constructor(
+    private readonly runCsvService: ChecklistRunCsvService,
+    private readonly runsService: ChecklistRunsService,
+  ) {}
 
   @Get('today')
   @OrganizationMember('organizationSlug')
@@ -60,5 +74,22 @@ export class ChecklistRunsController {
     @Query() query: ChecklistRunQueryDto,
   ): Promise<ChecklistRunListResponseDto> {
     return this.runsService.findRuns(organizationId, query);
+  }
+
+  @Get('runs/export.csv')
+  @OrganizationMember('organizationSlug')
+  @ApiOperation({ summary: '匯出檢查表歷史紀錄 CSV，一個檢查項目一列' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportRuns(
+    @OrganizationId() organizationId: string,
+    @Query() query: ChecklistRunExportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv = await this.runCsvService.runs(organizationId, query);
+
+    return new StreamableFile(Buffer.from(csv), {
+      type: 'text/csv; charset=utf-8',
+      disposition: 'attachment; filename="checklist-runs.csv"',
+    });
   }
 }

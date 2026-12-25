@@ -1,6 +1,16 @@
 import { randomUUID } from 'crypto';
 
-import { and, asc, desc, eq, isNotNull, lt, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  sql,
+} from 'drizzle-orm';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 
 import type { IssueInvoiceEcpayDecryptedRequestDto } from '../dto/issue-invoice-ecpay.dto.js';
@@ -21,6 +31,7 @@ import type { PrintCopy } from '../../db/schema/printers.js';
 
 import { CRON_ENABLED } from '../../common/constants/cron.js';
 import {
+  activeDeemedSaleInvoiceOf,
   isPrintable,
   type PrintableInvoice,
   toActiveInvoice,
@@ -50,6 +61,10 @@ import {
 
 import { EcpayGetIssueInvoiceService } from './ecpay-get-issue-invoice.service.js';
 import { EcpayInvalidInvoiceService } from './ecpay-invalid-invoice.service.js';
+import {
+  EcpayInvoiceMerchantService,
+  type InvoiceMerchant,
+} from './ecpay-invoice-merchant.service.js';
 import { EcpayInvoicePrintService } from './ecpay-invoice-print.service.js';
 import {
   EcpayInvoiceNotIssuedError,
@@ -59,6 +74,7 @@ import { InvoicePrinterService } from './invoice-printer.service.js';
 
 import {
   BadGatewayException,
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -69,11 +85,20 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 
 import type { Invoice } from '../../db/schema/invoices.js';
 import { invoice } from '../../db/schema/invoices.js';
-import { order } from '../../db/schema/orders.js';
+import {
+  order,
+  type OrderCustomerSnapshot,
+  type OrderItem,
+} from '../../db/schema/orders.js';
+import { refund } from '../../db/schema/refunds.js';
 import { user } from '../../db/schema/users.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../../drizzle/drizzle.module.js';
 
+import {
+  INVOICE_ISSUE_FAILED_EVENT,
+  type InvoiceIssueFailedEvent,
+} from '../../events/invoice-issue-failed.event.js';
 import {
   ORDER_UPDATED_EVENT,
   type OrderUpdatedEvent,
@@ -82,10 +107,12 @@ import type { OrderPaidEvent } from '../../events/order-paid.event.js';
 import { ORDER_PAID_EVENT } from '../../events/order-paid.event.js';
 import {
   COUNTED_ORDER_STATUSES,
+  isConfirmedRefund,
   isCountedOrder,
 } from '../../orders/counted-orders.js';
 import { getOrganizationIdBySlug } from '../../common/utils/organizations.js';
 import { notFoundError } from '../../orders/order-errors.js';
+import { deemedSaleOf } from '../../orders/staff-meals.js';
 import type { PrintJobDto } from '../../printers/dto/printer.dto.js';
 
 type IssuePayload = Omit<
@@ -131,6 +158,15 @@ const toAddressText = (seller: SellerAddress): string | undefined =>
     .filter(Boolean)
     .join('') || undefined;
 
+const isRejected = (
+  error: unknown,
+): error is BadGatewayException | EcpayInvoiceNotIssuedError =>
+  error instanceof BadGatewayException ||
+  error instanceof EcpayInvoiceNotIssuedError;
+
+const isMerchantMissing = (error: unknown) =>
+  error instanceof BadRequestException;
+
 const RETRY_DELAY_MS = 10 * 60 * 1000;
 
 const RETRY_BATCH_SIZE = 20;
@@ -147,6 +183,7 @@ export class EcpayOrderInvoiceService {
     private readonly ecpayInvalidInvoiceService: EcpayInvalidInvoiceService,
     private readonly invoicePrinterService: InvoicePrinterService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly ecpayInvoiceMerchantService: EcpayInvoiceMerchantService,
   ) {}
 
   private emitOrderUpdated(organizationId: string, orderId: string) {
@@ -156,9 +193,30 @@ export class EcpayOrderInvoiceService {
     } satisfies OrderUpdatedEvent);
   }
 
+  private emitIssueFailed(
+    orderId: string,
+    previousAttemptAt: Date | null,
+    error: unknown,
+  ) {
+    this.eventEmitter.emit(INVOICE_ISSUE_FAILED_EVENT, {
+      orderId,
+      merchantMissing: isMerchantMissing(error),
+      previousAttemptAt,
+      rejection: isRejected(error) ? error.message : null,
+    } satisfies InvoiceIssueFailedEvent);
+  }
+
   @OnEvent(ORDER_PAID_EVENT, { async: true })
   async handleOrderPaid({ orderId }: OrderPaidEvent): Promise<void> {
-    await this.issueQuietly(orderId);
+    const pending = await this.db
+      .select({ deemedSaleAmount: invoice.deemedSaleAmount })
+      .from(invoice)
+      .where(and(eq(invoice.orderId, orderId), eq(invoice.status, 'pending')));
+
+    for (const { deemedSaleAmount } of pending)
+      await this.issueQuietly(orderId, {
+        isDeemedSale: deemedSaleAmount !== null,
+      });
   }
 
   @Cron(CronExpression.EVERY_10_MINUTES, { disabled: !CRON_ENABLED })
@@ -168,7 +226,12 @@ export class EcpayOrderInvoiceService {
     await this.reconcileIssuingInvoices(staleBefore);
 
     const candidates = await this.db
-      .select({ orderId: invoice.orderId })
+      .select({
+        deemedSaleAmount: invoice.deemedSaleAmount,
+        orderId: invoice.orderId,
+        relateNumber: invoice.relateNumber,
+        updatedAt: invoice.updatedAt,
+      })
       .from(invoice)
       .innerJoin(order, eq(order.id, invoice.orderId))
       .where(
@@ -183,10 +246,16 @@ export class EcpayOrderInvoiceService {
       .orderBy(asc(invoice.updatedAt))
       .limit(RETRY_BATCH_SIZE);
 
-    for (const [index, { orderId }] of candidates.entries()) {
+    for (const [
+      index,
+      { deemedSaleAmount, orderId, relateNumber, updatedAt },
+    ] of candidates.entries()) {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
-      await this.issueQuietly(orderId);
+      await this.issueQuietly(orderId, {
+        isDeemedSale: deemedSaleAmount !== null,
+        previousAttemptAt: relateNumber ? updatedAt : null,
+      });
     }
   }
 
@@ -194,9 +263,11 @@ export class EcpayOrderInvoiceService {
     const stuck = await this.db
       .select({
         id: invoice.id,
+        merchantId: invoice.merchantId,
         orderId: invoice.orderId,
         organizationId: order.sellerId,
         relateNumber: invoice.relateNumber,
+        updatedAt: invoice.updatedAt,
       })
       .from(invoice)
       .innerJoin(order, eq(order.id, invoice.orderId))
@@ -212,14 +283,15 @@ export class EcpayOrderInvoiceService {
 
     for (const [
       index,
-      { id, orderId, organizationId, relateNumber },
+      { id, merchantId, orderId, organizationId, relateNumber, updatedAt },
     ] of stuck.entries()) {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
       try {
-        const result = await this.ecpayGetIssueInvoiceService.getIssue({
-          RelateNumber: relateNumber!,
-        });
+        const result = await this.ecpayGetIssueInvoiceService.getIssue(
+          await this.ecpayInvoiceMerchantService.get(merchantId),
+          { RelateNumber: relateNumber! },
+        );
 
         const [updated] = await this.db
           .update(invoice)
@@ -250,6 +322,8 @@ export class EcpayOrderInvoiceService {
           .update(invoice)
           .set({ updatedAt: new Date() })
           .where(and(eq(invoice.id, id), eq(invoice.status, 'issuing')));
+
+        this.emitIssueFailed(orderId, updatedAt, error);
       }
     }
   }
@@ -263,12 +337,18 @@ export class EcpayOrderInvoiceService {
       organizationSlug,
     );
 
-    return this.issue(orderId, organizationId);
+    return this.issue(orderId, { sellerId: organizationId });
   }
 
-  private async issueQuietly(orderId: string): Promise<Invoice | undefined> {
+  async issueQuietly(
+    orderId: string,
+    {
+      isDeemedSale = false,
+      previousAttemptAt = null,
+    }: { isDeemedSale?: boolean; previousAttemptAt?: Date | null } = {},
+  ): Promise<Invoice | undefined> {
     try {
-      return await this.issue(orderId);
+      return await this.issue(orderId, { isDeemedSale });
     } catch (error) {
       if (error instanceof ConflictException) return;
 
@@ -276,10 +356,17 @@ export class EcpayOrderInvoiceService {
         `Failed to issue invoice for order ${orderId}`,
         error instanceof Error ? error.stack : String(error),
       );
+      this.emitIssueFailed(orderId, previousAttemptAt, error);
     }
   }
 
-  private async issue(orderId: string, sellerId?: string): Promise<Invoice> {
+  private async issue(
+    orderId: string,
+    {
+      isDeemedSale = false,
+      sellerId,
+    }: { isDeemedSale?: boolean; sellerId?: string } = {},
+  ): Promise<Invoice> {
     const row = await this.db.query.order.findFirst({
       where: and(
         eq(order.id, orderId),
@@ -295,6 +382,7 @@ export class EcpayOrderInvoiceService {
             extendedAddress: true,
             postalCode: true,
             streetAddress: true,
+            telephone: true,
           },
         },
       },
@@ -309,7 +397,9 @@ export class EcpayOrderInvoiceService {
     if (row.orderStatus === 'OrderReturned')
       throw conflictError('orderRefunded');
 
-    const found = toActiveInvoice(row);
+    const found = isDeemedSale
+      ? await this.toDeemedSale(row)
+      : toActiveInvoice(row);
 
     const { invoice: data } = found;
     if (!data) throw invoiceNotFoundError('invoiceNotFound');
@@ -320,16 +410,29 @@ export class EcpayOrderInvoiceService {
 
     // 綠界以 RelateNumber 唯一性防重複開立，所以要在呼叫前落地、重試時沿用同一組
     const relateNumber = data.relateNumber ?? randomUUID().replace(/-/g, '');
+    const merchant = await this.ecpayInvoiceMerchantService.forStore(
+      found.sellerId,
+    );
 
     const [claimed] = await this.db
       .update(invoice)
-      .set({ relateNumber, status: 'issuing' })
+      .set({
+        merchantId: merchant?.storeMerchantId ?? null,
+        relateNumber,
+        status: 'issuing',
+        ...(isDeemedSale && { deemedSaleAmount: found.total }),
+      })
       .where(and(eq(invoice.id, data.id), eq(invoice.status, 'pending')))
       .returning();
 
     if (!claimed) throw conflictError('alreadyIssuing');
 
-    const result = await this.issueOrRelease(claimed, found, relateNumber);
+    const result = await this.issueOrRelease(
+      claimed,
+      found,
+      relateNumber,
+      merchant,
+    );
 
     const [updated] = await this.db
       .update(invoice)
@@ -350,6 +453,37 @@ export class EcpayOrderInvoiceService {
     return updated;
   }
 
+  // 員工免費餐點視為銷售：以門市自己為買受人，照時價開立
+  // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=G0340080&flno=3
+  private async toDeemedSale<
+    TOrder extends {
+      customer: OrderCustomerSnapshot;
+      id: string;
+      invoices: Invoice[];
+      items: OrderItem[];
+      seller: { telephone: string | null };
+    },
+  >({ invoices, ...found }: TOrder) {
+    const { amount, lines } = deemedSaleOf(
+      found.items,
+      await this.db
+        .select({ items: refund.items })
+        .from(refund)
+        .where(and(eq(refund.orderId, found.id), isConfirmedRefund)),
+    );
+    if (amount <= 0) throw conflictError('orderRefunded');
+
+    return {
+      ...found,
+      customer: found.seller.telephone
+        ? { name: found.customer.name, telephone: found.seller.telephone }
+        : found.customer,
+      invoice: activeDeemedSaleInvoiceOf(invoices),
+      items: lines,
+      total: amount.toFixed(2),
+    };
+  }
+
   private async enqueueOriginalQuietly(invoiceId: string) {
     try {
       await this.invoicePrinterService.enqueueIssued(invoiceId);
@@ -365,22 +499,25 @@ export class EcpayOrderInvoiceService {
     claimed: Invoice,
     found: Omit<Parameters<typeof this.buildPayload>[0], 'invoice'>,
     relateNumber: string,
+    merchant: InvoiceMerchant | null,
   ) {
     try {
-      const result = await this.ecpayIssueInvoiceService.issueInvoice({
-        ...this.buildPayload({ ...found, invoice: claimed }),
-        RelateNumber: relateNumber,
-      });
+      if (!merchant) throw badRequestError('invoiceMerchantMissing');
+
+      const result = await this.ecpayIssueInvoiceService.issueInvoice(
+        merchant.credentials,
+        {
+          ...this.buildPayload({ ...found, invoice: claimed }),
+          RelateNumber: relateNumber,
+        },
+      );
 
       if (result.RtnCode !== 1)
         throw new BadGatewayException(`${result.RtnCode} ${result.RtnMsg}`);
 
       return result;
     } catch (error) {
-      if (
-        error instanceof BadGatewayException ||
-        error instanceof EcpayInvoiceNotIssuedError
-      )
+      if (isRejected(error) || isMerchantMissing(error))
         await this.db
           .update(invoice)
           .set({ status: 'pending' })
@@ -548,17 +685,33 @@ export class EcpayOrderInvoiceService {
     if (customerName && !customerIdentifier && data.type !== 'company')
       throw badRequestError('customerNameRequiresIdentifier');
 
-    await this.ecpayInvalidInvoiceService.invalidInvoice({
-      InvoiceDate: toInvoiceDateText(data.invoiceDate),
-      InvoiceNo: data.invoiceNumber,
-      Reason: reason,
-    });
+    try {
+      await this.ecpayInvalidInvoiceService.invalidInvoice(
+        await this.ecpayInvoiceMerchantService.get(data.merchantId),
+        {
+          InvoiceDate: toInvoiceDateText(data.invoiceDate),
+          InvoiceNo: data.invoiceNumber,
+          Reason: reason,
+        },
+      );
+    } catch (error) {
+      // 綠界可能已作廢，只是沒收到回覆；不查證的話再按一次會被拒絕，更正後的發票就開不出來
+      if (!(await this.isInvalidated(data))) throw error;
 
-    let reissued: Invoice;
+      this.logger.warn(
+        `發票 ${data.invoiceNumber} 作廢時綠界沒有回覆成功，經查證已作廢`,
+      );
+    }
+
+    const reissues =
+      found.orderStatus !== 'OrderCancelled' &&
+      found.orderStatus !== 'OrderReturned';
+
+    let current: Invoice;
 
     try {
-      reissued = await this.db.transaction(async (tx) => {
-        await tx
+      current = await this.db.transaction(async (tx) => {
+        const [voided] = await tx
           .update(invoice)
           .set({
             status: 'voided',
@@ -566,7 +719,25 @@ export class EcpayOrderInvoiceService {
             voidedBy: operatorId,
             voidReason: reason,
           })
-          .where(eq(invoice.id, data.id));
+          .where(eq(invoice.id, data.id))
+          .returning();
+        if (!reissues) {
+          await tx
+            .update(refund)
+            .set({
+              invoiceAction: 'voided',
+              invoiceError: null,
+              invoiceRetryAt: null,
+            })
+            .where(
+              and(
+                eq(refund.orderId, orderId),
+                eq(refund.invoiceAction, 'failed'),
+              ),
+            );
+
+          return voided;
+        }
 
         const [created] = await tx
           .insert(invoice)
@@ -599,7 +770,27 @@ export class EcpayOrderInvoiceService {
 
     this.emitOrderUpdated(organizationId, orderId);
 
-    return (await this.issueQuietly(orderId)) ?? reissued;
+    return (reissues && (await this.issueQuietly(orderId))) || current;
+  }
+
+  async isInvalidated(data: Invoice): Promise<boolean> {
+    const query = toGetIssueQuery(data);
+    if (!query) return false;
+
+    try {
+      const result = await this.ecpayGetIssueInvoiceService.getIssue(
+        await this.ecpayInvoiceMerchantService.get(data.merchantId),
+        query,
+      );
+
+      return result.IIS_Invalid_Status === '1';
+    } catch (error) {
+      this.logger.warn(
+        `發票 ${data.invoiceNumber} 作廢失敗後也查不到綠界現況：${error instanceof Error ? error.message : String(error)}`,
+      );
+
+      return false;
+    }
   }
 
   async verifyForOrder(
@@ -620,15 +811,21 @@ export class EcpayOrderInvoiceService {
       },
     });
 
-    const data = found?.invoices.find(({ invoiceNumber }) => invoiceNumber);
-    if (!data) throw invoiceNotFoundError('invoiceNotFound');
+    const data = found?.invoices.find(
+      ({ deemedSaleAmount, invoiceNumber }) =>
+        invoiceNumber && deemedSaleAmount === null,
+    );
+    if (!found || !data) throw invoiceNotFoundError('invoiceNotFound');
     if (!data.invoiceNumber || !data.invoiceDate)
       throw conflictError('notIssued');
 
     const query = toGetIssueQuery(data);
     if (!query) throw conflictError('notIssued');
 
-    const result = await this.ecpayGetIssueInvoiceService.getIssue(query);
+    const result = await this.ecpayGetIssueInvoiceService.getIssue(
+      await this.ecpayInvoiceMerchantService.get(data.merchantId),
+      query,
+    );
 
     const invalidated = result.IIS_Invalid_Status === '1';
 
@@ -636,7 +833,10 @@ export class EcpayOrderInvoiceService {
       invalidated,
       invoiceDate: fromEcpayDateTime(result.IIS_Create_Date),
       invoiceNumber: result.IIS_Number,
-      matchesLocal: invalidated === (data.status === 'voided'),
+      matchesLocal:
+        invalidated === (data.status === 'voided') &&
+        result.IIS_Number === data.invoiceNumber &&
+        Number(result.IIS_Sales_Amount) === Math.round(Number(found.total)),
       salesAmount: String(result.IIS_Sales_Amount),
       uploaded: result.IIS_Upload_Status === '1',
     };
@@ -670,7 +870,13 @@ export class EcpayOrderInvoiceService {
       })
       .from(invoice)
       .leftJoin(user, eq(user.id, invoice.voidedBy))
-      .where(and(eq(invoice.orderId, orderId), eq(invoice.status, 'voided')))
+      .where(
+        and(
+          eq(invoice.orderId, orderId),
+          eq(invoice.status, 'voided'),
+          isNull(invoice.deemedSaleAmount),
+        ),
+      )
       .orderBy(
         sql`${invoice.voidedAt} desc nulls last`,
         desc(invoice.createdAt),
@@ -712,6 +918,7 @@ export class EcpayOrderInvoiceService {
 
     try {
       const printUrl = await this.ecpayInvoicePrintService.getPrintUrl(
+        await this.ecpayInvoiceMerchantService.get(data.merchantId),
         data.invoiceNumber,
         data.invoiceDate,
         copy === 'reprint',
@@ -743,7 +950,9 @@ export class EcpayOrderInvoiceService {
     seller: SellerAddress;
     total: string;
   }): IssuePayload {
-    const { customer, invoice: data, items, seller } = found;
+    const { customer, invoice: data, seller } = found;
+    // 整份用預購券抵掉的品項在買券時已開過發票
+    const items = found.items.filter(({ unitPrice }) => Number(unitPrice) > 0);
 
     const itemCents = items.map((item) =>
       lineAmountCents(item.unitPrice, item.orderQuantity),
@@ -812,7 +1021,8 @@ export class EcpayOrderInvoiceService {
       case 'company':
         return {
           CarrierType: IssueInvoiceEcpayCarrierType.None,
-          CustomerAddr: data.customerAddr ?? undefined,
+          // 作廢時補打統編的發票沒有買受人地址，與個人紙本發票一樣帶門市地址過檢核
+          CustomerAddr: data.customerAddr ?? toAddressText(seller),
           CustomerIdentifier: data.customerIdentifier ?? undefined,
           CustomerName: data.customerName || customerName,
           Donation: IssueInvoiceEcpayDonation.No,

@@ -37,7 +37,8 @@ vi.mock('./public-address.js', async (importOriginal) => ({
 const VAPID = {
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: 'public-key',
   VAPID_PRIVATE_KEY: 'private-key',
-  MAIL_USER: 'push@example.com',
+  MAIL_USER: 'smtp-user',
+  MAIL_FROM: 'push@example.com',
 };
 
 const CALLED: PushMessage = {
@@ -377,23 +378,6 @@ describe('NotificationsService.notify', () => {
     expect(sendNotification).not.toHaveBeenCalled();
     expect(await subscriptionIds()).toEqual(['a']);
     expect(email).toHaveBeenCalledOnce();
-  });
-
-  it('without a push message sends nothing to a subscribed ticket and emails an unsubscribed one', async () => {
-    await subscribe('a');
-
-    await serviceWith(VAPID).notify(
-      { waitlistTicketId: 't1' },
-      { push: null, email },
-    );
-    expect(email).not.toHaveBeenCalled();
-
-    await serviceWith(VAPID).notify(
-      { waitlistTicketId: 't2' },
-      { push: null, email },
-    );
-    expect(email).toHaveBeenCalledOnce();
-    expect(sendNotification).not.toHaveBeenCalled();
   });
 
   it('pushes to an endpoint bound to both a ticket and an order for either', async () => {

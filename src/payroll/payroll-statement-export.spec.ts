@@ -56,7 +56,7 @@ describe('PayrollService.exportStatements', () => {
        insert into payroll_statement (id, organization_id, employee_id, employee_name, month, status, snapshot, reason, idempotency_key, created_by, paid_on) values
          ('amy-01', 'org', 'emp-amy', 'Amy', '2026-01', 'published', '${snapshot(3000050, 500025)}', 'initial', 'amy-01', 'owner', '2026-02-05'),
          ('amy-02', 'org', 'emp-amy', 'Amy', '2026-02', 'draft', '${snapshot(3000000, 500000)}', 'initial', 'amy-02', 'owner', null),
-         ('ben-01', 'org', 'emp-ben', 'Ben', '2026-01', 'reviewed', '${snapshot(2800000, 400000)}', 'initial', 'ben-01', 'owner', null),
+         ('a-ben-01', 'org', 'emp-ben', 'Ben', '2026-01', 'reviewed', '${snapshot(2800000, 400000)}', 'initial', 'ben-01', 'owner', null),
          ('other-01', 'other', 'emp-other', 'Amy', '2026-01', 'draft', '${snapshot(1, 0)}', 'initial', 'other-01', 'owner', null);`,
     );
   }, 60_000);
@@ -90,6 +90,15 @@ describe('PayrollService.exportStatements', () => {
     expect(
       rows.map(({ month, employeeName }) => [month, employeeName]),
     ).toEqual(data.map(({ month, employeeName }) => [month, employeeName]));
+  });
+
+  it('依員工排序時，同一位員工的月份由新到舊', async () => {
+    const { data } = await service.list(actor, false, {
+      sortBy: 'employeeName',
+      sortDirection: 'asc',
+    });
+
+    expect(data.map(({ id }) => id)).toEqual(['amy-02', 'amy-01', 'a-ben-01']);
   });
 
   it('套用與列表相同的狀態篩選', async () => {

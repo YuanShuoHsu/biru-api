@@ -7,7 +7,7 @@ const errorsOf = async (fields: Record<string, unknown>) =>
   (
     await validate(
       plainToInstance(CreateBannerDto, {
-        image: 'data:image/png;base64,iVBORw0KGgo=',
+        image: 'https://images.example.com/banner/0123456789abcdef.png',
         ...fields,
       }),
     )
@@ -19,28 +19,6 @@ describe('CreateBannerDto', () => {
     expect(
       await errorsOf({ alt: { 'zh-TW': '橫幅', ko: '가'.repeat(161) } }),
     ).toEqual(['alt']);
-  });
-
-  it.each([
-    'data:image/webp;base64,UklGRg==',
-    'data:image/jpeg;base64,/9j/4AAQ',
-    'https://images.example.com/banner/0123456789abcdef.png',
-  ])('accepts image %j', async (image) => {
-    expect(await errorsOf({ image })).toEqual([]);
-  });
-
-  it.each([
-    'data:image/png;base64,',
-    'data:image/svg+xml;base64,PHN2Zz4=',
-    'data:image/gif;base64,R0lGODlh',
-    'data:image/avif;base64,AAAAIGZ0eXA=',
-    'data:text/html;base64,PGgxPg==',
-    'data:image/png,iVBORw0KGgo',
-    'data:image/png;base64,iVBOR w0K',
-    'http://images.example.com/banner/0123456789abcdef.png',
-    'https://images.example.com/banner/a b.png',
-  ])('rejects image %j', async (image) => {
-    expect(await errorsOf({ image })).toEqual(['image']);
   });
 
   it.each([

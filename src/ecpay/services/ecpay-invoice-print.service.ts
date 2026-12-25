@@ -13,6 +13,8 @@ import { EcpayMode } from '../types/ecpay.types.js';
 
 import { decodeUrlEncoded, decryptData, encryptData } from '../utils/ecpay.js';
 
+import type { EcpayCredentials } from './ecpay-payment-merchant.service.js';
+
 import { HttpService } from '@nestjs/axios';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -25,24 +27,18 @@ const getEcpayInvoicePrintApiUrl = (mode: EcpayMode): string => {
 
 @Injectable()
 export class EcpayInvoicePrintService {
-  private readonly merchantId: string;
-  private readonly hashKey: string;
-  private readonly hashIV: string;
   private readonly apiUrl: string;
 
   constructor(
-    private readonly configService: ConfigService,
+    configService: ConfigService,
     private readonly httpService: HttpService,
   ) {
-    this.merchantId = configService.getOrThrow('ECPAY_INVOICE_MERCHANT_ID');
-    this.hashKey = configService.getOrThrow('ECPAY_INVOICE_HASH_KEY');
-    this.hashIV = configService.getOrThrow('ECPAY_INVOICE_HASH_IV');
-
     this.apiUrl = getEcpayInvoicePrintApiUrl(getEcpayMode(configService));
   }
 
   /** 回傳的列印網址自呼叫起僅 1 小時內有效，不可存起來重用 */
   async getPrintUrl(
+    credentials: EcpayCredentials,
     invoiceNumber: string,
     invoiceDate: Date,
     isReprint: boolean,
@@ -56,13 +52,13 @@ export class EcpayInvoicePrintService {
       IsReprintInvoice: isReprint ? 'Y' : undefined,
       // 熱感應紙是顧客唯一拿得到的紙本，不顯示明細就無從核對品項；帶統編時綠界一律顯示，此值不生效
       IsShowingDetail: InvoicePrintEcpayShowingDetail.Show,
-      MerchantID: this.merchantId,
+      MerchantID: credentials.merchantId,
       PrintStyle: InvoicePrintEcpayPrintStyle.ThermalPaper,
     });
     const encrypted = encryptData(
       encodeURIComponent(json),
-      this.hashKey,
-      this.hashIV,
+      credentials.hashKey,
+      credentials.hashIv,
     );
 
     const {
@@ -72,7 +68,7 @@ export class EcpayInvoicePrintService {
         this.apiUrl,
         {
           Data: encrypted,
-          MerchantID: this.merchantId,
+          MerchantID: credentials.merchantId,
           RqHeader: { Timestamp: timestamp },
         },
         { headers: { 'Content-Type': 'application/json' } },
@@ -81,7 +77,11 @@ export class EcpayInvoicePrintService {
 
     if (TransCode !== 1) throw new Error(TransMsg);
 
-    const decrypted = decryptData(Data, this.hashKey, this.hashIV);
+    const decrypted = decryptData(
+      Data,
+      credentials.hashKey,
+      credentials.hashIv,
+    );
     const decoded = decodeUrlEncoded(decrypted);
     const { InvoiceHtml, RtnCode, RtnMsg } = JSON.parse(
       decoded,

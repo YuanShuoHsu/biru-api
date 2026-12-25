@@ -2,12 +2,14 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import {
+  type Column,
   and,
   asc,
   count,
   desc,
   eq,
   gte,
+  ilike,
   inArray,
   isNotNull,
   isNull,
@@ -21,6 +23,16 @@ import {
 import { I18nContext } from 'nestjs-i18n';
 
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
+import {
+  buildFilterCondition,
+  buildQuickFilterCondition,
+  escapeLike,
+  localTimeText,
+} from '../common/utils/data-grid-filters.js';
+import {
+  type NullsAs,
+  orderByDirection,
+} from '../common/utils/data-grid-sort.js';
 import { toLanguage } from '../common/utils/language.js';
 import { localizedTextSql } from '../common/utils/localized-text.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
@@ -41,6 +53,10 @@ import { MailsService } from '../mails/mails.service.js';
 
 import {
   CreatePurchaseOrderDto,
+  PURCHASE_ORDER_DATE_FILTER_FIELDS,
+  PURCHASE_ORDER_ENUM_FILTER_FIELDS,
+  PURCHASE_ORDER_NUMBER_FILTER_FIELDS,
+  PURCHASE_ORDER_STRING_FILTER_FIELDS,
   PurchaseOrderListResponseDto,
   PurchaseOrderQueryDto,
   PurchaseOrderResponseDto,
@@ -52,7 +68,7 @@ import {
   conflictError,
   notFoundError,
 } from './inventory-errors.js';
-import { lowStockSql } from './low-stock.js';
+import { inOpenStore, lowStockSql } from './low-stock.js';
 import { QUANTITY_TOLERANCE } from './menu-stock.service.js';
 import { baseQuantityOf } from './pricing.js';
 import {
@@ -104,6 +120,14 @@ const PURCHASE_ORDER_COLUMNS = {
   updatedAt: purchaseOrder.updatedAt,
 };
 
+const PURCHASE_ORDER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
+  supplierName: 'last',
+  createdByEmail: 'last',
+  note: 'last',
+  totalPrice: 'last',
+  submittedAt: 'last',
+};
+
 const DRAFT_USAGE_DAYS = 28;
 
 const DEFAULT_LEAD_DAYS = 1;
@@ -146,6 +170,14 @@ const ownOrder = (organizationId: string, id: string) =>
     eq(purchaseOrder.organizationId, organizationId),
   );
 
+const assertUnmodified = (updatedAt: Date, expectedUpdatedAt?: string) => {
+  if (
+    expectedUpdatedAt !== undefined &&
+    updatedAt.getTime() !== new Date(expectedUpdatedAt).getTime()
+  )
+    throw conflictError('purchaseOrderModified');
+};
+
 @Injectable()
 export class PurchaseOrdersService {
   private readonly logger = new Logger(PurchaseOrdersService.name);
@@ -159,25 +191,97 @@ export class PurchaseOrdersService {
 
   async findAll(
     organizationId: string,
-    { limit = 10, offset = 0, status, supplierId }: PurchaseOrderQueryDto = {},
+    query: PurchaseOrderQueryDto = {},
   ): Promise<PurchaseOrderListResponseDto> {
+    const {
+      limit = 10,
+      offset = 0,
+      filterField,
+      filterOperator,
+      filterValue,
+      quickFilterEnums,
+      quickFilterValue,
+      sortBy,
+      sortDirection = 'desc',
+      status,
+      supplierId,
+    } = query;
+
+    const itemCount =
+      sql<number>`(select count(*) from ${purchaseOrderItem} where ${inOrder})`.mapWith(
+        Number,
+      );
+
+    const fieldMap: Record<string, Column | SQL> = {
+      supplierName: supplier.name,
+      createdByEmail: user.email,
+      note: purchaseOrder.note,
+      itemCount,
+      totalPrice: PURCHASE_ORDER_COLUMNS.totalPrice,
+      submittedAt: purchaseOrder.submittedAt,
+      createdAt: purchaseOrder.createdAt,
+      status: purchaseOrder.status,
+    };
+
+    const tiebreakers = [
+      orderByDirection(purchaseOrder.createdAt, sortDirection),
+      orderByDirection(purchaseOrder.id, sortDirection),
+    ];
+    const orderBy = sortBy
+      ? [
+          orderByDirection(
+            fieldMap[sortBy],
+            sortDirection,
+            PURCHASE_ORDER_SORT_NULLS[sortBy],
+          ),
+          ...tiebreakers,
+        ]
+      : tiebreakers;
+
     const where = and(
       eq(purchaseOrder.organizationId, organizationId),
       supplierId ? eq(purchaseOrder.supplierId, supplierId) : undefined,
       status ? eq(purchaseOrder.status, status) : undefined,
+      filterField && filterOperator
+        ? buildFilterCondition(
+            filterField,
+            filterOperator,
+            filterValue,
+            fieldMap,
+            PURCHASE_ORDER_STRING_FILTER_FIELDS,
+            PURCHASE_ORDER_DATE_FILTER_FIELDS,
+            PURCHASE_ORDER_ENUM_FILTER_FIELDS,
+            PURCHASE_ORDER_NUMBER_FILTER_FIELDS,
+          )
+        : undefined,
+      buildQuickFilterCondition({
+        enumFields: PURCHASE_ORDER_ENUM_FILTER_FIELDS,
+        fieldMap,
+        quickFilterEnums,
+        quickFilterValue,
+        textConditions: (value) =>
+          [
+            supplier.name,
+            purchaseOrder.note,
+            user.name,
+            user.email,
+            localTimeText(purchaseOrder.submittedAt),
+            localTimeText(purchaseOrder.createdAt),
+          ].map((column) => ilike(column, `%${escapeLike(value)}%`)),
+      }),
     );
 
     const [data, [{ total }]] = await Promise.all([
-      this.selectOrders(where, {
-        itemCount:
-          sql<number>`(select count(*) from ${purchaseOrderItem} where ${inOrder})`.mapWith(
-            Number,
-          ),
-      })
-        .orderBy(desc(purchaseOrder.createdAt), desc(purchaseOrder.id))
+      this.selectOrders(where, { itemCount })
+        .orderBy(...orderBy)
         .limit(limit)
         .offset(offset),
-      this.db.select({ total: count() }).from(purchaseOrder).where(where),
+      this.db
+        .select({ total: count() })
+        .from(purchaseOrder)
+        .leftJoin(supplier, eq(supplier.id, purchaseOrder.supplierId))
+        .leftJoin(user, eq(user.id, purchaseOrder.createdBy))
+        .where(where),
     ]);
 
     return { data, total };
@@ -217,6 +321,10 @@ export class PurchaseOrdersService {
           ingredientId: purchaseOrderItem.ingredientId,
           ingredientName: ingredient.name,
           unitCode: ingredient.unitCode,
+          ingredientSupplierId: ingredient.supplierId,
+          ingredientPrice: ingredient.price,
+          ingredientPackageQuantity: ingredient.eligibleQuantity,
+          ingredientPackageUnitCode: ingredient.eligibleQuantityUnitCode,
           packageQuantity: purchaseOrderItem.eligibleQuantity,
           packageUnitCode: purchaseOrderItem.eligibleQuantityUnitCode,
           quantity: purchaseOrderItem.quantity,
@@ -324,11 +432,7 @@ export class PurchaseOrdersService {
       if (!existing) throw notFoundError('purchaseOrderNotFound');
       if (existing.status !== 'draft')
         throw conflictError('purchaseOrderNotDraft');
-      if (
-        expectedUpdatedAt !== undefined &&
-        existing.updatedAt.getTime() !== new Date(expectedUpdatedAt).getTime()
-      )
-        throw conflictError('purchaseOrderModified');
+      assertUnmodified(existing.updatedAt, expectedUpdatedAt);
 
       if (items)
         await this.replaceItems(
@@ -352,6 +456,7 @@ export class PurchaseOrdersService {
     organizationId: string,
     id: string,
     action: PurchaseOrderAction,
+    expectedUpdatedAt?: string,
   ): Promise<PurchaseOrderResponseDto> {
     const {
       checksSuppliedItems,
@@ -366,6 +471,7 @@ export class PurchaseOrdersService {
         .select({
           status: purchaseOrder.status,
           supplierId: purchaseOrder.supplierId,
+          updatedAt: purchaseOrder.updatedAt,
         })
         .from(purchaseOrder)
         .where(ownOrder(organizationId, id))
@@ -373,6 +479,7 @@ export class PurchaseOrdersService {
       if (!existing) throw notFoundError('purchaseOrderNotFound');
       if (!fromStatuses.includes(existing.status))
         throw conflictError('purchaseOrderStatusConflict');
+      assertUnmodified(existing.updatedAt, expectedUpdatedAt);
       if (checksSuppliedItems)
         await this.assertSuppliedItems(tx, id, existing.supplierId);
 
@@ -423,6 +530,7 @@ export class PurchaseOrdersService {
       .where(
         and(
           lowStockSql,
+          inOpenStore(this.db),
           isNull(ingredient.recipeId),
           isNotNull(ingredient.eligibleQuantity),
           isNotNull(ingredient.eligibleQuantityUnitCode),

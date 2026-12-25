@@ -32,6 +32,17 @@
     "title": "密码已更改，{name}！",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "on_two_factor_reset": {
+    "action_button": "设置两步验证",
+    "address": "{productName}",
+    "intro": "管理员已重置您 {productName} 账号的两步验证。身份验证器应用、备用码与所有通行密钥都已移除，并已登出所有设备。请重新登录，再次设置两步验证。",
+    "preheader": "管理员已重置您 {productName} 账号的两步验证。",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "security_notice": "如果您没有要求重置，请立即<a href=\"{support_url}\">联系客服</a>。",
+    "subject": "您的 {productName} 两步验证已重置",
+    "title": "两步验证已重置，{name}！",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "organization_invitation": {
     "action_button": "接受邀请",
     "address": "{organizationName}<br />{organizationAddress}",
@@ -117,8 +128,12 @@
       "correction": "补打卡",
       "overtime": "加班",
       "cancellation": "撤假",
+      "overtimeCancellation": "加班取消",
       "extraWork": "排班外时数",
-      "parentalReturn": "提前复职"
+      "parentalReturn": "提前复职",
+      "swap": "换班",
+      "release": "让班",
+      "claim": "认领空班"
     },
     "results": {
       "approved": "已批准",
@@ -136,7 +151,45 @@
       "intro": "{reviewerName} 已审核您在 {organizationName} 的{requestName}申请（{period}），结果：{result}。",
       "action": "查看申请记录"
     },
+    "revocation_requested": {
+      "subject": "{organizationName}：{reviewerName} 提议撤销您的加班",
+      "title": "要撤销这笔加班吗？",
+      "intro": "{reviewerName} 提议撤销您在 {organizationName} 的加班（{period}）。您同意后才会撤销；不同意或没有回复，就照原本的加班进行。",
+      "action": "前往回复"
+    },
+    "revocation_approved": {
+      "subject": "{organizationName}：{employeeName} 同意撤销加班",
+      "title": "加班已撤销",
+      "intro": "{employeeName} 同意撤销在 {organizationName} 的加班（{period}），这笔加班已经取消。",
+      "action": "查看申请"
+    },
+    "revocation_rejected": {
+      "subject": "{organizationName}：{employeeName} 不同意撤销加班",
+      "title": "加班维持不变",
+      "intro": "{employeeName} 不同意撤销在 {organizationName} 的加班（{period}），请照原本的加班安排。",
+      "action": "查看申请"
+    },
+    "swap_requested": {
+      "subject": "{organizationName}：{employeeName} 想和您换班",
+      "title": "要和 {employeeName} 换班吗？",
+      "intro": "{employeeName} 想用自己 {offeredPeriod} 的班，换您在 {organizationName} {period} 的班。您同意后会再由主管审核；不同意或没有回复，就照原本的班表。",
+      "action": "前往回复"
+    },
+    "release_approved": {
+      "subject": "{organizationName}：您的让班申请已批准，开放同事认领",
+      "title": "已开放同事认领",
+      "intro": "{reviewerName} 已批准您让出在 {organizationName} 的班（{period}），现在开放同事认领。有人接手前，这个班仍由您负责。",
+      "action": "查看申请记录"
+    },
+    "release_filled": {
+      "subject": "{organizationName}：您让出的班已由 {employeeName} 接手",
+      "title": "您让出的班已有人接手",
+      "intro": "{employeeName} 已接手您在 {organizationName} 让出的班（{period}），这个班不再由您负责。",
+      "action": "查看我的班表"
+    },
     "reason": "审核说明：{reason}",
+    "revocation_reason": "撤销原因：{reason}",
+    "swap_reason": "换班原因：{reason}",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
@@ -147,12 +200,24 @@
     "rules": "请提交补打卡申请，填写实际下班时间，以免影响出勤记录与薪资计算。",
     "action": "前往补打卡"
   },
+  "shifts_published": {
+    "subject": "{organizationName}：您 {period} 的班表已发布",
+    "title": "新的班表已发布",
+    "intro": "{organizationName} 发布了您 {period} 的班表，共 {shiftCount} 个班。",
+    "action": "查看我的班表"
+  },
+  "open_shifts_available": {
+    "subject": "{organizationName}：{period} 有空班可以认领",
+    "title": "有空班可以认领",
+    "intro": "{organizationName} 在 {period} 有 {shiftCount} 个空班开放认领，由主管批准后排给您。",
+    "action": "查看空班"
+  },
   "waitlist_notification": {
     "joined": {
       "subject": "{organizationName}：您的排队号码 {ticketNumber}",
       "title": "排队成功",
       "intro": "您已在 {organizationName} 完成排队，号码为 {ticketNumber}（{partySize} 位）。",
-      "detail": "轮到您时我们会再发邮件通知，也可以随时点击下方按钮查看当前进度。",
+      "detail": "轮到您时我们会再通知您，也可以随时点击下方按钮查看当前进度。",
       "action": "查看排队进度"
     },
     "asked": {
@@ -179,13 +244,111 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "reservation_notification": {
+    "booked": {
+      "subject": "{organizationName}：订位成功",
+      "title": "订位成功",
+      "intro": "您已在 {organizationName} 完成线上订位。",
+      "action": "查看订位"
+    },
+    "rescheduled": {
+      "subject": "{organizationName}：订位已更新",
+      "title": "订位已更新",
+      "intro": "您在 {organizationName} 的订位已改成以下内容，桌号可能和原本不同。",
+      "action": "查看订位"
+    },
+    "reminded": {
+      "subject": "{organizationName}：{time} 的订位快到了",
+      "title": "订位快到了",
+      "intro": "提醒您在 {organizationName} 的订位。请点击下方按钮回复会准时到，或取消订位。",
+      "action": "保留或取消订位"
+    },
+    "cancelled": {
+      "subject": "{organizationName}：订位已取消",
+      "title": "订位已取消",
+      "intro": {
+        "customer": "您已取消在 {organizationName} 的订位。",
+        "staff": "{organizationName} 已取消您的订位。如需用餐，欢迎重新订位或到现场候位。",
+        "storeClosed": "{organizationName} 当天因特殊营业时间不营业，您的订位已取消，给您带来不便，敬请谅解。"
+      },
+      "action": "查看订位"
+    },
+    "noShow": {
+      "subject": "{organizationName}：订位未到通知",
+      "title": "订位未到",
+      "intro": "您在 {organizationName} 的订位没有报到入座，桌位已释出。",
+      "action": "查看订位"
+    },
+    "details": {
+      "party_size": "人数",
+      "party_size_value": "{partySize} 位",
+      "tables": "桌号",
+      "time": "时间"
+    },
+    "notes": {
+      "changes": "开始前 2 小时内不能修改订位。不能来时请先取消；开始前 60 分钟内取消会记 0.5 次未到。",
+      "check_in": "到店后请直接到订位的桌子，扫桌上的二维码入座；开始前 15 分钟起可以入座。",
+      "dining_group": "2 人以上团体，客满时限 2 小时。",
+      "dining_single": "个人用餐不限时（客满或座位有预约时，可能会请您换到其他空位）。",
+      "hold": "迟到会保留 10 分钟，到 {heldUntil}。",
+      "store": "门店说明：{note}"
+    },
+    "penalty": {
+      "counted": "这次记 {points} 次未到，最近 12 个月累计 {score} 次。",
+      "rules": "累计满 2 次会暂停线上订位 1 个月，满 3 次以上每次暂停 3 个月。现场候位与点餐不受影响。",
+      "suspended": "您的线上订位暂停到 {suspendedUntil}。现场候位与点餐不受影响。"
+    },
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "order_store_closed": {
     "subject": "{organizationName}：订单 {orderNumber} 已取消并退款",
     "title": "订单已取消并退款",
     "intro": "{organizationName} 在您预约的取餐时间 {pickupTime} 不营业，订单 {orderNumber} 已取消，并已退款 {amount} 至原支付方式，造成不便，敬请谅解。",
+    "intro_no_refund": "{organizationName} 在您预约的取餐时间 {pickupTime} 不营业，订单 {orderNumber} 已取消，造成不便，敬请谅解。",
     "note": "门店说明：{note}",
     "refund_hint": "退款到账时间以发卡银行处理为准。如需餐点，请重新下单。",
     "action": "重新下单",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "order_cancelled": {
+    "subject": "{organizationName}：订单 {orderNumber} 已取消",
+    "title": "订单已取消",
+    "intro": "{organizationName} 已取消您的订单 {orderNumber}，店家不会制作这张订单，请不用前往取餐。",
+    "intro_prepaid": "{organizationName} 已取消您购买预购券的订单 {orderNumber}，不会发行预购券。",
+    "payment_hint": "这张订单取消时还没有付款。如果您刚好完成了线上支付，款项会全额退回，并另外发邮件通知您。",
+    "reorder_hint": "如需餐点，请重新下单。",
+    "reorder_hint_prepaid": "如仍需要，请重新购买。",
+    "action": "查看订单",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "order_refund": {
+    "subject": "{organizationName}：订单 {orderNumber} 退款 {amount}",
+    "title": "订单退款通知",
+    "intro": "{organizationName} 已为您的订单 {orderNumber} 办理退款，这次的退款金额是 {amount}。",
+    "scopes": {
+      "full": "这张订单的商品已全部退款，订单已结束。如果您还没取餐，请不用前往。",
+      "partial": "这次只退部分商品，订单的其他商品不受影响。"
+    },
+    "channels": {
+      "cash": "款项由门店以现金退还，如果您还没收到，请联系门店。",
+      "ecpay": "款项已退回您付款的卡片（{paymentMethod}），到账时间依发卡银行的处理而定。",
+      "manual": "款项由门店通过{paymentMethod}退回，到账时间依支付平台的处理而定。"
+    },
+    "prepaid": {
+      "scopes": {
+        "full": "这笔购买的预购券已全部退回，订单已结束。",
+        "partial": "您还没使用的付费券已全部退回，已兑换的不受影响。"
+      },
+      "gift_hint": "如果还有没使用的赠送券，也同时失效。",
+      "channels": {
+        "ecpay": "款项由保管银行退回您付款的信用卡（{paymentMethod}），通常约 14 到 21 个工作日到账，实际时间依发卡银行的处理而定。",
+        "manual": "这笔款项由门店直接退还。如果您还没收到，请联系门店。"
+      }
+    },
+    "action": "查看订单",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
@@ -248,7 +411,22 @@
     "due_soon": "{days} 天内到期：{count} 项",
     "item": "{equipment}：{task}（到期日 {date}）",
     "item_servings": "{equipment}：{task}（上次保养后已出餐 {servings} 份，周期 {interval} 份）",
-    "action": "查看仪表板",
+    "action": "查看设备",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "food_hygiene_digest": {
+    "subject": "{organizationName}：{count} 位员工的健康检查或卫生培训需要处理",
+    "title": "健康检查与卫生培训提醒",
+    "intro": "{organizationName} 有 {count} 位员工的健康检查或卫生教育培训未完成，或将在 {days} 天内到期。完成后请到员工页登记日期。",
+    "health_check_invalid": "健康检查未登记或已过期：{count} 位",
+    "health_check_expiring": "健康检查 {days} 天内到期：{count} 位",
+    "hygiene_training_invalid": "卫生培训时数不足：{count} 位",
+    "hygiene_training_expiring": "卫生培训年度 {days} 天内结束，时数未满：{count} 位",
+    "missed_years": "过去时数未满的年度",
+    "item": "{name}（{email}）",
+    "missed_year": "{name}（{email}）：{period}，{hours} 小时",
+    "action": "查看员工",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
@@ -291,6 +469,10 @@
     "sales_unavailable": "这家门店的营业统计暂时无法取得，请到仪表板查看。",
     "image_storage": "图片存储空间",
     "swept_images": "已删除超过 7 天没有任何数据使用的图片：{count} 张",
+    "payroll_data": "薪资官方数据",
+    "payroll_rules_unchecked": "薪资规则集最新一期尚未完成与政府数据的核对。完成前，还没核对过的月份无法生成可发布的薪资草稿。",
+    "minimum_wage_unconfirmed": "{periods} 起的每小时最低工资尚未确认，请依劳动部公告填入。",
+    "holidays_missing": "还没有 {years} 年的国定假日数据，该年无法排班与计薪。",
     "action": "查看所有门店",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
@@ -311,6 +493,69 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "member_tier_changed": {
+    "upgraded": {
+      "subject": "您已升级为{toTier}",
+      "title": "恭喜升级！",
+      "intro": "您的会员等级已从{fromTier}升级为{toTier}。",
+      "gift": "升级礼已放进您的优惠券：任一饮品（12oz）免费券 {giftCount} 张，有效至 {giftDate}。加大、加料等加价选项另计。"
+    },
+    "expired": {
+      "subject": "您的会员等级已调整为{toTier}",
+      "title": "会员等级已调整",
+      "intro": "您的{fromTier}资格已到期，过去 12 个月获得的猫罐头未达保级门槛，会员等级调整为{toTier}。"
+    },
+    "refund": {
+      "subject": "您的会员等级已调整为{toTier}",
+      "title": "会员等级已调整",
+      "intro": "因订单退款或取消而收回猫罐头，您的会员等级已从{fromTier}调整为{toTier}。",
+      "gift": "这次升级送的升级礼如果还没使用，已一并收回。"
+    },
+    "valid_until": "{toTier}资格有效至 {date}。",
+    "action": "查看我的会员等级",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "member_tier_retention": {
+    "subject": "再获得 {points} 个猫罐头，即可保留{tier}资格",
+    "title": "您的会员等级即将到期",
+    "intro": "您的{tier}资格将于 {date} 到期。在那之前再获得 {points} 个猫罐头（约消费 {amount}），即可保留{tier}资格。",
+    "action": "查看我的会员等级"
+  },
+  "customer_reward": {
+    "issued": {
+      "subject": "恭喜，您获得奖励！",
+      "title": "恭喜得奖！",
+      "intro": "谢谢您常来 {productName}，奖励已经放进您的会员账号："
+    },
+    "revoked": {
+      "subject": "您的奖励已收回",
+      "title": "奖励已收回",
+      "intro": "得奖的那笔消费已取消或全额退款，下列奖励一并收回；已经用掉的优惠券不受影响，已经用掉的猫罐头会从之后获得的猫罐头扣除："
+    },
+    "line": {
+      "leaderboard": "{scope} {month} {board}排行榜第 {rank} 名：{prize}",
+      "milestone": "{scope}第 {serial} 位顾客：{prize}",
+      "referral": "推荐的朋友完成首次消费：{prize}"
+    },
+    "board": {
+      "spending": "消费金额",
+      "visits": "来店天数"
+    },
+    "prize": {
+      "points": "{points} 个猫罐头",
+      "coupon": "优惠券 {code}"
+    },
+    "action": "查看我的奖励",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "marketing": {
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。",
+    "unsubscribe_hint": "您收到这封邮件，是因为您订阅了我们的 Email 消息。如果不想再收到，可在个人资料设置中取消订阅：",
+    "unsubscribe": "取消订阅"
+  },
   "invoice_filing_reminder": {
     "subject": "{organizationName}：{period} 发票申报提醒，请于 {deadline} 前完成申报",
     "title": "发票申报提醒",
@@ -321,6 +566,7 @@
     "allowances": "折让：{count} 张，{amount}",
     "net": "净额：{amount}（税额 {tax}）",
     "no_sales": "本期没有开立发票或折让，仍须办理零申报。",
+    "closed_store": "{organizationName} 在系统里已停业。已向税务机关核备停业或注销税籍时，请到后台门店的「税籍」页填上日期，之后就不会再寄这封信。",
     "anomalies": "待处理异常：{count} 笔",
     "anomaly_item": "订单 {orderNumber}：{kind}",
     "anomaly_kinds": {
@@ -332,9 +578,116 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "checklist_reminder": {
+    "subject": "{organizationName}：检查表还没填完",
+    "title": "检查表还没填完",
+    "intro": "{organizationName} 今天有检查表还没填完。请在 {deadline} 前补填，之后就不能再补。",
+    "checklists": "还没填完的检查表",
+    "item": "{name}：已填 {filled}/{total}",
+    "action": "填写检查表",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到浏览器中。"
+  },
+  "invoice_issue_failed": {
+    "subject": "{organizationName}：订单 {orderNumber} 的发票没有开出来",
+    "title": "发票没有开出来",
+    "intro": "{organizationName} 的订单 {orderNumber} 已收款，但发票没有开出来。问题解决前，每天早上 9 点后会再提醒一次。",
+    "details": "目前状况",
+    "unissued": "未开立的发票：共 {unissued} 张",
+    "rejection": "绿界信息：{rejection}",
+    "merchant_missing": "这家门店还没有设置绿界发票特店，所以无法开立。",
+    "no_response": "绿界没有回复开立结果。系统每 10 分钟会查证，但不会自动重开这张发票。",
+    "check": "要检查的项目",
+    "check_merchant": "到后台的「绿界特店」页，填入这家门店的发票特店编号、HashKey 和 HashIV。",
+    "check_words": "到绿界厂商后台的字轨与配号设定，确认本期字轨已新增、已启用，而且号码还没用完。",
+    "check_buyer": "只有这张订单失败时，请核对客人的统一编号、载具或捐赠码。",
+    "check_ecpay": "请到绿界厂商后台，用收款时间与金额查询这张发票有没有开立。",
+    "keep_hint": "系统每 10 分钟会自动重开，请先不要到绿界后台另外开立，以免同一笔交易重复开发票。",
+    "action": "查看待处理",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到浏览器中。"
+  },
+  "invoice_numbers": {
+    "exhausted": {
+      "title": "{organizationName}：发票字轨没有可用的号码",
+      "intro": "{period} 在绿界没有使用中的字轨，或号码已经用完。补上号码前，{organizationName} 的发票都会开不出来。"
+    },
+    "low": {
+      "title": "{organizationName}：发票号码快用完了",
+      "intro": "{period} 的发票号码只剩 {remaining} 张。用完后，{organizationName} 的发票都会开不出来。"
+    },
+    "nextTermMissing": {
+      "title": "{organizationName}：下一期的发票字轨还没准备好",
+      "intro": "{period} 还没有启用的字轨。换期前没有补上，{organizationName} 的发票从第一天起就会开不出来。"
+    },
+    "syncFailed": {
+      "title": "{organizationName}：发票字轨同步失败",
+      "intro": "系统连续两次以上无法从绿界取得字轨，不能确认 {period} 的发票号码是否够用。"
+    },
+    "steps": "处理方式",
+    "reason": "错误信息：{reason}",
+    "step_more": "到财政部电子发票整合服务平台的取号页面，用“增加本數”取号。",
+    "step_next": "财政部在双月 18 日配下一期的号码。请到财政部电子发票整合服务平台确认已经取号。",
+    "step_authorize": "号码有授权给绿界时，系统每小时会自动新增并启用。没有授权时，要自行在绿界厂商后台的字轨与配号设定新增并启用。",
+    "step_check": "到绿界厂商后台的字轨与配号设定，确认本期有使用中的字轨，而且号码够用。",
+    "step_retry": "系统每小时会再试一次。同一天不会重复寄出这封通知，成功后就不再提醒。",
+    "action": "打开后台",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到浏览器中。"
+  },
   "smtp_test": {
     "subject": "{productName} SMTP 测试",
     "text": "如果您收到这封邮件，说明 SMTP 设置正确。"
   },
-  "unknown_device": "未知"
+  "unknown_device": "未知",
+  "unmatched_payment_refund": {
+    "subject": "{organizationName}：订单 {orderNumber} 有一笔款项要退回给顾客",
+    "title": "有一笔款项要退回",
+    "intro_manual": "{organizationName} 的订单 {orderNumber} 收到一笔不能认列的付款，款项已入账。{paymentMethod}没有退款 API，请到{where}按下方交易编号全额退款，退完后到后台待处理按“已退款”结案。",
+    "intro_failed": "{organizationName} 的订单 {orderNumber} 收到一笔不能认列的付款，系统自动退刷时绿界拒绝。请到绿界厂商后台按下方交易编号全额退刷，退完后到后台待处理按“已退款”结案。",
+    "details": "要退回的付款",
+    "payment_method": "付款方式：{paymentMethod}",
+    "trade_no": "绿界交易编号：{tradeNo}",
+    "merchant_trade_no": "商户交易编号：{merchantTradeNo}",
+    "amount": "退款金额：{amount}",
+    "reason": "原因：{reason}",
+    "error": "绿界信息：{error}",
+    "keep_hint": "只退这一笔。订单已认列的付款不要退。",
+    "reasons": {
+      "duplicate": "同一张订单已有付款，这笔是重复付款",
+      "cancelled": "付款时订单已取消，且无法恢复",
+      "amountMismatch": "付款金额与订单金额不符"
+    },
+    "where": {
+      "iPASS": "iPASS MONEY 商户后台",
+      "Jkopay": "街口支付商户后台",
+      "TWQR": "欧付宝商户后台或 App",
+      "WeiXin": "欧付宝商户后台或 App"
+    },
+    "action": "查看待处理",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到浏览器中。"
+  },
+  "order_payment_refund": {
+    "refunding": {
+      "subject": "{organizationName}：订单 {orderNumber} 的一笔付款正在退回",
+      "title": "这笔付款正在退回",
+      "intro": "我们收到您为 {organizationName} 的订单 {orderNumber} 支付的 {amount}，但这笔付款无法计入订单，正在通过{paymentMethod}全额退回，您无需另外申请。",
+      "hint": "退回完成后会再发邮件通知您。"
+    },
+    "refunded": {
+      "subject": "{organizationName}：订单 {orderNumber} 的一笔付款已退回",
+      "title": "这笔付款已退回",
+      "intro": "您为 {organizationName} 的订单 {orderNumber} 支付的 {amount} 无法计入订单，已通过{paymentMethod}全额退回。",
+      "hint": "到账时间依发卡银行或支付平台的处理而定。"
+    },
+    "reasons": {
+      "duplicate": "原因：这张订单先前已付款成功，这笔是重复付款。原本的订单不受影响。",
+      "cancelled": "原因：付款完成时订单已取消，店家不会制作这张订单。如需餐点，请重新下单。",
+      "amountMismatch": "原因：付款金额与订单金额不符。"
+    },
+    "action": "查看订单",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  }
 }

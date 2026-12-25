@@ -55,4 +55,24 @@ describe('MenuItemSalesService', () => {
       ...menuItemIds.filter((_, index) => soldOf(index) === 1),
     ]);
   });
+
+  it('counts neither the purchase nor the refund of a prepaid plan', async () => {
+    await client.exec(
+      `insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+       insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, unit_price) values ('plan', '{"zh-TW":"寄杯"}', 'latte', 10, 100);
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date, prepaid_plan_id) values
+         ('bought', '{"name":"客人"}', 'pickup', '3', 'OrderDelivered', 'Credit', 'org', 1000, '2026-10-02T04:00:00', 'plan');
+       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price) values
+         ('bought-plan', 'bought', 'plan', '寄杯', 10, 100);
+       insert into refund (id, order_id, scope, channel, status, amount, items, created_at) values
+         ('refunded', 'bought', 'partial', 'manual', 'refunded', 400, '[{"orderItemId":"bought-plan","quantity":4,"amount":400}]', '2026-10-03T04:00:00');`,
+    );
+
+    const rows = await service.querySales(
+      'org',
+      new Date('2026-10-01T00:00:00Z'),
+    );
+
+    expect(rows.map(({ menuItemId }) => menuItemId)).not.toContain('plan');
+  });
 });

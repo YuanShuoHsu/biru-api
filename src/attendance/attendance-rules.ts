@@ -147,7 +147,7 @@ function punchedTimeline(events: CorrectedEvent[], paidBreak: boolean) {
   return { state, worked, breaks };
 }
 
-const totalMs = (intervals: TimeInterval[]) =>
+export const totalMs = (intervals: TimeInterval[]) =>
   intervals.reduce((sum, interval) => sum + interval.end - interval.start, 0);
 
 function countedFrom(
@@ -206,6 +206,16 @@ export const blockingRequestStatuses = [
 export const countedRequestStatuses = [
   'approved',
   'cancellationPending',
+] satisfies (typeof attendanceRequestStatus.enumValues)[number][];
+
+export const pendingShiftChangeStatuses = [
+  'counterpartPending',
+  'pending',
+] satisfies (typeof attendanceRequestStatus.enumValues)[number][];
+
+export const claimedOvertimeStatuses = [
+  ...blockingRequestStatuses,
+  'rejected',
 ] satisfies (typeof attendanceRequestStatus.enumValues)[number][];
 
 export const MAX_SHIFT_MS = DAY_MS;

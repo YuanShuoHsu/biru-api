@@ -10,7 +10,10 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { businessDayOf } from '../inventory/offer-daily-limit.js';
 
-import { ChecklistRunsService } from './checklist-runs.service.js';
+import {
+  CHECKLIST_RUN_EXPORT_MAX_ROWS,
+  ChecklistRunsService,
+} from './checklist-runs.service.js';
 import { ChecklistTemplatesService } from './checklist-templates.service.js';
 
 const defaultBusinessDay = businessDayOf(openingCalendar(null, []));
@@ -47,7 +50,9 @@ describe('ChecklistRunsService', () => {
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('biru', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
         ('cafe', 'Cafe', 'cafe', now(), 'TW', '桃園市', '大園區', '中正東路一段');
-      insert into "user" (id, name, email, first_name) values ('amy', 'Amy', 'amy@example.com', 'Amy')
+      insert into "user" (id, name, email, first_name) values
+        ('amy', 'Amy', 'amy@example.com', 'Amy'),
+        ('bob', 'Bob', 'bob@example.com', 'Bob')
         on conflict (id) do nothing;
       insert into checklist_setting (organization_id, default_templates_created_at) values
         ('biru', now()), ('cafe', now());
@@ -68,7 +73,7 @@ describe('ChecklistRunsService', () => {
       )
     ).rows[0].count;
 
-  it('第一次讀取時只建立一次三份預設範本，刪光後也不會重建', async () => {
+  it('第一次讀取時只建立一次兩份預設範本，刪光後也不會重建', async () => {
     await client.exec('truncate checklist_setting');
 
     await Promise.all([
@@ -81,16 +86,31 @@ describe('ChecklistRunsService', () => {
     expect(created.map(({ name, timing }) => [name, timing])).toEqual([
       ['開店', 'opening'],
       ['打烊', 'closing'],
-      ['冷藏冷凍溫度', 'anytime'],
-    ]);
-    expect(created[2].items).toMatchObject([
-      { type: 'number', unit: '°C', minValue: 0, maxValue: 7 },
-      { type: 'number', unit: '°C', minValue: null, maxValue: -18 },
     ]);
 
     for (const { id } of created) await templates.remove('biru', id);
     await expect(service.today('biru')).resolves.toEqual([]);
     await expect(templates.findAll('cafe')).resolves.toEqual([]);
+  });
+
+  it('預設的炸油總極性化合物達 25% 時必須填處置說明', async () => {
+    await client.exec('truncate checklist_setting');
+    const templateList = await templates.findAllWithDefaults('biru');
+    const closing = templateList.find(({ timing }) => timing === 'closing')!;
+    const oil = closing.items.find(({ unit }) => unit === '%')!;
+    const fill = (value: number, actionNote?: string) =>
+      service
+        .fill('biru', closing.id, oil.id, { value, actionNote }, amy)
+        .then(({ items }) => items.find(({ id }) => id === oil.id));
+
+    await expect(fill(24.9)).resolves.toMatchObject({ outOfRange: false });
+    await expect(fill(25)).rejects.toMatchObject({
+      response: { code: 'checklistActionNoteRequired' },
+    });
+    await expect(fill(25, '已整鍋換新油')).resolves.toMatchObject({
+      outOfRange: true,
+      actionNote: '已整鍋換新油',
+    });
   });
 
   it('先自行新增範本的門市之後不會被加上預設範本', async () => {
@@ -296,6 +316,23 @@ describe('ChecklistRunsService', () => {
     expect(rows).toEqual([{ filled_by: 'amy' }, { filled_by: 'amy' }]);
   });
 
+  it('過期畫面重送同一個勾選狀態時，保留原本的填寫人與時間；狀態改變才換人', async () => {
+    const template = await createTemplate();
+    const [light] = template.items;
+    const check = (checked: boolean, user: typeof amy) =>
+      service
+        .fill('biru', template.id, light.id, { checked }, user)
+        .then(({ items }) => items[0]);
+    const bob = { id: 'bob', name: 'Bob', email: 'bob@example.com' };
+
+    const first = await check(true, amy);
+    await expect(check(true, bob)).resolves.toEqual(first);
+    await expect(check(false, bob)).resolves.toMatchObject({
+      checked: false,
+      filledByName: 'Bob',
+    });
+  });
+
   it('超出範圍時必須填處置說明，否則不寫入；邊界值不算超出', async () => {
     const template = await createTemplate();
     const fridge = template.items[1];
@@ -334,6 +371,60 @@ describe('ChecklistRunsService', () => {
       outOfRange: false,
       actionNote: null,
     });
+  });
+
+  it('數值項目在畫面讀取後已被別人填寫時回 409，不蓋掉原本的數值與處置說明', async () => {
+    const template = await createTemplate();
+    const fridge = template.items[1];
+    const fillFridge = (
+      dto: Parameters<ChecklistRunsService['fill']>[3],
+      user = amy,
+    ) => service.fill('biru', template.id, fridge.id, dto, user);
+    const bob = { id: 'bob', name: 'Bob', email: 'bob@example.com' };
+
+    const first = await fillFridge({
+      value: 12,
+      actionNote: '已移出食材',
+      previousFilledAt: null,
+    });
+    await expect(
+      fillFridge({ value: 5, previousFilledAt: null }, bob),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'checklistItemAlreadyFilled' },
+    });
+    const [unchanged] = await service.today('biru');
+    expect(unchanged.items[1]).toMatchObject({
+      value: 12,
+      outOfRange: true,
+      actionNote: '已移出食材',
+      filledByName: 'Amy',
+    });
+
+    const corrected = await fillFridge(
+      {
+        value: 5,
+        previousFilledAt: first.items[1].filledAt!.toISOString(),
+      },
+      bob,
+    );
+    expect(corrected.items[1]).toMatchObject({ value: 5, filledByName: 'Bob' });
+  });
+
+  it('勾選項目不看 previousFilledAt', async () => {
+    const template = await createTemplate();
+    const fillDoor = (checked: boolean) =>
+      service.fill(
+        'biru',
+        template.id,
+        template.items[0].id,
+        { checked, previousFilledAt: null },
+        amy,
+      );
+
+    await fillDoor(true);
+    const undone = await fillDoor(false);
+    expect(undone.items[0].checked).toBe(false);
   });
 
   it.each([
@@ -556,5 +647,46 @@ describe('ChecklistRunsService', () => {
         ],
       },
     ]);
+  });
+
+  it('匯出套用與歷史紀錄相同的篩選，但不分頁', async () => {
+    await client.exec(`
+      insert into checklist_run (id, organization_id, business_date, template_snapshot, completed_at)
+        select 'r' || n, 'biru', date '2026-11-01' + n, '{"name":"開店","timing":"opening","items":[{"id":"light","label":"開燈","type":"check"}]}', case when n > 1 then now() end
+        from generate_series(1, 12) as n;
+      insert into checklist_run (id, organization_id, business_date, template_snapshot, completed_at) values
+        ('other', 'cafe', '2026-11-05', '{"name":"開店","timing":"opening","items":[]}', now());
+    `);
+    const query = { from: '2026-11-02', completed: true };
+
+    const runs = await service.exportRuns('biru', query);
+
+    expect(runs).toHaveLength(11);
+    expect(runs).toEqual(
+      (await service.findRuns('biru', { ...query, limit: 100 })).data,
+    );
+    await expect(
+      service.exportRuns('biru', { from: '2027-01-01' }),
+    ).resolves.toEqual([]);
+  });
+
+  it('匯出的檢查項目數超過上限時回 400，剛好等於上限時可以匯出', async () => {
+    const runs = CHECKLIST_RUN_EXPORT_MAX_ROWS / 50;
+    await client.exec(`
+      insert into checklist_run (id, organization_id, business_date, template_snapshot)
+        select 'r' || n, 'biru', date '2026-01-01' + n, jsonb_build_object('name', '開店', 'timing', 'opening', 'items',
+          (select jsonb_agg(jsonb_build_object('id', i::text, 'label', '開燈', 'type', 'check')) from generate_series(1, 50) as i))
+        from generate_series(1, ${runs}) as n;
+    `);
+    await expect(service.exportRuns('biru', {})).resolves.toHaveLength(runs);
+
+    await client.exec(`
+      insert into checklist_run (id, organization_id, business_date, template_snapshot) values
+        ('extra', 'biru', '2026-01-01', '{"name":"開店","timing":"opening","items":[{"id":"light","label":"開燈","type":"check"}]}');
+    `);
+    await expect(service.exportRuns('biru', {})).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'checklistExportTooLarge' },
+    });
   });
 });

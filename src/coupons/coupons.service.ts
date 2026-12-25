@@ -1,6 +1,11 @@
 import { randomUUID } from 'crypto';
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 
 import {
   and,
@@ -28,6 +33,12 @@ import { alias } from 'drizzle-orm/pg-core';
 import { anniversary } from '../attendance/leave-rules.js';
 import { startDeletedRecordBatch } from '../deleted-records/request-batch.js';
 import { AUDIT_LOG_RETENTION_MONTHS, auditLog } from '../db/schema/audit.js';
+import { catalogItem, catalogSection } from '../db/schema/catalog.js';
+import {
+  customerReward,
+  customerRewardGrant,
+} from '../db/schema/customer-rewards.js';
+import { referralSetting } from '../db/schema/referrals.js';
 import {
   coupon,
   couponIssueTriggerEnum,
@@ -36,14 +47,18 @@ import {
   type CouponIssueTrigger,
   type UserCoupon,
 } from '../db/schema/coupons.js';
-import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
-import { menu, menuItem, menuSection } from '../db/schema/menus.js';
+import {
+  DEFAULT_LANGUAGE,
+  type ServingTemperatureLevel,
+} from '../db/schema/enums.js';
+import { menu } from '../db/schema/menus.js';
 import {
   ORDER_TERMINAL_STATUSES,
   order,
   orderItem,
 } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
+import { refund } from '../db/schema/refunds.js';
 import { user } from '../db/schema/users.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
@@ -57,6 +72,7 @@ import {
   applicableToOrganization,
   isCouponDeleted,
   notPointsRedeem,
+  usableAtOpenStore,
   usableInCurrency,
   walletCouponUnexpired,
   withinCapacity,
@@ -68,6 +84,7 @@ import {
   escapeLike,
   localTimeText,
 } from '../common/utils/data-grid-filters.js';
+import { localizedTextSql } from '../common/utils/localized-text.js';
 import {
   type NullsAs,
   orderByDirection,
@@ -81,13 +98,27 @@ import {
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
-import { localize } from '../menus/menus-public.service.js';
+import {
+  isSectionHidden,
+  loadHiddenSectionIds,
+  loadListings,
+  loadSectionParents,
+} from '../menus/store-catalog-reads.js';
 
+import { isConfirmedRefund } from '../orders/counted-orders.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
+import { orderTotalsOf } from '../orders/order-totals.js';
+import { staffDiscountOf } from '../orders/staff-discount.js';
+import { deemedSaleOf } from '../orders/staff-meals.js';
+import { assignPrepaidTickets } from '../prepaid-plans/prepaid-redemptions.js';
 import {
   OrderPricingService,
   sectionAncestry,
 } from '../orders/order-pricing.service.js';
+
+import { assertTabletFor } from '../tablets/assert-tablet-for.js';
+import { findTabletMemberGrant } from '../tablets/tablet-member-grant.js';
+import type { PairedTablet } from '../tablets/tablets.service.js';
 
 import {
   COUPON_DATE_FILTER_FIELDS,
@@ -106,6 +137,7 @@ import type {
   AvailableCouponDto,
   ClaimableCouponDto,
   CouponListResponseDto,
+  CouponRecipientStatus,
   CouponRecipientListResponseDto,
   CouponResponseDto,
   CustomerCouponDto,
@@ -118,6 +150,10 @@ import type {
   UpdateCouponDto,
 } from './dto/create-coupon.dto.js';
 import type {
+  SuggestNewCustomerOfferDto,
+  SuggestNewCustomerOfferResponseDto,
+} from './dto/suggest-new-customer-offer.dto.js';
+import type {
   ValidateCouponDto,
   ValidateCouponResponseDto,
 } from './dto/validate-coupon.dto.js';
@@ -127,6 +163,23 @@ import {
   forbiddenError,
   notFoundError,
 } from './coupon-errors.js';
+import {
+  countUnusedWalletCoupons,
+  grantRefusal,
+  isUsedUp,
+} from './coupon-grants.js';
+import {
+  customerCouponMapper,
+  findCouponTargetNames,
+} from './customer-coupon.js';
+import {
+  findIdentityRefusal,
+  findNewCustomerRefusal,
+  lockNewCustomer,
+  needsNewCustomerIdentity,
+  takeNewCustomerIdentity,
+} from './new-customers.js';
+import { isSystemIssued } from './reward-coupons.js';
 
 const rethrowCodeExists = (error: unknown): never => {
   if (isUniqueViolation(error) && pgConstraint(error) === 'coupon_code_unique')
@@ -134,18 +187,15 @@ const rethrowCodeExists = (error: unknown): never => {
   throw error;
 };
 
-const toCustomerCoupon = (found: Coupon): CustomerCouponDto => ({
-  id: found.id,
-  code: found.code,
-  discountCurrency: found.discountCurrency,
-  discountType: found.discountType,
-  discountValue: found.discountValue,
-  minSubtotal: found.minSubtotal,
-  scope: found.scope,
-  validFrom: found.validFrom,
-  validThrough: found.validThrough,
-  isActive: found.isActive,
-});
+const ORDER_AMOUNT = sql`(
+  (SELECT COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0) FROM ${orderItem} WHERE ${eq(orderItem.orderId, order.id)})
+  - COALESCE(${order.discount}, 0)
+)`;
+
+const ORDER_NET_AMOUNT = sql`(
+  ${ORDER_AMOUNT}
+  - (SELECT COALESCE(SUM(${refund.amount}), 0) FROM ${refund} WHERE ${and(eq(refund.orderId, order.id), isConfirmedRefund)})
+)`;
 
 const AUDIT_CLOCK_SKEW_MS = 60_000;
 
@@ -161,22 +211,19 @@ const COUPON_SCOPE_COLUMNS = [
   'scope',
 ] satisfies (keyof Coupon)[];
 
-const grantRefusal = (row: Coupon, organizationId?: string) => {
-  if (
-    organizationId &&
-    (row.applicableOrganizationIds?.length !== 1 ||
-      row.applicableOrganizationIds[0] !== organizationId)
-  )
-    return 'notGrantable';
-  if (!row.isActive) return 'grantInactive';
-  if (row.validThrough && row.validThrough < new Date()) return 'grantExpired';
-  return null;
-};
+// 消費過才拿得到的券限首次消費的話，拿到時就不能用了
+const isIssuedAfterPurchase = ({
+  issueTrigger,
+  pointsRedeem,
+}: {
+  issueTrigger: Coupon['issueTrigger'];
+  pointsRedeem: boolean;
+}) => pointsRedeem || issueTrigger === 'spend';
 
-const isUsedUp = (
-  { totalLimit, usedCount }: Pick<Coupon, 'totalLimit' | 'usedCount'>,
-  reserved: number,
-) => totalLimit !== null && usedCount + reserved >= totalLimit;
+const isIssuedAtSignup = (
+  { createdAt, validFrom }: Pick<Coupon, 'createdAt' | 'validFrom'>,
+  signedUpAt: Date,
+) => signedUpAt >= (validFrom ?? createdAt);
 
 type CouponAmountTerms = {
   discountType: Coupon['discountType'];
@@ -187,23 +234,6 @@ const hasNoCurrencyAmount = ({
   discountType,
   minSubtotal,
 }: CouponAmountTerms) => discountType === 'percentage' && !Number(minSubtotal);
-
-const countUnusedWalletCoupons = async (
-  db: Pick<DrizzleDB, 'select'>,
-  couponId: string,
-) => {
-  const [{ value }] = await db
-    .select({ value: count() })
-    .from(userCoupon)
-    .where(
-      and(
-        eq(userCoupon.couponId, couponId),
-        isNull(userCoupon.usedAt),
-        walletCouponUnexpired(),
-      ),
-    );
-  return value;
-};
 
 const assertNotUsedUp = async (
   db: Pick<DrizzleDB, 'select'>,
@@ -219,10 +249,10 @@ const assertNotUsedUp = async (
 
 const toUserCouponResponse = (
   voucher: UserCoupon,
-  c: Coupon,
+  coupon: CustomerCouponDto,
 ): UserCouponResponseDto => ({
   id: voucher.id,
-  coupon: toCustomerCoupon(c),
+  coupon,
   source: voucher.source,
   usedAt: voucher.usedAt,
   expiresAt: voucher.expiresAt,
@@ -235,21 +265,47 @@ const isUsableInCurrency = (
 ) => found.discountCurrency === currency || hasNoCurrencyAmount(found);
 
 const isEligibleFor =
-  (found: Pick<Coupon, 'menuItemIds' | 'menuSectionIds' | 'scope'>) =>
-  (item: { menuItemId: string; menuSectionIds: string[] }) =>
+  (
+    found: Pick<
+      Coupon,
+      | 'freeDrink'
+      | 'menuItemIds'
+      | 'menuSectionIds'
+      | 'requiredMenuSectionIds'
+      | 'scope'
+    >,
+  ) =>
+  (item: {
+    catalogItemId: string;
+    comboMenuSectionIds?: string[] | null;
+    menuSectionIds: string[];
+    servingTemperatureLevel?: ServingTemperatureLevel | null;
+  }) =>
     found.scope === 'order' ||
-    !!found.menuItemIds?.includes(item.menuItemId) ||
-    item.menuSectionIds.some((id) => found.menuSectionIds?.includes(id));
+    (found.freeDrink &&
+      !!item.servingTemperatureLevel &&
+      !item.comboMenuSectionIds) ||
+    !!found.menuItemIds?.includes(item.catalogItemId) ||
+    // 生日券免費的那份只折單點的，不把放在同分類的整份套餐折掉
+    (!(item.comboMenuSectionIds && found.requiredMenuSectionIds?.length) &&
+      item.menuSectionIds.some((id) => found.menuSectionIds?.includes(id)));
 
 const discountedQuantities = (
   found: Pick<
     Coupon,
-    'maxDiscountedQuantity' | 'menuItemIds' | 'menuSectionIds' | 'scope'
+    | 'freeDrink'
+    | 'maxDiscountedQuantity'
+    | 'menuItemIds'
+    | 'menuSectionIds'
+    | 'requiredMenuSectionIds'
+    | 'scope'
   >,
   items: {
-    menuItemId: string;
+    catalogItemId: string;
+    comboMenuSectionIds?: string[] | null;
     menuSectionIds: string[];
     orderQuantity: number;
+    servingTemperatureLevel?: ServingTemperatureLevel | null;
     unitPrice: string;
   }[],
 ): number[] => {
@@ -267,19 +323,46 @@ const discountedQuantities = (
   return quantities;
 };
 
+// 自備杯折掉的 5 元含在 unitPrice，不能折到負的
+const discountableItems = (
+  { freeDrink }: Pick<Coupon, 'freeDrink'>,
+  items: ResolvedOrderItem[],
+) =>
+  freeDrink
+    ? items.map((item) => ({
+        ...item,
+        unitPrice: Math.min(
+          Number(item.basePrice),
+          Number(item.unitPrice),
+        ).toFixed(2),
+      }))
+    : items;
+
 const lineTotalsOf = (items: { unitPrice: string }[], quantities: number[]) =>
   items.map((item, index) => Number(item.unitPrice) * quantities[index]);
 
+type CouponTargets = {
+  menuItemIds?: string[] | null;
+  menuSectionIds?: string[] | null;
+  requiredMenuSectionIds?: string[] | null;
+};
+
 const hasRequiredSection = (
   { requiredMenuSectionIds }: Pick<Coupon, 'requiredMenuSectionIds'>,
-  items: { menuSectionIds: string[]; orderQuantity: number }[],
+  items: {
+    comboMenuSectionIds?: string[] | null;
+    menuSectionIds: string[];
+    orderQuantity: number;
+  }[],
   discounted: number[],
 ) =>
   !requiredMenuSectionIds?.length ||
   items.some(
     (item, index) =>
       item.orderQuantity > discounted[index] &&
-      item.menuSectionIds.some((id) => requiredMenuSectionIds.includes(id)),
+      [...item.menuSectionIds, ...(item.comboMenuSectionIds ?? [])].some((id) =>
+        requiredMenuSectionIds.includes(id),
+      ),
   );
 
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
@@ -347,7 +430,7 @@ export class CouponsService {
 
   private async getApplicableOrganizations(
     coupons: Pick<Coupon, 'applicableOrganizationIds'>[],
-  ): Promise<Map<string, { name: string; slug: string }>> {
+  ): Promise<Map<string, { closed: boolean; name: string; slug: string }>> {
     const ids = [
       ...new Set(coupons.flatMap((c) => c.applicableOrganizationIds || [])),
     ];
@@ -355,6 +438,7 @@ export class CouponsService {
 
     const rows = await this.db
       .select({
+        closedAt: organization.closedAt,
         id: organization.id,
         name: organization.name,
         slug: organization.slug,
@@ -363,7 +447,10 @@ export class CouponsService {
       .where(inArray(organization.id, ids))
       .orderBy(asc(organization.createdAt));
     return new Map(
-      rows.map((row) => [row.id, { name: row.name, slug: row.slug || '' }]),
+      rows.map(({ closedAt, id, name, slug }) => [
+        id,
+        { closed: closedAt !== null, name, slug: slug || '' },
+      ]),
     );
   }
 
@@ -388,22 +475,70 @@ export class CouponsService {
     issueTrigger: Coupon['issueTrigger'],
     issueMinSpend: number | null,
   ): void {
+    if (isSystemIssued(issueTrigger)) throw badRequestError('systemReserved');
     if (issueTrigger === 'spend' && !issueMinSpend)
       throw badRequestError('issueMinSpendRequired');
   }
 
-  private assertScopeTargets(
+  private async assertScopeTargets(
     scope: Coupon['scope'],
-    menuItemIds: string[] | null | undefined,
-    menuSectionIds: string[] | null | undefined,
+    targets: CouponTargets,
     applicableOrganizationIds: string[] | null | undefined,
-  ): void {
+    saved?: CouponTargets,
+  ): Promise<void> {
     if (scope !== 'item') return;
 
-    if (!menuItemIds?.length && !menuSectionIds?.length)
+    if (!targets.menuItemIds?.length && !targets.menuSectionIds?.length)
       throw badRequestError('itemScopeTargetsRequired');
-    if (applicableOrganizationIds?.length !== 1)
-      throw badRequestError('itemScopeSingleOrganization');
+
+    const sectionIdsOf = (from?: CouponTargets) => [
+      ...(from?.menuSectionIds ?? []),
+      ...(from?.requiredMenuSectionIds ?? []),
+    ];
+    const itemIds = targets.menuItemIds ?? [];
+    const sectionIds = sectionIdsOf(targets);
+    const [items, sections] = await Promise.all([
+      this.db
+        .select({
+          id: catalogItem.id,
+          ownerId: catalogItem.ownerOrganizationId,
+        })
+        .from(catalogItem)
+        .where(inArray(catalogItem.id, itemIds)),
+      this.db
+        .select({
+          id: catalogSection.id,
+          ownerId: catalogSection.ownerOrganizationId,
+        })
+        .from(catalogSection)
+        .where(inArray(catalogSection.id, sectionIds)),
+    ]);
+
+    // 目錄刪掉的品項與分類仍留在券上，編輯其他欄位時不擋
+    const hasUnknown = (
+      ids: string[],
+      rows: { id: string }[],
+      savedIds: string[],
+    ) =>
+      ids.some(
+        (id) => !savedIds.includes(id) && !rows.some((row) => row.id === id),
+      );
+    if (
+      hasUnknown(itemIds, items, saved?.menuItemIds ?? []) ||
+      hasUnknown(sectionIds, sections, sectionIdsOf(saved))
+    )
+      throw badRequestError('itemScopeTargetNotFound');
+
+    const onlyOrganizationId =
+      applicableOrganizationIds?.length === 1
+        ? applicableOrganizationIds[0]
+        : null;
+    if (
+      [...items, ...sections].some(
+        ({ ownerId }) => ownerId !== null && ownerId !== onlyOrganizationId,
+      )
+    )
+      throw badRequestError('itemScopeExclusiveTarget');
   }
 
   private assertValidityWindow(
@@ -448,12 +583,7 @@ export class CouponsService {
         dto.applicableOrganizationIds,
       );
     const scope = dto.scope ?? 'order';
-    this.assertScopeTargets(
-      scope,
-      dto.menuItemIds,
-      dto.menuSectionIds,
-      applicableOrganizationIds,
-    );
+    await this.assertScopeTargets(scope, dto, applicableOrganizationIds);
     const validFrom = dto.validFrom ? new Date(dto.validFrom) : undefined;
     const validThrough = dto.validThrough
       ? new Date(dto.validThrough)
@@ -494,6 +624,9 @@ export class CouponsService {
         requiredMenuSectionIds:
           scope === 'item' ? dto.requiredMenuSectionIds : null,
         minSubtotal: dto.minSubtotal?.toFixed(2),
+        newCustomerOnly: isIssuedAfterPurchase({ issueTrigger, pointsRedeem })
+          ? false
+          : (dto.newCustomerOnly ?? false),
         perUserLimit: dto.perUserLimit,
         pointsCost: dto.pointsCost,
         scope,
@@ -541,8 +674,8 @@ export class CouponsService {
     };
 
     const applicableOrganizationNames = sql`COALESCE((SELECT string_agg(o.name, ', ' ORDER BY o.created_at, o.id) FROM organization o WHERE o.id = ANY(${coupon.applicableOrganizationIds})), '')`;
-    const menuSectionNames = sql`(SELECT string_agg(COALESCE(ms.name->>${lang}, ms.name->>${DEFAULT_LANGUAGE}), ', ' ORDER BY array_position(${coupon.menuSectionIds}, ms.id)) FROM menu_section ms WHERE ms.id = ANY(${coupon.menuSectionIds}))`;
-    const menuItemNames = sql`(SELECT string_agg(COALESCE(mi.name->>${lang}, mi.name->>${DEFAULT_LANGUAGE}), ', ' ORDER BY array_position(${coupon.menuItemIds}, mi.id)) FROM menu_item mi WHERE mi.id = ANY(${coupon.menuItemIds}))`;
+    const menuSectionNames = sql`(SELECT string_agg(${localizedTextSql(sql`cs.name`, lang)}, ', ' ORDER BY array_position(${coupon.menuSectionIds}, cs.id)) FROM catalog_section cs WHERE cs.id = ANY(${coupon.menuSectionIds}))`;
+    const menuItemNames = sql`(SELECT string_agg(${localizedTextSql(sql`ci.name`, lang)}, ', ' ORDER BY array_position(${coupon.menuItemIds}, ci.id)) FROM catalog_item ci WHERE ci.id = ANY(${coupon.menuItemIds}))`;
     const orderBy: SQL[] =
       sortBy === 'distribution'
         ? [
@@ -638,24 +771,9 @@ export class CouponsService {
       this.db.select({ total: count() }).from(coupon).where(where),
     ]);
 
-    const sectionIds = [
-      ...new Set(rows.flatMap((r) => r.menuSectionIds || [])),
-    ];
-    const itemIds = [...new Set(rows.flatMap((r) => r.menuItemIds || []))];
     const couponIds = rows.map(({ id }) => id);
-    const [sections, items, claims, usedByOrders] = await Promise.all([
-      sectionIds.length
-        ? this.db
-            .select({ id: menuSection.id, name: menuSection.name })
-            .from(menuSection)
-            .where(inArray(menuSection.id, sectionIds))
-        : [],
-      itemIds.length
-        ? this.db
-            .select({ id: menuItem.id, name: menuItem.name })
-            .from(menuItem)
-            .where(inArray(menuItem.id, itemIds))
-        : [],
+    const [targetNames, claims, usedByOrders] = await Promise.all([
+      findCouponTargetNames(this.db, rows, lang),
       couponIds.length
         ? this.db
             .select({
@@ -689,12 +807,6 @@ export class CouponsService {
     const reservedById = new Map(
       claims.map(({ couponId, reserved }) => [couponId, reserved]),
     );
-    const sectionNameMap = new Map(
-      sections.map(({ id, name }) => [id, localize(name, lang)]),
-    );
-    const itemNameMap = new Map(
-      items.map(({ id, name }) => [id, localize(name, lang)]),
-    );
 
     const data = rows.map((row) => ({
       ...row,
@@ -702,10 +814,12 @@ export class CouponsService {
       grantable:
         !grantRefusal(row, organizationId) &&
         !isUsedUp(row, reservedById.get(row.id) ?? 0),
+      reservedCount: reservedById.get(row.id) ?? 0,
       menuItemNames:
-        row.menuItemIds?.map((id) => itemNameMap.get(id) || id) ?? null,
+        row.menuItemIds?.map((id) => targetNames.items.get(id) || id) ?? null,
       menuSectionNames:
-        row.menuSectionIds?.map((id) => sectionNameMap.get(id) || id) ?? null,
+        row.menuSectionIds?.map((id) => targetNames.sections.get(id) || id) ??
+        null,
     }));
 
     return { data, total };
@@ -817,27 +931,6 @@ export class CouponsService {
     }
   }
 
-  private buildRecipientUsedAtCondition(
-    operator: string,
-    value?: string,
-  ): SQL | undefined {
-    const values =
-      operator === 'isAnyOf'
-        ? (value?.split(',').filter(Boolean) ?? [])
-        : value
-          ? [value]
-          : [];
-
-    const hasUsed = values.includes('used');
-    const hasUnused = values.includes('unused');
-    if (!hasUsed && !hasUnused) return undefined;
-    if (hasUsed && hasUnused) return sql`TRUE`;
-
-    const wantsUsed = operator === 'not' ? hasUnused : hasUsed;
-
-    return wantsUsed ? isNotNull(userCoupon.usedAt) : isNull(userCoupon.usedAt);
-  }
-
   async findRecipients(
     couponId: string,
     query: CouponRecipientQueryDto = {},
@@ -864,6 +957,15 @@ export class CouponsService {
       usedAt: userCoupon.usedAt,
     };
 
+    const now = new Date();
+    const status = sql<CouponRecipientStatus>`case
+      when ${isNotNull(userCoupon.usedAt)} then 'used'
+      when ${walletCouponUnexpired(now)} and ${or(isNull(coupon.validThrough), gte(coupon.validThrough, now))} then 'unused'
+      else 'expired'
+    end`;
+    const filterFieldMap = { ...recipientFieldMap, usedAt: status };
+    const enumFields = [...COUPON_RECIPIENT_ENUM_FILTER_FIELDS, 'usedAt'];
+
     const orderBy: SQL[] = sortBy
       ? [
           orderByDirection(
@@ -876,11 +978,8 @@ export class CouponsService {
       : [desc(userCoupon.createdAt)];
 
     const quickFilterCondition = buildQuickFilterCondition({
-      customConditions: {
-        usedAt: (value) => this.buildRecipientUsedAtCondition('isAnyOf', value),
-      },
-      enumFields: COUPON_RECIPIENT_ENUM_FILTER_FIELDS,
-      fieldMap: recipientFieldMap,
+      enumFields,
+      fieldMap: filterFieldMap,
       quickFilterEnums,
       quickFilterValue,
       textConditions: (value) => [
@@ -894,17 +993,15 @@ export class CouponsService {
     const where = and(
       eq(userCoupon.couponId, couponId),
       filterField && filterOperator
-        ? filterField === 'usedAt'
-          ? this.buildRecipientUsedAtCondition(filterOperator, filterValue)
-          : buildFilterCondition(
-              filterField,
-              filterOperator,
-              filterValue,
-              recipientFieldMap,
-              COUPON_RECIPIENT_STRING_FILTER_FIELDS,
-              COUPON_RECIPIENT_DATE_FILTER_FIELDS,
-              COUPON_RECIPIENT_ENUM_FILTER_FIELDS,
-            )
+        ? buildFilterCondition(
+            filterField,
+            filterOperator,
+            filterValue,
+            filterFieldMap,
+            COUPON_RECIPIENT_STRING_FILTER_FIELDS,
+            COUPON_RECIPIENT_DATE_FILTER_FIELDS,
+            enumFields,
+          )
         : undefined,
       quickFilterCondition,
     );
@@ -917,13 +1014,23 @@ export class CouponsService {
           grantedByEmail: granter.email,
           grantedByDeleted: sql<boolean>`${userCoupon.grantedBy} IS NOT NULL AND ${granter.id} IS NULL`,
           source: userCoupon.source,
+          status,
           userEmail: user.email,
           usedAt: userCoupon.usedAt,
+          expiresAt:
+            sql<Date | null>`least(${userCoupon.expiresAt} - interval '1 millisecond', ${coupon.validThrough})`.mapWith(
+              userCoupon.expiresAt,
+            ),
+          confirmationNumber: order.confirmationNumber,
+          organizationSlug: organization.slug,
           createdAt: userCoupon.createdAt,
         })
         .from(userCoupon)
+        .innerJoin(coupon, eq(coupon.id, userCoupon.couponId))
         .innerJoin(user, eq(user.id, userCoupon.userId))
         .leftJoin(granter, eq(granter.id, userCoupon.grantedBy))
+        .leftJoin(order, eq(order.id, userCoupon.orderId))
+        .leftJoin(organization, eq(organization.id, order.sellerId))
         .where(where)
         .orderBy(...orderBy, desc(userCoupon.id))
         .limit(limit)
@@ -931,6 +1038,7 @@ export class CouponsService {
       this.db
         .select({ total: count() })
         .from(userCoupon)
+        .innerJoin(coupon, eq(coupon.id, userCoupon.couponId))
         .innerJoin(user, eq(user.id, userCoupon.userId))
         .leftJoin(granter, eq(granter.id, userCoupon.grantedBy))
         .where(where),
@@ -947,6 +1055,8 @@ export class CouponsService {
       where: eq(coupon.id, couponId),
     });
     if (!found) throw notFoundError('couponNotFound');
+    if (isSystemIssued(found.issueTrigger))
+      throw badRequestError('systemReserved');
 
     const pointsRedeem =
       (dto.pointsCost === undefined ? found.pointsCost : dto.pointsCost) !=
@@ -983,11 +1093,18 @@ export class CouponsService {
         ? found.applicableOrganizationIds
         : applicableOrganizationIds;
     const scope = dto.scope ?? found.scope;
-    this.assertScopeTargets(
+    await this.assertScopeTargets(
       scope,
-      dto.menuItemIds ?? found.menuItemIds,
-      dto.menuSectionIds ?? found.menuSectionIds,
+      {
+        menuItemIds: dto.menuItemIds ?? found.menuItemIds,
+        menuSectionIds: dto.menuSectionIds ?? found.menuSectionIds,
+        requiredMenuSectionIds:
+          dto.requiredMenuSectionIds === undefined
+            ? found.requiredMenuSectionIds
+            : dto.requiredMenuSectionIds,
+      },
       effectiveOrganizationIds,
+      found,
     );
 
     // null 表示清除期限，undefined 表示不變更
@@ -1054,6 +1171,9 @@ export class CouponsService {
           scope === 'item' ? dto.requiredMenuSectionIds : null,
         minSubtotal:
           dto.minSubtotal === null ? null : dto.minSubtotal?.toFixed(2),
+        newCustomerOnly: isIssuedAfterPurchase({ issueTrigger, pointsRedeem })
+          ? false
+          : dto.newCustomerOnly,
         perUserLimit: dto.perUserLimit,
         pointsCost: dto.pointsCost,
         scope: dto.scope,
@@ -1091,6 +1211,31 @@ export class CouponsService {
           .limit(1);
         if (claimed) throw conflictError('inUse');
 
+        const [reward] = await tx
+          .select({ id: customerReward.id })
+          .from(customerReward)
+          .where(eq(customerReward.couponId, id))
+          .limit(1);
+        if (reward) throw conflictError('usedAsReward');
+
+        const [referralPrize] = await tx
+          .select({ id: referralSetting.id })
+          .from(referralSetting)
+          .where(
+            or(
+              eq(referralSetting.referredCouponId, id),
+              eq(referralSetting.referrerCouponId, id),
+            ),
+          );
+        if (referralPrize) throw conflictError('usedAsReward');
+
+        const [rewardGrant] = await tx
+          .select({ id: customerRewardGrant.id })
+          .from(customerRewardGrant)
+          .where(eq(customerRewardGrant.couponId, id))
+          .limit(1);
+        if (rewardGrant) throw conflictError('inUse');
+
         const [usedByOrder] = await tx
           .select({ id: order.id })
           .from(order)
@@ -1110,6 +1255,7 @@ export class CouponsService {
         eq(coupon.isActive, true),
         isNotNull(coupon.issueTrigger),
         notPointsRedeem(),
+        usableAtOpenStore(),
         withinValidity(),
       ),
     });
@@ -1189,6 +1335,9 @@ export class CouponsService {
     // 生日券與消費券沒有唯一索引擋重複；用 no key update 才不會擋到參照會員的 insert 而與領券互鎖
     try {
       await this.db.transaction(async (tx) => {
+        const hasNewCustomerOffer = autoCoupons.some(needsNewCustomerIdentity);
+        if (hasNewCustomerOffer) await lockNewCustomer(tx, userId);
+
         const [found] = await tx
           .select({ birthDate: user.birthDate, createdAt: user.createdAt })
           .from(user)
@@ -1217,11 +1366,30 @@ export class CouponsService {
             : remainingOf(c, true);
         };
 
+        const lockedSpendOrderIds = await this.lockUnissuedSpendOrders(
+          tx,
+          autoCoupons.filter(({ issueTrigger }) => issueTrigger === 'spend'),
+          userId,
+        );
+
+        const newCustomerRefusal = autoCoupons.some((c) => c.newCustomerOnly)
+          ? await findNewCustomerRefusal(tx, userId)
+          : null;
+        const identityRefusal = hasNewCustomerOffer
+          ? await findIdentityRefusal(tx, userId)
+          : null;
+        const isIdentityTaken = async (c: Coupon) =>
+          !needsNewCustomerIdentity(c) ||
+          !(await takeNewCustomerIdentity(tx, userId));
+
         for (const c of autoCoupons.toSorted((a, b) =>
           a.id < b.id ? -1 : 1,
         )) {
+          if (c.newCustomerOnly && newCustomerRefusal) continue;
+          if (needsNewCustomerIdentity(c) && identityRefusal) continue;
+
           if (c.issueTrigger === 'signup') {
-            if (found.createdAt < (c.validFrom ?? c.createdAt)) continue;
+            if (!isIssuedAtSignup(c, found.createdAt)) continue;
 
             const [issued] = await tx
               .select({ id: userCoupon.id })
@@ -1234,7 +1402,12 @@ export class CouponsService {
                 ),
               )
               .limit(1);
-            if (issued || (await remainingCapacity(c)) < 1) continue;
+            if (
+              issued ||
+              (await remainingCapacity(c)) < 1 ||
+              !(await isIdentityTaken(c))
+            )
+              continue;
 
             await tx
               .insert(userCoupon)
@@ -1270,7 +1443,11 @@ export class CouponsService {
                   gte(userCoupon.createdAt, startOfYear),
                 ),
               );
-            if (issuedThisYear > 0 || (await remainingCapacity(c)) < 1)
+            if (
+              issuedThisYear > 0 ||
+              (await remainingCapacity(c)) < 1 ||
+              !(await isIdentityTaken(c))
+            )
               continue;
 
             await tx.insert(userCoupon).values({
@@ -1286,58 +1463,131 @@ export class CouponsService {
           }
 
           if (c.issueTrigger === 'spend') {
-            const [qualified, [{ value: issued }]] = await Promise.all([
-              tx
-                .select({ id: order.id })
-                .from(order)
-                .innerJoin(orderItem, eq(orderItem.orderId, order.id))
-                .innerJoin(organization, eq(organization.id, order.sellerId))
-                .where(
-                  and(
-                    eq(organization.currency, c.discountCurrency),
-                    ...(c.applicableOrganizationIds
-                      ? [inArray(order.sellerId, c.applicableOrganizationIds)]
-                      : []),
-                    eq(order.userId, userId),
-                    gte(order.paymentDate, c.validFrom ?? c.createdAt),
-                    notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
-                  ),
+            const earned = lockedSpendOrderIds.length
+              ? await this.unissuedSpendOrderIds(
+                  tx,
+                  c,
+                  userId,
+                  lockedSpendOrderIds,
                 )
-                .groupBy(order.id, order.discount)
-                .having(
-                  sql`COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0) - COALESCE(${order.discount}, 0) >= ${Number(c.issueMinSpend)}`,
-                ),
-              tx
-                .select({ value: count() })
-                .from(userCoupon)
-                .where(
-                  and(
-                    eq(userCoupon.couponId, c.id),
-                    eq(userCoupon.userId, userId),
-                    eq(userCoupon.source, 'spend'),
-                  ),
-                ),
-            ]);
-
-            const deficit = qualified.length - issued;
-            const issuable =
-              deficit > 0 ? Math.min(deficit, await remainingCapacity(c)) : 0;
-            if (issuable > 0) {
+              : [];
+            const issuable = earned.length
+              ? Math.min(earned.length, await remainingCapacity(c))
+              : 0;
+            if (issuable > 0)
               await tx.insert(userCoupon).values(
-                Array.from({ length: issuable }, () => ({
+                earned.slice(0, issuable).map((sourceOrderId) => ({
                   id: randomUUID(),
                   couponId: c.id,
                   source: 'spend' as const,
+                  sourceOrderId,
                   userId,
                 })),
               );
-            }
           }
         }
       });
     } catch (error) {
       if (!isCouponDeleted(error)) throw error;
     }
+  }
+
+  private async unissuedSpendOrderIds(
+    tx: Pick<DrizzleDB, 'select'>,
+    c: Coupon,
+    userId: string,
+    orderIds?: string[],
+  ): Promise<string[]> {
+    const rows = await tx
+      .select({ id: order.id })
+      .from(order)
+      .innerJoin(organization, eq(organization.id, order.sellerId))
+      .where(
+        and(
+          orderIds && inArray(order.id, orderIds),
+          eq(organization.currency, c.discountCurrency),
+          c.applicableOrganizationIds
+            ? inArray(order.sellerId, c.applicableOrganizationIds)
+            : undefined,
+          eq(order.userId, userId),
+          gte(order.paymentDate, c.validFrom ?? c.createdAt),
+          notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
+          gte(ORDER_NET_AMOUNT, Number(c.issueMinSpend)),
+          notExists(
+            tx
+              .select({ id: userCoupon.id })
+              .from(userCoupon)
+              .where(
+                and(
+                  eq(userCoupon.couponId, c.id),
+                  eq(userCoupon.sourceOrderId, order.id),
+                ),
+              ),
+          ),
+        ),
+      )
+      .orderBy(asc(order.paymentDate), asc(order.id));
+
+    return rows.map(({ id }) => id);
+  }
+
+  // 鎖住後才判定達標，同時進行的退款才不會漏收回；要先於券的鎖，退款是先鎖訂單再更新券
+  private async lockUnissuedSpendOrders(
+    tx: Pick<DrizzleDB, 'select'>,
+    spendCoupons: Coupon[],
+    userId: string,
+  ): Promise<string[]> {
+    const ids = new Set<string>();
+    for (const c of spendCoupons)
+      for (const id of await this.unissuedSpendOrderIds(tx, c, userId))
+        ids.add(id);
+    if (!ids.size) return [];
+
+    const locked = await tx
+      .select({ id: order.id })
+      .from(order)
+      .where(inArray(order.id, [...ids]))
+      .orderBy(asc(order.id))
+      .for('share');
+
+    return locked.map(({ id }) => id);
+  }
+
+  async revokeUnearnedSpendCoupons(
+    tx: Pick<DrizzleDB, 'delete' | 'select'>,
+    orderId: string,
+  ): Promise<void> {
+    await tx
+      .select({ id: order.id })
+      .from(order)
+      .where(eq(order.id, orderId))
+      .for('share');
+
+    await tx.delete(userCoupon).where(
+      and(
+        eq(userCoupon.sourceOrderId, orderId),
+        isNull(userCoupon.usedAt),
+        exists(
+          tx
+            .select({ id: order.id })
+            .from(order)
+            .innerJoin(coupon, eq(coupon.id, userCoupon.couponId))
+            .where(
+              and(
+                eq(order.id, userCoupon.sourceOrderId),
+                or(
+                  isNull(order.paymentDate),
+                  inArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
+                  and(
+                    gte(ORDER_AMOUNT, coupon.issueMinSpend),
+                    lt(ORDER_NET_AMOUNT, coupon.issueMinSpend),
+                  ),
+                ),
+              ),
+            ),
+        ),
+      ),
+    );
   }
 
   async getAvailable(
@@ -1398,19 +1648,128 @@ export class CouponsService {
       ),
       orderBy: [desc(coupon.createdAt)],
     });
+    const items = publicCoupons.some((c) => c.scope === 'item')
+      ? await this.orderableItems(org.id)
+      : [];
+
+    const coupons = [...vouchers.map((v) => v.coupon), ...publicCoupons];
+    const [toCustomerCoupon, { canObtain, canUse, needsVerification }] =
+      await Promise.all([
+        customerCouponMapper(this.db, coupons),
+        this.newCustomerOffers(coupons, userId),
+      ]);
 
     return [
-      ...vouchers.map((v) => ({
-        ...toCustomerCoupon(v.coupon),
-        userCouponId: v.id,
-        expiresAt: v.expiresAt,
-      })),
-      ...publicCoupons.map((c) => ({
-        ...toCustomerCoupon(c),
-        userCouponId: null,
-        expiresAt: null,
-      })),
+      ...vouchers
+        .filter((v) => canUse(v.coupon))
+        .map((v) => ({
+          ...toCustomerCoupon(v.coupon),
+          userCouponId: v.id,
+          expiresAt: v.expiresAt,
+          verificationRequired: false,
+        })),
+      ...publicCoupons
+        .filter(
+          (c) =>
+            canObtain(c) &&
+            (c.scope === 'order' ||
+              (items.some(isEligibleFor(c)) &&
+                hasRequiredSection(
+                  c,
+                  items,
+                  items.map((item) =>
+                    c.maxDiscountedQuantity === null && isEligibleFor(c)(item)
+                      ? item.orderQuantity
+                      : 0,
+                  ),
+                ))),
+        )
+        .map((c) => ({
+          ...toCustomerCoupon(c),
+          userCouponId: null,
+          expiresAt: null,
+          verificationRequired: needsVerification(c),
+        })),
     ];
+  }
+
+  private async newCustomerOffers(
+    coupons: Pick<Coupon, 'newCustomerOnly'>[],
+    userId: string | null,
+  ) {
+    const [refusal, identityRefusal] =
+      userId && coupons.some((c) => c.newCustomerOnly)
+        ? await Promise.all([
+            findNewCustomerRefusal(this.db, userId),
+            findIdentityRefusal(this.db, userId),
+          ])
+        : [null, null];
+    const canUse = ({ newCustomerOnly }: Pick<Coupon, 'newCustomerOnly'>) =>
+      !newCustomerOnly || (!!userId && !refusal);
+
+    return {
+      canObtain: (c: Pick<Coupon, 'newCustomerOnly'>) =>
+        canUse(c) && !(c.newCustomerOnly && identityRefusal === 'identityUsed'),
+      canUse,
+      needsVerification: (c: Pick<Coupon, 'newCustomerOnly'>) =>
+        c.newCustomerOnly && identityRefusal === 'verificationRequired',
+    };
+  }
+
+  // 推薦的首單券只在綁定時發，不能直接輸入代碼跳過綁定
+  private async isReferredCoupon(couponId: string) {
+    const [found] = await this.db
+      .select({ id: referralSetting.id })
+      .from(referralSetting)
+      .where(eq(referralSetting.referredCouponId, couponId));
+    return !!found;
+  }
+
+  private async orderableItems(organizationId: string) {
+    const orderMenu = await this.db.query.menu.findFirst({
+      columns: { id: true },
+      where: eq(menu.organizationId, organizationId),
+    });
+    if (!orderMenu) return [];
+
+    const [listings, hiddenSectionIds, parentSectionIdOf] = await Promise.all([
+      loadListings(this.db, orderMenu.id),
+      loadHiddenSectionIds(this.db, orderMenu.id),
+      loadSectionParents(this.db, organizationId),
+    ]);
+    const listedIds = listings.flatMap(({ catalogItemId, offers }) =>
+      catalogItemId && offers[0]?.availability !== 'Discontinued'
+        ? [catalogItemId]
+        : [],
+    );
+    if (!listedIds.length) return [];
+
+    const rows = await this.db
+      .select({
+        id: catalogItem.id,
+        catalogSectionId: catalogItem.catalogSectionId,
+      })
+      .from(catalogItem)
+      .where(
+        and(
+          inArray(catalogItem.id, listedIds),
+          eq(catalogItem.discontinued, false),
+        ),
+      );
+    return rows
+      .filter(
+        ({ catalogSectionId }) =>
+          !isSectionHidden(
+            parentSectionIdOf,
+            hiddenSectionIds,
+            catalogSectionId,
+          ),
+      )
+      .map(({ id, catalogSectionId }) => ({
+        catalogItemId: id,
+        menuSectionIds: sectionAncestry(parentSectionIdOf, catalogSectionId),
+        orderQuantity: 1,
+      }));
   }
 
   async getClaimable(
@@ -1429,11 +1788,11 @@ export class CouponsService {
         withinValidity(),
         userId
           ? or(
-              withinCapacity(),
+              and(withinCapacity(), usableAtOpenStore()),
               // RQB 會改寫 sql fragment 內的 Column，跨表欄位須寫死別名
               sql`EXISTS (SELECT 1 FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."user_id" = ${userId} AND "uc"."source" = 'claimed')`,
             )
-          : withinCapacity(),
+          : and(withinCapacity(), usableAtOpenStore()),
       ),
       orderBy: [desc(coupon.createdAt)],
     });
@@ -1453,10 +1812,19 @@ export class CouponsService {
       : [];
     const claimedIds = new Set(claimed.map((v) => v.couponId));
 
-    return claimables.map((c) => ({
-      ...toCustomerCoupon(c),
-      claimed: claimedIds.has(c.id),
-    }));
+    const [toCustomerCoupon, { canObtain, needsVerification }] =
+      await Promise.all([
+        customerCouponMapper(this.db, claimables),
+        this.newCustomerOffers(claimables, userId),
+      ]);
+
+    return claimables
+      .filter((c) => !userId || claimedIds.has(c.id) || canObtain(c))
+      .map((c) => ({
+        ...toCustomerCoupon(c),
+        claimed: claimedIds.has(c.id),
+        verificationRequired: !claimedIds.has(c.id) && needsVerification(c),
+      }));
   }
 
   async claim(
@@ -1469,6 +1837,7 @@ export class CouponsService {
         eq(coupon.isActive, true),
         eq(coupon.isClaimable, true),
         notPointsRedeem(),
+        usableAtOpenStore(),
         withinValidity(),
       );
     const found = await this.db.query.coupon.findFirst({ where: claimable() });
@@ -1476,12 +1845,19 @@ export class CouponsService {
 
     const { created, locked } = await this.db
       .transaction(async (tx) => {
+        await lockNewCustomer(tx, userId);
         const [locked] = await tx
           .select()
           .from(coupon)
           .where(claimable())
           .for('update');
         if (!locked) throw badRequestError('notFound');
+
+        const refusal = locked.newCustomerOnly
+          ? ((await findNewCustomerRefusal(tx, userId)) ??
+            (await takeNewCustomerIdentity(tx, userId)))
+          : null;
+        if (refusal) throw badRequestError(refusal);
 
         await assertNotUsedUp(tx, locked.id, locked);
 
@@ -1501,7 +1877,9 @@ export class CouponsService {
         throw error;
       });
 
-    return toUserCouponResponse(created, locked);
+    const toCustomerCoupon = await customerCouponMapper(this.db, [locked]);
+
+    return toUserCouponResponse(created, toCustomerCoupon(locked));
   }
 
   async grant(
@@ -1528,6 +1906,7 @@ export class CouponsService {
     if (!target) throw notFoundError('memberNotFound');
 
     const { created, locked } = await this.db.transaction(async (tx) => {
+      await lockNewCustomer(tx, target.id);
       const [locked] = await tx
         .select()
         .from(coupon)
@@ -1535,6 +1914,16 @@ export class CouponsService {
         .for('update');
       if (!locked) throw notFoundError('couponNotFound');
       assertGrantable(locked);
+      const refusal = locked.newCustomerOnly
+        ? ((await findNewCustomerRefusal(tx, target.id)) ??
+          (await takeNewCustomerIdentity(tx, target.id)))
+        : null;
+      if (refusal)
+        throw badRequestError(
+          refusal === 'verificationRequired'
+            ? 'grantVerificationRequired'
+            : 'grantNotNewCustomer',
+        );
 
       await assertNotUsedUp(tx, locked.id, locked);
 
@@ -1551,7 +1940,9 @@ export class CouponsService {
       return { created, locked };
     });
 
-    return toUserCouponResponse(created, locked);
+    const toCustomerCoupon = await customerCouponMapper(this.db, [locked]);
+
+    return toUserCouponResponse(created, toCustomerCoupon(locked));
   }
 
   async grantForOrganization(
@@ -1586,8 +1977,13 @@ export class CouponsService {
       )
       .orderBy(desc(userCoupon.createdAt));
 
+    const toCustomerCoupon = await customerCouponMapper(
+      this.db,
+      vouchers.map((v) => v.coupon),
+    );
+
     return vouchers.map(({ coupon: c, voucher }) =>
-      toUserCouponResponse(voucher, c),
+      toUserCouponResponse(voucher, toCustomerCoupon(c)),
     );
   }
 
@@ -1601,9 +1997,14 @@ export class CouponsService {
       .where(and(eq(userCoupon.userId, userId), eq(coupon.isActive, true)))
       .orderBy(desc(userCoupon.createdAt));
 
-    const orgs = await this.getApplicableOrganizations(
-      vouchers.map((v) => v.coupon),
-    );
+    const coupons = vouchers.map((v) => v.coupon);
+    const [orgs, toCustomerCoupon, newCustomerRefusal] = await Promise.all([
+      this.getApplicableOrganizations(coupons),
+      customerCouponMapper(this.db, coupons),
+      coupons.some((c) => c.newCustomerOnly)
+        ? findNewCustomerRefusal(this.db, userId)
+        : null,
+    ]);
 
     return vouchers.map(({ coupon: c, voucher }) => {
       const orderedIds = this.orderApplicableOrgIds(
@@ -1618,7 +2019,12 @@ export class CouponsService {
         applicableOrganizationSlugs: c.applicableOrganizationIds
           ? orderedIds.map((id) => orgs.get(id)?.slug || '')
           : null,
+        applicableOrganizationsClosed:
+          c.applicableOrganizationIds !== null &&
+          orderedIds.every((id) => orgs.get(id)?.closed),
         coupon: toCustomerCoupon(c),
+        newCustomerRefusal:
+          c.newCustomerOnly && !voucher.usedAt ? newCustomerRefusal : null,
         source: voucher.source,
         usedAt: voucher.usedAt,
         expiresAt: voucher.expiresAt,
@@ -1627,36 +2033,77 @@ export class CouponsService {
     });
   }
 
-  async getAllClaimable(userId: string): Promise<MyClaimableCouponDto[]> {
-    const claimables = await this.db.query.coupon.findMany({
-      where: and(
-        eq(coupon.isActive, true),
-        eq(coupon.isClaimable, true),
-        notPointsRedeem(),
-        withinValidity(),
-        withinCapacity(),
-      ),
-      orderBy: [desc(coupon.createdAt)],
-    });
-    if (claimables.length === 0) return [];
+  // 註冊禮在 LINE 驗證後自動發放，驗證前列出來讓會員知道
+  private async findPendingSignupCoupons(userId: string): Promise<Coupon[]> {
+    if ((await findIdentityRefusal(this.db, userId)) !== 'verificationRequired')
+      return [];
 
-    const [claimed, orgs] = await Promise.all([
+    const [member, signupCoupons, issued] = await Promise.all([
+      this.db.query.user.findFirst({
+        where: eq(user.id, userId),
+        columns: { createdAt: true },
+      }),
+      this.findAutoCoupons(
+        and(eq(coupon.issueTrigger, 'signup'), withinCapacity()),
+      ),
       this.db.query.userCoupon.findMany({
         where: and(
           eq(userCoupon.userId, userId),
-          eq(userCoupon.source, 'claimed'),
-          inArray(
-            userCoupon.couponId,
-            claimables.map((c) => c.id),
-          ),
+          eq(userCoupon.source, 'signup'),
         ),
+        columns: { couponId: true },
       }),
-      this.getApplicableOrganizations(claimables),
     ]);
+    const issuedIds = new Set(issued.map(({ couponId }) => couponId));
+
+    return signupCoupons.filter(
+      (c) =>
+        member && isIssuedAtSignup(c, member.createdAt) && !issuedIds.has(c.id),
+    );
+  }
+
+  async getAllClaimable(userId: string): Promise<MyClaimableCouponDto[]> {
+    const [pendingSignupCoupons, found] = await Promise.all([
+      this.findPendingSignupCoupons(userId),
+      this.db.query.coupon.findMany({
+        where: and(
+          eq(coupon.isActive, true),
+          eq(coupon.isClaimable, true),
+          notPointsRedeem(),
+          usableAtOpenStore(),
+          withinValidity(),
+          withinCapacity(),
+        ),
+        orderBy: [desc(coupon.createdAt)],
+      }),
+    ]);
+    const pendingIds = new Set(pendingSignupCoupons.map((c) => c.id));
+    const claimables = [
+      ...pendingSignupCoupons,
+      ...found.filter((c) => !pendingIds.has(c.id)),
+    ];
+    if (claimables.length === 0) return [];
+
+    const [claimed, orgs, toCustomerCoupon, { canObtain, needsVerification }] =
+      await Promise.all([
+        this.db.query.userCoupon.findMany({
+          where: and(
+            eq(userCoupon.userId, userId),
+            eq(userCoupon.source, 'claimed'),
+            inArray(
+              userCoupon.couponId,
+              claimables.map((c) => c.id),
+            ),
+          ),
+        }),
+        this.getApplicableOrganizations(claimables),
+        customerCouponMapper(this.db, claimables),
+        this.newCustomerOffers(claimables, userId),
+      ]);
     const claimedIds = new Set(claimed.map((v) => v.couponId));
 
     return claimables
-      .filter((c) => !claimedIds.has(c.id))
+      .filter((c) => !claimedIds.has(c.id) && canObtain(c))
       .map((c) => {
         const orderedIds = this.orderApplicableOrgIds(
           c.applicableOrganizationIds,
@@ -1670,6 +2117,7 @@ export class CouponsService {
           applicableOrganizationSlugs: c.applicableOrganizationIds
             ? orderedIds.map((id) => orgs.get(id)?.slug || '')
             : null,
+          verificationRequired: pendingIds.has(c.id) || needsVerification(c),
         };
       });
   }
@@ -1677,9 +2125,11 @@ export class CouponsService {
   async validate(
     organizationSlug: string,
     dto: ValidateCouponDto,
-    userId: string | null,
+    sessionUserId: string | null,
+    tablet: PairedTablet | null = null,
   ): Promise<ValidateCouponResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
+    const userId = await this.findMemberId(org.id, dto, sessionUserId, tablet);
     const items = await this.orderPricingService.resolveOrderItems(
       org.id,
       dto.items,
@@ -1688,21 +2138,101 @@ export class CouponsService {
       userId,
     );
 
-    const { coupon: found, discount } = await this.getApplicableCoupon(
-      org.id,
-      dto.code,
-      items,
-      userId,
-    );
+    const {
+      coupon: found,
+      discount,
+      itemDiscounts,
+    } = await this.getApplicableCoupon(org.id, dto.code, items, userId);
 
-    const subtotal = Math.round(sumOrderItems(items));
+    const { ownCupDiscount, subtotal, total } = orderTotalsOf(
+      items,
+      await assignPrepaidTickets(this.db, userId, items),
+      { discount, itemDiscounts },
+    );
 
     return {
       code: found.code,
       discount: discount.toFixed(2),
+      ownCupDiscount: ownCupDiscount.toFixed(2),
       subtotal: subtotal.toFixed(2),
-      total: (subtotal - discount).toFixed(2),
+      total: total.toFixed(2),
     };
+  }
+
+  async suggestNewCustomerOffer(
+    organizationSlug: string,
+    dto: SuggestNewCustomerOfferDto,
+    sessionUserId: string | null,
+    tablet: PairedTablet | null = null,
+    canSignMeals = false,
+  ): Promise<SuggestNewCustomerOfferResponseDto> {
+    const org = await this.getOrgBySlug(organizationSlug);
+    const userId = await this.findMemberId(org.id, dto, sessionUserId, tablet);
+    if (!userId) return { code: null };
+
+    const offers = (await this.getAvailable(organizationSlug, userId)).filter(
+      (c) => c.newCustomerOnly,
+    );
+    if (offers.length === 0) return { code: null };
+
+    const items = await this.orderPricingService.resolveOrderItems(
+      org.id,
+      dto.items,
+      dto.mode,
+      null,
+      userId,
+    );
+
+    // 套用優惠券就沒有員工折扣，折得比較少時不預設選；平板掃條碼的會員沒有員工折扣
+    const staffDiscount = await staffDiscountOf(
+      this.db,
+      org.id,
+      sessionUserId,
+      items,
+      {
+        canSignMeals,
+        pickupTime: dto.pickupTime ? new Date(dto.pickupTime) : null,
+      },
+    );
+    let best: { code: string | null; discount: number } = {
+      code: null,
+      discount: staffDiscount
+        ? staffDiscount.discount + deemedSaleOf(staffDiscount.items).amount
+        : 0,
+    };
+    for (const { code } of offers) {
+      const applied = await this.getApplicableCoupon(
+        org.id,
+        code,
+        items,
+        userId,
+      ).catch((error: unknown) => {
+        if (error instanceof BadRequestException) return null;
+        throw error;
+      });
+      if (applied && applied.discount > best.discount)
+        best = { code, discount: applied.discount };
+    }
+
+    return { code: best.code };
+  }
+
+  private async findMemberId(
+    organizationId: string,
+    dto: SuggestNewCustomerOfferDto,
+    sessionUserId: string | null,
+    tablet: PairedTablet | null,
+  ): Promise<string | null> {
+    if (tablet) assertTabletFor(tablet, organizationId, 'order');
+    if (!dto.memberGrantId) return sessionUserId;
+
+    const { userId } = await findTabletMemberGrant(
+      this.db,
+      tablet?.id,
+      dto.memberGrantId,
+      dto,
+    );
+    return userId;
   }
 
   async getApplicableCoupon(
@@ -1741,7 +2271,7 @@ export class CouponsService {
               isNull(userCoupon.usedAt),
               where,
             ),
-            orderBy: [desc(userCoupon.createdAt)],
+            orderBy: [asc(userCoupon.expiresAt), asc(userCoupon.createdAt)],
           })
         : undefined;
     const voucher = await unusedVoucher(walletCouponUnexpired(now));
@@ -1756,6 +2286,17 @@ export class CouponsService {
     )
       throw badRequestError('walletOnly');
 
+    if (found.newCustomerOnly) {
+      if (!voucher && (await this.isReferredCoupon(found.id)))
+        throw badRequestError('walletOnly');
+      if (!userId) throw badRequestError('memberOnly');
+
+      const refusal =
+        (await findNewCustomerRefusal(this.db, userId)) ??
+        (voucher ? null : await findIdentityRefusal(this.db, userId));
+      if (refusal) throw badRequestError(refusal);
+    }
+
     if (!voucher) await assertNotUsedUp(this.db, found.id, found);
 
     if (!voucher && found.perUserLimit !== null) {
@@ -1766,24 +2307,31 @@ export class CouponsService {
         throw badRequestError('perUserLimitReached');
     }
 
-    const subtotal = sumOrderItems(items);
+    // 用預購券的份不能再套優惠券
+    const eligible = items.filter(({ prepaidUnitPrice }) => !prepaidUnitPrice);
+    const subtotal = sumOrderItems(eligible);
     if (found.minSubtotal && subtotal < Number(found.minSubtotal))
       throw badRequestError('minSubtotal', {
         amount: Math.round(Number(found.minSubtotal)),
       });
 
-    const quantities = discountedQuantities(found, items);
-    if (!hasRequiredSection(found, items, quantities))
+    const discountable = discountableItems(found, eligible);
+    const quantities = discountedQuantities(found, discountable);
+    if (!hasRequiredSection(found, eligible, quantities))
       throw badRequestError('requiredSectionMissing');
 
-    const lineTotals = lineTotalsOf(items, quantities);
+    const lineTotals = lineTotalsOf(discountable, quantities);
     const discount = couponDiscount(found, sum(lineTotals));
     if (discount <= 0) throw badRequestError('notApplicable');
+
+    const allocated = allocateDiscount(discount, lineTotals);
 
     return {
       coupon: found,
       discount,
-      itemDiscounts: allocateDiscount(discount, lineTotals),
+      itemDiscounts: items.map((item) =>
+        item.prepaidUnitPrice ? 0 : allocated[eligible.indexOf(item)],
+      ),
       userCouponId: voucher?.id || null,
     };
   }
@@ -1793,8 +2341,8 @@ export class CouponsService {
     discount: string | null;
     discountCode: string | null;
     items: {
+      catalogItemId: string | null;
       discount: string | null;
-      menuItemId: string;
       orderQuantity: number;
       unitPrice: string;
     }[];
@@ -1814,42 +2362,42 @@ export class CouponsService {
     );
     if (!found || found.createdAt > placed.createdAt) return null;
 
-    const menuItemIds = placed.items.map((item) => item.menuItemId);
+    // 改讀目錄前的舊訂單沒有目錄品項 id，不推算
+    const placedItems = placed.items.flatMap(({ catalogItemId, ...item }) =>
+      catalogItemId ? [{ ...item, catalogItemId }] : [],
+    );
+    if (found.scope === 'item' && placedItems.length !== placed.items.length)
+      return null;
+
     const usesSections =
       found.scope === 'item' &&
       (!!found.menuSectionIds?.length ||
         !!found.requiredMenuSectionIds?.length);
     const sectionsOf = new Map<string, string[]>();
     if (usesSections) {
-      const [menuItems, sections] = await Promise.all([
-        this.db.query.menuItem.findMany({
-          columns: { id: true, menuSectionId: true },
-          where: inArray(menuItem.id, menuItemIds),
-        }),
+      const catalogItemIds = placedItems.map((item) => item.catalogItemId);
+      const [catalogItems, parentSectionIdOf] = await Promise.all([
         this.db
           .select({
-            id: menuSection.id,
-            parentSectionId: menuSection.parentSectionId,
+            id: catalogItem.id,
+            sectionId: catalogItem.catalogSectionId,
           })
-          .from(menuSection)
-          .innerJoin(menu, eq(menu.id, menuSection.menuId))
-          .where(eq(menu.organizationId, placed.sellerId)),
+          .from(catalogItem)
+          .where(inArray(catalogItem.id, catalogItemIds)),
+        loadSectionParents(this.db, placed.sellerId),
       ]);
-      const parentSectionIdOf = new Map(
-        sections.map(({ id, parentSectionId }) => [id, parentSectionId]),
-      );
-      for (const item of menuItems)
+      for (const item of catalogItems)
         sectionsOf.set(
           item.id,
-          sectionAncestry(parentSectionIdOf, item.menuSectionId),
+          sectionAncestry(parentSectionIdOf, item.sectionId),
         );
-      if (menuItemIds.some((id) => !sectionsOf.has(id))) return null;
+      if (catalogItemIds.some((id) => !sectionsOf.has(id))) return null;
     }
 
     const auditRow = (condition: SQL | undefined) =>
       sql<boolean>`exists (select 1 from ${auditLog} where ${condition})`;
     const auditedResources = usesSections
-      ? (['coupon', 'menuItem', 'menuSection'] as const)
+      ? (['coupon', 'catalogItem', 'catalogSection'] as const)
       : (['coupon'] as const);
     const changedSince = gte(
       auditLog.createdAt,
@@ -1885,20 +2433,20 @@ export class CouponsService {
             ? [
                 auditRow(
                   and(
-                    eq(auditLog.resource, 'menuItem'),
+                    eq(auditLog.resource, 'catalogItem'),
                     inArray(auditLog.resourceId, [...sectionsOf.keys()]),
                     changedSince,
-                    sql`${auditLog.changes} ? ${'menuSectionId'}`,
+                    sql`${auditLog.changes} ? ${'catalogSectionId'}`,
                   ),
                 ),
                 auditRow(
                   and(
-                    eq(auditLog.resource, 'menuSection'),
+                    eq(auditLog.resource, 'catalogSection'),
                     inArray(auditLog.resourceId, [
                       ...new Set([...sectionsOf.values()].flat()),
                     ]),
                     changedSince,
-                    sql`${auditLog.changes} ? ${'parentSectionId'}`,
+                    sql`${auditLog.changes} ? ${'parentCatalogSectionId'}`,
                   ),
                 ),
               ]
@@ -1909,7 +2457,8 @@ export class CouponsService {
 
     const items = placed.items.map((item) => ({
       ...item,
-      menuSectionIds: sectionsOf.get(item.menuItemId) ?? [],
+      catalogItemId: item.catalogItemId ?? '',
+      menuSectionIds: sectionsOf.get(item.catalogItemId ?? '') ?? [],
     }));
     const quantities = discountedQuantities(found, items);
     if (!hasRequiredSection(found, items, quantities)) return null;
@@ -1963,7 +2512,7 @@ export class CouponsService {
   }
 
   async redeem(
-    db: Pick<DrizzleDB, 'execute' | 'select' | 'update'>,
+    db: Pick<DrizzleDB, 'execute' | 'insert' | 'select' | 'update'>,
     applied: {
       coupon: Coupon;
       orderId: string;
@@ -1971,7 +2520,18 @@ export class CouponsService {
       userId: string | null;
     },
   ): Promise<void> {
-    const { perUserLimit } = applied.coupon;
+    const { newCustomerOnly, perUserLimit } = applied.coupon;
+    if (newCustomerOnly && applied.userId) {
+      // 新客優惠跨券、跨門市只能用一次，不同門市同時下單也要排隊
+      await lockNewCustomer(db, applied.userId);
+      const refusal =
+        (await findNewCustomerRefusal(db, applied.userId, applied.orderId)) ??
+        (applied.userCouponId
+          ? null
+          : await takeNewCustomerIdentity(db, applied.userId));
+      if (refusal) throw badRequestError(refusal);
+    }
+
     if (!applied.userCouponId && perUserLimit !== null && applied.userId) {
       await db.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${`${applied.coupon.id}:${applied.userId}`}, 0))`,
@@ -2033,14 +2593,23 @@ export class CouponsService {
   }
 
   async restore(
-    db: Pick<DrizzleDB, 'select' | 'update'>,
+    db: Pick<DrizzleDB, 'delete' | 'select' | 'update'>,
     applied: { code: string; orderId: string },
   ): Promise<void> {
     const [held] = await db
       .update(userCoupon)
       .set({ orderId: null, updatedAt: new Date(), usedAt: null })
       .where(eq(userCoupon.orderId, applied.orderId))
-      .returning({ couponId: userCoupon.couponId });
+      .returning({
+        couponId: userCoupon.couponId,
+        id: userCoupon.id,
+        revokedAt: userCoupon.revokedAt,
+        sourceOrderId: userCoupon.sourceOrderId,
+      });
+    if (held?.revokedAt)
+      await db.delete(userCoupon).where(eq(userCoupon.id, held.id));
+    if (held?.sourceOrderId)
+      await this.revokeUnearnedSpendCoupons(db, held.sourceOrderId);
 
     const [found] = await db
       .select({ id: coupon.id })

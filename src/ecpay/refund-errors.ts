@@ -8,13 +8,20 @@ import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const refundErrorCodes = [
   'alreadyRefunded',
+  'autoCaptureInProgress',
+  'cancelDeadlinePassed',
+  'cancelFailed',
   'cardRefundUnavailable',
   'invalidAmount',
   'itemNotInOrder',
   'noEcpayTransaction',
+  'notCancellable',
   'notPaid',
   'notRefundable',
   'nothingToRefund',
+  'paymentNotAwaitingRefund',
+  'prepaidRefundRejected',
+  'prepaidTicketsIssuing',
   'quantityExceeded',
   'resultUnknown',
 ] as const;
@@ -35,8 +42,10 @@ export const badRequestError = (
 ) =>
   new BadRequestException({ error: 'Bad Request', ...errorBody(code, args) });
 
-export const conflictError = (code: RefundErrorCode) =>
-  new ConflictException({ error: 'Conflict', ...errorBody(code) });
+export const conflictError = (
+  code: RefundErrorCode,
+  args?: Record<string, unknown>,
+) => new ConflictException({ error: 'Conflict', ...errorBody(code, args) });
 
 export const serviceUnavailableError = (code: RefundErrorCode) =>
   new ServiceUnavailableException({

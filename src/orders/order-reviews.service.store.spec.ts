@@ -43,9 +43,11 @@ describe('OrderReviewsService (store)', () => {
          ('x1', '{}', 'pickup', '1', null, 'OrderDelivered', 'Cash', 'other', 100);
        insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, user_id, updated_at) values
          ('old-guest', '{"name":"王小明","email":"ming@example.com"}', 'pickup', '4', 'OrderDelivered', 'Cash', 'other', 100, null, now() - interval '31 days'),
-         ('erased-guest', '{"name":"王**"}', 'pickup', '5', 'OrderDelivered', 'Cash', 'other', 100, null, now()),
+         ('erased-guest', '{"name":"王**"}', 'pickup', '5', 'OrderPickupAvailable', 'Cash', 'other', 100, null, now()),
          ('old-member', '{"name":"Amy"}', 'pickup', '6', 'OrderDelivered', 'Cash', 'other', 100, 'amy', now() - interval '1 year'),
          ('old-open-guest', '{"name":"王小明"}', 'pickup', '7', 'OrderProcessing', 'Cash', 'other', 100, null, now() - interval '31 days');
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, created_at, updated_at) values
+         ('never-delivered', '{"name":"王小明"}', 'counter', '8', 'OrderPickupAvailable', 'Cash', 'other', 100, now() - interval '40 days', now() - interval '31 days');
        insert into order_item (id, menu_item_id, menu_item_name, order_id, order_quantity, unit_price) values
          ('o1-latte', 'm1', 'Latte', 'o1', 1, 50),
          ('o1-mocha', 'm2', 'Mocha', 'o1', 1, 50);
@@ -57,7 +59,8 @@ describe('OrderReviewsService (store)', () => {
          ('r-old-guest', 'old-guest', 'other', 3, '普通', '謝謝', now(), 'staff', '2026-10-01 02:00:00'),
          ('r-erased-guest', 'erased-guest', 'other', 3, null, null, null, null, '2026-10-02 02:00:00'),
          ('r-old-member', 'old-member', 'other', 3, '普通', null, null, null, '2026-10-03 02:00:00'),
-         ('r-old-open-guest', 'old-open-guest', 'other', 3, '普通', null, null, null, '2026-10-04 02:00:00');
+         ('r-old-open-guest', 'old-open-guest', 'other', 3, '普通', null, null, null, '2026-10-04 02:00:00'),
+         ('r-never-delivered', 'never-delivered', 'other', 3, '普通', null, null, null, '2026-10-05 02:00:00');
        update order_review set submitted_at = created_at;
        update order_review set submitted_at = '2026-11-25 02:00:00' where id = 'r1';
        insert into order_review_item (id, review_id, order_item_id, liked) values
@@ -169,14 +172,14 @@ describe('OrderReviewsService (store)', () => {
   it('records the reply with who sent it and when, and replaces an earlier reply', async () => {
     emit.mockClear();
     await expect(
-      service.reply('org', 'r1', 'staff', '謝謝光臨'),
+      service.reply('org', 'r1', 'staff', { reply: '謝謝光臨' }),
     ).resolves.toMatchObject({
       id: 'r1',
       reply: '謝謝光臨',
       repliedAt: expect.any(Date),
       items: [{ orderItemId: 'o1-latte' }, { orderItemId: 'o1-mocha' }],
     });
-    await service.reply('org', 'r1', 'staff', '再次謝謝');
+    await service.reply('org', 'r1', 'staff', { reply: '再次謝謝' });
 
     const { rows } = await client.query(
       `select reply, replied_by from order_review where id = 'r1'`,
@@ -194,11 +197,11 @@ describe('OrderReviewsService (store)', () => {
     emit.mockClear();
 
     await Promise.all([
-      service.reply('org', 'r3', 'staff', '謝謝'),
-      service.reply('org', 'r3', 'staff', '謝謝光臨'),
+      service.reply('org', 'r3', 'staff', { reply: '謝謝' }),
+      service.reply('org', 'r3', 'staff', { reply: '謝謝光臨' }),
     ]);
     await service.removeReply('org', 'r3');
-    await service.reply('org', 'r3', 'staff', '再次謝謝');
+    await service.reply('org', 'r3', 'staff', { reply: '再次謝謝' });
 
     expect(emit).toHaveBeenCalledExactlyOnceWith(ORDER_REVIEW_REPLIED_EVENT, {
       reviewId: 'r3',
@@ -207,6 +210,26 @@ describe('OrderReviewsService (store)', () => {
       `select reply_notified_at is not null as notified from order_review where id = 'r3'`,
     );
     expect(rows).toEqual([{ notified: true }]);
+  });
+
+  it('refuses to overwrite a reply that changed after the sender opened it', async () => {
+    const changed = {
+      status: 409,
+      response: { code: 'orderReviewReplyChanged' },
+    };
+    const { repliedAt } = await service.reply('org', 'r1', 'staff', {
+      reply: '第一則',
+    });
+    const send = (reply: string, previousRepliedAt: string | null) =>
+      service.reply('org', 'r1', 'amy', { reply, previousRepliedAt });
+
+    await expect(send('蓋掉', null)).rejects.toMatchObject(changed);
+    await expect(
+      send('蓋掉', new Date(repliedAt!.getTime() - 1).toISOString()),
+    ).rejects.toMatchObject(changed);
+    await expect(send('更正', repliedAt!.toISOString())).resolves.toMatchObject(
+      { reply: '更正' },
+    );
   });
 
   it('removes the reply', async () => {
@@ -227,7 +250,7 @@ describe('OrderReviewsService (store)', () => {
     ['an unknown id', 'missing'],
   ])('answers 404 for a review of %s', async (_, reviewId) => {
     for (const attempt of [
-      service.reply('org', reviewId, 'staff', '謝謝'),
+      service.reply('org', reviewId, 'staff', { reply: '謝謝' }),
       service.removeReply('org', reviewId),
     ])
       await expect(attempt).rejects.toMatchObject({
@@ -256,7 +279,7 @@ describe('OrderReviewsService (store)', () => {
       );
 
       await expect(
-        service.reply('other', reviewId, 'staff', '謝謝'),
+        service.reply('other', reviewId, 'staff', { reply: '謝謝' }),
       ).rejects.toMatchObject({
         status: 400,
         response: { code: 'orderReviewReplyExpired' },
@@ -275,7 +298,7 @@ describe('OrderReviewsService (store)', () => {
     ['a guest order that has not ended', 'r-old-open-guest'],
   ])('replies to a review of %s', async (_, reviewId) => {
     await expect(
-      service.reply('other', reviewId, 'staff', '謝謝'),
+      service.reply('other', reviewId, 'staff', { reply: '謝謝' }),
     ).resolves.toMatchObject({ id: reviewId, reply: '謝謝', canReply: true });
   });
 
@@ -300,6 +323,7 @@ describe('OrderReviewsService (store)', () => {
       'r-erased-guest': false,
       'r-old-member': true,
       'r-old-open-guest': true,
+      'r-never-delivered': false,
     });
   });
 
@@ -323,7 +347,7 @@ describe('OrderReviewsService (store)', () => {
   });
 
   it('records removing a reply as an update of the review in the audit log', async () => {
-    await service.reply('org', 'r3', 'staff', '謝謝');
+    await service.reply('org', 'r3', 'staff', { reply: '謝謝' });
     const interceptor = new AuditInterceptor(new Reflector(), db);
     const request = {
       method: 'DELETE',

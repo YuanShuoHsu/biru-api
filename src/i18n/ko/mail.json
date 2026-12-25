@@ -32,6 +32,17 @@
     "title": "비밀번호가 변경되었습니다, {name}님!",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우, 아래 URL을 복사하여 브라우저에 붙여넣어 주세요."
   },
+  "on_two_factor_reset": {
+    "action_button": "2단계 인증 설정하기",
+    "address": "{productName}",
+    "intro": "관리자가 {productName} 계정의 2단계 인증을 재설정했습니다. 인증 앱, 백업 코드와 모든 패스키가 삭제되었고 모든 기기에서 로그아웃되었습니다. 다시 로그인한 후 2단계 인증을 새로 설정해 주세요.",
+    "preheader": "관리자가 {productName} 계정의 2단계 인증을 재설정했습니다.",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "security_notice": "재설정을 요청하지 않으셨다면 즉시 <a href=\"{support_url}\">지원팀에 문의</a>해주세요.",
+    "subject": "{productName} 2단계 인증이 재설정되었습니다",
+    "title": "2단계 인증이 재설정되었습니다, {name}님!",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우, 아래 URL을 복사하여 브라우저에 붙여넣어 주세요."
+  },
   "organization_invitation": {
     "action_button": "초대 수락",
     "address": "{organizationName}<br />{organizationAddress}",
@@ -117,8 +128,12 @@
       "correction": "출퇴근 정정",
       "overtime": "초과 근무",
       "cancellation": "휴가 취소",
+      "overtimeCancellation": "초과 근무 취소",
       "extraWork": "근무표 밖 시간",
-      "parentalReturn": "조기 복직"
+      "parentalReturn": "조기 복직",
+      "swap": "근무 교환",
+      "release": "근무 양도",
+      "claim": "빈 근무"
     },
     "results": {
       "approved": "승인됨",
@@ -136,7 +151,45 @@
       "intro": "{reviewerName} 님이 {organizationName}의 {requestName} 신청({period})을 검토했습니다. 결과: {result}.",
       "action": "신청 내역 보기"
     },
+    "revocation_requested": {
+      "subject": "{organizationName}: {reviewerName} 님이 초과 근무 철회를 제안했습니다",
+      "title": "이 초과 근무를 철회할까요?",
+      "intro": "{reviewerName} 님이 {organizationName}의 초과 근무({period}) 철회를 제안했습니다. 동의해야만 철회됩니다. 동의하지 않거나 답변하지 않으면 승인된 초과 근무가 그대로 유지됩니다.",
+      "action": "답변하기"
+    },
+    "revocation_approved": {
+      "subject": "{organizationName}: {employeeName} 님이 초과 근무 철회에 동의했습니다",
+      "title": "초과 근무가 철회되었습니다",
+      "intro": "{employeeName} 님이 {organizationName}의 초과 근무({period}) 철회에 동의했습니다. 이 초과 근무는 취소되었습니다.",
+      "action": "신청 보기"
+    },
+    "revocation_rejected": {
+      "subject": "{organizationName}: {employeeName} 님이 초과 근무 철회에 동의하지 않았습니다",
+      "title": "초과 근무가 그대로 유지됩니다",
+      "intro": "{employeeName} 님이 {organizationName}의 초과 근무({period}) 철회에 동의하지 않았습니다. 승인된 초과 근무대로 진행하세요.",
+      "action": "신청 보기"
+    },
+    "swap_requested": {
+      "subject": "{organizationName}: {employeeName} 님이 근무 교환을 원합니다",
+      "title": "{employeeName} 님과 근무를 교환할까요?",
+      "intro": "{employeeName} 님이 자신의 근무({offeredPeriod})와 {organizationName}의 내 근무({period})를 교환하고 싶어 합니다. 동의하면 관리자가 검토합니다. 동의하지 않거나 답변하지 않으면 근무표가 그대로 유지됩니다.",
+      "action": "답변하기"
+    },
+    "release_approved": {
+      "subject": "{organizationName}: 근무 양도가 승인되어 모집을 시작했습니다",
+      "title": "맡을 직원을 모집하고 있습니다",
+      "intro": "{reviewerName} 님이 {organizationName}의 내 근무({period}) 양도를 승인했습니다. 이제 동료가 신청할 수 있습니다. 맡을 직원이 정해질 때까지는 계속 내 담당입니다.",
+      "action": "신청 내역 보기"
+    },
+    "release_filled": {
+      "subject": "{organizationName}: {employeeName} 님이 양도한 근무를 맡았습니다",
+      "title": "양도한 근무의 담당자가 정해졌습니다",
+      "intro": "{employeeName} 님이 {organizationName}에서 양도한 근무({period})를 맡았습니다. 이제 이 근무는 내 담당이 아닙니다.",
+      "action": "내 근무 보기"
+    },
     "reason": "검토 의견: {reason}",
+    "revocation_reason": "철회 사유: {reason}",
+    "swap_reason": "교환 사유: {reason}",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우, 아래 URL을 복사하여 브라우저에 붙여넣어 주세요."
   },
@@ -147,12 +200,24 @@
     "rules": "실제 퇴근 시간으로 출퇴근 정정을 신청해 주세요. 근태 기록과 급여 계산에 영향을 줄 수 있습니다.",
     "action": "출퇴근 정정 신청하기"
   },
+  "shifts_published": {
+    "subject": "{organizationName}: {period} 근무표가 게시되었습니다",
+    "title": "새 근무표가 게시되었습니다",
+    "intro": "{organizationName}에서 {period} 근무표를 게시했습니다. 근무 횟수: {shiftCount}회.",
+    "action": "내 근무 보기"
+  },
+  "open_shifts_available": {
+    "subject": "{organizationName}: {period} 빈 근무를 모집합니다",
+    "title": "신청할 수 있는 빈 근무가 있습니다",
+    "intro": "{organizationName}에서 {period} 빈 근무를 모집합니다. 근무 횟수: {shiftCount}회. 관리자가 승인하면 배정됩니다.",
+    "action": "빈 근무 보기"
+  },
   "waitlist_notification": {
     "joined": {
       "subject": "{organizationName}: 대기 번호 {ticketNumber}",
       "title": "대기 등록이 완료되었습니다",
       "intro": "{organizationName}에 대기 등록되었습니다. 번호는 {ticketNumber}({partySize}명)입니다.",
-      "detail": "차례가 되면 다시 이메일로 알려 드립니다. 아래 버튼으로 언제든지 대기 현황을 확인할 수 있습니다.",
+      "detail": "차례가 되면 다시 알려 드립니다. 아래 버튼으로 언제든지 대기 현황을 확인할 수 있습니다.",
       "action": "대기 현황 보기"
     },
     "asked": {
@@ -179,13 +244,111 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "reservation_notification": {
+    "booked": {
+      "subject": "{organizationName}: 예약이 완료되었습니다",
+      "title": "예약이 완료되었습니다",
+      "intro": "{organizationName} 온라인 예약이 완료되었습니다.",
+      "action": "예약 보기"
+    },
+    "rescheduled": {
+      "subject": "{organizationName}: 예약이 변경되었습니다",
+      "title": "예약이 변경되었습니다",
+      "intro": "{organizationName} 예약이 아래 내용으로 변경되었습니다. 테이블 번호가 이전과 다를 수 있습니다.",
+      "action": "예약 보기"
+    },
+    "reminded": {
+      "subject": "{organizationName}: {time} 예약이 곧 시작됩니다",
+      "title": "예약이 곧 시작됩니다",
+      "intro": "{organizationName} 예약을 알려 드립니다. 아래 버튼을 눌러 방문 여부를 알려 주시거나 예약을 취소해 주세요.",
+      "action": "예약 유지 또는 취소"
+    },
+    "cancelled": {
+      "subject": "{organizationName}: 예약이 취소되었습니다",
+      "title": "예약이 취소되었습니다",
+      "intro": {
+        "customer": "{organizationName} 예약을 취소하셨습니다.",
+        "staff": "{organizationName}에서 예약을 취소했습니다. 식사를 원하시면 다시 예약하시거나 매장에서 대기 등록을 해 주세요.",
+        "storeClosed": "{organizationName}은(는) 해당 시간에 특별 영업시간으로 영업하지 않아 예약이 취소되었습니다. 불편을 드려 죄송합니다."
+      },
+      "action": "예약 보기"
+    },
+    "noShow": {
+      "subject": "{organizationName}: 예약 미방문 안내",
+      "title": "예약 미방문 안내",
+      "intro": "{organizationName} 예약에 체크인하지 않으셔서 테이블이 해제되었습니다.",
+      "action": "예약 보기"
+    },
+    "details": {
+      "party_size": "인원",
+      "party_size_value": "{partySize}명",
+      "tables": "테이블 번호",
+      "time": "시간"
+    },
+    "notes": {
+      "changes": "시작 2시간 전부터는 예약을 변경할 수 없습니다. 오실 수 없으면 취소해 주세요. 시작 60분 이내에 취소하면 미방문 0.5회로 계산됩니다.",
+      "check_in": "매장에 도착하시면 예약한 테이블로 바로 가서 테이블의 QR 코드를 스캔하고 앉아 주세요. 시작 15분 전부터 앉으실 수 있습니다.",
+      "dining_group": "2인 이상은 만석일 때 이용 시간이 2시간으로 제한됩니다.",
+      "dining_single": "1인 식사는 시간제한이 없습니다(만석이거나 좌석에 예약이 있으면 다른 빈자리로 옮겨 달라고 부탁드릴 수 있습니다).",
+      "hold": "늦으실 경우 10분 동안, {heldUntil}까지 자리를 맡아 드립니다.",
+      "store": "매장 안내: {note}"
+    },
+    "penalty": {
+      "counted": "이번 예약은 미방문 {points}회로 계산되며, 최근 12개월 합계는 {score}회입니다.",
+      "rules": "합계가 2회가 되면 온라인 예약이 1개월, 3회 이상이 되면 매번 3개월 동안 중지됩니다. 매장 대기와 주문은 그대로 이용할 수 있습니다.",
+      "suspended": "온라인 예약이 {suspendedUntil}까지 중지되었습니다. 매장 대기와 주문은 그대로 이용할 수 있습니다."
+    },
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "order_store_closed": {
     "subject": "{organizationName}: 주문 {orderNumber}이(가) 취소 및 환불되었습니다",
     "title": "주문이 취소 및 환불되었습니다",
     "intro": "{organizationName}은(는) 예약하신 픽업 시간 {pickupTime}에 영업하지 않아 주문 {orderNumber}이(가) 취소되었으며, {amount}이(가) 원래 결제 수단으로 환불되었습니다. 불편을 드려 죄송합니다.",
+    "intro_no_refund": "{organizationName}은(는) 예약하신 픽업 시간 {pickupTime}에 영업하지 않아 주문 {orderNumber}이(가) 취소되었습니다. 불편을 드려 죄송합니다.",
     "note": "매장 안내: {note}",
     "refund_hint": "환불 반영 시점은 카드 발급사에 따라 다릅니다. 계속 주문을 원하시면 다시 주문해 주세요.",
     "action": "다시 주문하기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "order_cancelled": {
+    "subject": "{organizationName}: 주문 {orderNumber}이(가) 취소되었습니다",
+    "title": "주문이 취소되었습니다",
+    "intro": "{organizationName}에서 주문 {orderNumber}을(를) 취소했습니다. 매장에서 준비하지 않으니 픽업하러 방문하지 않으셔도 됩니다.",
+    "intro_prepaid": "{organizationName}에서 선불권 주문 {orderNumber}을(를) 취소했습니다. 선불권은 발행되지 않습니다.",
+    "payment_hint": "취소 시점에 이 주문은 아직 결제되지 않은 상태였습니다. 마침 온라인 결제를 완료하셨다면 전액 환불되며 이메일로 따로 알려 드리겠습니다.",
+    "reorder_hint": "원하시면 다시 주문해 주세요.",
+    "reorder_hint_prepaid": "원하시면 다시 구매해 주세요.",
+    "action": "주문 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "order_refund": {
+    "subject": "{organizationName}: 주문 {orderNumber} 환불 {amount}",
+    "title": "주문 환불 안내",
+    "intro": "{organizationName}에서 주문 {orderNumber}의 환불을 처리했습니다. 이번 환불 금액은 {amount}입니다.",
+    "scopes": {
+      "full": "이 주문의 모든 상품이 환불되어 주문이 종료되었습니다. 아직 픽업하지 않으셨다면 방문하지 않으셔도 됩니다.",
+      "partial": "이번에는 일부 상품만 환불되었으며, 주문의 다른 상품에는 영향이 없습니다."
+    },
+    "channels": {
+      "cash": "환불 금액은 매장에서 현금으로 돌려드립니다. 아직 받지 못하셨다면 매장에 문의해 주세요.",
+      "ecpay": "결제하신 카드({paymentMethod})로 환불되었습니다. 환불 금액이 반영되는 시점은 카드사의 처리에 따라 다릅니다.",
+      "manual": "환불 금액은 매장에서 {paymentMethod}을(를) 통해 돌려드립니다. 환불 금액이 반영되는 시점은 결제 서비스의 처리에 따라 다릅니다."
+    },
+    "prepaid": {
+      "scopes": {
+        "full": "이번에 구매하신 선불권이 모두 환불되어 주문이 종료되었습니다.",
+        "partial": "사용하지 않은 유료 선불권이 모두 환불되었으며, 이미 교환한 선불권에는 영향이 없습니다."
+      },
+      "gift_hint": "사용하지 않은 증정권이 있다면 함께 무효 처리됩니다.",
+      "channels": {
+        "ecpay": "대금을 보관하는 은행에서 결제하신 카드({paymentMethod})로 환불합니다. 보통 영업일 기준 14~21일 정도 걸리며, 실제 시점은 카드사의 처리에 따라 다릅니다.",
+        "manual": "환불 금액은 매장에서 직접 돌려드립니다. 아직 받지 못하셨다면 매장에 문의해 주세요."
+      }
+    },
+    "action": "주문 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
@@ -248,7 +411,22 @@
     "due_soon": "{days}일 이내 기한: {count}건",
     "item": "{equipment}: {task} (기한 {date})",
     "item_servings": "{equipment}: {task} (지난 점검 후 {servings}잔 제공, 주기 {interval}잔)",
-    "action": "대시보드 보기",
+    "action": "설비 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "food_hygiene_digest": {
+    "subject": "{organizationName}: 건강검진 또는 위생 교육 처리가 필요한 직원 {count}명",
+    "title": "건강검진 및 위생 교육 알림",
+    "intro": "{organizationName}에 건강검진 또는 위생 교육을 완료하지 않았거나 {days}일 이내에 기한이 되는 직원이 {count}명 있습니다. 완료 후 직원 페이지에서 날짜를 등록해 주세요.",
+    "health_check_invalid": "건강검진 미등록 또는 만료: {count}명",
+    "health_check_expiring": "건강검진 {days}일 이내 만료: {count}명",
+    "hygiene_training_invalid": "위생 교육 시간 부족: {count}명",
+    "hygiene_training_expiring": "위생 교육 연도가 {days}일 이내 종료, 시간 미달: {count}명",
+    "missed_years": "시간이 부족했던 지난 연도",
+    "item": "{name} ({email})",
+    "missed_year": "{name} ({email}): {period}, {hours}시간",
+    "action": "직원 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
@@ -291,6 +469,10 @@
     "sales_unavailable": "이 매장의 매출 통계를 불러오지 못했습니다. 대시보드에서 확인해 주세요.",
     "image_storage": "이미지 저장소",
     "swept_images": "7일 넘게 어떤 데이터에서도 사용되지 않은 이미지를 삭제했습니다: {count}개",
+    "payroll_data": "급여 공식 데이터",
+    "payroll_rules_unchecked": "최신 급여 규칙 세트가 아직 정부 데이터와 대조되지 않았습니다. 완료될 때까지 대조되지 않은 달의 급여 초안은 게시할 수 없습니다.",
+    "minimum_wage_unconfirmed": "{periods}부터 적용되는 시간당 최저임금이 아직 확인되지 않았습니다. 노동부 공고에 따라 입력해 주세요.",
+    "holidays_missing": "{years}년 공휴일 데이터가 아직 없어 해당 연도의 근무표 작성과 급여 계산을 할 수 없습니다.",
     "action": "전체 매장 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
@@ -311,6 +493,69 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "member_tier_changed": {
+    "upgraded": {
+      "subject": "회원 등급이 {toTier}(으)로 올랐습니다",
+      "title": "등급 상승을 축하합니다!",
+      "intro": "회원 등급이 {fromTier}에서 {toTier}(으)로 올랐습니다.",
+      "gift": "등급 상승 선물을 '내 쿠폰'에 넣어 드렸습니다: 음료(12oz) 무료 쿠폰 {giftCount}장, {giftDate}까지 사용할 수 있습니다. 사이즈 업, 토핑 등 추가 요금은 별도입니다."
+    },
+    "expired": {
+      "subject": "회원 등급이 {toTier}(으)로 변경되었습니다",
+      "title": "회원 등급이 변경되었습니다",
+      "intro": "{fromTier} 등급의 유효 기간이 만료되었습니다. 지난 12개월 동안 받은 고양이 캔이 등급 유지 기준에 미치지 못해 회원 등급이 {toTier}(으)로 변경되었습니다."
+    },
+    "refund": {
+      "subject": "회원 등급이 {toTier}(으)로 변경되었습니다",
+      "title": "회원 등급이 변경되었습니다",
+      "intro": "주문 환불 또는 취소로 고양이 캔이 회수되어 회원 등급이 {fromTier}에서 {toTier}(으)로 변경되었습니다.",
+      "gift": "해당 등급 상승으로 받은 선물을 아직 사용하지 않으셨다면 함께 회수되었습니다."
+    },
+    "valid_until": "{toTier} 등급은 {date}까지 유효합니다.",
+    "action": "내 회원 등급 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "member_tier_retention": {
+    "subject": "고양이 캔 {points}개를 더 받으면 {tier} 등급을 유지할 수 있습니다",
+    "title": "회원 등급이 곧 만료됩니다",
+    "intro": "{tier} 등급이 {date}에 만료됩니다. 그때까지 고양이 캔 {points}개(약 {amount} 구매)를 더 받으면 {tier} 등급을 유지할 수 있습니다.",
+    "action": "내 회원 등급 보기"
+  },
+  "customer_reward": {
+    "issued": {
+      "subject": "축하합니다! 보상을 받으셨습니다",
+      "title": "축하합니다!",
+      "intro": "{productName}을(를) 찾아 주셔서 감사합니다. 회원 계정에 보상을 넣어 드렸습니다."
+    },
+    "revoked": {
+      "subject": "보상이 회수되었습니다",
+      "title": "보상 회수",
+      "intro": "보상 대상 주문이 취소되거나 전액 환불되어 다음 보상을 회수했습니다. 이미 사용한 쿠폰에는 영향이 없으며, 이미 사용한 고양이 캔은 앞으로 받는 고양이 캔에서 차감됩니다."
+    },
+    "line": {
+      "leaderboard": "{scope} {month} {board} 순위표 {rank}위: {prize}",
+      "milestone": "{scope} {serial}번째 고객: {prize}",
+      "referral": "추천한 친구의 첫 구매 완료: {prize}"
+    },
+    "board": {
+      "spending": "이용 금액",
+      "visits": "방문 일수"
+    },
+    "prize": {
+      "points": "고양이 캔 {points}개",
+      "coupon": "쿠폰 {code}"
+    },
+    "action": "내 보상 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "marketing": {
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요.",
+    "unsubscribe_hint": "이 이메일은 이메일 수신에 동의하신 분께 발송됩니다. 더 이상 받지 않으려면 프로필 설정에서 수신을 거부할 수 있습니다:",
+    "unsubscribe": "수신 거부"
+  },
   "invoice_filing_reminder": {
     "subject": "{organizationName}: {period} 세금계산서 신고 알림, {deadline}까지 신고해 주세요",
     "title": "세금계산서 신고 알림",
@@ -321,6 +566,7 @@
     "allowances": "에누리: {count}건, {amount}",
     "net": "순액: {amount} (세액 {tax})",
     "no_sales": "이번 기간에 발행한 세금계산서와 에누리가 없지만 무실적 신고는 해야 합니다.",
+    "closed_store": "{organizationName}은(는) 시스템에서 휴업 상태입니다. 국세국에 휴업을 신고했거나 세적을 말소했다면 관리자의 매장 세적 페이지에 날짜를 입력해 주세요. 그러면 이 메일이 더 이상 발송되지 않습니다.",
     "anomalies": "처리할 이상: {count}건",
     "anomaly_item": "주문 {orderNumber}: {kind}",
     "anomaly_kinds": {
@@ -332,9 +578,116 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "checklist_reminder": {
+    "subject": "{organizationName}: 체크리스트 작성이 끝나지 않았습니다",
+    "title": "체크리스트 작성이 끝나지 않았습니다",
+    "intro": "{organizationName}의 오늘 체크리스트 중 작성이 끝나지 않은 것이 있습니다. {deadline} 전까지 작성해 주세요. 이후에는 작성할 수 없습니다.",
+    "checklists": "작성이 끝나지 않은 체크리스트",
+    "item": "{name}: {filled}/{total} 작성됨",
+    "action": "체크리스트 작성",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼이 작동하지 않으면 아래 URL을 복사해 브라우저에 붙여 넣으세요."
+  },
+  "invoice_issue_failed": {
+    "subject": "{organizationName}: 주문 {orderNumber}의 세금계산서가 발행되지 않았습니다",
+    "title": "세금계산서가 발행되지 않았습니다",
+    "intro": "{organizationName}의 주문 {orderNumber}은(는) 결제되었지만 세금계산서가 발행되지 않았습니다. 해결될 때까지 매일 오전 9시 이후에 다시 알려 드립니다.",
+    "details": "현재 상황",
+    "unissued": "미발행 세금계산서: {unissued}건",
+    "rejection": "ECPay 메시지: {rejection}",
+    "merchant_missing": "이 매장에는 ECPay 세금계산서용 상점이 설정되지 않아 발행할 수 없습니다.",
+    "no_response": "ECPay에서 발행 결과를 받지 못했습니다. 시스템이 10분마다 확인하지만 이 세금계산서를 자동으로 다시 발행하지는 않습니다.",
+    "check": "확인할 항목",
+    "check_merchant": "관리자의 ECPay 상점 페이지에서 이 매장의 세금계산서용 상점 ID, HashKey, HashIV를 입력해 주세요.",
+    "check_words": "ECPay 가맹점 관리자의 번호 설정(字軌與配號設定)에서 이번 기간의 번호가 추가되고 활성화되어 있으며 남아 있는지 확인해 주세요.",
+    "check_buyer": "이 주문만 실패했다면 고객의 사업자 번호, 캐리어 또는 기부 코드를 확인해 주세요.",
+    "check_ecpay": "ECPay 가맹점 관리자에서 결제 시각과 금액으로 이 세금계산서가 발행되었는지 조회해 주세요.",
+    "keep_hint": "시스템이 10분마다 자동으로 다시 시도하므로 ECPay 관리자에서 따로 발행하지 마세요. 같은 거래의 세금계산서가 중복 발행될 수 있습니다.",
+    "action": "처리 필요 항목 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼이 작동하지 않으면 아래 URL을 복사해 브라우저에 붙여 넣으세요."
+  },
+  "invoice_numbers": {
+    "exhausted": {
+      "title": "{organizationName}: 사용할 수 있는 세금계산서 번호가 없습니다",
+      "intro": "ECPay에 {period}의 사용 중인 세금계산서 번호가 없거나 번호를 모두 사용했습니다. 번호를 추가하기 전까지 {organizationName}에서 세금계산서를 발행할 수 없습니다."
+    },
+    "low": {
+      "title": "{organizationName}: 세금계산서 번호가 얼마 남지 않았습니다",
+      "intro": "{period}의 세금계산서 번호가 {remaining}개 남았습니다. 모두 사용하면 {organizationName}에서 세금계산서를 발행할 수 없습니다."
+    },
+    "nextTermMissing": {
+      "title": "{organizationName}: 다음 기간의 세금계산서 번호가 준비되지 않았습니다",
+      "intro": "{period}에 활성화된 세금계산서 번호가 아직 없습니다. 기간이 바뀌기 전에 추가하지 않으면 첫날부터 {organizationName}에서 세금계산서를 발행할 수 없습니다."
+    },
+    "syncFailed": {
+      "title": "{organizationName}: 세금계산서 번호 동기화 실패",
+      "intro": "ECPay에서 세금계산서 번호를 가져오는 데 두 번 이상 연속으로 실패해 {period}의 번호가 충분한지 확인할 수 없습니다."
+    },
+    "steps": "처리 방법",
+    "reason": "오류 메시지: {reason}",
+    "step_more": "재정부 전자세금계산서 통합 서비스 플랫폼의 번호 신청 페이지에서 \"增加本數\"(권수 추가)로 번호를 받아 주세요.",
+    "step_next": "재정부는 짝수 달 18일에 다음 기간의 번호를 배정합니다. 재정부 전자세금계산서 통합 서비스 플랫폼에서 번호를 받았는지 확인해 주세요.",
+    "step_authorize": "번호 사용을 ECPay에 위임했다면 시스템이 1시간마다 자동으로 추가하고 활성화합니다. 위임하지 않았다면 ECPay 가맹점 관리자의 번호 설정(字軌與配號設定)에서 직접 추가하고 활성화해 주세요.",
+    "step_check": "ECPay 가맹점 관리자의 번호 설정(字軌與配號設定)에서 이번 기간에 사용 중인 번호가 있고 충분히 남아 있는지 확인해 주세요.",
+    "step_retry": "시스템이 1시간마다 다시 시도합니다. 이 알림은 같은 날 중복으로 보내지 않으며, 성공하면 더 이상 보내지 않습니다.",
+    "action": "관리자 페이지 열기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼이 작동하지 않으면 아래 URL을 복사해 브라우저에 붙여 넣으세요."
+  },
   "smtp_test": {
     "subject": "{productName} SMTP 테스트",
     "text": "이 이메일을 받으셨다면 SMTP 설정이 올바르게 되어 있습니다."
   },
-  "unknown_device": "미확인"
+  "unknown_device": "미확인",
+  "unmatched_payment_refund": {
+    "subject": "{organizationName}: 주문 {orderNumber}의 결제 한 건을 환불해야 합니다",
+    "title": "환불해야 할 결제가 있습니다",
+    "intro_manual": "{organizationName}의 주문 {orderNumber}에 주문에 반영할 수 없는 결제가 들어왔고, 입금이 확인되었습니다. {paymentMethod}에는 환불 API가 없으므로 {where}에서 아래 거래 번호로 전액 환불한 뒤, 관리자 페이지의 처리 필요 항목에서 \"환불 완료\"를 눌러 주세요.",
+    "intro_failed": "{organizationName}의 주문 {orderNumber}에 주문에 반영할 수 없는 결제가 들어왔고, 자동 환불을 ECPay가 거절했습니다. ECPay 가맹점 관리자에서 아래 거래 번호로 전액 환불한 뒤, 관리자 페이지의 처리 필요 항목에서 \"환불 완료\"를 눌러 주세요.",
+    "details": "환불할 결제",
+    "payment_method": "결제 수단: {paymentMethod}",
+    "trade_no": "ECPay 거래 번호: {tradeNo}",
+    "merchant_trade_no": "가맹점 거래 번호: {merchantTradeNo}",
+    "amount": "환불 금액: {amount}",
+    "reason": "사유: {reason}",
+    "error": "ECPay 메시지: {error}",
+    "keep_hint": "이 결제만 환불하세요. 주문에 이미 반영된 결제는 환불하지 마세요.",
+    "reasons": {
+      "duplicate": "주문이 이미 결제되어 이 결제는 중복 결제입니다",
+      "cancelled": "결제 시점에 주문이 이미 취소되어 복구할 수 없었습니다",
+      "amountMismatch": "결제 금액이 주문 금액과 다릅니다"
+    },
+    "where": {
+      "iPASS": "iPASS MONEY 가맹점 관리자",
+      "Jkopay": "JKOPAY 가맹점 관리자",
+      "TWQR": "O'Pay 가맹점 관리자 또는 앱",
+      "WeiXin": "O'Pay 가맹점 관리자 또는 앱"
+    },
+    "action": "처리 필요 항목 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼이 작동하지 않으면 아래 URL을 복사해 브라우저에 붙여 넣으세요."
+  },
+  "order_payment_refund": {
+    "refunding": {
+      "subject": "{organizationName}: 주문 {orderNumber}의 결제 1건을 환불하고 있습니다",
+      "title": "결제 금액을 환불하고 있습니다",
+      "intro": "{organizationName}의 주문 {orderNumber}에 대한 {amount} 결제를 받았지만 주문에 반영할 수 없어 {paymentMethod}을(를) 통해 전액 환불하고 있습니다. 따로 신청하실 필요는 없습니다.",
+      "hint": "환불이 완료되면 이메일로 다시 알려 드리겠습니다."
+    },
+    "refunded": {
+      "subject": "{organizationName}: 주문 {orderNumber}의 결제 1건이 환불되었습니다",
+      "title": "결제 금액이 환불되었습니다",
+      "intro": "{organizationName}의 주문 {orderNumber}에 대한 {amount} 결제는 주문에 반영할 수 없어 {paymentMethod}을(를) 통해 전액 환불되었습니다.",
+      "hint": "환불 금액이 반영되는 시점은 카드사 또는 결제 서비스의 처리에 따라 다릅니다."
+    },
+    "reasons": {
+      "duplicate": "사유: 이미 결제가 완료된 주문이라 중복 결제되었습니다. 기존 주문에는 영향이 없습니다.",
+      "cancelled": "사유: 결제가 완료되었을 때 주문이 이미 취소된 상태여서 매장에서 준비하지 않습니다. 원하시면 다시 주문해 주세요.",
+      "amountMismatch": "사유: 결제 금액이 주문 금액과 일치하지 않습니다."
+    },
+    "action": "주문 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  }
 }

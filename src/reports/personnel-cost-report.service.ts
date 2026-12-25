@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { and, asc, eq, gt, isNull, lt, or } from 'drizzle-orm';
 
+import { currentI18n } from '../common/utils/i18n-literal-args.js';
 import { attendanceEmployee } from '../db/schema/attendance.js';
 import {
   type PayrollSnapshot,
@@ -108,6 +109,8 @@ export class PersonnelCostReportService {
       {
         values: (row) => ({
           jobTitle: row.jobTitle,
+          jobTitleText:
+            row.jobTitle ?? currentI18n()?.t('common.reports.csv.noJobTitle'),
           ...Object.fromEntries(
             PERSONNEL_COST_REPORT_NUMBER_FILTER_FIELDS.map((field) => [
               field,
@@ -117,7 +120,7 @@ export class PersonnelCostReportService {
         }),
         stringFields: PERSONNEL_COST_REPORT_STRING_FILTER_FIELDS,
         numberFields: PERSONNEL_COST_REPORT_NUMBER_FILTER_FIELDS,
-        textFields: PERSONNEL_COST_REPORT_STRING_FILTER_FIELDS,
+        textFields: ['jobTitleText'],
       },
     );
 

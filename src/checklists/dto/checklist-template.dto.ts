@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { ApiProperty, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 
 import {
   ArrayMaxSize,
@@ -8,9 +8,11 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsISO8601,
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsRFC3339,
   IsString,
   IsUUID,
   Max,
@@ -113,7 +115,17 @@ export class CreateChecklistTemplateDto {
 export class UpdateChecklistTemplateDto extends PartialType(
   CreateChecklistTemplateDto,
   { skipNullProperties: false },
-) {}
+) {
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      '畫面讀到的 updatedAt；範本之後被改過就回 409 checklistTemplateModified',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsRFC3339()
+  @IsISO8601({ strict: true })
+  expectedUpdatedAt?: string;
+}
 
 class ChecklistTemplateItemDto {
   @ApiProperty() id: string;

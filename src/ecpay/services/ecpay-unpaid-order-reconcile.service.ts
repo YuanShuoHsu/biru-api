@@ -1,15 +1,17 @@
 import type { EcpayIntegration } from '../../db/schema/ecpay-payment-attempts.js';
 import { ECPAY_TRADE_STATUS } from '../dto/query-trade-info-ecpay.dto.js';
 
-import { QUERY_INTERVAL_MS, sleep } from '../utils/ecpay.js';
+import { QUERY_INTERVAL_MS, sleep, toPaidResult } from '../utils/ecpay.js';
 
 import {
   OrdersService,
+  type PaymentResultOutcome,
   type ReconcilableAttempt,
 } from '../../orders/orders.service.js';
 
 import { EcpayCallbackLogService } from './ecpay-callback-log.service.js';
 import { EcpayEmbeddedService } from './ecpay-embedded.service.js';
+import { EcpayPaymentMerchantService } from './ecpay-payment-merchant.service.js';
 import {
   EcpayQueryTradeInfoService,
   EcpayRateLimitedError,
@@ -60,6 +62,7 @@ export class EcpayUnpaidOrderReconcileService {
     private readonly ecpayQueryTradeInfoService: EcpayQueryTradeInfoService,
     private readonly ecpayEmbeddedService: EcpayEmbeddedService,
     private readonly ecpayCallbackLogService: EcpayCallbackLogService,
+    private readonly ecpayPaymentMerchantService: EcpayPaymentMerchantService,
   ) {}
 
   @Cron(CronExpression.EVERY_5_MINUTES, { disabled: !CRON_ENABLED })
@@ -95,6 +98,7 @@ export class EcpayUnpaidOrderReconcileService {
     const pendingQuery: {
       attempts: ReconcilableAttempt[];
       cancellable: boolean;
+      cancelled: boolean;
       confirmationNumber: string;
       id: string;
       paymentDeadline: Date;
@@ -140,6 +144,7 @@ export class EcpayUnpaidOrderReconcileService {
       pendingQuery.push({
         attempts: queryable,
         cancellable,
+        cancelled: orderStatus === 'OrderCancelled',
         confirmationNumber,
         id,
         paymentDeadline,
@@ -149,6 +154,7 @@ export class EcpayUnpaidOrderReconcileService {
 
     pendingQuery.sort(
       (a, b) =>
+        Number(a.cancelled) - Number(b.cancelled) ||
         (this.failureCounts.get(a.id) ?? 0) -
           (this.failureCounts.get(b.id) ?? 0) ||
         (this.lastQueriedAt.get(a.id) ?? 0) -
@@ -185,18 +191,25 @@ export class EcpayUnpaidOrderReconcileService {
         // 新到舊逐筆查，任一次嘗試付了款就以那筆認列
         for (const {
           integration,
+          merchantId,
           merchantTradeNo,
           paymentRequestedAt,
         } of attemptsToQuery) {
           querying = integration;
+          const credentials =
+            await this.ecpayPaymentMerchantService.get(merchantId);
           if (queried > 0) await sleep(QUERY_INTERVAL_MS);
           queried += 1;
 
           const result =
             integration === 'embedded'
-              ? await this.ecpayEmbeddedService.queryTrade(merchantTradeNo)
+              ? await this.ecpayEmbeddedService.queryTrade(
+                  merchantTradeNo,
+                  credentials,
+                )
               : await this.ecpayQueryTradeInfoService.queryTradeInfo(
                   merchantTradeNo,
+                  credentials,
                 );
 
           const logId = await this.ecpayCallbackLogService.record({
@@ -207,9 +220,17 @@ export class EcpayUnpaidOrderReconcileService {
           });
 
           if (result.TradeStatus === ECPAY_TRADE_STATUS.Paid) {
+            const outcome = await this.recoverPaidOrder(result);
+
+            if (outcome === 'refundPending') {
+              await this.ecpayCallbackLogService.markHandled(logId);
+
+              continue;
+            }
+
             this.checkedAttempts.delete(id);
 
-            if (await this.recoverPaidOrder(result))
+            if (outcome === 'handled')
               await this.ecpayCallbackLogService.markHandled(logId);
 
             recovered = true;
@@ -306,23 +327,16 @@ export class EcpayUnpaidOrderReconcileService {
     PaymentTypeChargeFee: string;
     TradeAmt: string;
     TradeNo: string;
-  }): Promise<boolean> {
-    const outcome = await this.ordersService.recordPaymentResult({
-      MerchantTradeNo: result.MerchantTradeNo,
-      PaymentDate: result.PaymentDate,
-      PaymentTypeChargeFee: result.PaymentTypeChargeFee,
-      RtnCode: '1',
-      TradeAmt: result.TradeAmt,
-      TradeNo: result.TradeNo,
-    });
+  }): Promise<PaymentResultOutcome> {
+    const outcome = await this.ordersService.recordPaymentResult(
+      toPaidResult(result),
+    );
 
-    const recovered = outcome === 'handled';
-
-    if (recovered)
+    if (outcome === 'handled')
       this.logger.warn(
         `訂單 ${result.MerchantTradeNo} 在綠界已付款但未收到通知，已自動補正`,
       );
 
-    return recovered;
+    return outcome;
   }
 }

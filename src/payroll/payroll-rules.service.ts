@@ -6,9 +6,11 @@ import { randomUUID } from 'node:crypto';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import {
   badRequestError,
+  conflictError,
   notFoundError,
 } from '../attendance/attendance-errors.js';
 import {
+  DAY_MS,
   platformDateString,
   platformMonthStart,
 } from '../common/constants/timezone.js';
@@ -30,14 +32,17 @@ import {
   holidayCalendarYear,
   LABOR_CATEGORIES,
   LABOR_GRADE_DATASET,
+  LABOR_RATE_DATASET,
   MINIMUM_WAGE_DATASET,
   OCCUPATIONAL_GRADE_DATASET,
   OCCUPATIONAL_RATE_DATASET,
+  OUTDATABLE_GRADES,
   PENSION_GRADE_DATASET,
   parseDataGovResources,
   parseHealthGrades,
   parseHolidayCalendar,
   parseLaborGrades,
+  parseLaborRates,
   parseMinimumWages,
   parseOccupationalGrades,
   parseOccupationalRates,
@@ -53,6 +58,13 @@ interface GradeFeed {
 
 interface MinimumWageFeed {
   wages: ReturnType<typeof parseMinimumWages>;
+  source?: PayrollRuleSource;
+}
+
+type LaborRates = Pick<TaiwanRuleSet, 'laborPercentBp' | 'employmentPercentBp'>;
+
+interface LaborRateFeed {
+  rates: Map<string, LaborRates>;
   source?: PayrollRuleSource;
 }
 
@@ -90,6 +102,20 @@ const plausibleLadder = (next: number[], base: number[]) => {
   );
 };
 
+const plausibleRates = (next: LaborRates, base: LaborRates) =>
+  (['laborPercentBp', 'employmentPercentBp'] as const).every(
+    (key) => next[key] >= base[key] / 2 && next[key] <= base[key] * 2,
+  );
+
+const plausibleWage = (nextCents: string, baseCents: string) =>
+  BigInt(nextCents) >= BigInt(baseCents) &&
+  BigInt(nextCents) <= BigInt(baseCents) * 2n;
+
+const isWageUnconfirmed = ({
+  unconfirmed,
+}: Pick<typeof payrollRuleSet.$inferSelect, 'unconfirmed'>) =>
+  unconfirmed.includes('minimumHourlyWageCents');
+
 const staleRuleSet = (
   checkedAt: Date | null,
   latest: boolean,
@@ -102,6 +128,29 @@ const staleRuleSet = (
     (!checkedAt || checkedAt < platformMonthStart(year, monthNumber - 1))
   );
 };
+
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=L0060001&flno=19
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0050031&flno=17
+const outdatedGrades = (rules: TaiwanRuleSet) =>
+  OUTDATABLE_GRADES.filter(
+    (key) =>
+      BigInt(rules[key][0] * 100) < BigInt(rules.minimumMonthlyWageCents),
+  );
+
+const UNCHECKED_ALERT_MS = 3 * DAY_MS;
+
+const NEXT_YEAR_HOLIDAYS_ALERT_MONTH = 11;
+
+const requiredHolidayYears = (now: Date) => {
+  const [year, month] = platformDateString(now).split('-').map(Number);
+
+  return month >= NEXT_YEAR_HOLIDAYS_ALERT_MONTH ? [year, year + 1] : [year];
+};
+
+export type PayrollDataIssue =
+  | { kind: 'rulesUnchecked' }
+  | { kind: 'minimumWageUnconfirmed'; periods: string[] }
+  | { kind: 'holidaysMissing'; years: string[] };
 
 const platformMonth = () => platformDateString(new Date()).slice(0, 7);
 
@@ -184,6 +233,11 @@ export class PayrollRulesService {
         )
         .for('update');
       if (!row) throw notFoundError();
+      const confirmation = isWageUnconfirmed(row)
+        ? undefined
+        : row.sources.find(({ confirms }) => confirms);
+      if (!isWageUnconfirmed(row) && !confirmation)
+        throw conflictError('invalidPayrollState');
       const [previous] = await tx
         .select({ rules: payrollRuleSet.rules })
         .from(payrollRuleSet)
@@ -197,30 +251,49 @@ export class PayrollRulesService {
         .limit(1);
       if (
         previous &&
-        BigInt(dto.minimumHourlyWageCents) <
-          BigInt(previous.rules.minimumHourlyWageCents)
+        !plausibleWage(
+          dto.minimumHourlyWageCents,
+          previous.rules.minimumHourlyWageCents,
+        )
       )
         throw badRequestError('implausibleMinimumWage');
+      const inheriting = confirmation
+        ? await this.inheritingPeriods(tx, effectiveFrom, confirmation)
+        : [];
+      const withConfirmation = ({
+        rules,
+        sources,
+        unconfirmed,
+      }: Pick<typeof row, 'rules' | 'sources' | 'unconfirmed'>) => ({
+        rules: { ...rules, minimumHourlyWageCents: dto.minimumHourlyWageCents },
+        unconfirmed: unconfirmed.filter(
+          (field) => field !== 'minimumHourlyWageCents',
+        ),
+        sources: [
+          ...sources.filter(
+            (source) => !source.confirms && source.label !== dto.sourceLabel,
+          ),
+          {
+            label: dto.sourceLabel,
+            url: dto.sourceUrl,
+            confirms: 'minimumHourlyWageCents' as const,
+          },
+        ],
+      });
       const [updated] = await tx
         .update(payrollRuleSet)
-        .set({
-          rules: {
-            ...row.rules,
-            minimumHourlyWageCents: dto.minimumHourlyWageCents,
-          },
-          unconfirmed: row.unconfirmed.filter(
-            (field) => field !== 'minimumHourlyWageCents',
-          ),
-          sources: [
-            ...row.sources.filter((source) => source.label !== dto.sourceLabel),
-            { label: dto.sourceLabel, url: dto.sourceUrl },
-          ],
-        })
+        .set(withConfirmation(row))
         .where(eq(payrollRuleSet.id, row.id))
         .returning();
+      for (const period of inheriting)
+        await tx
+          .update(payrollRuleSet)
+          .set(withConfirmation(period))
+          .where(eq(payrollRuleSet.id, period.id));
 
       return {
         ...updated,
+        outdatedGrades: outdatedGrades(updated.rules),
         stale: staleRuleSet(
           updated.checkedAt,
           !(await this.hasSuccessor(tx, effectiveFrom)),
@@ -228,6 +301,34 @@ export class PayrollRulesService {
         ),
       };
     });
+  }
+
+  private async inheritingPeriods(
+    tx: Transaction,
+    effectiveFrom: string,
+    { label, url }: PayrollRuleSource,
+  ) {
+    const later = await tx
+      .select()
+      .from(payrollRuleSet)
+      .where(
+        and(
+          eq(payrollRuleSet.jurisdiction, JURISDICTION),
+          gt(payrollRuleSet.effectiveFrom, effectiveFrom),
+        ),
+      )
+      .orderBy(asc(payrollRuleSet.effectiveFrom))
+      .for('update');
+    const end = later.findIndex(
+      (row) =>
+        isWageUnconfirmed(row) ||
+        !row.sources.some(
+          (source) =>
+            source.confirms && source.label === label && source.url === url,
+        ),
+    );
+
+    return end < 0 ? later : later.slice(0, end);
   }
 
   async list() {
@@ -240,6 +341,7 @@ export class PayrollRulesService {
 
     return rows.map((row, index) => ({
       ...row,
+      outdatedGrades: outdatedGrades(row.rules),
       stale: staleRuleSet(row.checkedAt, index === 0, month),
     }));
   }
@@ -258,6 +360,7 @@ export class PayrollRulesService {
       health,
       minimumWage,
       occupationalRate,
+      laborRate,
     ] = await Promise.all([
       this.laborFeed(),
       this.occupationalFeed(),
@@ -265,6 +368,7 @@ export class PayrollRulesService {
       this.healthFeed(earliest?.effectiveFrom),
       this.minimumWageFeed(),
       this.occupationalRateFeed(),
+      this.laborRateFeed(),
     ]);
 
     return this.db.transaction(async (tx) => {
@@ -277,19 +381,24 @@ export class PayrollRulesService {
         health,
         minimumWage,
         occupationalRate,
+        laborRate,
       );
-      const fetched =
-        labor.general.grades.size > 0 &&
-        occupational.grades.size > 0 &&
-        pension.grades.size > 0 &&
-        health.grades.size > 0 &&
-        minimumWage.wages.length > 0 &&
-        occupationalRate.tables.size > 0;
-      const checked = fetched && !result.rejected.length;
-      if (!fetched)
-        this.logger.warn('官方分級表未能完整取得，規則集未標記為已確認');
+      const missing = [
+        [LABOR_GRADE_DATASET, labor.general.grades.size],
+        [LABOR_RATE_DATASET, laborRate.rates.size],
+        [OCCUPATIONAL_GRADE_DATASET, occupational.grades.size],
+        [PENSION_GRADE_DATASET, pension.grades.size],
+        [HEALTH_GRADE_DATASET, health.grades.size],
+        [MINIMUM_WAGE_DATASET, minimumWage.wages.length],
+        [OCCUPATIONAL_RATE_DATASET, occupationalRate.tables.size],
+      ].flatMap(([dataset, count]) => (count ? [] : [dataset]));
+      const checked = !missing.length && !result.rejected.length;
+      if (missing.length)
+        this.logger.warn(
+          `官方資料集未能完整取得（${missing.join(', ')}），規則集未標記為已確認`,
+        );
       else if (!checked)
-        this.logger.warn('官方分級表有期間被退回，規則集未標記為已確認');
+        this.logger.warn('官方分級表或費率有期間被退回，規則集未標記為已確認');
       else if (result.latestId)
         await tx
           .update(payrollRuleSet)
@@ -314,6 +423,7 @@ export class PayrollRulesService {
     health: GradeFeed,
     minimumWage: MinimumWageFeed,
     occupationalRate: OccupationalRateFeed,
+    laborRate: LaborRateFeed,
   ) {
     const existing = await tx
       .select()
@@ -335,6 +445,7 @@ export class PayrollRulesService {
         ...[
           ...minimumWage.wages.map((wage) => wage.effectiveFrom),
           ...occupationalRate.tables.keys(),
+          ...laborRate.rates.keys(),
         ].filter(
           (effectiveFrom) =>
             !!existing[0] && effectiveFrom >= existing[0].effectiveFrom,
@@ -391,6 +502,12 @@ export class PayrollRulesService {
       ];
       const [pensionGrades] = pensionLadders ?? [base.rules.pensionGrades];
       const [healthGrades] = healthLadders ?? [base.rules.healthGrades];
+      const offeredRates = laborRate.rates.get(effectiveFrom);
+      const laborRates =
+        offeredRates && plausibleRates(offeredRates, base.rules)
+          ? offeredRates
+          : undefined;
+      if (offeredRates && !laborRates) rejected.add(effectiveFrom);
       const laborFloorCents = String(laborGrades[0] * 100);
       const latestWage = latestBy(minimumWage.wages, effectiveFrom);
       // 勞保級距第一級即最低月薪；級距已調高而最低工資資料未跟上時，那筆是前一期的值
@@ -406,6 +523,7 @@ export class PayrollRulesService {
         !wage && minimumMonthlyWageCents !== base.rules.minimumMonthlyWageCents;
       const rules: TaiwanRuleSet = {
         ...base.rules,
+        ...laborRates,
         minimumMonthlyWageCents,
         ...(wage && { minimumHourlyWageCents: wage.minimumHourlyWageCents }),
         ...(occupationalTable && {
@@ -432,6 +550,7 @@ export class PayrollRulesService {
         healthLadders && health.sources.get(effectiveFrom),
         wage && minimumWage.source,
         occupationalTable?.source,
+        laborRates && laborRate.source,
       ].filter((source): source is PayrollRuleSource => !!source);
       const current = known.find((row) => row.effectiveFrom === effectiveFrom);
       const unconfirmed = [
@@ -445,14 +564,17 @@ export class PayrollRulesService {
       const sources = [
         ...fetched,
         ...(current?.sources ?? base.sources).filter(
-          (source) => !fetched.some((item) => item.label === source.label),
+          (source) =>
+            !(wage && source.confirms) &&
+            !fetched.some((item) => item.label === source.label),
         ),
       ];
       if (
         current &&
         JSON.stringify(current.rules) === JSON.stringify(rules) &&
         JSON.stringify(current.unconfirmed) === JSON.stringify(unconfirmed) &&
-        current.ratesCarriedFrom === carried
+        current.ratesCarriedFrom === carried &&
+        !(wage && current.sources.some(({ confirms }) => confirms))
       )
         continue;
       const row = {
@@ -492,7 +614,7 @@ export class PayrollRulesService {
       this.logger.warn(`無可承接費率的薪資規則期間：${skipped.join(', ')}`);
     if (rejected.size)
       this.logger.warn(
-        `官方分級表數值不合理，沿用前期：${[...rejected].join(', ')}`,
+        `官方分級表或費率數值不合理，沿用前期：${[...rejected].join(', ')}`,
       );
 
     return {
@@ -536,7 +658,8 @@ export class PayrollRulesService {
   }
 
   async ingestHolidays() {
-    const currentYear = Number(platformDateString(new Date()).slice(0, 4));
+    const requiredYears = requiredHolidayYears(new Date());
+    const [currentYear] = requiredYears;
     const earliestYear = (await this.hasHolidays(this.db, currentYear - 1))
       ? currentYear
       : currentYear - 1;
@@ -574,7 +697,39 @@ export class PayrollRulesService {
       if (wrote) written.push(year);
     }
 
-    return { written };
+    return {
+      written,
+      missing: requiredYears.filter((year) => !written.includes(year)),
+    };
+  }
+
+  async dataIssues(now = new Date()): Promise<PayrollDataIssue[]> {
+    const ruleSets = await this.db
+      .select({
+        effectiveFrom: payrollRuleSet.effectiveFrom,
+        checkedAt: payrollRuleSet.checkedAt,
+        unconfirmed: payrollRuleSet.unconfirmed,
+      })
+      .from(payrollRuleSet)
+      .where(eq(payrollRuleSet.jurisdiction, JURISDICTION))
+      .orderBy(asc(payrollRuleSet.effectiveFrom));
+    const checkedAt = ruleSets.at(-1)?.checkedAt;
+    const periods = ruleSets.flatMap(({ effectiveFrom, unconfirmed }) =>
+      unconfirmed.length ? [effectiveFrom] : [],
+    );
+    const years: string[] = [];
+    for (const year of requiredHolidayYears(now))
+      if (!(await this.hasHolidays(this.db, year))) years.push(String(year));
+
+    return [
+      ...(!checkedAt || now.getTime() - checkedAt.getTime() > UNCHECKED_ALERT_MS
+        ? [{ kind: 'rulesUnchecked' as const }]
+        : []),
+      ...(periods.length
+        ? [{ kind: 'minimumWageUnconfirmed' as const, periods }]
+        : []),
+      ...(years.length ? [{ kind: 'holidaysMissing' as const, years }] : []),
+    ];
   }
 
   private async hasHolidays(db: DrizzleDB | Transaction, year: number) {
@@ -617,13 +772,12 @@ export class PayrollRulesService {
       wages.some(
         (wage, index) =>
           index > 0 &&
-          (BigInt(wage.minimumMonthlyWageCents) <
-            BigInt(wages[index - 1].minimumMonthlyWageCents) ||
-            BigInt(wage.minimumHourlyWageCents) <
-              BigInt(wages[index - 1].minimumHourlyWageCents)),
+          (['minimumMonthlyWageCents', 'minimumHourlyWageCents'] as const).some(
+            (key) => !plausibleWage(wage[key], wages[index - 1][key]),
+          ),
       )
     ) {
-      this.logger.warn('最低工資資料出現調降，不採用');
+      this.logger.warn('最低工資資料出現調降或增加超過一倍，不採用');
 
       return { wages: [] };
     }
@@ -660,6 +814,26 @@ export class PayrollRulesService {
     }
 
     return { tables };
+  }
+
+  private async laborRateFeed(): Promise<LaborRateFeed> {
+    const rates: LaborRateFeed['rates'] = new Map();
+    const resource = (await this.resources(LABOR_RATE_DATASET)).find(
+      (item) => item.format === 'JSON',
+    );
+    const effectiveFrom = resource && describedPeriod(resource.description);
+    if (!effectiveFrom) return { rates };
+    const payload = await this.fetchJson(resource.url);
+    const rate = payload ? parseLaborRates(payload) : null;
+    if (!rate) return { rates };
+
+    return {
+      rates: rates.set(effectiveFrom, rate),
+      source: {
+        label: `勞就保保險費分擔金額表 (data.gov.tw/dataset/${LABOR_RATE_DATASET})`,
+        url: resource.url,
+      },
+    };
   }
 
   private async pensionFeed(): Promise<GradeFeed> {

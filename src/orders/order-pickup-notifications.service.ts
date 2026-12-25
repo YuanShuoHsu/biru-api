@@ -12,8 +12,7 @@ import {
 } from '../events/order-status-updated.event.js';
 import { NotificationsService } from '../push/notifications.service.js';
 
-import { orderAccessToken } from './order-access-token.js';
-import { ORDER_PAGE_MODES } from './order-page-modes.js';
+import { orderCompletePath } from './order-complete-path.js';
 
 const PICKUP_PUSH_TTL_SECONDS = 60 * 60;
 
@@ -48,10 +47,6 @@ export class OrderPickupNotificationsService {
         .where(eq(order.id, orderId));
       if (!found) return;
 
-      const search = new URLSearchParams({
-        orderId,
-        accessToken: orderAccessToken(orderId),
-      });
       await this.notifications.notify(
         { orderId },
         {
@@ -62,7 +57,7 @@ export class OrderPickupNotificationsService {
               orderNumber: found.orderNumber,
               organizationName: found.organizationName,
             },
-            path: `/order/${ORDER_PAGE_MODES[found.mode]}/${encodeURIComponent(found.organizationSlug)}/complete?${search}`,
+            path: orderCompletePath({ ...found, orderId }),
             tag: orderId,
             ttlSeconds: PICKUP_PUSH_TTL_SECONDS,
           },

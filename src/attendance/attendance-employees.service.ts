@@ -12,6 +12,7 @@ import {
   inArray,
   lt,
   ne,
+  notInArray,
   or,
   sql,
   type Column,
@@ -47,6 +48,7 @@ import {
   attendanceRequest,
   attendanceSettings,
   attendanceShift,
+  SHIFT_CHANGE_KINDS,
   statutoryHoliday,
   type AttendanceEmploymentType,
 } from '../db/schema/attendance.js';
@@ -103,7 +105,16 @@ import {
   weeklyMinutesAt,
 } from './employee-hours.js';
 import { findEmployee } from './employee-lookup.js';
+import {
+  healthCheckExpiresOnSql,
+  healthCheckOrderSql,
+  healthCheckStatusSql,
+  hygieneTrainingMissedYearsSql,
+  hygieneTrainingOrderSql,
+  hygieneTrainingStatusSql,
+} from './food-hygiene-status.js';
 import { holidayDatesAmong } from './holiday-substitutes.js';
+import { assertNoAnnualLeaveOnDates } from './leave-ledger.js';
 import { anniversary } from './leave-rules.js';
 import { shiftStartDate } from './shift-queries.js';
 import {
@@ -127,6 +138,15 @@ const EMPLOYEE_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   employmentType: 'last',
   legalStatus: 'last',
   workPermitStatus: 'last',
+  healthCheckStatus: 'last',
+  hygieneTrainingStatus: 'last',
+};
+
+const EMPLOYEE_SORT_COLUMNS: Partial<Record<string, SQL>> = {
+  status: employeeStatusOrderSql,
+  workPermitStatus: workPermitOrderSql,
+  healthCheckStatus: healthCheckOrderSql,
+  hygieneTrainingStatus: hygieneTrainingOrderSql,
 };
 
 // 這兩個欄位對使用者是日期，存成非午夜的時刻會讓同一天的班次前後段套到不同工時
@@ -150,6 +170,8 @@ const employeeDeletableSql = sql<boolean>`${attendanceEmployee.id} IS NOT NULL A
   UNION ALL SELECT 1 FROM attendance_annual_leave_deferral WHERE employee_id = ${attendanceEmployee.id}
   UNION ALL SELECT 1 FROM attendance_annual_leave_notice WHERE employee_id = ${attendanceEmployee.id}
   UNION ALL SELECT 1 FROM attendance_parental_child WHERE employee_id = ${attendanceEmployee.id}
+  UNION ALL SELECT 1 FROM attendance_health_check WHERE employee_id = ${attendanceEmployee.id}
+  UNION ALL SELECT 1 FROM attendance_hygiene_training WHERE employee_id = ${attendanceEmployee.id}
   UNION ALL SELECT 1 FROM payroll_terms WHERE employee_id = ${attendanceEmployee.id}
   UNION ALL SELECT 1 FROM payroll_earning WHERE employee_id = ${attendanceEmployee.id}
   UNION ALL SELECT 1 FROM payroll_tax_identity WHERE employee_id = ${attendanceEmployee.id}
@@ -245,6 +267,8 @@ export class AttendanceEmployeesService {
       employmentType: employmentTypeSql,
       legalStatus: attendanceEmployee.legalStatus,
       workPermitStatus: workPermitStatusSql,
+      healthCheckStatus: healthCheckStatusSql,
+      hygieneTrainingStatus: hygieneTrainingStatusSql,
     };
     const where = and(
       organizationScope,
@@ -280,11 +304,9 @@ export class AttendanceEmployeesService {
       }),
     );
     const sortColumn =
-      sortBy === 'status'
-        ? employeeStatusOrderSql
-        : sortBy === 'workPermitStatus'
-          ? workPermitOrderSql
-          : (fieldMap[sortBy ?? ''] ?? user.name);
+      EMPLOYEE_SORT_COLUMNS[sortBy ?? ''] ??
+      fieldMap[sortBy ?? ''] ??
+      user.name;
     return {
       limit,
       offset,
@@ -315,6 +337,9 @@ export class AttendanceEmployeesService {
           legalStatus: attendanceEmployee.legalStatus,
           regularLeaveWeekday: attendanceEmployee.regularLeaveWeekday,
           status: employeeStatusSql,
+          healthCheckStatus: healthCheckStatusSql,
+          healthCheckExpiresOn: healthCheckExpiresOnSql,
+          hygieneTrainingStatus: hygieneTrainingStatusSql,
         })
         .from(attendanceEmployee)
         .innerJoin(user, eq(user.id, attendanceEmployee.userId))
@@ -417,6 +442,10 @@ export class AttendanceEmployeesService {
           status: employeeStatusSql,
           workPermitStatus: workPermitStatusSql,
           workPermitDaysLeft: workPermitDaysLeftSql,
+          healthCheckStatus: healthCheckStatusSql,
+          healthCheckExpiresOn: healthCheckExpiresOnSql,
+          hygieneTrainingStatus: hygieneTrainingStatusSql,
+          hygieneTrainingMissedYears: hygieneTrainingMissedYearsSql,
         })
         .from(member)
         .innerJoin(user, eq(user.id, member.userId))
@@ -450,7 +479,11 @@ export class AttendanceEmployeesService {
           deletable,
           email,
           employmentType,
+          healthCheckExpiresOn,
+          healthCheckStatus,
           hiredAt,
+          hygieneTrainingMissedYears,
+          hygieneTrainingStatus,
           id,
           jobTitle,
           joinedAt,
@@ -465,6 +498,10 @@ export class AttendanceEmployeesService {
         }) => ({
           deletable,
           email,
+          healthCheckExpiresOn,
+          healthCheckStatus,
+          hygieneTrainingMissedYears,
+          hygieneTrainingStatus,
           joinedAt,
           name,
           status,
@@ -665,6 +702,10 @@ export class AttendanceEmployeesService {
                 'approved',
                 'cancellationPending',
               ]),
+              or(
+                notInArray(attendanceRequest.kind, [...SHIFT_CHANGE_KINDS]),
+                eq(attendanceRequest.status, 'pending'),
+              ),
               outsideWindow(
                 attendanceRequest.startsAt,
                 attendanceRequest.endsAt,
@@ -685,8 +726,9 @@ export class AttendanceEmployeesService {
             ),
           )
           .limit(1);
-        if (outsideShift || outsideRequest || outsideCase)
-          throw conflictError('employmentWindowConflict');
+        if (outsideShift) throw conflictError('employmentWindowConflict');
+        if (outsideRequest || outsideCase)
+          throw conflictError('employmentWindowRequestConflict');
         if (
           terminatedAt &&
           (dto.terminationReason === 'layoff' ||
@@ -869,7 +911,8 @@ export class AttendanceEmployeesService {
             .limit(1);
           if (substituted) throw conflictError('indigenousHolidayInUse');
         }
-        if (addedHolidays.length)
+        if (addedHolidays.length) {
+          await assertNoAnnualLeaveOnDates(tx, current.id, addedHolidays);
           await tx
             .update(attendanceShift)
             .set({ dayKind: 'holiday' })
@@ -880,6 +923,7 @@ export class AttendanceEmployeesService {
                 inArray(shiftStartDate, addedHolidays),
               ),
             );
+        }
         if (revertedDates.length)
           await tx
             .update(attendanceShift)
@@ -1014,7 +1058,10 @@ export class AttendanceEmployeesService {
     return row;
   }
 
-  async saveSettings(actor: AttendanceActor, dto: SaveAttendanceSettingsDto) {
+  async saveSettings(
+    actor: AttendanceActor,
+    { expectedUpdatedAt, ...dto }: SaveAttendanceSettingsDto,
+  ) {
     return this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       if (hasOverlappingOvertimeExtensions(dto.overtimeExtensionPeriods))
@@ -1032,6 +1079,14 @@ export class AttendanceEmployeesService {
         .select()
         .from(attendanceSettings)
         .where(eq(attendanceSettings.organizationId, actor.organizationId));
+      if (
+        expectedUpdatedAt !== undefined &&
+        current?.updatedAt.getTime() !==
+          (expectedUpdatedAt === null
+            ? undefined
+            : Date.parse(expectedUpdatedAt))
+      )
+        throw conflictError('attendanceSettingsModified');
       const voluntaryLaborInsuranceFrom =
         dto.voluntaryLaborInsuranceFrom ?? null;
       const changedFrom = [

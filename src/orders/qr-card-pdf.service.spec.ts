@@ -16,6 +16,7 @@ import { waitlistQrToken } from '../waitlist/waitlist-qr-token.js';
 
 import { dineInTableToken, orderModeToken } from './order-qr-token.js';
 import { QrCardPdfService } from './qr-card-pdf.service.js';
+import { QrCardsService } from './qr-cards.service.js';
 
 const translationsOf = (lang: string) =>
   JSON.parse(
@@ -45,7 +46,6 @@ const configService = {
 } as unknown as ConfigService;
 
 const storeOf = (overrides: object = {}) => ({
-  dineInTableCount: 3,
   id: 'org-1',
   name: '碧露 信義店',
   secret: 'qr-secret',
@@ -54,6 +54,9 @@ const storeOf = (overrides: object = {}) => ({
   password: null,
   ...overrides,
 });
+
+const tablesOf = (tableNumbers: number[]) =>
+  tableNumbers.map((tableNumber) => ({ tableNumber }));
 
 const contentOf = (pdf: Buffer) => {
   const raw = pdf.toString('latin1');
@@ -92,15 +95,20 @@ const recordText = () => {
 
 describe('QrCardPdfService', () => {
   const where = vi.fn();
-  const join = { leftJoin: () => join, where };
+  const join = { innerJoin: () => join, leftJoin: () => join, where };
+  const findTables = vi.fn();
   const db = {
+    query: { diningTable: { findMany: findTables } },
     select: () => ({ from: () => join }),
   } as unknown as DrizzleDB;
-  const service = new QrCardPdfService(db, i18n, configService);
+  const service = new QrCardPdfService(
+    new QrCardsService(db, i18n, configService),
+  );
 
   beforeEach(() => {
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
     where.mockResolvedValue([storeOf()]);
+    findTables.mockResolvedValue(tablesOf([1, 2, 3]));
   });
 
   afterEach(() => {
@@ -157,12 +165,29 @@ describe('QrCardPdfService', () => {
     );
   });
 
+  it('says in Chinese under the ordering QR codes that they lead to the drink labels', async () => {
+    const cards = new QrCardsService(db, i18n, configService);
+    const store = await cards.storeOf('org-1');
+
+    for (const lang of languagesEnum.enumValues) {
+      for (const { instruction } of [
+        cards.dineInTable(store, 1, lang),
+        cards.orderMode(store, 'counter', lang),
+        cards.orderMode(store, 'driveThru', lang),
+      ]) {
+        const lines = instruction.split('\n');
+        expect(lines).toHaveLength(lang === 'zh-TW' ? 2 : 3);
+        expect(lines.at(-1)).toBe('掃描此處可獲得標示資訊');
+      }
+      expect(cards.waitlist(store, lang).instruction).not.toContain('\n');
+    }
+  });
+
   it.each([
-    ['a table past the table count', 4, 3],
-    ['table 0', 0, 3],
-    ['a store without dine-in tables', undefined, null],
-  ])('refuses %s', async (_, tableNumber, dineInTableCount) => {
-    where.mockResolvedValue([storeOf({ dineInTableCount })]);
+    ['a table the store does not have', 4, [1, 2, 3, 5]],
+    ['a store without dine-in tables', undefined, []],
+  ])('refuses %s', async (_, tableNumber, tableNumbers) => {
+    findTables.mockResolvedValue(tablesOf(tableNumbers));
 
     const error: unknown = await service
       .dineInTables('org-1', tableNumber, 'zh-TW')
@@ -295,9 +320,9 @@ describe('QrCardPdfService', () => {
   it.each(languagesEnum.enumValues)(
     'has glyphs in both weights of its font for every %s label',
     (lang) => {
-      const { orderTickets, qrCards } = translationsOf(lang);
+      const { orderModes, qrCards } = translationsOf(lang);
       const text = [
-        ...Object.values(orderTickets.modes as Record<string, string>),
+        ...Object.values(orderModes as Record<string, string>),
         ...Object.values(qrCards as Record<string, string>),
       ].join('');
 

@@ -105,20 +105,24 @@ import {
 import { CreateAttendanceAnnualLeaveDeferralDto } from './dto/create-attendance-annual-leave-deferral.dto.js';
 import { CreateAttendanceLeaveCaseDto } from './dto/create-attendance-leave-case.dto.js';
 import { SaveAttendanceLeaveBalanceDto } from './dto/save-attendance-leave-balance.dto.js';
-import { SaveAttendanceLeaveTypeDto } from './dto/save-attendance-leave-type.dto.js';
+import type {
+  SaveAttendanceLeaveTypeDto,
+  UpdateAttendanceLeaveTypeDto,
+} from './dto/save-attendance-leave-type.dto.js';
 import {
   loadEmployeeHours,
   loadOneEmployeeHours,
   weeklyMinutesAt,
   weeklyMinutesOf,
 } from './employee-hours.js';
-import { requireEmployee } from './employee-lookup.js';
+import { findEmployeeById, requireEmployee } from './employee-lookup.js';
 import {
   holidayDatesAmong,
   loadHolidaySubstitutes,
 } from './holiday-substitutes.js';
 import {
   annualLeaveDeferrals,
+  assertNoAnnualLeaveOnDates,
   countedLeaves,
   statutoryBalance,
 } from './leave-ledger.js';
@@ -131,6 +135,8 @@ import {
   isCalendarLeave,
   isEventLeave,
   isOpenEndedCalendarLeave,
+  MARRIAGE_LEAVE_EXTENDED_FROM,
+  marriageLeaveDays,
   requiresMedicalCertificate,
   statutoryLeavePeriod,
   statutoryPaidPercent,
@@ -179,6 +185,14 @@ export const ATTENDANCE_LEAVE_BALANCE_EXPORT_MAX_ROWS = 10_000;
 
 export const ATTENDANCE_ANNUAL_LEAVE_NOTICE_EXPORT_MAX_ROWS = 10_000;
 export const ATTENDANCE_HOLIDAY_SUBSTITUTE_EXPORT_MAX_ROWS = 10_000;
+
+const remainingMinutesOf = ({
+  grantedMinutes,
+  usedMinutes,
+}: {
+  grantedMinutes: number;
+  usedMinutes: number;
+}) => Math.max(0, grantedMinutes - usedMinutes);
 
 @Injectable()
 export class AttendanceLeavesService {
@@ -391,15 +405,7 @@ export class AttendanceLeavesService {
     dto: CreateAttendanceLeaveCaseDto,
     currentId?: string,
   ) {
-    const [employee] = await tx
-      .select()
-      .from(attendanceEmployee)
-      .where(
-        and(
-          eq(attendanceEmployee.id, dto.employeeId),
-          eq(attendanceEmployee.organizationId, actor.organizationId),
-        ),
-      );
+    const employee = await findEmployeeById(actor, tx, dto.employeeId);
     const [policy] = await tx
       .select()
       .from(attendanceLeaveType)
@@ -477,6 +483,9 @@ export class AttendanceLeavesService {
       employee.hiredAt,
       startsAt,
       weeklyMinutesAt(await loadOneEmployeeHours(tx, employee), startsAt),
+      policy.statutoryKind === 'marriage'
+        ? marriageLeaveDays(endsAt)
+        : undefined,
     );
     const caseMinutes = calendarLeaveMinutes(startsAt, endsAt);
     const openEnded = isOpenEndedCalendarLeave(policy.statutoryKind);
@@ -508,7 +517,7 @@ export class AttendanceLeavesService {
     if (
       policy.statutoryKind === 'marriage' &&
       (startsAt.getTime() < eventDate.getTime() - 10 * DAY_MS ||
-        endsAt > anniversary(eventDate, dto.extensionAgreed ? 6 : 3))
+        endsAt > anniversary(eventDate, dto.extensionAgreed ? 12 : 3))
     )
       throw badRequestError('invalidLeaveCase');
     const [existing] = reference
@@ -646,6 +655,21 @@ export class AttendanceLeavesService {
         (total, request) => total + (request.leaveMinutes ?? 0),
         0,
       );
+      const usedBeforeExtension = requests.reduce(
+        (total, request) =>
+          request.endsAt <= MARRIAGE_LEAVE_EXTENDED_FROM
+            ? total + (request.leaveMinutes ?? 0)
+            : total,
+        0,
+      );
+      if (
+        policy.statutoryKind === 'marriage' &&
+        usedBeforeExtension >= current.grantedMinutes
+      )
+        values.grantedMinutes = Math.min(
+          values.grantedMinutes,
+          current.grantedMinutes,
+        );
       if (usedMinutes > values.grantedMinutes)
         throw conflictError('insufficientLeaveBalance');
       if (
@@ -655,22 +679,37 @@ export class AttendanceLeavesService {
         )
       )
         throw conflictError('leaveCaseIntervalConflict');
-      for (const [from, to] of [
-        [current.startsAt, current.endsAt],
-        [values.startsAt, values.endsAt],
-      ])
-        await assertPayrollUnlocked(
-          tx,
-          actor.organizationId,
-          current.employeeId,
-          from,
-          to,
-        );
+      // 婚假的薪資讀已核准的申請，不讀案件；鎖住的話，已發薪的月份會讓補到 14 日的額度存不進去
+      const changesPay =
+        policy.statutoryKind !== 'marriage' ||
+        values.paidPercent !== current.paidPercent;
+      if (changesPay)
+        for (const [from, to] of [
+          [current.startsAt, current.endsAt],
+          [values.startsAt, values.endsAt],
+        ])
+          await assertPayrollUnlocked(
+            tx,
+            actor.organizationId,
+            current.employeeId,
+            from,
+            to,
+          );
       const [row] = await tx
         .update(attendanceLeaveCase)
         .set(values)
         .where(eq(attendanceLeaveCase.id, id))
         .returning();
+      if (requests.length)
+        await tx
+          .update(attendanceRequest)
+          .set({ paidPercent: row.paidPercent })
+          .where(
+            inArray(
+              attendanceRequest.id,
+              requests.map((request) => request.id),
+            ),
+          );
       if (policy.statutoryKind === 'parental') {
         const cases = await tx
           .select()
@@ -842,7 +881,7 @@ export class AttendanceLeavesService {
 
   async saveLeaveType(
     actor: AttendanceActor,
-    dto: SaveAttendanceLeaveTypeDto,
+    dto: SaveAttendanceLeaveTypeDto | UpdateAttendanceLeaveTypeDto,
     id?: string,
     restored?: RestoredRecord,
   ) {
@@ -861,24 +900,27 @@ export class AttendanceLeavesService {
         : [];
       if (id && !current) throw notFoundError();
       const statutoryKind = current?.statutoryKind ?? 'custom';
-      if (statutoryKind === 'custom' && dto.paidPercent == null)
+      const paidPercent =
+        dto.paidPercent === undefined ? current?.paidPercent : dto.paidPercent;
+      if (statutoryKind === 'custom' && paidPercent == null)
         throw badRequestError('leavePolicyRulesRequired');
       const values =
         statutoryKind === 'custom'
           ? {
-              name: dto.name,
-              paidPercent: dto.paidPercent ?? null,
-              requiresBalance: dto.requiresBalance ?? true,
-              enabled: dto.enabled,
+              name: dto.name ?? current.name,
+              paidPercent: paidPercent ?? null,
+              requiresBalance:
+                dto.requiresBalance ?? current?.requiresBalance ?? true,
+              enabled: dto.enabled ?? current.enabled,
             }
           : {
               // 法定假別的名稱來自法規，不能被表單改掉
               name: STATUTORY_LEAVE_NAMES[statutoryKind],
               // 與法定比例相同不算優於法令，存 null 才不會被標成優於法規
               paidPercent:
-                dto.paidPercent === statutoryPaidPercent(statutoryKind)
+                paidPercent === statutoryPaidPercent(statutoryKind)
                   ? null
-                  : (dto.paidPercent ?? null),
+                  : (paidPercent ?? null),
               requiresBalance: null,
               enabled: true,
             };
@@ -1137,6 +1179,7 @@ export class AttendanceLeavesService {
           hours: hoursOf.get(employee.id),
           deferrals,
         };
+        const own = [];
         for (const policy of statutoryPolicies) {
           const balance = await statutoryBalance(
             tx,
@@ -1145,8 +1188,20 @@ export class AttendanceLeavesService {
             at,
             preloaded,
           );
-          if (balance) statutory.push(balance);
+          if (balance) own.push({ balance, kind: policy.statutoryKind });
         }
+        const personal = own.find(({ kind }) => kind === 'personal');
+        for (const { balance, kind } of own)
+          statutory.push({
+            ...balance,
+            // 家庭照顧假併入事假計算，核准時兩者的額度都要夠
+            remainingMinutes: Math.min(
+              remainingMinutesOf(balance),
+              kind === 'familyCare' && personal
+                ? remainingMinutesOf(personal.balance)
+                : Infinity,
+            ),
+          });
       }
       const named = (balance: { employeeId: string; leaveTypeId: string }) => ({
         employeeName:
@@ -1166,6 +1221,7 @@ export class AttendanceLeavesService {
         ...balances.map((balance) => ({
           ...balance,
           ...named(balance),
+          remainingMinutes: remainingMinutesOf(balance),
           statutory: false,
           startsAt: null as Date | null,
           endsAt: null as Date | null,
@@ -1182,15 +1238,7 @@ export class AttendanceLeavesService {
   ) {
     return this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const [employee] = await tx
-        .select()
-        .from(attendanceEmployee)
-        .where(
-          and(
-            eq(attendanceEmployee.id, dto.employeeId),
-            eq(attendanceEmployee.organizationId, actor.organizationId),
-          ),
-        );
+      const employee = await findEmployeeById(actor, tx, dto.employeeId);
       const [policy] = await tx
         .select()
         .from(attendanceLeaveType)
@@ -1502,15 +1550,7 @@ export class AttendanceLeavesService {
   ) {
     return (restored?.tx ?? this.db).transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const [employee] = await tx
-        .select()
-        .from(attendanceEmployee)
-        .where(
-          and(
-            eq(attendanceEmployee.id, dto.employeeId),
-            eq(attendanceEmployee.organizationId, actor.organizationId),
-          ),
-        );
+      const employee = await findEmployeeById(actor, tx, dto.employeeId);
       if (!employee) throw notFoundError();
       const periodStart = new Date(dto.periodStart);
       const period = annualLeaveLedger(
@@ -1814,15 +1854,7 @@ export class AttendanceLeavesService {
   ) {
     return (restored?.tx ?? this.db).transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const [employee] = await tx
-        .select()
-        .from(attendanceEmployee)
-        .where(
-          and(
-            eq(attendanceEmployee.id, dto.employeeId),
-            eq(attendanceEmployee.organizationId, actor.organizationId),
-          ),
-        );
+      const employee = await findEmployeeById(actor, tx, dto.employeeId);
       const [shift] = await tx
         .select()
         .from(attendanceShift)
@@ -1845,11 +1877,20 @@ export class AttendanceLeavesService {
         shift.dayKind !== 'workday'
       )
         throw badRequestError('holidaySubstituteInvalid');
+      await assertNoAnnualLeaveOnDates(tx, employee.id, [
+        platformDateString(shift.startsAt),
+      ]);
       await assertPayrollUnlocked(
         tx,
         actor.organizationId,
         employee.id,
         shift.startsAt,
+      );
+      await this.deleteCancelledHolidaySubstitute(
+        tx,
+        actor,
+        employee.id,
+        dto.holidayDate,
       );
       const [row] = await tx
         .insert(attendanceHolidaySubstitute)
@@ -1887,6 +1928,41 @@ export class AttendanceLeavesService {
       );
       await restored?.finalize(tx);
       return { id: row.id };
+    });
+  }
+
+  private async deleteCancelledHolidaySubstitute(
+    tx: Transaction,
+    actor: AttendanceActor,
+    employeeId: string,
+    holidayDate: string,
+  ) {
+    const [substitute] = await tx
+      .select({
+        id: attendanceHolidaySubstitute.id,
+        shiftId: attendanceHolidaySubstitute.shiftId,
+      })
+      .from(attendanceHolidaySubstitute)
+      .innerJoin(
+        attendanceShift,
+        eq(attendanceShift.id, attendanceHolidaySubstitute.shiftId),
+      )
+      .where(
+        and(
+          eq(attendanceHolidaySubstitute.employeeId, employeeId),
+          eq(attendanceHolidaySubstitute.holidayDate, holidayDate),
+          eq(attendanceShift.status, 'cancelled'),
+        ),
+      );
+    if (!substitute) return;
+    await startDeletedRecordBatch(tx);
+    await tx
+      .delete(attendanceHolidaySubstitute)
+      .where(eq(attendanceHolidaySubstitute.id, substitute.id));
+    await writeAudit(tx, actor, 'holidaySubstitute.delete', substitute.id, {
+      employeeId,
+      holidayDate,
+      shiftId: substitute.shiftId,
     });
   }
 

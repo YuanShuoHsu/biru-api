@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseEnumPipe,
   Patch,
@@ -12,15 +13,15 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import {
-  ApiCreatedResponse,
   ApiHeader,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiProduces,
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { hours, minutes, Throttle } from '@nestjs/throttler';
+import { minutes, Throttle } from '@nestjs/throttler';
 import {
   AllowAnonymous,
   Session,
@@ -29,15 +30,23 @@ import {
 import type { Request, Response } from 'express';
 
 import { I18nLang } from 'nestjs-i18n';
+import type { Auth } from '../auth/index.js';
+import { canSignAsUser } from '../auth/login-method.js';
+import { clientIp } from '../common/trusted-proxy.js';
 import {
-  ANONYMOUS_THROTTLER,
-  HOURLY_THROTTLER,
+  IN_STORE_ORDER_THROTTLE,
+  IN_STORE_READ_THROTTLE,
 } from '../common/constants/throttle.js';
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator.js';
 import { toLanguage } from '../common/utils/language.js';
 import { orderStatusEnum, type OrderStatus } from '../db/schema/orders.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
+import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
+import {
+  type PairedTablet,
+  TabletsService,
+} from '../tablets/tablets.service.js';
 
 import { AdminOrderBoardColumnDto } from './dto/admin-order-board-response.dto.js';
 import {
@@ -53,6 +62,7 @@ import {
   ExpectedPointsDto,
   ExpectedPointsResponseDto,
 } from './dto/expected-points.dto.js';
+import { OrderQuoteDto, OrderQuoteResponseDto } from './dto/order-quote.dto.js';
 import {
   KitchenOrderResponseDto,
   KitchenOrdersQueryDto,
@@ -62,6 +72,10 @@ import {
   OrderExportQueryDto,
   OrderPaginationQueryDto,
 } from './dto/order-pagination-query.dto.js';
+import {
+  PaymentAvailabilityQueryDto,
+  PaymentAvailabilityResponseDto,
+} from './dto/payment-availability.dto.js';
 import { PrepEstimateQueryDto } from './dto/prep-estimate-query.dto.js';
 import {
   PrepEstimateResponseDto,
@@ -69,18 +83,18 @@ import {
 } from './dto/prep-estimate-response.dto.js';
 import {
   CreateOrderResponseDto,
-  OrderItemResponseDto,
   OrderReceiptResponseDto,
   OrderResponseDto,
 } from './dto/order-response.dto.js';
 import { orderAccessToken } from './order-access-token.js';
 import { OrderCsvService } from './order-csv.service.js';
+import { OrderDetailPrintService } from './order-detail-print.service.js';
 import {
   ORDER_QR_SESSION_COOKIE,
   setOrderQrSessionCookie,
 } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
-import { OrdersService } from './orders.service.js';
+import { OrdersService, toOrderViewer } from './orders.service.js';
 import { PrepEstimateService } from './prep-estimate.service.js';
 
 @AllowAnonymous()
@@ -89,16 +103,15 @@ import { PrepEstimateService } from './prep-estimate.service.js';
 export class OrdersController {
   constructor(
     private readonly orderCsvService: OrderCsvService,
+    private readonly orderDetailPrintService: OrderDetailPrintService,
     private readonly orderQrService: OrderQrService,
     private readonly ordersService: OrdersService,
     private readonly prepEstimateService: PrepEstimateService,
+    private readonly tabletsService: TabletsService,
   ) {}
 
   @Post()
-  @Throttle({
-    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
-    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
-  })
+  @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiHeader({
     description: '同一次結帳重試請帶同一把鍵，重送會回傳既有訂單',
     name: 'Idempotency-Key',
@@ -110,21 +123,24 @@ export class OrdersController {
     @Body() dto: CreateOrderDto,
     @IdempotencyKey() idempotencyKey: string | null,
     @I18nLang() lang: string,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<CreateOrderResponseDto> {
     const qrSessionValue = req.cookies?.[ORDER_QR_SESSION_COOKIE] as
       string | undefined;
 
+    const tablet = await this.findTablet(req);
     const created = await this.ordersService.createOrder(
       organizationSlug,
       dto,
-      session?.user.id || null,
+      tablet ? null : session?.user.id || null,
       toLanguage(lang),
       idempotencyKey,
       qrSessionValue,
       req.cookies as Record<string, unknown> | undefined,
+      tablet,
+      canSignAsUser(session) ? { ipAddress: clientIp(req) ?? null } : null,
     );
 
     const renewed = await this.orderQrService.renewSession(
@@ -139,15 +155,35 @@ export class OrdersController {
 
   @Post('expected-points')
   @ApiOperation({ summary: '預估這張單登入會員可得的點數' })
-  estimatePoints(
+  async estimatePoints(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: ExpectedPointsDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
+    @Req() req: Request,
   ): Promise<ExpectedPointsResponseDto> {
     return this.ordersService.estimatePoints(
       organizationSlug,
       dto,
-      session?.user.id || null,
+      (await this.findTablet(req)) ? null : session?.user.id || null,
+    );
+  }
+
+  @Post('quote')
+  @Throttle({ default: { limit: 300, ttl: minutes(1) } })
+  @ApiOperation({ summary: '計算購物車金額，不建立訂單' })
+  async quote(
+    @Param('organizationSlug') organizationSlug: string,
+    @Body() dto: OrderQuoteDto,
+    @Session() session: UserSession<Auth> | null,
+    @Req() req: Request,
+  ): Promise<OrderQuoteResponseDto> {
+    const tablet = await this.findTablet(req);
+    return this.ordersService.quote(
+      organizationSlug,
+      dto,
+      tablet ? null : session?.user.id || null,
+      tablet,
+      canSignAsUser(session),
     );
   }
 
@@ -185,6 +221,7 @@ export class OrdersController {
   }
 
   @Get('board')
+  @Throttle(IN_STORE_READ_THROTTLE)
   @ApiOperation({ summary: '查詢顧客端取餐號碼牌（公開）' })
   findBoard(
     @Param('organizationSlug') organizationSlug: string,
@@ -193,6 +230,7 @@ export class OrdersController {
   }
 
   @Get('board/admin')
+  @Throttle(IN_STORE_READ_THROTTLE)
   @Roles({ order: ['read'] }, 'organizationSlug')
   @ApiOperation({ summary: '查詢後台訂單看板' })
   findAdminBoard(
@@ -202,6 +240,7 @@ export class OrdersController {
   }
 
   @Get('kitchen')
+  @Throttle(IN_STORE_READ_THROTTLE)
   @Roles({ order: ['read'] }, 'organizationSlug')
   @ApiOperation({
     summary: '查詢廚房顯示的已開始製作訂單（依開始製作時間排序）',
@@ -215,12 +254,29 @@ export class OrdersController {
   }
 
   @Get('prep-estimate')
+  @Throttle(IN_STORE_READ_THROTTLE)
   @ApiOperation({ summary: '查詢目前出餐約需幾分鐘（公開）' })
   findPrepEstimate(
     @Param('organizationSlug') organizationSlug: string,
     @Query() { leadMinutes }: PrepEstimateQueryDto,
   ): Promise<PrepEstimateResponseDto> {
     return this.prepEstimateService.findBySlug(organizationSlug, leadMinutes);
+  }
+
+  @Get('payment-methods')
+  @ApiOperation({
+    summary: '查詢各付款方式在這個裝置與點餐方式能否使用（公開）',
+  })
+  @ApiOkResponse({ type: [PaymentAvailabilityResponseDto] })
+  async findPaymentMethods(
+    @Param('organizationSlug') organizationSlug: string,
+    @Query() { mode }: PaymentAvailabilityQueryDto,
+    @Req() req: Request,
+  ): Promise<PaymentAvailabilityResponseDto[]> {
+    return this.ordersService.findPaymentMethods(organizationSlug, {
+      isTablet: !!(await this.findTablet(req)),
+      mode,
+    });
   }
 
   @Get('prep-times')
@@ -233,18 +289,19 @@ export class OrdersController {
   }
 
   @Get(':orderId')
+  @Throttle(IN_STORE_READ_THROTTLE)
   @ApiOperation({ summary: '查詢訂單' })
   @ApiQuery({ name: 'accessToken', required: false, type: String })
   findOne(
     @Param('organizationSlug') organizationSlug: string,
     @Param('orderId') orderId: string,
     @Query('accessToken') accessToken: string | undefined,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession<Auth> | null,
   ): Promise<OrderReceiptResponseDto> {
     return this.ordersService.getOrder(
       organizationSlug,
       orderId,
-      session?.user ?? null,
+      toOrderViewer(session),
       accessToken || null,
     );
   }
@@ -265,27 +322,18 @@ export class OrdersController {
     );
   }
 
-  @Post(':orderId/items/:orderItemId/cup-received')
+  @Post(':orderId/detail/print')
+  @HttpCode(204)
   @Roles({ order: ['update'] }, 'organizationSlug')
-  @Audit({
-    resource: 'order',
-    idSource: { param: 'orderItemId' },
-    via: { table: 'orderItem', ownerColumn: 'orderId' },
-  })
+  @ApiNoContentResponse()
   @ApiOperation({
-    summary: '收到客人的自備杯（訂單製作中才可）',
+    summary: '列印給客人的消費明細（送到發票印表機；付款後的訂單才可）',
   })
-  @ApiCreatedResponse({ type: OrderItemResponseDto })
-  receiveItemCup(
+  printDetail(
     @Param('organizationSlug') organizationSlug: string,
     @Param('orderId') orderId: string,
-    @Param('orderItemId') orderItemId: string,
-  ): Promise<OrderItemResponseDto> {
-    return this.ordersService.receiveOrderItemCup(
-      organizationSlug,
-      orderId,
-      orderItemId,
-    );
+  ): Promise<void> {
+    return this.orderDetailPrintService.enqueue(organizationSlug, orderId);
   }
 
   @Patch('transitions/:toStatus')
@@ -311,6 +359,12 @@ export class OrdersController {
       organizationSlug,
       dto.orderIds,
       toStatus,
+    );
+  }
+
+  private findTablet(req: Request): Promise<PairedTablet | null> {
+    return this.tabletsService.findByCredential(
+      req.cookies?.[TABLET_DEVICE_COOKIE],
     );
   }
 }

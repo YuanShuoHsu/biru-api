@@ -53,6 +53,21 @@ export const ATTENDANCE_WORK_PERMIT_STATUSES = [
 export type AttendanceWorkPermitStatus =
   (typeof ATTENDANCE_WORK_PERMIT_STATUSES)[number];
 
+export const FOOD_HYGIENE_STATUSES = ['valid', 'expiring', 'invalid'] as const;
+
+export type FoodHygieneStatus = (typeof FOOD_HYGIENE_STATUSES)[number];
+
+export interface HygieneTrainingMissedYear {
+  from: string;
+  to: string;
+  minutes: number;
+}
+
+export const HYGIENE_TRAINING_CATEGORIES = ['newHire', 'annual'] as const;
+
+export type HygieneTrainingCategory =
+  (typeof HYGIENE_TRAINING_CATEGORIES)[number];
+
 export const ATTENDANCE_EMPLOYMENT_TYPES = ['fullTime', 'partTime'] as const;
 
 export type AttendanceEmploymentType =
@@ -135,10 +150,16 @@ export const attendanceAction = pgEnum(
   'attendance_action',
   ATTENDANCE_EVENT_ACTIONS,
 );
+// 換班、讓出班次、認領空班：只改由誰上班，不影響工時或薪資的計算
+export const SHIFT_CHANGE_KINDS = ['swap', 'release', 'claim'] as const;
+
+export type ShiftChangeKind = (typeof SHIFT_CHANGE_KINDS)[number];
+
 export const attendanceRequestKind = pgEnum('attendance_request_kind', [
   'correction',
   'leave',
   'overtime',
+  ...SHIFT_CHANGE_KINDS,
 ]);
 export const attendanceRequestStatus = pgEnum('attendance_request_status', [
   'pending',
@@ -147,7 +168,17 @@ export const attendanceRequestStatus = pgEnum('attendance_request_status', [
   'withdrawn',
   'cancellationPending',
   'cancelled',
+  'counterpartPending',
 ]);
+
+export const OVERTIME_REVOCATION_STATUSES = [
+  'pending',
+  'approved',
+  'rejected',
+] as const;
+
+export type OvertimeRevocationStatus =
+  (typeof OVERTIME_REVOCATION_STATUSES)[number];
 
 export const attendanceEmployee = pgTable(
   'attendance_employee',
@@ -199,6 +230,11 @@ export const attendanceEmployee = pgTable(
     terminationNoticedAt: timestamp('termination_noticed_at', {
       withTimezone: true,
     }),
+    // 同意以電子方式簽署就食名單的時間；員工可隨時撤回
+    // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=J0080037&flno=5
+    mealSignatureAgreedAt: timestamp('meal_signature_agreed_at', {
+      withTimezone: true,
+    }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -217,7 +253,7 @@ export const attendanceEmployee = pgTable(
       sql`(${t.terminationReason} IS NULL OR ${t.terminatedAt} IS NOT NULL) AND (${t.terminationNoticedAt} IS NULL OR ${t.terminatedAt} IS NOT NULL AND ${t.terminationNoticedAt} <= ${t.terminatedAt})`,
     ),
   ],
-);
+).enableRLS();
 
 export const statutoryHoliday = pgTable('statutory_holiday', {
   date: text('date').primaryKey(),
@@ -225,7 +261,7 @@ export const statutoryHoliday = pgTable('statutory_holiday', {
   fetchedAt: timestamp('fetched_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}).enableRLS();
 
 export const attendanceSettings = pgTable(
   'attendance_settings',
@@ -262,7 +298,7 @@ export const attendanceSettings = pgTable(
       sql`${t.payday} IS NULL OR ${t.payday} BETWEEN 1 AND 31`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceShiftType = pgTable(
   'attendance_shift_type',
@@ -285,7 +321,7 @@ export const attendanceShiftType = pgTable(
       sql`${t.startTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.endTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.startTime} <> ${t.endTime}`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceShift = pgTable(
   'attendance_shift',
@@ -323,7 +359,75 @@ export const attendanceShift = pgTable(
     index('attendance_shift_ends_at_idx').on(t.endsAt),
     check('attendance_shift_interval', sql`${t.endsAt} > ${t.startsAt}`),
   ],
-);
+).enableRLS();
+
+// employee_id 為 null 表示這個時段還缺人（#735 自動排班補不滿時寫入）
+export const attendanceShiftDraft = pgTable(
+  'attendance_shift_draft',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    employeeId: text('employee_id').references(() => attendanceEmployee.id, {
+      onDelete: 'cascade',
+    }),
+    teamId: text('team_id').references(() => team.id, { onDelete: 'set null' }),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    dayKind: text('day_kind').$type<AttendanceScheduledDayKind>(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('attendance_shift_draft_org_start_idx').on(
+      t.organizationId,
+      t.startsAt,
+    ),
+    index('attendance_shift_draft_employee_idx').on(t.employeeId),
+    check('attendance_shift_draft_interval', sql`${t.endsAt} > ${t.startsAt}`),
+  ],
+).enableRLS();
+
+export const OPEN_SHIFT_STATUSES = ['open', 'filled', 'closed'] as const;
+
+export type OpenShiftStatus = (typeof OPEN_SHIFT_STATUSES)[number];
+
+// 可認領的空班。shift_id 為 null 是發布時缺人的時段；有值是員工讓出的班，
+// 有人認領並核准前，那個班仍由原本的員工負責（#735）
+export const attendanceOpenShift = pgTable(
+  'attendance_open_shift',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    shiftId: text('shift_id').references(() => attendanceShift.id),
+    teamId: text('team_id').references(() => team.id, { onDelete: 'set null' }),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    dayKind: text('day_kind').$type<AttendanceScheduledDayKind>(),
+    status: text('status').$type<OpenShiftStatus>().notNull().default('open'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('attendance_open_shift_org_start_idx').on(
+      t.organizationId,
+      t.startsAt,
+    ),
+    uniqueIndex('attendance_open_shift_shift_uidx')
+      .on(t.shiftId)
+      .where(sql`${t.status} = 'open'`),
+    check('attendance_open_shift_interval', sql`${t.endsAt} > ${t.startsAt}`),
+    check(
+      'attendance_open_shift_status',
+      sql`${t.status} IN ('open', 'filled', 'closed')`,
+    ),
+  ],
+).enableRLS();
 
 export const attendanceEvent = pgTable(
   'attendance_event',
@@ -359,7 +463,7 @@ export const attendanceEvent = pgTable(
     index('attendance_event_shift_idx').on(t.shiftId, t.occurredAt),
     index('attendance_event_employee_idx').on(t.employeeId, t.occurredAt),
   ],
-);
+).enableRLS();
 
 export interface CorrectedEvent {
   action: AttendanceEventAction;
@@ -399,6 +503,24 @@ export const attendanceRequest = pgTable(
     reviewedBy: text('reviewed_by'),
     reviewReason: text('review_reason'),
     emergency: jsonb('emergency').$type<EmergencyWork>(),
+    revocationStatus:
+      text('revocation_status').$type<OvertimeRevocationStatus>(),
+    revocationReason: text('revocation_reason'),
+    revocationRequestedBy: text('revocation_requested_by'),
+    counterpartEmployeeId: text('counterpart_employee_id').references(
+      () => attendanceEmployee.id,
+    ),
+    counterpartShiftId: text('counterpart_shift_id').references(
+      () => attendanceShift.id,
+    ),
+    counterpartStartsAt: timestamp('counterpart_starts_at', {
+      withTimezone: true,
+    }),
+    counterpartEndsAt: timestamp('counterpart_ends_at', { withTimezone: true }),
+    counterpartAgreedAt: timestamp('counterpart_agreed_at', {
+      withTimezone: true,
+    }),
+    openShiftId: text('open_shift_id').references(() => attendanceOpenShift.id),
     reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -409,9 +531,20 @@ export const attendanceRequest = pgTable(
     index('attendance_request_employee_start_idx').on(t.employeeId, t.startsAt),
     index('attendance_request_shift_idx').on(t.shiftId, t.reviewedAt),
     index('attendance_request_leave_case_idx').on(t.leaveCaseId),
+    index('attendance_request_counterpart_idx').on(t.counterpartEmployeeId),
+    index('attendance_request_counterpart_shift_idx').on(t.counterpartShiftId),
+    index('attendance_request_open_shift_idx').on(t.openShiftId),
     check('attendance_request_interval', sql`${t.endsAt} > ${t.startsAt}`),
+    check(
+      'attendance_request_revocation',
+      sql`${t.revocationStatus} IS NULL AND ${t.revocationReason} IS NULL AND ${t.revocationRequestedBy} IS NULL OR ${t.kind} = 'overtime' AND ${t.revocationStatus} IS NOT NULL AND ${t.revocationStatus} IN ('pending', 'approved', 'rejected') AND ${t.revocationReason} IS NOT NULL AND ${t.revocationRequestedBy} IS NOT NULL`,
+    ),
+    check(
+      'attendance_request_counterpart',
+      sql`num_nonnulls(${t.counterpartEmployeeId}, ${t.counterpartShiftId}, ${t.counterpartStartsAt}, ${t.counterpartEndsAt}) IN (0, 4)`,
+    ),
   ],
-);
+).enableRLS();
 
 export const attendanceAudit = pgTable(
   'attendance_audit',
@@ -439,7 +572,7 @@ export const attendanceAudit = pgTable(
     index('attendance_audit_created_idx').on(t.createdAt),
     index('attendance_audit_actor_idx').on(t.actorId),
   ],
-);
+).enableRLS();
 
 export const attendanceLeaveType = pgTable(
   'attendance_leave_type',
@@ -469,7 +602,7 @@ export const attendanceLeaveType = pgTable(
       sql`(${t.statutoryKind} = 'custom') = (${t.paidPercent} IS NOT NULL AND ${t.requiresBalance} IS NOT NULL)`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceLeaveBalance = pgTable(
   'attendance_leave_balance',
@@ -499,7 +632,7 @@ export const attendanceLeaveBalance = pgTable(
       sql`${t.usedMinutes} >= 0 AND ${t.grantedMinutes} >= ${t.usedMinutes}`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceAnnualLeaveDeferral = pgTable(
   'attendance_annual_leave_deferral',
@@ -524,7 +657,7 @@ export const attendanceAnnualLeaveDeferral = pgTable(
       t.periodStart,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceAnnualLeaveNotice = pgTable(
   'attendance_annual_leave_notice',
@@ -549,7 +682,7 @@ export const attendanceAnnualLeaveNotice = pgTable(
       t.periodStart,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceHolidaySubstitute = pgTable(
   'attendance_holiday_substitute',
@@ -577,7 +710,7 @@ export const attendanceHolidaySubstitute = pgTable(
       t.holidayDate,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceLeaveCase = pgTable(
   'attendance_leave_case',
@@ -622,7 +755,7 @@ export const attendanceLeaveCase = pgTable(
       sql`${t.grantedMinutes} > 0 AND ${t.paidPercent} BETWEEN 0 AND 100`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceParentalChild = pgTable(
   'attendance_parental_child',
@@ -648,7 +781,7 @@ export const attendanceParentalChild = pgTable(
       t.reference,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceParentalReturn = pgTable(
   'attendance_parental_return',
@@ -699,7 +832,7 @@ export const attendanceParentalReturn = pgTable(
       sql`${t.status} IN ('pending', 'approved', 'rejected', 'withdrawn')`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceAvailability = pgTable(
   'attendance_availability',
@@ -726,7 +859,7 @@ export const attendanceAvailability = pgTable(
       sql`${t.weekday} BETWEEN 0 AND 6 AND ${t.startTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.endTime} ~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$' AND ${t.endTime} > ${t.startTime}`,
     ),
   ],
-);
+).enableRLS();
 
 export const attendanceAvailabilityException = pgTable(
   'attendance_availability_exception',
@@ -756,4 +889,75 @@ export const attendanceAvailabilityException = pgTable(
       sql`${t.date} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND (${t.startTime} IS NULL AND ${t.endTime} IS NULL OR ${t.startTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.endTime} ~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$' AND ${t.endTime} > ${t.startTime})`,
     ),
   ],
-);
+).enableRLS();
+
+// 健康檢查是特種個資（個資法 §6）：只記醫療機構檢查合格的日期，不記項目、結果與報告
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=6
+export const attendanceHealthCheck = pgTable(
+  'attendance_health_check',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    employeeId: text('employee_id')
+      .notNull()
+      .references(() => attendanceEmployee.id, { onDelete: 'restrict' }),
+    checkedOn: text('checked_on').notNull(),
+    voidedAt: timestamp('voided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('attendance_health_check_employee_uidx')
+      .on(t.employeeId, t.checkedOn)
+      .where(sql`${t.voidedAt} IS NULL`),
+    index('attendance_health_check_org_idx').on(t.organizationId),
+    check(
+      'attendance_health_check_date',
+      sql`${t.checkedOn} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`,
+    ),
+  ],
+).enableRLS();
+
+export const attendanceHygieneTraining = pgTable(
+  'attendance_hygiene_training',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    employeeId: text('employee_id')
+      .notNull()
+      .references(() => attendanceEmployee.id, { onDelete: 'restrict' }),
+    trainedOn: text('trained_on').notNull(),
+    minutes: integer('minutes').notNull(),
+    category: text('category').$type<HygieneTrainingCategory>().notNull(),
+    course: text('course').notNull(),
+    provider: text('provider').notNull(),
+    voidedAt: timestamp('voided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('attendance_hygiene_training_employee_idx').on(
+      t.employeeId,
+      t.trainedOn,
+    ),
+    index('attendance_hygiene_training_org_idx').on(t.organizationId),
+    check(
+      'attendance_hygiene_training_date',
+      sql`${t.trainedOn} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`,
+    ),
+    check(
+      'attendance_hygiene_training_minutes',
+      sql`${t.minutes} > 0 AND ${t.minutes} % 30 = 0`,
+    ),
+    check(
+      'attendance_hygiene_training_category',
+      sql`${t.category} IN ('newHire', 'annual')`,
+    ),
+  ],
+).enableRLS();

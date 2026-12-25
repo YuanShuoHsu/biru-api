@@ -1,23 +1,36 @@
-import { ApiProperty, PickType } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 
+import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import {
   cupSealEnum,
   cupSizeEnum,
   servingTemperatureEnum,
+  spiceLevelEnum,
   type CupSeal,
   type CupSize,
+  type LocalizedText,
   type ServingTemperature,
+  type SpiceLevel,
 } from '../../db/schema/enums.js';
-import { ModifierResponseDto } from '../../menus/dto/modifier-response.dto.js';
 
-export class CatalogModifierResponseDto extends PickType(ModifierResponseDto, [
-  'id',
-  'displayName',
-  'imageUrl',
-  'sortOrder',
-  'createdAt',
-  'updatedAt',
-]) {
+import { CatalogMediaResponseDto } from './catalog-media.dto.js';
+
+export class CatalogModifierResponseDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty({ type: LocalizedTextDto })
+  displayName: LocalizedText;
+
+  @ApiProperty({ type: String, nullable: true })
+  imageUrl: string | null;
+
+  @ApiProperty({
+    description: '封面之後的圖片，依排列順序',
+    type: [CatalogMediaResponseDto],
+  })
+  media: CatalogMediaResponseDto[];
+
   @ApiProperty()
   catalogModifierGroupId: string;
 
@@ -49,6 +62,14 @@ export class CatalogModifierResponseDto extends PickType(ModifierResponseDto, [
   cupSeal: CupSeal | null;
 
   @ApiProperty({
+    description: '這個選項代表的辣度；不是辣度選項時為 null',
+    enum: spiceLevelEnum.enumValues,
+    enumName: 'SpiceLevel',
+    nullable: true,
+  })
+  spiceLevel: SpiceLevel | null;
+
+  @ApiProperty({
     description: '只在品項選了這些供應溫度時可選；null 代表不限',
     enum: servingTemperatureEnum.enumValues,
     enumName: 'ServingTemperature',
@@ -69,6 +90,15 @@ export class CatalogModifierResponseDto extends PickType(ModifierResponseDto, [
     type: [String],
   })
   excludesModifierIds: string[];
+
+  @ApiProperty()
+  sortOrder: number;
+
+  @ApiProperty()
+  createdAt: Date;
+
+  @ApiProperty()
+  updatedAt: Date;
 }
 
 export class CatalogModifierListResponseDto {

@@ -2,25 +2,18 @@ import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { eq } from 'drizzle-orm';
 
-import type {
-  ImportResultDto,
-  ImportRowResultDto,
-} from '../common/dto/csv-import.dto.js';
-import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
-import { diffAuditRows } from '../common/utils/audit-diff.js';
+import type { ImportResultDto } from '../common/dto/csv-import.dto.js';
 import {
-  AUDIT_IGNORED_COLUMNS,
-  resolveAuditLabels,
-  resolveChangeLabels,
-} from '../common/utils/audit-resources.js';
-import {
+  csvBoolean,
+  csvInteger,
   importResult,
-  importRowError,
+  insertImportAudit,
+  planImportRows,
   validateCsvRows,
   type CsvRecord,
+  type ImportActor,
 } from '../common/utils/csv-import.js';
-import { auditLog } from '../db/schema/audit.js';
-import { supplier, type Supplier } from '../db/schema/inventory.js';
+import { supplier } from '../db/schema/inventory.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { toCsv } from '../reports/report-csv.service.js';
 
@@ -41,22 +34,9 @@ const toPlain = ({ leadDays, uniformInvoice, ...record }: CsvRecord) => ({
   ...Object.fromEntries(
     Object.entries(record).map(([key, value]) => [key, value || null]),
   ),
-  ...(leadDays !== undefined && {
-    leadDays: /^-?\d+$/.test(leadDays) ? Number(leadDays) : leadDays || null,
-  }),
-  ...(uniformInvoice && {
-    uniformInvoice: ['true', 'false'].includes(uniformInvoice.toLowerCase())
-      ? uniformInvoice.toLowerCase() === 'true'
-      : uniformInvoice,
-  }),
+  ...(leadDays !== undefined && { leadDays: csvInteger(leadDays) }),
+  ...(uniformInvoice && { uniformInvoice: csvBoolean(uniformInvoice) }),
 });
-
-type Actor = { id: string; name: string; email: string };
-
-type PlannedRow = ImportRowResultDto & {
-  data: CreateSupplierDto | null;
-  existing?: Supplier;
-};
 
 @Injectable()
 export class SupplierImportService {
@@ -84,7 +64,7 @@ export class SupplierImportService {
       dryRun?: boolean;
       canCreate: boolean;
       canUpdate: boolean;
-      actor: Actor;
+      actor: ImportActor;
     },
   ): Promise<ImportResultDto> {
     const [rows, suppliers] = await Promise.all([
@@ -95,44 +75,24 @@ export class SupplierImportService {
         .where(eq(supplier.organizationId, organizationId)),
     ]);
 
-    const seen = new Set<string>();
-    const planned = rows.map(({ row, data, errors }): PlannedRow => {
-      if (!data) return { row, action: 'error', errors, data };
-
-      const matches = suppliers.filter(({ name }) => name === data.name);
-      const duplicated = seen.has(data.name);
-      seen.add(data.name);
-      if (duplicated || matches.length > 1)
-        return {
-          row,
-          action: 'error',
-          errors: [
-            importRowError(
-              duplicated ? 'importNameDuplicated' : 'importNameAmbiguous',
-              'name',
-            ),
-          ],
-          data,
-        };
-
-      return {
-        row,
-        action: matches.length ? 'update' : 'create',
-        errors: [],
-        data,
-        existing: matches[0],
-      };
-    });
-
-    if (
-      (!options.canCreate &&
-        planned.some(({ action }) => action === 'create')) ||
-      (!options.canUpdate && planned.some(({ action }) => action === 'update'))
-    )
-      throw accessForbiddenError();
+    const planned = planImportRows(
+      rows,
+      suppliers,
+      {
+        column: 'name',
+        data: ({ name }) => name,
+        existing: ({ name }) => name,
+      },
+      options,
+    );
 
     const result = importResult(
-      planned.map(({ row, action, errors }) => ({ row, action, errors })),
+      planned.map(({ row, action, errors, name }) => ({
+        row,
+        action,
+        errors,
+        name,
+      })),
       options.dryRun,
     );
     if (options.dryRun) return result;
@@ -159,31 +119,14 @@ export class SupplierImportService {
               .returning();
         if (!after) throw notFoundError('supplierNotFound');
 
-        const changes = diffAuditRows(
+        await insertImportAudit(
+          tx,
+          { resource: 'supplier', id: after.id },
+          organizationId,
+          options.actor,
           existing,
           after,
-          AUDIT_IGNORED_COLUMNS.supplier,
         );
-        if (!Object.keys(changes).length) continue;
-
-        const [labels, [changeLabels]] = await Promise.all([
-          resolveAuditLabels(tx, 'supplier', new Map([[after.id, after]])),
-          resolveChangeLabels(tx, [{ scope: 'supplier', changes }]),
-        ]);
-
-        await tx.insert(auditLog).values({
-          id: randomUUID(),
-          actorId: options.actor.id,
-          actorName: options.actor.name,
-          actorEmail: options.actor.email,
-          organizationId,
-          resource: 'supplier',
-          resourceId: after.id,
-          ...labels.get(after.id),
-          action: existing ? 'update' : 'create',
-          changes,
-          changeLabels,
-        });
       }
     });
 

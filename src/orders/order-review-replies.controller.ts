@@ -62,13 +62,13 @@ export class OrderReviewRepliesController {
     @OrganizationId() organizationId: string,
     @Param('reviewId') reviewId: string,
     @Session() session: UserSession,
-    @Body() { reply }: ReplyOrderReviewDto,
+    @Body() dto: ReplyOrderReviewDto,
   ): Promise<StoreOrderReviewDto> {
     return this.orderReviewsService.reply(
       organizationId,
       reviewId,
       session.user.id,
-      reply,
+      dto,
     );
   }
 

@@ -9,14 +9,22 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
+import { diningTablesSql } from '../../test/dining-tables.js';
 import { createPGlite } from '../../test/pglite.js';
+import {
+  catalogItemComboChoice,
+  catalogItemComboGroup,
+} from '../db/schema/catalog.js';
 import * as schema from '../db/schema/index.js';
+import { menuItem } from '../db/schema/menus.js';
 import {
   sharedCart,
   sharedCartItem,
   sharedCartParticipant,
 } from '../db/schema/shared-carts.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { CreateOrderItemDto } from '../orders/dto/create-order.dto.js';
 import { OrderPricingService } from '../orders/order-pricing.service.js';
 import { issueOrderQrSession } from '../orders/order-qr-token.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
@@ -46,6 +54,7 @@ vi.mock('node:crypto', async (importOriginal) => {
 });
 
 const ORG = 'org';
+const QR_SECRET = 'qr-secret';
 const SLUG = 'biru';
 const AMY = {
   id: 'amy',
@@ -73,9 +82,9 @@ describe('SharedCartsService', () => {
   const eventEmitter = new EventEmitter2();
 
   const counterSession = () =>
-    issueOrderQrSession(ORG, null, 'counter', null).value;
+    issueOrderQrSession(ORG, QR_SECRET, 'counter', null).value;
   const tableSession = (table: number) =>
-    issueOrderQrSession(ORG, null, 'dineIn', table).value;
+    issueOrderQrSession(ORG, QR_SECRET, 'dineIn', table).value;
 
   const startPickup = (cookies?: Record<string, string>) =>
     service.create(
@@ -134,25 +143,36 @@ describe('SharedCartsService', () => {
       new OrderQrService(db as unknown as DrizzleDB),
       new OrderPricingService(db as unknown as DrizzleDB),
       eventEmitter,
+      new FakeImageStorageService(),
     );
     await client.query(
-      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, dine_in_table_count) values ($1, 'Biru', $2, now(), 'TW', '桃園市', '大園區', '中正東路一段', 10)`,
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', $2, now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
       [ORG, SLUG],
     );
+    await client.exec(diningTablesSql(ORG, 10));
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('elsewhere', 'Elsewhere', 'elsewhere', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}'), ('elsewhere-menu', 'elsewhere', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}'), ('cake', 'menu', '{"zh-TW":"蛋糕"}'), ('foreign', 'elsewhere-menu', '{"zh-TW":"別家"}');
+       insert into catalog_item (id, name) values
+         ('latte', '{"zh-TW":"拿鐵"}'),
+         ('cake', '{"zh-TW":"蛋糕"}'),
+         ('foreign', '{"zh-TW":"別家"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('latte', 'menu', 'latte'),
+         ('cake', 'menu', 'cake'),
+         ('foreign', 'elsewhere-menu', 'foreign');
        insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now()), ('cake-offer', 'cake', 80, now()), ('foreign-offer', 'foreign', 50, now());
-       insert into modifier_group (id, menu_id, display_name) values ('extras', 'menu', '{"zh-TW":"加料"}');
-       insert into modifier (id, modifier_group_id, display_name, price_adjustment) values ('extra-shot', 'extras', '{"zh-TW":"加濃縮"}', 15);
-       insert into menu_item_modifier_group (id, menu_item_id, modifier_group_id) values ('latte-extras', 'latte', 'extras');`,
+       insert into catalog_modifier_group (id, display_name) values ('extras', '{"zh-TW":"加料"}');
+       insert into catalog_modifier (id, catalog_modifier_group_id, display_name, price_adjustment) values ('extra-shot', 'extras', '{"zh-TW":"加濃縮"}', 15);
+       insert into modifier (id, menu_id, catalog_modifier_id, price_adjustment) values ('extra-shot', 'menu', 'extra-shot', 15);
+       insert into catalog_item_modifier_group (id, catalog_item_id, catalog_modifier_group_id) values ('latte-extras', 'latte', 'extras');`,
     );
   }, 120_000);
 
   beforeEach(async () => {
     await client.query(
-      `insert into "user" (id, name, first_name, email, lang, image) values ('amy', 'Amy', 'Amy', 'amy@example.com', 'zh-TW', 'https://example.com/amy.png') on conflict (id) do nothing`,
+      `insert into "user" (id, name, first_name, email, lang, image) values ('amy', 'Amy', 'Amy', 'amy@example.com', 'zh-TW', 'https://lh3.googleusercontent.com/a/amy') on conflict (id) do nothing`,
     );
     await client.query(
       `insert into session (id, expires_at, token, updated_at, user_id) values ('amy-session', now() + interval '1 day', 'amy-token', now(), 'amy') on conflict (id) do update set expires_at = excluded.expires_at`,
@@ -189,7 +209,7 @@ describe('SharedCartsService', () => {
         new Date(row.lastActivityAt.getTime() + SHARED_CART_TTL_MS),
       );
       expect(issued.name).toBe(sharedCartParticipantCookie(ORG));
-      expect(verifySharedCartParticipant(ORG, null, issued.value)).toBe(
+      expect(verifySharedCartParticipant(ORG, QR_SECRET, issued.value)).toBe(
         issued.deviceKey,
       );
     });
@@ -231,11 +251,52 @@ describe('SharedCartsService', () => {
         {
           avatar: 'member',
           id: expect.any(String),
-          image: 'https://example.com/amy.png',
+          image: 'https://lh3.googleusercontent.com/a/amy',
           isMe: true,
           nickname: 'Amy',
         },
       ]);
+    });
+
+    it('prices the cart with member-only promotions only for a member', async () => {
+      const quote = vi.spyOn(OrderPricingService.prototype, 'quoteOrderItems');
+
+      for (const member of [AMY, null])
+        await service.create(
+          SLUG,
+          { avatar: 'cat', mode: 'pickup', nickname: '小明' },
+          member,
+          undefined,
+          undefined,
+        );
+
+      expect(quote.mock.calls.map((args) => args.at(-1))).toEqual([
+        { isMember: true },
+        { isMember: false },
+      ]);
+    });
+
+    it('does not hand out an external member image url', async () => {
+      await client.exec(
+        `update "user" set image = 'https://example.com/amy.png' where id = 'amy'`,
+      );
+      try {
+        const { cart } = await service.create(
+          SLUG,
+          { mode: 'pickup' },
+          AMY,
+          undefined,
+          undefined,
+        );
+
+        expect(cart.participants).toEqual([
+          expect.objectContaining({ avatar: 'member', image: null }),
+        ]);
+      } finally {
+        await client.exec(
+          `update "user" set image = 'https://lh3.googleusercontent.com/a/amy' where id = 'amy'`,
+        );
+      }
     });
 
     it('cuts a member name by characters and drops control characters', async () => {
@@ -373,6 +434,10 @@ describe('SharedCartsService', () => {
       await client.query(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org-b', 'Biru B', 'biru-b', now(), 'TW', '桃園市', '大園區', '中正東路一段') on conflict do nothing`,
       );
+      await client.query(
+        `insert into organization_qr_secret (organization_id, secret) values ('org-b', $1) on conflict do nothing`,
+        [QR_SECRET],
+      );
       const here = await startPickup();
       vi.mocked(randomInt)
         .mockReturnValueOnce(Number(here.cart.code) as never)
@@ -395,6 +460,10 @@ describe('SharedCartsService', () => {
     it('rotates a code only against this store', async () => {
       await client.query(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org-b', 'Biru B', 'biru-b', now(), 'TW', '桃園市', '大園區', '中正東路一段') on conflict do nothing`,
+      );
+      await client.query(
+        `insert into organization_qr_secret (organization_id, secret) values ('org-b', $1) on conflict do nothing`,
+        [QR_SECRET],
       );
       const there = await service.create(
         'biru-b',
@@ -900,7 +969,7 @@ describe('SharedCartsService', () => {
       ).toEqual([expect.objectContaining({ nickname: '小華' })]);
     });
 
-    it('answers another mode or table exactly like an unknown code', async () => {
+    it('answers another mode exactly like an unknown code', async () => {
       const host = await service.create(
         SLUG,
         { mode: 'dineIn' },
@@ -934,14 +1003,32 @@ describe('SharedCartsService', () => {
         status: 404,
       });
       expect(await responseOf(host.cart.code!, 'pickup')).toEqual(unknown);
-      expect(
-        await responseOf(host.cart.code!, 'dineIn', tableSession(4)),
-      ).toEqual(unknown);
       expect(await db.select().from(sharedCartParticipant)).toHaveLength(1);
 
       expect(await responseOf(host.cart.code!, 'dineIn', tableSession(3))).toBe(
         'joined',
       );
+    });
+
+    it('lets a guest at another table ask to join a dine-in cart', async () => {
+      const host = await service.create(
+        SLUG,
+        { mode: 'dineIn' },
+        null,
+        tableSession(3),
+        undefined,
+      );
+      const join = (qrSession: string) =>
+        service.join(
+          SLUG,
+          { code: host.cart.code!, mode: 'dineIn' },
+          null,
+          qrSession,
+          undefined,
+        );
+
+      expect((await join(tableSession(8))).cart.me.status).toBe('pending');
+      await expect(join(tableSession(11))).rejects.toThrow('invalidTable');
     });
 
     it('asks for the QR session of the caller’s own mode first', async () => {
@@ -1023,9 +1110,14 @@ describe('SharedCartsService', () => {
           id: guest.cart.me.id,
           image: null,
           nickname: '小華',
+          expiresAt: expect.any(Date),
           requestedAt: expect.any(Date),
         },
       ]);
+      const [{ expiresAt, requestedAt }] = cart.requests;
+      expect(expiresAt.getTime() - requestedAt.getTime()).toBe(
+        SHARED_CART_REQUEST_TTL_MS,
+      );
 
       const approved = await service.approveRequest(
         SLUG,
@@ -1111,7 +1203,8 @@ describe('SharedCartsService', () => {
             (await service.findCurrent(SLUG, null, cookiesOf(requester.issued)))
               .cart,
           ),
-        ).not.toContain(cart.code!);
+          // 連引號一起比對，隨機編號剛好含有這幾碼才不會誤判
+        ).not.toContain(JSON.stringify(cart.code));
     });
 
     it('refuses the old code when a reject rotates it during the join', async () => {
@@ -1282,7 +1375,7 @@ describe('SharedCartsService', () => {
       )[0];
     const amyAsMember = {
       avatar: 'member',
-      image: 'https://example.com/amy.png',
+      image: 'https://lh3.googleusercontent.com/a/amy',
       nickname: 'Amy',
     };
     const anonymous = (id: string) => {
@@ -1473,6 +1566,7 @@ describe('SharedCartsService', () => {
       await signOutAmy();
       expect(await requestSeenByHost()).toEqual({
         ...anonymous(asked.cart.me.id),
+        expiresAt: expect.any(Date),
         requestedAt: expect.any(Date),
       });
     });
@@ -1519,7 +1613,7 @@ describe('SharedCartsService', () => {
       );
       expect(back.cart.me).toMatchObject({
         avatar: 'member',
-        image: 'https://example.com/amy.png',
+        image: 'https://lh3.googleusercontent.com/a/amy',
         nickname: '小明',
       });
       expect(await linkOf(host.cart.me.id)).toEqual({
@@ -1568,6 +1662,7 @@ describe('SharedCartsService', () => {
           menuItemId: 'latte',
           modifiers: { size: ['large'] },
           participantId,
+          promotions: null,
           quantity: 2,
           servingTemperatureLevel: null,
           sweetnessLevel: 'HalfSugar',
@@ -1597,7 +1692,7 @@ describe('SharedCartsService', () => {
       expect(cart.participants).toEqual([
         expect.objectContaining({
           avatar: 'member',
-          image: 'https://example.com/amy.png',
+          image: 'https://lh3.googleusercontent.com/a/amy',
           nickname: '阿美',
         }),
       ]);
@@ -1692,7 +1787,7 @@ describe('SharedCartsService', () => {
   });
 
   describe('items', () => {
-    const item = (menuItemId = 'latte', quantity = 1) => ({
+    const item = (menuItemId = 'latte', quantity = 1): CreateOrderItemDto => ({
       addOns: [],
       menuItemId,
       modifiers: {},
@@ -1717,6 +1812,7 @@ describe('SharedCartsService', () => {
           menuItemId: 'latte',
           modifiers: {},
           participantId: guest.cart.me.id,
+          promotions: [],
           quantity: 2,
           servingTemperatureLevel: null,
           sweetnessLevel: null,
@@ -1778,6 +1874,59 @@ describe('SharedCartsService', () => {
         [true, 2],
         [true, 3],
       ]);
+    });
+
+    it('keeps the same item chosen in two combo groups and reprices the line', async () => {
+      const catalogIdOf = async (id: string) =>
+        (
+          await db
+            .select({ catalogItemId: menuItem.catalogItemId })
+            .from(menuItem)
+            .where(eq(menuItem.id, id))
+        )[0].catalogItemId!;
+      const groupIds = ['first-drink', 'second-drink'];
+      await db.insert(catalogItemComboGroup).values(
+        await Promise.all(
+          groupIds.map(async (id) => ({
+            id,
+            catalogItemId: await catalogIdOf('cake'),
+            displayName: {},
+            includedPrice: '90',
+          })),
+        ),
+      );
+      try {
+        await db.insert(catalogItemComboChoice).values(
+          await Promise.all(
+            groupIds.map(async (id) => ({
+              id,
+              catalogItemComboGroupId: id,
+              choiceCatalogItemId: await catalogIdOf('latte'),
+            })),
+          ),
+        );
+        const host = await startPickup();
+        const addOns = groupIds.map((comboGroupId) => ({
+          comboGroupId,
+          menuItemId: 'latte',
+          modifiers: {},
+        }));
+
+        const { cart } = await addItems(host, [{ ...item('cake'), addOns }]);
+        expect(cart.items).toMatchObject([{ addOns, unitPrice: '100.00' }]);
+
+        await db.update(catalogItemComboGroup).set({ includedPrice: '80' });
+        const repriced = await addItems(host, [item('latte')]);
+        expect(repriced.cart.items[0].unitPrice).toBe('120.00');
+
+        await expect(
+          addItems(host, [{ ...item('cake'), addOns: [addOns[0]] }]),
+        ).rejects.toMatchObject({
+          response: { code: 'menuItemOptionsInvalid' },
+        });
+      } finally {
+        await db.delete(catalogItemComboGroup);
+      }
     });
 
     const carryOver = (
@@ -2002,21 +2151,26 @@ describe('SharedCartsService', () => {
       await expect(addItems(host, [item('foreign')])).rejects.toMatchObject({
         response: { code: 'menuChanged' },
       });
-      await db.delete(schema.offer).where(eq(schema.offer.id, 'cake-offer'));
-      await expect(
-        service.updateItem(
-          SLUG,
-          cart.items[0].id,
-          item('cake'),
-          null,
-          cookiesOf(host.issued),
-        ),
-      ).rejects.toMatchObject({ response: { code: 'menuItemUnavailable' } });
-      await db.insert(schema.offer).values({
-        id: 'cake-offer',
-        menuItemId: 'cake',
-        price: '80',
-      });
+      // 品牌停售的品項在各店都不能點
+      const discontinue = (discontinued: boolean) =>
+        db
+          .update(schema.catalogItem)
+          .set({ discontinued })
+          .where(eq(schema.catalogItem.id, 'cake'));
+      await discontinue(true);
+      try {
+        await expect(
+          service.updateItem(
+            SLUG,
+            cart.items[0].id,
+            item('cake'),
+            null,
+            cookiesOf(host.issued),
+          ),
+        ).rejects.toMatchObject({ response: { code: 'menuItemUnavailable' } });
+      } finally {
+        await discontinue(false);
+      }
       expect(await db.select().from(sharedCartItem)).toMatchObject([
         { menuItemId: 'latte' },
       ]);

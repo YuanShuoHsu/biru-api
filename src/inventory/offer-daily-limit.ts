@@ -27,7 +27,6 @@ import {
   menu,
   menuItem,
   modifier,
-  modifierGroup,
   offer,
   type EligibleQuantity,
   type Offer,
@@ -53,7 +52,10 @@ interface BusinessDay {
   startOf: (time: number) => Date;
 }
 
-const businessDayNumberAt = (calendar: OpeningCalendar, time: number) => {
+export const businessDayNumberAt = (
+  calendar: OpeningCalendar,
+  time: number,
+) => {
   const today = platformDayNumber(time);
 
   return (
@@ -355,8 +357,7 @@ const dueModifiers = (
   db
     .select({ id: modifier.id })
     .from(modifier)
-    .innerJoin(modifierGroup, eq(modifierGroup.id, modifier.modifierGroupId))
-    .innerJoin(menu, eq(menu.id, modifierGroup.menuId))
+    .innerJoin(menu, eq(menu.id, modifier.menuId))
     .where(
       and(
         eq(menu.organizationId, organizationId),
@@ -451,7 +452,6 @@ export const stockChanges = async (
     eligibleQuantity?: EligibleQuantity | null;
     inventoryLevel?: QuantitativeValuePatch | null;
   },
-  kind: keyof typeof DAILY_LIMITED = 'offer',
 ): Promise<
   Partial<Pick<Offer, 'dailyLimit' | 'dailyLimitResetOn'>> & {
     inventoryLevel: QuantitativeValue | null | undefined;
@@ -459,13 +459,12 @@ export const stockChanges = async (
 > => {
   let inventoryLevel: QuantitativeValue | null | undefined;
   if (patch !== undefined) {
-    const { table } = DAILY_LIMITED[kind];
     const [current] =
       id && patch
         ? await tx
-            .select({ inventoryLevel: table.inventoryLevel })
-            .from(table)
-            .where(eq(table.id, id))
+            .select({ inventoryLevel: offer.inventoryLevel })
+            .from(offer)
+            .where(eq(offer.id, id))
             .for('update')
         : [];
     inventoryLevel = mergeInventoryLevel(current?.inventoryLevel, patch);
@@ -473,13 +472,11 @@ export const stockChanges = async (
 
   return {
     inventoryLevel,
-    ...(await dailyLimitChanges(
-      tx,
-      organizationId,
-      id,
-      { dailyLimit, eligibleQuantity, inventoryLevel },
-      kind,
-    )),
+    ...(await dailyLimitChanges(tx, organizationId, id, {
+      dailyLimit,
+      eligibleQuantity,
+      inventoryLevel,
+    })),
   };
 };
 

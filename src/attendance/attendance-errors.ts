@@ -12,12 +12,14 @@ export const attendanceErrorCodes = [
   'activeShiftExists',
   'annualLeaveDeferralInUse',
   'annualLeaveDeferralInvalid',
+  'annualLeaveOnDayOff',
   'attendanceAnnualLeaveNoticeExportTooLarge',
   'attendanceEmployeeExportTooLarge',
   'attendanceHolidaySubstituteExportTooLarge',
   'attendanceLeaveBalanceExportTooLarge',
   'attendanceLeaveCaseExportTooLarge',
   'attendanceParentalReturnExportTooLarge',
+  'attendanceSettingsModified',
   'attendanceShiftExportTooLarge',
   'availabilityDateOutOfRange',
   'belowMinimumWorkingAge',
@@ -38,6 +40,7 @@ export const attendanceErrorCodes = [
   'correctionSourceChanged',
   'dailyHoursExceeded',
   'dayKindRequired',
+  'dayOffShiftNotAllowed',
   'emergencyDetailsRequired',
   'employeeInUse',
   'employeeNotInTeam',
@@ -46,7 +49,10 @@ export const attendanceErrorCodes = [
   'employmentInsuranceIneligible',
   'employmentInsuranceRequired',
   'employmentWindowConflict',
+  'employmentWindowRequestConflict',
   'futureCorrection',
+  'futureRecordDate',
+  'healthCheckExists',
   'healthInsuranceExemptionInvalid',
   'healthInsuranceRequired',
   'healthSupplementExemptionInvalid',
@@ -92,6 +98,7 @@ export const attendanceErrorCodes = [
   'noShifts',
   'nonResidentPaymentNotFound',
   'notFound',
+  'openShiftClosed',
   'outsideShiftWindow',
   'occupationalIndustryInvalid',
   'overlappingAttendance',
@@ -100,6 +107,8 @@ export const attendanceErrorCodes = [
   'overlappingOvertimeExtensions',
   'overlappingShift',
   'overtimeAgreementRequired',
+  'overtimeRevocationPending',
+  'overtimeStarted',
   'parentalChildExists',
   'parentalChildInUse',
   'parentalChildMismatch',
@@ -116,6 +125,7 @@ export const attendanceErrorCodes = [
   'payrollBlocked',
   'payrollExportTooLarge',
   'payrollLocked',
+  'payrollReviewed',
   'payrollRuleSetMissing',
   'payrollSourceChanged',
   'payrollTermsRequired',
@@ -130,10 +140,14 @@ export const attendanceErrorCodes = [
   'restDayDesignationConflict',
   'scheduledDailyHoursExceeded',
   'settingsRequired',
+  'shiftChangeOutdated',
+  'shiftChangePending',
+  'shiftDraftsModified',
   'shiftHasCorrection',
   'shiftHasRecords',
   'shiftRequired',
   'shiftRestTooShort',
+  'shiftStarted',
   'shiftTooLong',
   'shiftTypeNameTaken',
   'shiftTypeTooLong',
@@ -141,6 +155,7 @@ export const attendanceErrorCodes = [
   'statutoryBalanceAutomatic',
   'statutoryLeaveTypeLocked',
   'studentWeeklyHoursExceeded',
+  'swapCounterpartPending',
   'taxIdentityRequired',
   'terminationProtected',
   'terminationReasonRequired',
@@ -200,6 +215,24 @@ export const attendanceErrorCodeOf = (
       : undefined;
 
   return attendanceErrorCodes.find((value) => value === code);
+};
+
+export const shiftError = (error: unknown, shift: string) => {
+  if (!(error instanceof HttpException)) return error;
+
+  const response = error.getResponse() as Record<string, unknown>;
+  const message = error.message;
+
+  return new HttpException(
+    {
+      ...response,
+      message:
+        currentI18n()?.t('common.attendance.shiftError', {
+          args: { message, shift },
+        }) ?? `${shift}: ${message}`,
+    },
+    error.getStatus(),
+  );
 };
 
 export const runBatch = async (

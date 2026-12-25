@@ -78,8 +78,9 @@ import {
   ReviewAttendanceRequestDto,
   reviewReasonOf,
 } from './dto/review-attendance-request.dto.js';
-import { requireEmployee } from './employee-lookup.js';
+import { findEmployeeById, requireEmployee } from './employee-lookup.js';
 import { anniversary, calendarLeaveMinutes } from './leave-rules.js';
+import { assertRestoredHoursFit } from './overtime-limit.js';
 import { parentalLeaveErrors } from './parental-leave.js';
 import {
   assertNoParentalReturn,
@@ -205,15 +206,7 @@ export class AttendanceParentalService {
   ) {
     return (restored?.tx ?? this.db).transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const [employee] = await tx
-        .select()
-        .from(attendanceEmployee)
-        .where(
-          and(
-            eq(attendanceEmployee.id, dto.employeeId),
-            eq(attendanceEmployee.organizationId, actor.organizationId),
-          ),
-        );
+      const employee = await findEmployeeById(actor, tx, dto.employeeId);
       if (!employee) throw notFoundError();
       await assertIndependentReview(tx, actor, 'parentalChild', [
         employee.userId,
@@ -742,6 +735,15 @@ export class AttendanceParentalService {
             ),
           })
           .where(eq(attendanceRequest.id, row.request.id));
+        await assertRestoredHoursFit(
+          tx,
+          actor.organizationId,
+          row.change.employeeId,
+          {
+            startsAt: row.change.returnsAt,
+            endsAt: row.change.originalEndsAt,
+          },
+        );
       }
       const [result] = await tx
         .update(attendanceParentalReturn)

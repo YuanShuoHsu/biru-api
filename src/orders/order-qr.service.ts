@@ -1,8 +1,6 @@
-import { randomBytes } from 'crypto';
-
 import { Inject, Injectable } from '@nestjs/common';
 
-import { eq, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, or, sql } from 'drizzle-orm';
 
 import {
   organization,
@@ -10,6 +8,7 @@ import {
   organizationSlugHistory,
 } from '../db/schema/organizations.js';
 import type { OrderMode } from '../db/schema/orders.js';
+import { findTableNumbers } from '../dining-tables/table-numbers.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -19,17 +18,15 @@ import type {
 } from './dto/order-qr.dto.js';
 import {
   dineInTableToken,
-  isOpenDineInTable,
   isValidQrToken,
   issueOrderQrSession,
+  newQrSecret,
   orderModeToken,
   verifyOrderQrSession,
   type ModeTokenOrderMode,
 } from './order-qr-token.js';
 import { organizationNotFoundError } from '../common/utils/organizations.js';
 import { badRequestError, notFoundError } from './order-errors.js';
-
-const QR_SECRET_BYTES = 32;
 
 @Injectable()
 export class OrderQrService {
@@ -38,12 +35,11 @@ export class OrderQrService {
   private async getOrgBySlug(slug: string) {
     const [org] = await this.db
       .select({
-        dineInTableCount: organization.dineInTableCount,
         id: organization.id,
         secret: organizationQrSecret.secret,
       })
       .from(organization)
-      .leftJoin(
+      .innerJoin(
         organizationQrSecret,
         eq(organizationQrSecret.organizationId, organization.id),
       )
@@ -57,12 +53,14 @@ export class OrderQrService {
       where: eq(organizationQrSecret.organizationId, organizationId),
       columns: { secret: true },
     });
-    return row?.secret ?? null;
+    if (!row) throw organizationNotFoundError();
+    return row.secret;
   }
 
   async getDineInTableToken(organizationSlug: string, tableNumber: number) {
     const org = await this.getOrgBySlug(organizationSlug);
-    if (!isOpenDineInTable(org.dineInTableCount, tableNumber))
+    const tableNumbers = await findTableNumbers(this.db, org.id);
+    if (!tableNumbers.includes(tableNumber))
       throw badRequestError('tableNumberOutOfRange');
     return { token: dineInTableToken(org.id, org.secret, tableNumber) };
   }
@@ -76,13 +74,12 @@ export class OrderQrService {
   async findBySlugOrHistory(organizationSlug: string) {
     const [org] = await this.db
       .select({
-        dineInTableCount: organization.dineInTableCount,
         id: organization.id,
         secret: organizationQrSecret.secret,
         slug: organization.slug,
       })
       .from(organization)
-      .leftJoin(
+      .innerJoin(
         organizationQrSecret,
         eq(organizationQrSecret.organizationId, organization.id),
       )
@@ -112,9 +109,9 @@ export class OrderQrService {
     return {
       issued:
         token &&
+        isValidQrToken(org.id, org.secret, mode, tableNumber, token) &&
         (mode !== 'dineIn' ||
-          isOpenDineInTable(org.dineInTableCount, tableNumber)) &&
-        isValidQrToken(org.id, org.secret, mode, tableNumber, token)
+          (await findTableNumbers(this.db, org.id)).includes(tableNumber!))
           ? issueOrderQrSession(
               org.id,
               org.secret,
@@ -156,27 +153,24 @@ export class OrderQrService {
     const org = await this.getOrgBySlug(organizationSlug);
     const row = await this.db.query.organizationQrSecret.findFirst({
       where: eq(organizationQrSecret.organizationId, org.id),
-      columns: { rotatedAt: true },
+      columns: { previousSecret: true, rotatedAt: true },
     });
-    return { restorable: !!row, rotatedAt: row?.rotatedAt ?? null };
+    return {
+      restorable: !!row?.previousSecret,
+      rotatedAt: row?.rotatedAt ?? null,
+    };
   }
 
   async rotateSecret(organizationSlug: string) {
     const org = await this.getOrgBySlug(organizationSlug);
     await this.db
-      .insert(organizationQrSecret)
-      .values({
-        organizationId: org.id,
-        secret: randomBytes(QR_SECRET_BYTES).toString('base64url'),
+      .update(organizationQrSecret)
+      .set({
+        previousSecret: sql`${organizationQrSecret.secret}`,
+        rotatedAt: new Date(),
+        secret: newQrSecret(),
       })
-      .onConflictDoUpdate({
-        target: organizationQrSecret.organizationId,
-        set: {
-          previousSecret: sql`${organizationQrSecret.secret}`,
-          rotatedAt: new Date(),
-          secret: sql`excluded.secret`,
-        },
-      });
+      .where(eq(organizationQrSecret.organizationId, org.id));
     return this.getSecretStatus(organizationSlug);
   }
 
@@ -189,7 +183,12 @@ export class OrderQrService {
         rotatedAt: new Date(),
         secret: sql`${organizationQrSecret.previousSecret}`,
       })
-      .where(eq(organizationQrSecret.organizationId, org.id))
+      .where(
+        and(
+          eq(organizationQrSecret.organizationId, org.id),
+          isNotNull(organizationQrSecret.previousSecret),
+        ),
+      )
       .returning({ organizationId: organizationQrSecret.organizationId });
     if (!restored) throw notFoundError('orderQrSecretNeverRotated');
     return this.getSecretStatus(organizationSlug);

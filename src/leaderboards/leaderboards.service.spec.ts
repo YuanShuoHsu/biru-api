@@ -3,6 +3,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -25,14 +26,15 @@ describe('LeaderboardsService', () => {
     {
       orderStatus = 'OrderDelivered',
       sellerId = 'a',
+      prepaidPlanId = null as string | null,
       refunds = [] as { amount: number; status: string; scope?: string }[],
     } = {},
   ) => {
     const id = `o${nextId++}`;
     await client.query(
-      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, payment_date, user_id)
-       values ($1, '{"name":"客人"}', 'pickup', '1', $2, 'Cash', $3, $4, $5::timestamptz at time zone 'UTC', $6)`,
-      [id, orderStatus, sellerId, total, paymentDate, userId],
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, payment_date, user_id, prepaid_plan_id)
+       values ($1, '{"name":"客人"}', 'pickup', '1', $2, 'Cash', $3, $4, $5::timestamptz at time zone 'UTC', $6, $7)`,
+      [id, orderStatus, sellerId, total, paymentDate, userId, prepaidPlanId],
     );
     for (const { amount, status, scope = 'partial' } of refunds)
       await client.query(
@@ -105,7 +107,10 @@ describe('LeaderboardsService', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     db = drizzle(client, { schema });
-    service = new LeaderboardsService(db as unknown as DrizzleDB);
+    service = new LeaderboardsService(
+      db as unknown as DrizzleDB,
+      new FakeImageStorageService(),
+    );
   });
 
   afterEach(() => {
@@ -182,9 +187,24 @@ describe('LeaderboardsService', () => {
     expect(JSON.stringify(result)).not.toMatch(/amy|bob|cara|fay|example/);
   });
 
+  it('不公開會員自填的外部頭像網址', async () => {
+    await client.query(
+      `update "user" set leaderboard_display = 'name', name_moderation_status = 'passed', image = 'https://tracker.example.com/a.png' where id = 'amy'`,
+    );
+    try {
+      const { data } = await list({ organizationSlug: 'a' });
+
+      expect(data[1]).toMatchObject({ display: 'name', imageUrl: null });
+    } finally {
+      await client.query(
+        `update "user" set leaderboard_display = 'anonymous', name_moderation_status = 'pending', image = null where id = 'amy'`,
+      );
+    }
+  });
+
   it('審核通過才公開名稱或暱稱，改回匿名不等排名快取就生效', async () => {
     await client.exec(
-      `update "user" set leaderboard_display = 'name', name_moderation_status = 'passed', image = 'https://example.com/amy.png' where id = 'amy';
+      `update "user" set leaderboard_display = 'name', name_moderation_status = 'passed', image = 'https://lh3.googleusercontent.com/a/amy' where id = 'amy';
        update "user" set leaderboard_display = 'nickname', leaderboard_nickname = '咖啡貓', leaderboard_nickname_moderation_status = 'passed', image = 'https://example.com/bob.png' where id = 'bob';
        update "user" set leaderboard_display = 'name', image = 'https://example.com/cara.png' where id = 'cara';
        update "user" set leaderboard_display = 'nickname', leaderboard_nickname = '拿鐵貓', leaderboard_nickname_member_avatar = true, leaderboard_nickname_moderation_status = 'passed', image = 'data:image/png;base64,AAAA' where id = 'fay';`,
@@ -196,12 +216,12 @@ describe('LeaderboardsService', () => {
         );
 
       await expect(identities()).resolves.toEqual([
+        { display: 'nickname', name: '咖啡貓', imageUrl: null },
         {
           display: 'name',
           name: 'a*y',
-          imageUrl: 'https://example.com/amy.png',
+          imageUrl: 'https://lh3.googleusercontent.com/a/amy',
         },
-        { display: 'nickname', name: '咖啡貓', imageUrl: null },
         { display: 'anonymous', name: null, imageUrl: null },
         { display: 'nickname', name: '拿鐵貓', imageUrl: null },
       ]);
@@ -210,8 +230,8 @@ describe('LeaderboardsService', () => {
         `update "user" set leaderboard_display = 'anonymous' where id = 'amy'`,
       );
       await expect(identities()).resolves.toMatchObject([
-        { display: 'anonymous', name: null, imageUrl: null },
         { display: 'nickname' },
+        { display: 'anonymous', name: null, imageUrl: null },
         { display: 'anonymous' },
         { display: 'nickname' },
       ]);
@@ -222,24 +242,106 @@ describe('LeaderboardsService', () => {
     }
   });
 
+  it('只公開該範圍的顧客序號，匿名或審核未過的不公開', async () => {
+    await client.exec(
+      `insert into customer_serial (id, organization_id, serial, user_id, issued_at) values
+         ('brand-amy', null, 7, 'amy', now()),
+         ('store-amy', 'a', 3, 'amy', now()),
+         ('store-bob', 'a', 4, 'bob', now()),
+         ('store-cara', 'a', 5, 'cara', now());
+       update "user" set leaderboard_display = 'name', name_moderation_status = 'passed' where id in ('amy', 'fay');
+       update "user" set leaderboard_display = 'name' where id = 'cara';`,
+    );
+    try {
+      const serials = async (query: Partial<LeaderboardQueryDto>) =>
+        (await list(query)).data.map(({ serial }) => serial);
+
+      await expect(serials({ organizationSlug: 'a' })).resolves.toEqual([
+        null,
+        3,
+        null,
+        null,
+      ]);
+      await expect(serials({ scope: 'brand' })).resolves.toEqual([
+        null,
+        null,
+        7,
+        null,
+        null,
+      ]);
+      await expect(
+        service.customerRanking('a', '2026-12'),
+      ).resolves.toMatchObject([
+        { userId: 'amy', serial: 3 },
+        { userId: 'bob', serial: 4 },
+        { userId: 'cara', serial: 5 },
+        { userId: 'fay', serial: null },
+      ]);
+    } finally {
+      await client.exec(
+        `delete from customer_serial;
+         update "user" set leaderboard_display = 'anonymous', name_moderation_status = 'pending';`,
+      );
+    }
+  });
+
+  it('里程碑得主依身分設定顯示，收回的不列，停權或刪除帳號的顯示匿名', async () => {
+    await client.exec(
+      `insert into customer_milestone (id, organization_id, serial, user_id, order_id, reached_at, revoked_at) values
+         ('brand', null, 1, 'amy', 'o0', '2026-12-01', null),
+         ('ten', 'a', 10, null, 'o0', '2026-12-03', null),
+         ('one', 'a', 1, 'amy', 'o0', '2026-12-01', null),
+         ('hundred', 'a', 100, 'eve', 'o0', '2026-12-04', null),
+         ('revoked', 'a', 10, 'bob', 'o0', '2026-12-02', now());
+       update "user" set leaderboard_display = 'name', name_moderation_status = 'passed' where id in ('amy', 'bob', 'eve');`,
+    );
+    try {
+      const anonymous = { display: 'anonymous', name: null, imageUrl: null };
+
+      await expect(
+        service.listMilestones({ scope: 'store', organizationSlug: 'a' }),
+      ).resolves.toEqual([
+        {
+          display: 'name',
+          imageUrl: null,
+          name: 'a*y',
+          reachedAt: expect.any(Date) as Date,
+          serial: 1,
+        },
+        { ...anonymous, reachedAt: expect.any(Date) as Date, serial: 10 },
+        { ...anonymous, reachedAt: expect.any(Date) as Date, serial: 100 },
+      ]);
+      await expect(
+        service.listMilestones({ scope: 'brand' }),
+      ).resolves.toMatchObject([{ name: 'a*y', serial: 1 }]);
+    } finally {
+      await client.exec(
+        `delete from customer_milestone;
+         update "user" set leaderboard_display = 'anonymous', name_moderation_status = 'pending';`,
+      );
+    }
+  });
+
   it('找不到門市回 404', async () => {
     await expect(list({ organizationSlug: 'missing' })).rejects.toThrow(
       NotFoundException,
     );
   });
 
-  it('我的名次涵蓋兩個榜，沒上榜為 null', async () => {
+  it('我的名次涵蓋每個榜，沒上榜為 null', async () => {
     await expect(
       service.listMine('cara', { scope: 'store', organizationSlug: 'a' }),
     ).resolves.toEqual([
       { board: 'spending', rank: 3, value: 280, total: 4 },
       { board: 'visits', rank: 1, value: 2, total: 4 },
+      { board: 'game', rank: null, value: 0, total: 0 },
     ]);
     await expect(
       service.listMine('dan', { scope: 'store', organizationSlug: 'a' }),
     ).resolves.toEqual([
       { board: 'spending', rank: null, value: 0, total: 4 },
       { board: 'visits', rank: null, value: 0, total: 4 },
+      { board: 'game', rank: null, value: 0, total: 0 },
     ]);
   });
 
@@ -258,6 +360,7 @@ describe('LeaderboardsService', () => {
       spendingRank,
       visits,
       visitsRank,
+      serial: null,
     });
 
     await expect(service.customerRanking('a', '2026-12')).resolves.toEqual([
@@ -266,9 +369,7 @@ describe('LeaderboardsService', () => {
       row('cara', 280, 3, 2, 1),
       row('fay', 50, 4, 1, 3),
     ]);
-    await expect(
-      service.customerRanking(undefined, '2026-12'),
-    ).resolves.toEqual([
+    await expect(service.customerRanking(null, '2026-12')).resolves.toEqual([
       row('dan', 1000, 1, 1, 3),
       row('amy', 300, 2, 2, 1),
       row('bob', 300, 2, 1, 3),
@@ -284,6 +385,51 @@ describe('LeaderboardsService', () => {
     await expect(service.customerRanking('a', '2027-01')).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('買預購券只算消費金額，到店兌換那天才算來店', async () => {
+    const period = '2026-09';
+    await client.exec(
+      `insert into catalog_section (id, name) values ('coffee', '{"zh-TW":"咖啡"}');
+       insert into catalog_item (id, catalog_section_id, name) values ('latte', 'coffee', '{"zh-TW":"拿鐵"}');
+       insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, gift_quantity, unit_price) values ('plan', '{"zh-TW":"寄杯"}', 'latte', 5, 1, 100);`,
+    );
+    for (const userId of ['amy', 'bob'])
+      await addOrder(userId, 500, '2026-09-01T02:00:00Z', {
+        prepaidPlanId: 'plan',
+      });
+    await addOrder('amy', 0, '2026-09-03T02:00:00Z');
+
+    try {
+      await expect(ranks({ period })).resolves.toEqual([
+        [1, 500],
+        [1, 500],
+      ]);
+      await expect(ranks({ board: 'visits', period })).resolves.toEqual([
+        [1, 1],
+      ]);
+      await expect(
+        service.listMine('bob', {
+          scope: 'store',
+          organizationSlug: 'a',
+          period,
+        }),
+      ).resolves.toEqual([
+        { board: 'spending', rank: 1, value: 500, total: 2 },
+        { board: 'visits', rank: null, value: 0, total: 1 },
+        { board: 'game', rank: null, value: 0, total: 0 },
+      ]);
+      await expect(service.customerRanking('a', period)).resolves.toMatchObject(
+        [
+          { userId: 'amy', spending: 500, visits: 1, visitsRank: 1 },
+          { userId: 'bob', spending: 500, visits: 0, visitsRank: 2 },
+        ],
+      );
+    } finally {
+      await client.exec(
+        `delete from "order" where payment_date < '2026-10-01'`,
+      );
+    }
   });
 
   it('排名快取 60 秒', async () => {

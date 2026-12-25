@@ -9,6 +9,7 @@ import QRCode from 'qrcode';
 import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 import { organization } from '../db/schema/organizations.js';
 import { tabletDevice, tabletPairing } from '../db/schema/tablets.js';
+import { findTableNumbers } from '../dining-tables/table-numbers.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   TABLET_REVOKED_EVENT,
@@ -49,7 +50,10 @@ const columns = {
   updatedAt: tabletDevice.updatedAt,
 };
 
-export type PairedTablet = Omit<CurrentTabletResponseDto, 'socketToken'> & {
+export type PairedTablet = Omit<
+  CurrentTabletResponseDto,
+  'socketToken' | 'tableNumbers'
+> & {
   organizationId: string;
 };
 
@@ -290,7 +294,9 @@ export class TabletsService {
     } satisfies TabletRevokedEvent);
   }
 
-  async findByCredential(credential: string): Promise<PairedTablet | null> {
+  async findByCredential(credential: unknown): Promise<PairedTablet | null> {
+    if (typeof credential !== 'string' || !credential) return null;
+
     const [device] = await this.db
       .select({
         id: tabletDevice.id,
@@ -311,6 +317,10 @@ export class TabletsService {
       );
 
     return device ?? null;
+  }
+
+  findTableNumbers(organizationId: string): Promise<number[]> {
+    return findTableNumbers(this.db, organizationId);
   }
 
   async touch(tabletId: string): Promise<void> {

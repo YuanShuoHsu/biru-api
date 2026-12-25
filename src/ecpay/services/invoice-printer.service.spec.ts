@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { testInvoiceMerchants } from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import type { GetIssueInvoiceEcpayDecryptedResponseDto } from '../dto/get-issue-invoice-ecpay.dto.js';
 import { EcpayRejectedError } from '../utils/ecpay.js';
@@ -139,6 +140,7 @@ describe('InvoicePrinterService（PGlite）', () => {
       { getIssue } as unknown as EcpayGetIssueInvoiceService,
       eventEmitter,
       printers,
+      testInvoiceMerchants,
     );
 
     return { emit, getIssue, printers, service };
@@ -239,7 +241,11 @@ describe('InvoicePrinterService（PGlite）', () => {
 
     expect(credentials.queuedCount).toBe(2);
     expect(await jobsOf('1')).toEqual([
-      expect.objectContaining({ copy: 'original', status: 'queued' }),
+      expect.objectContaining({
+        copy: 'original',
+        id: expect.stringMatching(/^[0-9a-f]{30}$/),
+        status: 'queued',
+      }),
     ]);
 
     await expect(service.registerPrinter('biru')).resolves.toMatchObject({
@@ -349,6 +355,22 @@ describe('InvoicePrinterService（PGlite）', () => {
     ]);
   });
 
+  it('印表機離線時判斷沒印出，只作廢不排給印表機', async () => {
+    const { printers, service } = createService();
+    await addInvoice('1');
+    const { printer } = await register(service);
+    await printers.poll(printer);
+    await sweepOffline(service);
+    const [lost] = await jobsOf('1');
+
+    await expect(
+      service.resolveUnknown(lost.id, '1', false),
+    ).resolves.toMatchObject({ job: { status: 'cancelled' }, reprint: null });
+    expect((await jobsOf('1')).map(({ status }) => status)).toEqual([
+      'cancelled',
+    ]);
+  });
+
   it('店員判斷有印出就結案並記為已印；已結案的不能再確認', async () => {
     const { service } = createService();
     await addInvoice('1');
@@ -379,6 +401,23 @@ describe('InvoicePrinterService（PGlite）', () => {
 
     await service.confirmBrowserPrint(browser!.id, '1');
     expect(await printedAtOf('1')).not.toBeNull();
+  });
+
+  it('瀏覽器補印接手排隊中的補印聯，不動排隊中的正本', async () => {
+    const { service } = createService();
+    await addInvoice('1');
+    await register(service);
+    await service.enqueue('1', ORG, 'reprint');
+
+    await service.startBrowserPrint('1', ORG, 'reprint');
+
+    expect(
+      (await jobsOf('1')).map(({ copy, status }) => ({ copy, status })),
+    ).toEqual([
+      { copy: 'original', status: 'queued' },
+      { copy: 'reprint', status: 'cancelled' },
+      { copy: 'reprint', status: 'unknown' },
+    ]);
   });
 
   it('補印聯不受正本在途限制，也不改正本的列印狀態', async () => {
@@ -637,7 +676,7 @@ describe('InvoicePrinterService（PGlite）', () => {
 
   it('綠界拒絕的工作留在佇列重試，但排在新工作後面', async () => {
     const { getIssue, printers, service } = createService();
-    getIssue.mockImplementation(({ InvoiceNo }: { InvoiceNo: string }) =>
+    getIssue.mockImplementation((_, { InvoiceNo }: { InvoiceNo: string }) =>
       InvoiceNo === 'LO00000001'
         ? Promise.reject(new EcpayRejectedError('查無發票'))
         : Promise.resolve(issued),
@@ -659,7 +698,7 @@ describe('InvoicePrinterService（PGlite）', () => {
     getIssue.mockClear();
 
     await printers.poll(printer);
-    expect(getIssue.mock.calls.map(([{ InvoiceNo }]) => InvoiceNo)).toEqual([
+    expect(getIssue.mock.calls.map(([, { InvoiceNo }]) => InvoiceNo)).toEqual([
       'LO00000002',
       'LO00000001',
     ]);
@@ -686,6 +725,28 @@ describe('InvoicePrinterService（PGlite）', () => {
     await printers.poll(printer);
     const [sent] = await jobsOf('2');
     await expect(service.cancelQueued(sent.id, '2')).resolves.toBeUndefined();
+  });
+
+  it('重設帳密只補排從沒排過的正本，店員取消過的不再排入；移除後重新設定才全部重排', async () => {
+    const { service } = createService();
+    await addInvoice('1');
+    await register(service);
+    const [queued] = await jobsOf('1');
+    await service.cancelQueued(queued.id, '1');
+    await addInvoice('2');
+
+    await expect(service.registerPrinter('biru')).resolves.toMatchObject({
+      queuedCount: 1,
+    });
+    expect((await jobsOf('1')).map(({ status }) => status)).toEqual([
+      'cancelled',
+    ]);
+    expect((await jobsOf('2')).map(({ status }) => status)).toEqual(['queued']);
+
+    await service.deletePrinter('biru');
+    await expect(service.registerPrinter('biru')).resolves.toMatchObject({
+      queuedCount: 2,
+    });
   });
 
   it('別家店的印表機回報不會動到這家店的工作', async () => {

@@ -26,7 +26,6 @@ const responseOf = async (promise: Promise<unknown>) => {
   } catch (error) {
     return (error as BadRequestException).getResponse() as {
       code: string;
-      ingredients?: { id: string; shortfall: string }[];
     };
   }
 
@@ -57,7 +56,7 @@ describe('登記食材報廢', () => {
   });
 
   beforeEach(async () => {
-    await client.exec('truncate ingredient, organization cascade');
+    await client.exec('truncate ingredient, organization, "user" cascade');
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, $1, $1, now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
       [ORG],
@@ -135,6 +134,36 @@ describe('登記食材報廢', () => {
 
     expect(created.createdBy).toBe('staff');
     expect(data.map(({ createdBy }) => createdBy)).toEqual(['staff']);
+  });
+
+  it('流水帳帶出操作者的名稱與信箱並可用來搜尋，帳號已刪除時為 null', async () => {
+    await client.query(
+      `insert into "user" (id, name, first_name, email, lang) values ('amy', 'Amy', 'Amy', 'amy@example.com', 'zh-TW')`,
+    );
+    await service.waste(
+      'milk',
+      { quantity: '1', wasteReason: 'spilled' },
+      true,
+      'amy',
+    );
+    await service.waste(
+      'milk',
+      { quantity: '2', wasteReason: 'spilled' },
+      true,
+      'deleted',
+    );
+
+    expect((await service.findAll('milk', {})).data).toMatchObject([
+      { createdBy: 'deleted', createdByEmail: null, createdByName: null },
+      {
+        createdBy: 'amy',
+        createdByEmail: 'amy@example.com',
+        createdByName: 'Amy',
+      },
+    ]);
+    expect(
+      await service.findAll('milk', { quickFilterValue: 'amy@' }),
+    ).toMatchObject({ data: [{ createdBy: 'amy' }], total: 1 });
   });
 
   it('盤點記下登記的使用者，沒有操作者的異動維持 null', async () => {
@@ -247,17 +276,46 @@ describe('登記食材報廢', () => {
     ).toHaveLength(1);
   });
 
-  it('報廢量超過帳上庫存時以 wasteExceedsStock 擋下且不寫入異動', async () => {
-    const response = await responseOf(
-      service.waste('milk', { quantity: '2000.001', wasteReason: 'spilled' }),
-    );
+  it('報廢量超過帳上庫存時照樣扣成負數並列出缺口', async () => {
+    const wasted = await service.waste('milk', {
+      quantity: '2500',
+      wasteReason: 'spilled',
+    });
 
-    expect(response.code).toBe('wasteExceedsStock');
-    expect(response.ingredients).toEqual([
-      { id: 'milk', name: { 'zh-TW': '牛奶' }, shortfall: '0.001' },
+    expect(wasted).toMatchObject({
+      balance: '-500.000',
+      shortfalls: [
+        {
+          id: 'milk',
+          name: { 'zh-TW': '牛奶' },
+          unitCode: 'MLT',
+          shortfall: '500.000',
+        },
+      ],
+    });
+    expect(await levelOf()).toBe(-500);
+  });
+
+  it('帳上已是負數時缺口等於整個報廢量', async () => {
+    await db
+      .update(ingredient)
+      .set({ inventoryLevel: '-100' })
+      .where(eq(ingredient.id, 'milk'));
+
+    const wasted = await service.waste('milk', {
+      quantity: '50',
+      wasteReason: 'spilled',
+    });
+
+    expect(wasted.shortfalls).toEqual([
+      {
+        id: 'milk',
+        name: { 'zh-TW': '牛奶' },
+        unitCode: 'MLT',
+        shortfall: '50.000',
+      },
     ]);
-    expect(await levelOf()).toBe(2000);
-    expect(await db.select().from(inventoryTransaction)).toEqual([]);
+    expect(await levelOf()).toBe(-150);
   });
 
   it('不限量的食材不能報廢，以 unlimitedStockWaste 擋下且不寫入異動', async () => {
@@ -276,9 +334,13 @@ describe('登記食材報廢', () => {
   });
 
   it('剛好報廢到 0 時可以登記', async () => {
-    await service.waste('milk', { quantity: '2000', wasteReason: 'damaged' });
+    const wasted = await service.waste('milk', {
+      quantity: '2000',
+      wasteReason: 'damaged',
+    });
 
     expect(await levelOf()).toBe(0);
+    expect(wasted.shortfalls).toEqual([]);
   });
 
   it('降到低庫存門檻時送出通知', async () => {

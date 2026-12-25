@@ -3,8 +3,16 @@ import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
 
-import { catalogModifierRule } from '../db/schema/catalog.js';
-import type { PriceSpecification } from '../db/schema/menus.js';
+import {
+  catalogItemExcludedModifier,
+  catalogModifierRule,
+  catalogSection,
+} from '../db/schema/catalog.js';
+import {
+  menuSection,
+  modifier,
+  type PriceSpecification,
+} from '../db/schema/menus.js';
 import type { OrderMode } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -38,6 +46,37 @@ const cartItemOf = (
   ...overrides,
 });
 
+type ModifierFixture = {
+  id?: string;
+  availability?: string;
+  availableModes?: string[];
+  catalogModifier?: {
+    cupSeal?: string | null;
+    cupSize?: string | null;
+    customerProvidedCup?: boolean | null;
+    servingTemperatures?: string[] | null;
+  } | null;
+  displayName?: Record<string, string>;
+  eligibleQuantity?: { maxValue: number } | null;
+  modifierGroupId?: string;
+  priceAdjustment?: string | null;
+};
+
+type GroupFixture = {
+  menuItemId: string;
+  modifierGroup: {
+    id: string;
+    displayName?: Record<string, string>;
+    maxSelectionCount: number | null;
+    minSelectionCount: number;
+    modifiers: ModifierFixture[];
+  };
+};
+
+const EPOCH = new Date(0);
+
+// 測試資料沿用門市模型的寫法，這裡換成目錄模型的查詢結果：
+// 目錄品項 id 預設與上架列相同，客製選項的 id 就是目錄 id
 const createService = (
   menuItems: object[],
   menuSections: { id: string; parentSectionId: string | null }[] = [],
@@ -50,10 +89,14 @@ const createService = (
     eligibleQuantityOf = {},
     excludedModifiers = [],
     execute = vi.fn(),
+    hiddenSectionIds = [],
     modifierRules = [],
+    offerPriceOf = {},
   }: {
     eligibleQuantityOf?: Record<string, { maxValue: number }>;
     excludedModifiers?: { menuItemId: string; catalogModifierId: string }[];
+    hiddenSectionIds?: string[];
+    offerPriceOf?: Record<string, string | null>;
     modifierRules?: {
       catalogModifierId: string;
       otherCatalogModifierId: string;
@@ -62,45 +105,173 @@ const createService = (
     execute?: ReturnType<typeof vi.fn>;
   } = {},
 ) => {
-  const noRows = Object.assign(Promise.resolve([]), {
-    groupBy: () => Promise.resolve([]),
-    orderBy: () => Promise.resolve([]),
-  });
+  const items = menuItems as {
+    id: string;
+    availableModes: string[];
+    catalogItemId?: string;
+    menuSectionId?: string | null;
+  }[];
+  const catalogIdOf = (menuItemId: string | null | undefined) =>
+    menuItemId
+      ? (items.find(({ id }) => id === menuItemId)?.catalogItemId ?? menuItemId)
+      : null;
+  const fullModifiers = modifiers as ModifierFixture[];
+  const catalogModifierOf = (
+    mod: ModifierFixture,
+    groupId: string,
+    index: number,
+  ) => {
+    const full = { ...mod, ...fullModifiers.find(({ id }) => id === mod.id) };
+    return {
+      id: full.id ?? `${groupId}-${index}`,
+      catalogModifierGroupId: groupId,
+      displayName: full.displayName ?? { 'zh-TW': full.id ?? groupId },
+      priceAdjustment: full.priceAdjustment ?? null,
+      cupSeal: full.catalogModifier?.cupSeal ?? null,
+      cupSize: full.catalogModifier?.cupSize ?? null,
+      customerProvidedCup: full.catalogModifier?.customerProvidedCup ?? false,
+      servingTemperatures: full.catalogModifier?.servingTemperatures ?? null,
+      image: null,
+      sortOrder: index,
+      createdAt: EPOCH,
+      updatedAt: EPOCH,
+      override: {
+        availability: full.availability ?? 'InStock',
+        availableModes: full.availableModes ?? ['counter'],
+        catalogModifierId: full.id ?? `${groupId}-${index}`,
+        dailyLimit: null,
+        eligibleQuantity: full.eligibleQuantity ?? null,
+        inventoryLevel: null,
+        priceAdjustment: full.priceAdjustment ?? null,
+        updatedAt: EPOCH,
+      },
+    };
+  };
+  const groupRows = (itemModifierGroups as GroupFixture[]).map(
+    ({ menuItemId, modifierGroup: group }) => {
+      const listed = [
+        ...group.modifiers,
+        ...fullModifiers.filter(
+          ({ id, modifierGroupId }) =>
+            modifierGroupId === group.id &&
+            !group.modifiers.some((mod) => mod.id === id),
+        ),
+      ];
+      return {
+        catalogItemId: catalogIdOf(menuItemId),
+        catalogModifierGroup: {
+          id: group.id,
+          displayName: group.displayName ?? {
+            'zh-TW':
+              fullModifiers.find(
+                ({ modifierGroupId }) => modifierGroupId === group.id,
+              )?.displayName?.['zh-TW'] ?? group.id,
+          },
+          maxSelectionCount: group.maxSelectionCount,
+          minSelectionCount: group.minSelectionCount,
+          modifiers: listed.map((mod, index) =>
+            catalogModifierOf(mod, group.id, index),
+          ),
+        },
+      };
+    },
+  );
+  const overrides = groupRows.flatMap(({ catalogModifierGroup }) =>
+    catalogModifierGroup.modifiers.map(({ override }) => override),
+  );
+
+  const rowsOf = (rows: unknown[]) =>
+    Object.assign(Promise.resolve(rows), {
+      groupBy: () => Promise.resolve([]),
+      orderBy: () => Promise.resolve(rows),
+    });
+  const selectRows = new Map<unknown, unknown[]>([
+    [catalogModifierRule, modifierRules],
+    [
+      catalogItemExcludedModifier,
+      excludedModifiers.map(({ menuItemId, catalogModifierId }) => ({
+        catalogItemId: catalogIdOf(menuItemId),
+        catalogModifierId,
+      })),
+    ],
+    [
+      catalogSection,
+      menuSections.map(({ id, parentSectionId }) => ({
+        id,
+        parentCatalogSectionId: parentSectionId,
+      })),
+    ],
+    [modifier, overrides],
+    [
+      menuSection,
+      hiddenSectionIds.map((catalogSectionId) => ({ catalogSectionId })),
+    ],
+  ]);
   const db = {
     execute,
     select: () => ({
       from: (table: unknown) => ({
-        where: () =>
-          table === catalogModifierRule
-            ? Promise.resolve(modifierRules)
-            : noRows,
-        innerJoin: () => ({
-          where: () => Promise.resolve(excludedModifiers),
-        }),
+        where: () => rowsOf(selectRows.get(table) ?? []),
+        innerJoin: () => ({ where: () => rowsOf([]) }),
       }),
     }),
     query: {
-      menuSection: { findMany: vi.fn().mockResolvedValue(menuSections) },
       menu: {
         findFirst: vi.fn().mockResolvedValue({
           id: MENU_ID,
           organization: { currency: 'TWD' },
         }),
       },
-      menuItem: { findMany: vi.fn().mockResolvedValue(menuItems) },
-      menuItemAddOn: { findMany: vi.fn().mockResolvedValue(menuItemAddOns) },
-      menuItemModifierGroup: {
-        findMany: vi.fn().mockResolvedValue(itemModifierGroups),
+      menuItem: {
+        findMany: vi.fn().mockResolvedValue(
+          items.map(({ id, availableModes }) => ({
+            id,
+            availableModes,
+            catalogItemId: catalogIdOf(id),
+          })),
+        ),
       },
-      modifier: { findMany: vi.fn().mockResolvedValue(modifiers) },
+      catalogItem: {
+        findMany: vi.fn().mockResolvedValue(
+          items.map(({ menuSectionId, ...item }) => ({
+            discontinued: false,
+            suggestedPrice: null,
+            priceSpecification: null,
+            ...item,
+            id: catalogIdOf(item.id),
+            catalogSectionId: menuSectionId ?? null,
+          })),
+        ),
+      },
+      catalogItemModifierGroup: {
+        findMany: vi.fn().mockResolvedValue(groupRows),
+      },
+      catalogItemAddOn: {
+        findMany: vi.fn().mockResolvedValue(
+          (
+            menuItemAddOns as {
+              menuItemId: string;
+              addOnMenuItemId?: string | null;
+              addOnMenuSectionId?: string | null;
+            }[]
+          ).map(({ menuItemId, addOnMenuItemId, addOnMenuSectionId }) => ({
+            price: null,
+            catalogItemId: catalogIdOf(menuItemId),
+            addOnCatalogItemId: catalogIdOf(addOnMenuItemId),
+            addOnCatalogSectionId: addOnMenuSectionId ?? null,
+          })),
+        ),
+      },
+      catalogItemComboGroup: { findMany: vi.fn().mockResolvedValue([]) },
+      promotion: { findMany: vi.fn().mockResolvedValue([]) },
       takeawayPackaging: { findFirst: findTakeawayPackaging },
       offer: {
         findMany: vi.fn().mockResolvedValue(
-          menuItems.map(({ id }: { id?: string }) => ({
+          items.map(({ id }) => ({
             availability: 'InStock',
-            eligibleQuantity: (id && eligibleQuantityOf[id]) ?? null,
+            eligibleQuantity: eligibleQuantityOf[id] ?? null,
             menuItemId: id,
-            price: '100.00',
+            price: id in offerPriceOf ? offerPriceOf[id] : '100.00',
             priceSpecification,
           })),
         ),
@@ -174,11 +345,14 @@ describe('OrderPricingService.resolveOrderItems', () => {
     ).rejects.toThrow('common.orders.menuItemOptionsInvalid:拿鐵');
 
     const { db } = service as unknown as {
-      db: { query: { modifier: { findMany: ReturnType<typeof vi.fn> } } };
+      db: {
+        query: {
+          catalogItemModifierGroup: { findMany: ReturnType<typeof vi.fn> };
+        };
+      };
     };
-    const [[{ where }]] = db.query.modifier.findMany.mock.calls as [
-      [{ where: SQL }],
-    ];
+    const [[{ where }]] = db.query.catalogItemModifierGroup.findMany.mock
+      .calls as [[{ where: SQL }]];
     expect(new PgDialect().sqlToQuery(where).params.length).toBeLessThan(10);
   });
 
@@ -465,6 +639,7 @@ describe('OrderPricingService.resolveOrderItems', () => {
           priceAdjustment: '-5.00',
         }),
       ]);
+      expect(item.basePrice).toBe('100.00');
       expect(item.unitPrice).toBe('95.00');
     });
 
@@ -1039,6 +1214,145 @@ describe('OrderPricingService.resolveEachOrderItem', () => {
   });
 });
 
+describe('OrderPricingService.quoteOrderItems', () => {
+  it('每列回傳單價與小計，點不了的列回傳原因且不計入合計', async () => {
+    const service = createService([latte], [], { price: '99.75' });
+
+    await expect(
+      service.quoteOrderItems(
+        'org',
+        [
+          cartItemOf({ quantity: 2 }),
+          cartItemOf({ menuItemId: 'deleted' }),
+          cartItemOf(),
+        ],
+        'counter',
+      ),
+    ).resolves.toEqual({
+      items: [
+        {
+          amount: '199.50',
+          prepaidDiscount: '0.00',
+          promotions: [],
+          staffMealDiscount: '0.00',
+          unavailable: null,
+          unitPrice: '99.75',
+        },
+        {
+          amount: null,
+          prepaidDiscount: null,
+          promotions: null,
+          staffMealDiscount: null,
+          unavailable: {
+            code: 'menuChanged',
+            message: 'common.orders.menuChanged',
+          },
+          unitPrice: null,
+        },
+        {
+          amount: '99.75',
+          prepaidDiscount: '0.00',
+          promotions: [],
+          staffMealDiscount: '0.00',
+          unavailable: null,
+          unitPrice: '99.75',
+        },
+      ],
+      ownCupCouponQuantity: 0,
+      ownCupDiscount: '0.00',
+      staffDiscount: null,
+      staffMealBlockedBy: null,
+      subtotal: '299.00',
+      total: '299.00',
+    });
+  });
+
+  it('自備杯折抵算進單價，與送單的單價相同', async () => {
+    const service = createService(
+      [latte],
+      [],
+      null,
+      [
+        {
+          menuItemId: latte.id,
+          modifierGroup: {
+            id: 'sealing',
+            maxSelectionCount: 1,
+            minSelectionCount: 0,
+            modifiers: [],
+          },
+        },
+      ],
+      [
+        {
+          availability: 'InStock',
+          availableModes: ['counter'],
+          catalogModifier: { customerProvidedCup: true },
+          displayName: { 'zh-TW': '自備杯' },
+          id: 'own-cup',
+          modifierGroup: {
+            displayName: { 'zh-TW': '封口方式' },
+            menuId: MENU_ID,
+          },
+          modifierGroupId: 'sealing',
+          priceAdjustment: null,
+        },
+      ],
+    );
+    const items = [
+      cartItemOf({ modifiers: { sealing: ['own-cup'] }, quantity: 3 }),
+    ];
+
+    const [ordered] = await service.resolveOrderItems('org', items, 'counter');
+    const quote = await service.quoteOrderItems('org', items, 'counter');
+
+    expect(quote).toEqual({
+      items: [
+        {
+          amount: '285.00',
+          prepaidDiscount: '0.00',
+          promotions: [],
+          staffMealDiscount: '0.00',
+          unavailable: null,
+          unitPrice: ordered.unitPrice,
+        },
+      ],
+      ownCupCouponQuantity: 0,
+      ownCupDiscount: '0.00',
+      staffDiscount: null,
+      staffMealBlockedBy: null,
+      subtotal: '285.00',
+      total: '285.00',
+    });
+  });
+
+  it('沒有品項時不載入菜單，合計為 0', async () => {
+    const findTakeawayPackaging = vi.fn();
+    const service = createService(
+      [latte],
+      [],
+      null,
+      [],
+      [],
+      [],
+      findTakeawayPackaging,
+    );
+
+    await expect(
+      service.quoteOrderItems('org', [], 'counter'),
+    ).resolves.toEqual({
+      items: [],
+      ownCupCouponQuantity: 0,
+      ownCupDiscount: '0.00',
+      staffDiscount: null,
+      staffMealBlockedBy: null,
+      subtotal: '0.00',
+      total: '0.00',
+    });
+    expect(findTakeawayPackaging).not.toHaveBeenCalled();
+  });
+});
+
 describe('選項限購以選了它的品項與加購份數合計，登入會員另加今日已買', () => {
   const oat = {
     availability: 'InStock',
@@ -1362,7 +1676,7 @@ describe('品項停用的客製選項', () => {
       customerProvidedCup: false,
       servingTemperatures: null,
     },
-    catalogModifierId: `catalog-${id}`,
+    catalogModifierId: id,
     displayName: { 'zh-TW': id },
     id,
     modifierGroup: { displayName: { 'zh-TW': '加料' }, menuId: MENU_ID },
@@ -1528,7 +1842,7 @@ describe('客製選項之間的需要與排除條件', () => {
       customerProvidedCup: false,
       servingTemperatures,
     },
-    catalogModifierId: `catalog-${id}`,
+    catalogModifierId: id,
     displayName: { 'zh-TW': id },
     id,
     modifierGroup: { displayName: { 'zh-TW': groupId }, menuId: MENU_ID },
@@ -1790,5 +2104,102 @@ describe('客製選項之間的需要與排除條件', () => {
     );
 
     expect(item).toMatchObject({ customizationChanged: true, modifiers: {} });
+  });
+});
+
+describe('品項內容、售價與供應狀態來自品牌目錄', () => {
+  const resolve = (
+    item: object,
+    options: Parameters<typeof createService>[7] = {},
+    sections: { id: string; parentSectionId: string | null }[] = [],
+  ) =>
+    createService(
+      [item],
+      sections,
+      null,
+      [],
+      [],
+      [],
+      undefined,
+      options,
+    ).resolveOrderItems('org', [cartItemOf()], 'counter');
+
+  it('門市沒填售價時用品牌建議價，品牌促銷進行中優先', async () => {
+    vi.useFakeTimers({
+      now: new Date('2026-06-15T04:00:00Z'),
+      toFake: ['Date'],
+    });
+    try {
+      const [plain] = await resolve(
+        { ...latte, suggestedPrice: '120.00' },
+        { offerPriceOf: { [latte.id]: null } },
+      );
+      const [promo] = await resolve(
+        {
+          ...latte,
+          suggestedPrice: '120.00',
+          priceSpecification: {
+            price: '99.00',
+            validFrom: '2026-06-01',
+            validThrough: '2026-06-30',
+          },
+        },
+        { offerPriceOf: { [latte.id]: null } },
+      );
+      const [storePriced] = await resolve(
+        { ...latte, suggestedPrice: '120.00' },
+        { offerPriceOf: { [latte.id]: '110.00' } },
+      );
+
+      expect(plain.unitPrice).toBe('120.00');
+      expect(promo.unitPrice).toBe('99.00');
+      expect(storePriced.unitPrice).toBe('110.00');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('門市與品牌都沒有價格時擋下', async () => {
+    await expect(
+      resolve(latte, { offerPriceOf: { [latte.id]: null } }),
+    ).rejects.toThrow('common.orders.menuItemUnavailable:拿鐵');
+  });
+
+  it('品牌停售的品項不能點', async () => {
+    await expect(resolve({ ...latte, discontinued: true })).rejects.toThrow(
+      'common.orders.menuItemUnavailable:拿鐵',
+    );
+  });
+
+  it('門市隱藏上層分類時底下的品項不能點', async () => {
+    await expect(
+      resolve(
+        { ...latte, menuSectionId: 'oolong' },
+        { hiddenSectionIds: ['drinks'] },
+        [
+          { id: 'drinks', parentSectionId: null },
+          { id: 'oolong', parentSectionId: 'drinks' },
+        ],
+      ),
+    ).rejects.toThrow('common.orders.menuItemUnavailable:拿鐵');
+  });
+
+  it('結果帶目錄品項 id，加購品的快照也帶', async () => {
+    const drink = { ...latte, catalogItemId: 'catalog-latte' };
+    const [item] = await createService(
+      [drink, cookie],
+      [],
+      null,
+      [],
+      [],
+      [{ menuItemId: drink.id, addOnMenuItemId: cookie.id }],
+    ).resolveOrderItems(
+      'org',
+      [cartItemOf({ addOns: [{ menuItemId: cookie.id, modifiers: {} }] })],
+      'counter',
+    );
+
+    expect(item.catalogItemId).toBe('catalog-latte');
+    expect(item.addOns[0]?.catalogItemId).toBe(cookie.id);
   });
 });

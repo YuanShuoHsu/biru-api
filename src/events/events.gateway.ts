@@ -15,18 +15,25 @@ import { fromNodeHeaders } from 'better-auth/node';
 import { I18n, I18nContext } from 'nestjs-i18n';
 
 import { FindOrderMenuDto } from './dto/find-order-menu.dto.js';
+import { JoinMemberBarcodeDto } from './dto/join-member-barcode.dto.js';
 import { JoinOrderDto } from './dto/join-order.dto.js';
 import { JoinOrdersBoardDto } from './dto/join-orders-board.dto.js';
 import { JoinSharedCartDto } from './dto/join-shared-cart.dto.js';
 import { JoinTabletDto } from './dto/join-tablet.dto.js';
 import type { LowStockReachedEvent } from './low-stock-reached.event.js';
 import { LOW_STOCK_REACHED_EVENT } from './low-stock-reached.event.js';
+import type { MemberBarcodeUsedEvent } from './member-barcode-used.event.js';
+import { MEMBER_BARCODE_USED_EVENT } from './member-barcode-used.event.js';
 import type { MenuUpdatedEvent } from './menu-updated.event.js';
 import { MENU_UPDATED_EVENT } from './menu-updated.event.js';
+import type { OrderFiredEvent } from './order-fired.event.js';
+import { ORDER_FIRED_EVENT } from './order-fired.event.js';
 import type { OrderStatusUpdatedEvent } from './order-status-updated.event.js';
 import { ORDER_STATUS_UPDATED_EVENT } from './order-status-updated.event.js';
 import type { OrderUpdatedEvent } from './order-updated.event.js';
 import { ORDER_UPDATED_EVENT } from './order-updated.event.js';
+import type { ReservationUpdatedEvent } from './reservation-updated.event.js';
+import { RESERVATION_UPDATED_EVENT } from './reservation-updated.event.js';
 import type { SharedCartUpdatedEvent } from './shared-cart-updated.event.js';
 import { SHARED_CART_UPDATED_EVENT } from './shared-cart-updated.event.js';
 import type { TabletRevokedEvent } from './tablet-revoked.event.js';
@@ -47,7 +54,7 @@ import type { OrderMenuResponseDto } from '../menus/dto/order-menu-response.dto.
 import { findOrganizationRoles } from '../menus/guards/organization-roles.js';
 import { PublicMenusService } from '../menus/menus-public.service.js';
 import type { PrepEstimateResponseDto } from '../orders/dto/prep-estimate-response.dto.js';
-import { OrdersService } from '../orders/orders.service.js';
+import { OrdersService, toOrderViewer } from '../orders/orders.service.js';
 import { PrepEstimateService } from '../orders/prep-estimate.service.js';
 import { SharedCartsService } from '../shared-carts/shared-carts.service.js';
 import { isValidTabletSocketToken } from '../tablets/tablet-credentials.js';
@@ -76,11 +83,16 @@ const waitlistRoom = (organizationId: string) => `waitlist:${organizationId}`;
 const publicWaitlistRoom = (organizationId: string) =>
   `public-waitlist:${organizationId}`;
 
+const reservationsRoom = (organizationId: string) =>
+  `reservations:${organizationId}`;
+
 const inventoryRoom = (organizationId: string) => `inventory:${organizationId}`;
 
 const sharedCartRoom = (sharedCartId: string) => `shared-cart:${sharedCartId}`;
 const sharedCartsRequest = (organizationId: string) =>
   `shared-carts:${organizationId}`;
+
+const memberBarcodeRoom = (userId: string) => `member-barcode:${userId}`;
 
 const tabletRoom = (tabletId: string) => `tablet:${tabletId}`;
 
@@ -128,9 +140,11 @@ const ROOM_REQUESTS = new Map<
   ['PublicOrdersBoard', byOrganization(publicOrdersBoardRoom)],
   ['Waitlist', byOrganization(waitlistRoom)],
   ['PublicWaitlist', byOrganization(publicWaitlistRoom)],
+  ['Reservations', byOrganization(reservationsRoom)],
   ['Inventory', byOrganization(inventoryRoom)],
   ['SharedCart', byOrganization(sharedCartsRequest)],
   ['Tablet', byAccessToken('tabletId', tabletRoom)],
+  ['MemberBarcode', byAccessToken('userId', memberBarcodeRoom)],
 ]);
 
 const requestedRooms = (client: Socket) =>
@@ -230,10 +244,7 @@ export class EventsGateway implements OnGatewayConnection {
         });
         return this.ordersService.canReadOrderById(
           orderId,
-          session && {
-            id: session.user.id,
-            role: session.user.role ?? undefined,
-          },
+          toOrderViewer(session),
           accessToken ?? null,
         );
       },
@@ -286,6 +297,13 @@ export class EventsGateway implements OnGatewayConnection {
     );
 
     if (prepEstimateChanged) this.refreshSubscribedPrepEstimate(organizationId);
+  }
+
+  @OnEvent(ORDER_FIRED_EVENT)
+  handleOrderFired({ organizationId }: OrderFiredEvent) {
+    this.server
+      .to(publicOrdersBoardRoom(organizationId))
+      .emit('orderBoardUpdated');
   }
 
   // in-memory adapter 只看得到本機的連線，API 水平擴充後要改用 fetchSockets() 或共用 adapter
@@ -477,6 +495,42 @@ export class EventsGateway implements OnGatewayConnection {
     await this.leaveUnlessRequestedAgain(client, waitlistRoom(organizationId));
   }
 
+  @OnEvent(RESERVATION_UPDATED_EVENT)
+  handleReservationUpdated({ organizationId }: ReservationUpdatedEvent) {
+    void this.emitToAuthorized(
+      reservationsRoom(organizationId),
+      organizationId,
+      { reservation: ['read'] },
+      'reservationsUpdated',
+    );
+  }
+
+  @SubscribeMessage('joinReservations')
+  joinReservations(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() { organizationId }: JoinOrdersBoardDto,
+    @I18n() i18n: I18nContext<I18nTranslations>,
+  ) {
+    return this.joinStoreRoom(
+      client,
+      organizationId,
+      reservationsRoom(organizationId),
+      { reservation: ['read'] },
+      i18n,
+    );
+  }
+
+  @SubscribeMessage('leaveReservations')
+  async leaveReservations(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() { organizationId }: JoinOrdersBoardDto,
+  ) {
+    await this.leaveUnlessRequestedAgain(
+      client,
+      reservationsRoom(organizationId),
+    );
+  }
+
   @SubscribeMessage('joinInventory')
   joinInventory(
     @ConnectedSocket() client: Socket,
@@ -611,6 +665,44 @@ export class EventsGateway implements OnGatewayConnection {
     const room = tabletRoom(tabletId);
     this.server.to(room).emit('tabletRevoked', { tabletId });
     this.server.in(room).socketsLeave(room);
+  }
+
+  @SubscribeMessage('joinMemberBarcode')
+  joinMemberBarcode(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() { userId }: JoinMemberBarcodeDto,
+    @I18n() i18n: I18nContext<I18nTranslations>,
+  ) {
+    return this.settleJoin(
+      client,
+      memberBarcodeRoom(userId),
+      i18n,
+      async () => {
+        const session = await this.authService.api.getSession({
+          headers: fromNodeHeaders(client.handshake.headers),
+        });
+        return session?.user.id === userId;
+      },
+    );
+  }
+
+  @SubscribeMessage('leaveMemberBarcode')
+  async leaveMemberBarcode(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() { userId }: JoinMemberBarcodeDto,
+  ) {
+    await this.leaveUnlessRequestedAgain(client, memberBarcodeRoom(userId));
+  }
+
+  @OnEvent(MEMBER_BARCODE_USED_EVENT)
+  handleMemberBarcodeUsed({
+    nonce,
+    organizationName,
+    userId,
+  }: MemberBarcodeUsedEvent) {
+    this.server
+      .to(memberBarcodeRoom(userId))
+      .emit('memberBarcodeUsed', { nonce, organizationName });
   }
 
   private async leaveSharedCarts(client: Socket, organizationId: string) {

@@ -4,7 +4,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
 import type { Coupon } from '../db/schema/coupons.js';
-import { coupon } from '../db/schema/coupons.js';
+import { coupon, userCoupon } from '../db/schema/coupons.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { OrderPricingService } from '../orders/order-pricing.service.js';
@@ -74,6 +74,66 @@ describe('CouponsService 領券、發券與優惠券異動同時發生', () => {
     await expect(db.query.userCoupon.findMany()).resolves.toEqual([]);
   });
 
+  const seedOpenAndClosedStores = async () => {
+    await client.exec(`
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, closed_at) values
+        ('open', '營業中', 'open', now(), 'TW', '桃園市', '大園區', '中正東路一段', null),
+        ('closed', '已停業', 'closed', now(), 'TW', '桃園市', '大園區', '中正東路二段', now())
+    `);
+    onTestFinished(async () => {
+      await client.exec('delete from organization');
+    });
+  };
+
+  it.each([
+    [['closed'], true],
+    [['closed', 'open'], false],
+    [null, false],
+  ])(
+    '錢包仍列出適用 %j 的券，門市全部停業 = %s',
+    async (applicableOrganizationIds, applicableOrganizationsClosed) => {
+      await seedOpenAndClosedStores();
+      await db.update(coupon).set({ applicableOrganizationIds });
+      await db.insert(userCoupon).values({
+        couponId: 'summer',
+        id: 'mine',
+        source: 'claimed',
+        userId: 'member',
+      });
+
+      await expect(service.getAllMine('member')).resolves.toMatchObject([
+        { applicableOrganizationsClosed, id: 'mine' },
+      ]);
+    },
+  );
+
+  it('只適用已停業門市的券不能領取也不列出，還有營業中的門市就可以', async () => {
+    await seedOpenAndClosedStores();
+    await db.update(coupon).set({ applicableOrganizationIds: ['closed'] });
+
+    await expect(service.getAllClaimable('member')).resolves.toEqual([]);
+    await expect(service.claim('summer', 'member')).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'notFound' },
+    });
+
+    await expect(service.getClaimable('closed', null)).resolves.toEqual([]);
+    await db.update(coupon).set({ applicableOrganizationIds: null });
+    await changedAfterLookup({ applicableOrganizationIds: ['closed'] });
+    await expect(service.claim('summer', 'member')).rejects.toMatchObject({
+      response: { code: 'notFound' },
+    });
+
+    await db
+      .update(coupon)
+      .set({ applicableOrganizationIds: ['closed', 'open'] });
+
+    await expect(service.getAllClaimable('member')).resolves.toHaveLength(1);
+    await expect(service.claim('summer', 'member')).resolves.toMatchObject({
+      source: 'claimed',
+    });
+  });
+
   it('領取時剛設了總量上限且已發完回 usedUp', async () => {
     await service.claim('summer', 'other');
     await changedAfterLookup({ totalLimit: 1 });
@@ -120,6 +180,7 @@ describe('CouponsService 領券、發券與優惠券異動同時發生', () => {
   it.each([
     ['停用', 'grantInactive', { isActive: false }],
     ['過期', 'grantExpired', expired],
+    ['改成系統發放', 'systemReserved', { issueTrigger: 'memberTier' as const }],
   ])('發放時優惠券剛被%s回 %s，不發券', async (_, code, changes) => {
     await changedAfterLookup(changes);
 

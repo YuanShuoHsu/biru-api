@@ -3,6 +3,17 @@
     "title": "{organizationName}: 주문이 준비되었습니다",
     "body": "{orderNumber}번 주문이 준비되었습니다. 픽업 장소에서 받아 가세요."
   },
+  "order_cancelled": {
+    "title": "{organizationName}: 주문이 취소되었습니다",
+    "body": "매장에서 {orderNumber}번 주문을 취소했습니다. 픽업하러 방문하지 않으셔도 됩니다. 원하시면 다시 주문해 주세요.",
+    "body_prepaid": "매장에서 {orderNumber}번 선불권 주문을 취소했습니다. 선불권은 발행되지 않습니다. 원하시면 다시 구매해 주세요."
+  },
+  "order_refunded": {
+    "title": "{organizationName}: 주문 환불 안내",
+    "body_full": "{orderNumber}번 주문이 모두 환불되었습니다. 이번 환불 금액: {amount}({paymentMethod}). 아직 픽업하지 않으셨다면 방문하지 않으셔도 됩니다.",
+    "body_partial": "{orderNumber}번 주문이 일부 환불되었습니다: {amount}({paymentMethod}). 다른 상품에는 영향이 없습니다.",
+    "body_prepaid": "{orderNumber}번 주문의 선불권이 환불되었습니다: {amount}. 사용하지 않은 증정권이 있다면 무효 처리됩니다."
+  },
   "waitlist_called": {
     "title": "{organizationName}: 고객님 차례입니다",
     "body": "{ticketNumber}번을 호출하고 있습니다. 카운터로 와 주세요."
@@ -23,9 +34,41 @@
     "title": "{organizationName}: 영수증 프린터 오프라인",
     "body": "영수증 프린터가 응답하지 않습니다. 전원과 네트워크를 확인해 주세요."
   },
+  "staff_invoice_failed": {
+    "title": "{organizationName}: 세금계산서가 발행되지 않았습니다",
+    "body": "주문 {orderNumber}의 세금계산서에 대해 ECPay에서 결과를 받지 못했습니다. 시스템이 10분마다 ECPay에 확인합니다. 현재 미발행은 {unissued}건입니다.",
+    "body_merchant_missing": "이 매장에 세금계산서용 상점이 없어 주문 {orderNumber}의 세금계산서가 발행되지 않았습니다. 미발행 {unissued}건. ECPay 상점 페이지에서 설정해 주세요.",
+    "body_rejected": "ECPay가 주문 {orderNumber}의 세금계산서를 거절했습니다: {rejection}. 시스템이 10분마다 다시 시도합니다. 현재 미발행은 {unissued}건입니다."
+  },
+  "staff_invoice_numbers": {
+    "exhausted": {
+      "title": "{organizationName}: 사용할 수 있는 세금계산서 번호가 없습니다",
+      "body": "{period}에 사용할 수 있는 세금계산서 번호가 없어 발행할 수 없습니다. 재정부 플랫폼에서 번호를 추가로 받아 주세요."
+    },
+    "low": {
+      "title": "{organizationName}: 세금계산서 번호가 얼마 남지 않았습니다",
+      "body": "{period}의 세금계산서 번호가 {remaining}개 남았습니다. 모두 사용하면 발행할 수 없습니다. 재정부 플랫폼에서 번호를 추가로 받아 주세요."
+    },
+    "nextTermMissing": {
+      "title": "{organizationName}: 다음 기간의 세금계산서 번호가 준비되지 않았습니다",
+      "body": "{period}에 활성화된 세금계산서 번호가 아직 없어 기간이 바뀌면 발행할 수 없습니다. 재정부 플랫폼에서 번호를 받았는지 확인해 주세요."
+    },
+    "syncFailed": {
+      "title": "{organizationName}: 세금계산서 번호 동기화 실패",
+      "body": "동기화가 연속으로 실패해 {period}의 세금계산서 번호가 충분한지 확인할 수 없습니다. 시스템이 1시간마다 다시 시도합니다."
+    }
+  },
+  "staff_checklist_incomplete": {
+    "title": "{organizationName}: 체크리스트 작성이 끝나지 않았습니다",
+    "body": "{checklists} 체크리스트 작성이 끝나지 않았습니다. 빨리 작성해 주세요."
+  },
   "staff_order_problem": {
     "title": "{organizationName}: 결제 문제",
     "body": "{orderNumber}번 주문의 결제에 문제가 있습니다. 확인해 주세요."
+  },
+  "staff_ingredient_oversold": {
+    "title": "{organizationName}: 식재료 재고가 마이너스입니다",
+    "body": "장부 재고가 마이너스가 되었습니다: {ingredients}. 입고 등록이 누락되었거나 분량이 다를 수 있습니다. 입고를 등록하거나 재고를 실사해 주세요."
   },
   "attendance_submitted": {
     "title": "{organizationName}: {requestName} 신청 검토 대기",
@@ -34,5 +77,62 @@
   "attendance_reviewed": {
     "title": "{organizationName}: {requestName} 신청 결과 - {result}",
     "body": "{reviewerName} 님이 {requestName} 신청({period})을 검토했습니다."
+  },
+  "overtime_revocation_requested": {
+    "title": "{organizationName}: {reviewerName} 님이 초과 근무 철회를 제안했습니다",
+    "body": "기간: {period}. 동의해야만 철회되며, 답변하지 않으면 초과 근무가 그대로 유지됩니다."
+  },
+  "overtime_revocation_approved": {
+    "title": "{organizationName}: {employeeName} 님이 초과 근무 철회에 동의했습니다",
+    "body": "기간: {period}. 이 초과 근무는 취소되었습니다."
+  },
+  "overtime_revocation_rejected": {
+    "title": "{organizationName}: {employeeName} 님이 초과 근무 철회에 동의하지 않았습니다",
+    "body": "기간: {period}. 초과 근무가 그대로 유지됩니다."
+  },
+  "attendance_shifts_published": {
+    "title": "{organizationName}: 새 근무표가 게시되었습니다",
+    "body": "{period}, 근무 {shiftCount}회입니다."
+  },
+  "shift_swap_requested": {
+    "title": "{organizationName}: {employeeName} 님이 근무 교환을 원합니다",
+    "body": "상대 근무({offeredPeriod})와 내 근무({period})를 교환합니다. 동의하면 관리자가 검토합니다."
+  },
+  "shift_release_approved": {
+    "title": "{organizationName}: 양도한 근무의 모집을 시작했습니다",
+    "body": "기간: {period}. 맡을 직원이 정해질 때까지는 계속 내 담당입니다."
+  },
+  "shift_release_filled": {
+    "title": "{organizationName}: {employeeName} 님이 양도한 근무를 맡았습니다",
+    "body": "기간: {period}. 이제 이 근무는 내 담당이 아닙니다."
+  },
+  "open_shifts_available": {
+    "title": "{organizationName}: 신청할 수 있는 빈 근무가 있습니다",
+    "body": "{period}, 근무 {shiftCount}회입니다."
+  },
+  "staff_unmatched_payment": {
+    "title": "{organizationName}: 환불해야 할 결제가 있습니다",
+    "body_manual": "주문 {orderNumber}에 반영할 수 없는 {amount}({paymentMethod}) 결제가 들어왔습니다. 해당 결제 서비스에서 환불한 뒤 관리자 페이지에서 환불 완료로 표시해 주세요.",
+    "body_failed": "주문 {orderNumber}에 반영할 수 없는 {amount} 결제가 들어왔고, 자동 환불을 ECPay가 거절했습니다. ECPay에서 환불한 뒤 관리자 페이지에서 환불 완료로 표시해 주세요."
+  },
+  "staff_reservation_table_in_use": {
+    "title": "{organizationName}: 예약 테이블에 다른 손님이 있습니다",
+    "body": "{time}에 예약된 {tableNumbers}번 테이블에 다른 손님이 있습니다. 자리 이동을 도와주세요. 빈자리가 없으면 1인 손님은 그대로 두고 예약 손님을 가장 먼저 안내합니다."
+  },
+  "staff_reservation_slip_voided": {
+    "title": "{organizationName}: 예약석 안내판을 치워 주세요",
+    "body": "{time} {tableNumbers}번 테이블 예약이 변경되었습니다. 테이블의 예약석 안내판을 치워 주세요. 새 전표가 필요하면 영수증 프린터에서 자동으로 인쇄됩니다."
+  },
+  "staff_customer_milestone_reached": {
+    "title": "{organizationName}: {serial}번째 고객",
+    "body": "{orderNumber}번 주문은 {scopes}의 {serial}번째 고객입니다. 바로 축하해 주세요."
+  },
+  "staff_customer_milestone_approaching": {
+    "title": "{organizationName}: 곧 {serial}번째 고객",
+    "body": "{scopes}에서 새 고객 {remaining}명만 더 오면 {serial}번째입니다. 축하를 준비해 주세요."
+  },
+  "customer_reward": {
+    "title": "축하합니다! 보상을 받으셨습니다",
+    "body": "{rewards}"
   }
 }

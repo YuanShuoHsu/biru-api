@@ -193,6 +193,52 @@ describe('opening calendar', () => {
     );
   });
 
+  it('gives the first opening and last closing time of a day', () => {
+    const calendar = openingCalendar(
+      'Mo 08:00-12:00,17:00-02:00\nWe 09:00-18:00',
+      [],
+    );
+    const spanOn = (date: string) => {
+      const span = calendar.openingSpan(
+        Date.parse(date) / (24 * 60 * 60 * 1000),
+      );
+      return (
+        span && {
+          closesAt: new Date(span.closesAt),
+          opensAt: new Date(span.opensAt),
+        }
+      );
+    };
+
+    expect(spanOn('2026-08-31')).toEqual({
+      closesAt: at('2026-09-01T02:00'),
+      opensAt: at('2026-08-31T08:00'),
+    });
+    expect(spanOn('2026-09-01')).toBeNull();
+    expect(spanOn('2026-09-02')).toEqual({
+      closesAt: at('2026-09-02T18:00'),
+      opensAt: at('2026-09-02T09:00'),
+    });
+  });
+
+  it('lists each opening interval that starts on a day', () => {
+    const calendar = openingCalendar('Mo-Su 11:00-14:00,18:00-02:00', [
+      {
+        openingHours: null,
+        validFrom: '2026-09-02',
+        validThrough: '2026-09-02',
+      },
+    ]);
+    const intervalsOn = (date: string) =>
+      calendar.openingIntervals(Date.parse(date) / (24 * 60 * 60 * 1000));
+
+    expect(intervalsOn('2026-09-01')).toEqual([
+      { closesAt: at('2026-09-01T14:00'), opensAt: at('2026-09-01T11:00') },
+      { closesAt: at('2026-09-02T02:00'), opensAt: at('2026-09-01T18:00') },
+    ]);
+    expect(intervalsOn('2026-09-02')).toEqual([]);
+  });
+
   it('closes the whole day for a special entry without hours', () => {
     const calendar = openingCalendar(weekly, [
       {

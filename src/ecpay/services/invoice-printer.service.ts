@@ -13,7 +13,10 @@ import {
   sql,
 } from 'drizzle-orm';
 
-import { isPrintable } from '../../common/utils/invoices.js';
+import {
+  INVOICE_VOIDED_AT_ECPAY,
+  isPrintable,
+} from '../../common/utils/invoices.js';
 import { order } from '../../db/schema/orders.js';
 
 import {
@@ -28,6 +31,7 @@ import {
 } from '../utils/invoice-receipt.js';
 
 import { EcpayGetIssueInvoiceService } from './ecpay-get-issue-invoice.service.js';
+import { EcpayInvoiceMerchantService } from './ecpay-invoice-merchant.service.js';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
@@ -78,7 +82,6 @@ const OFFLINE_SWEEP_MS = 10_000;
 const RECEIPT_CODES_MISSING = 'RECEIPT_CODES_MISSING';
 const ECPAY_UNAVAILABLE = 'ECPAY_UNAVAILABLE';
 const ECPAY_REJECTED = 'ECPAY_REJECTED';
-const INVOICE_VOIDED_AT_ECPAY = 'INVOICE_VOIDED_AT_ECPAY';
 
 @Injectable()
 export class InvoicePrinterService implements PrintJobSource {
@@ -89,6 +92,7 @@ export class InvoicePrinterService implements PrintJobSource {
     private readonly ecpayGetIssueInvoiceService: EcpayGetIssueInvoiceService,
     private readonly eventEmitter: EventEmitter2,
     private readonly printersService: PrintersService,
+    private readonly ecpayInvoiceMerchantService: EcpayInvoiceMerchantService,
   ) {
     printersService.registerSource('invoice', this);
   }
@@ -196,13 +200,27 @@ export class InvoicePrinterService implements PrintJobSource {
       await this.printersService.findOrganizationId(organizationSlug);
 
     const { password, printer, queued } = await this.db.transaction(
-      async (tx) => ({
-        ...(await this.printersService.register(tx, organizationId, 'invoice')),
-        queued: await this.enqueueOriginals(
-          tx,
-          eq(order.sellerId, organizationId),
-        ),
-      }),
+      async (tx) => {
+        const existing = await tx.query.printer.findFirst({
+          columns: { id: true },
+          where: and(
+            eq(printerTable.organizationId, organizationId),
+            eq(printerTable.purpose, 'invoice'),
+          ),
+        });
+
+        return {
+          ...(await this.printersService.register(tx, organizationId)),
+          // 重設帳密時，店員取消過的正本不能又自動排入
+          queued: await this.enqueueOriginals(
+            tx,
+            and(
+              eq(order.sellerId, organizationId),
+              existing && this.neverEnqueued(),
+            )!,
+          ),
+        };
+      },
     );
 
     await this.emitOrdersUpdated(
@@ -227,7 +245,9 @@ export class InvoicePrinterService implements PrintJobSource {
       .select(
         db
           .select({
-            id: sql<string>`replace(gen_random_uuid()::text, '-', '')`.as('id'),
+            id: sql<string>`left(replace(gen_random_uuid()::text, '-', ''), 30)`.as(
+              'id',
+            ),
             invoiceId: invoice.id,
             organizationId: sql<string>`${order.sellerId}`.as(
               'organization_id',
@@ -249,6 +269,7 @@ export class InvoicePrinterService implements PrintJobSource {
               eq(invoice.status, 'issued'),
               isNull(invoice.printedAt),
               isNull(invoice.carrierType),
+              isNull(invoice.deemedSaleAmount),
               ne(invoice.type, 'donate'),
               sql`${invoice.invoiceNumber} is not null`,
               sql`${invoice.invoiceDate} is not null`,
@@ -260,6 +281,20 @@ export class InvoicePrinterService implements PrintJobSource {
         invoiceId: invoicePrintJob.invoiceId,
         organizationId: invoicePrintJob.organizationId,
       });
+  }
+
+  private neverEnqueued(): SQL {
+    return notExists(
+      this.db
+        .select({ id: invoicePrintJob.id })
+        .from(invoicePrintJob)
+        .where(
+          and(
+            eq(invoicePrintJob.invoiceId, invoice.id),
+            eq(invoicePrintJob.copy, 'original'),
+          ),
+        ),
+    );
   }
 
   private async enqueueFirstOriginals(scope: SQL): Promise<void> {
@@ -278,17 +313,7 @@ export class InvoicePrinterService implements PrintJobSource {
               ),
             ),
         ),
-        notExists(
-          this.db
-            .select({ id: invoicePrintJob.id })
-            .from(invoicePrintJob)
-            .where(
-              and(
-                eq(invoicePrintJob.invoiceId, invoice.id),
-                eq(invoicePrintJob.copy, 'original'),
-              ),
-            ),
-        ),
+        this.neverEnqueued(),
       )!,
     );
 
@@ -381,18 +406,17 @@ export class InvoicePrinterService implements PrintJobSource {
     copy: PrintCopy,
   ): Promise<InvoicePrintJob | null> {
     const job = await this.db.transaction(async (tx) => {
-      // 印表機離線時改由瀏覽器印，排隊中的正本要先撤下，否則印表機恢復後會再印一張
-      if (copy === 'original')
-        await tx
-          .update(invoicePrintJob)
-          .set({ finishedAt: new Date(), status: 'cancelled' })
-          .where(
-            and(
-              eq(invoicePrintJob.invoiceId, invoiceId),
-              eq(invoicePrintJob.copy, 'original'),
-              eq(invoicePrintJob.status, 'queued'),
-            ),
-          );
+      // 印表機離線時改由瀏覽器印，排隊中的同一聯要先撤下，否則印表機恢復後會再印一張
+      await tx
+        .update(invoicePrintJob)
+        .set({ finishedAt: new Date(), status: 'cancelled' })
+        .where(
+          and(
+            eq(invoicePrintJob.invoiceId, invoiceId),
+            eq(invoicePrintJob.copy, copy),
+            eq(invoicePrintJob.status, 'queued'),
+          ),
+        );
 
       const [created] = await tx
         .insert(invoicePrintJob)
@@ -553,9 +577,9 @@ export class InvoicePrinterService implements PrintJobSource {
           eq(printerTable.organizationId, job.organizationId),
           eq(printerTable.purpose, 'invoice'),
         ),
-        columns: { id: true },
+        columns: { lastSeenAt: true, pollGapsMs: true },
       });
-      if (!printer) return { job, reprint: null };
+      if (!printer || !isOnline(printer)) return { job, reprint: null };
 
       const [reprint] = await tx
         .insert(invoicePrintJob)
@@ -627,7 +651,10 @@ export class InvoicePrinterService implements PrintJobSource {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
       try {
-        const issued = await this.ecpayGetIssueInvoiceService.getIssue(query);
+        const issued = await this.ecpayGetIssueInvoiceService.getIssue(
+          await this.ecpayInvoiceMerchantService.get(data.merchantId),
+          query,
+        );
 
         if (issued.IIS_Invalid_Status === '1') {
           this.logger.error(
@@ -705,11 +732,16 @@ export class InvoicePrinterService implements PrintJobSource {
     return entries.filter(({ id }) => sentIds.has(id));
   }
 
-  async report(printer: Printer, results: PrintResult[]): Promise<void> {
+  async report(
+    printer: Printer,
+    results: PrintResult[],
+  ): Promise<PrintResult[]> {
     const { organizationId } = printer;
     const changed: string[] = [];
+    const unhandled: PrintResult[] = [];
 
-    for (const { code, printJobId, success } of results) {
+    for (const result of results) {
+      const { code, printJobId, success } = result;
       const job = await this.db.transaction(async (tx) => {
         if (success)
           return this.markPrinted(tx, printJobId, { organizationId }, [
@@ -738,12 +770,11 @@ export class InvoicePrinterService implements PrintJobSource {
       });
 
       if (job) changed.push(job.invoiceId);
-      else
-        this.logger.warn(
-          `印表機 ${printer.username} 回報了不在途的列印工作 ${printJobId}（${success ? '成功' : code}）`,
-        );
+      else unhandled.push(result);
     }
 
     await this.emitOrdersUpdated(organizationId, changed);
+
+    return unhandled;
   }
 }

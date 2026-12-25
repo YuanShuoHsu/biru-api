@@ -6,15 +6,18 @@ import {
 
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
+import { paymentUnavailableReasons } from './payment-availability.js';
+
 export const orderErrorCodes = [
-  'cashUnavailableForMode',
-  'cupAlreadyReceived',
+  ...paymentUnavailableReasons,
   'eligibleQuantityExceeded',
   'embeddedPaymentAlreadyRequested',
   'embeddedPaymentUnavailable',
   'idempotencyConflict',
   'inStoreQrCodeRequired',
   'invalidTable',
+  'invoicePrinterNotConfigured',
+  'invoicePrinterOffline',
   'memberEligibleQuantityExceeded',
   'menuChanged',
   'menuItemInsufficientStock',
@@ -22,25 +25,29 @@ export const orderErrorCodes = [
   'menuItemUnavailable',
   'menuItemUnavailableAtTime',
   'menuItemUnavailableForMode',
+  'modeUnavailableOnTablet',
   'modifierInsufficientStock',
   'modifierUnavailable',
   'modifierUnavailableForMode',
   'notAwaitingPayment',
-  'notOwnCupItem',
   'onlinePaymentNotRequired',
+  'orderAlreadyPaid',
+  'orderDetailNotPrintable',
   'orderExportTooLarge',
   'orderItemNotFound',
-  'orderItemRefunded',
   'orderNotDelivered',
   'orderNotFound',
   'orderQrSecretNeverRotated',
   'orderQrSessionNotFound',
+  'orderRefunded',
   'orderReviewLocked',
   'orderReviewNotFound',
+  'orderReviewReplyChanged',
   'orderReviewReplyExpired',
   'orderTotalTooLarge',
   'paymentAttemptsExhausted',
   'paymentContactRequired',
+  'paymentPageOutdated',
   'paymentRejected',
   'pickupOutsideOpeningHours',
   'pickupTimeInvalid',
@@ -48,36 +55,21 @@ export const orderErrorCodes = [
   'pickupTooCloseToClosing',
   'pickupTooFarAhead',
   'pickupTooSoon',
+  'prepaidQuantityInvalid',
+  'prepaidTicketMembersOnly',
+  'prepaidTicketsInsufficient',
   'qrCardPdfTooLong',
   'qrCardPdfUnsupportedCharacter',
+  'staffBenefitUsed',
   'statusChanged',
   'tableNumberOutOfRange',
 ] as const;
 
-export const orderTicketErrorCodes = [
-  'noPrinter',
-  'notReprintable',
-  'printJobResolved',
-  'printerBusy',
-  'printerNameTaken',
-] as const;
-
-type OrderTicketErrorCode = (typeof orderTicketErrorCodes)[number];
-
-type OrderErrorCode = (typeof orderErrorCodes)[number] | OrderTicketErrorCode;
-
-const isTicketCode = (code: OrderErrorCode): code is OrderTicketErrorCode =>
-  orderTicketErrorCodes.some((ticketCode) => ticketCode === code);
+export type OrderErrorCode = (typeof orderErrorCodes)[number];
 
 const errorBody = (code: OrderErrorCode, args?: Record<string, unknown>) => ({
   code,
-  message:
-    currentI18n()?.t(
-      isTicketCode(code)
-        ? `common.orderTickets.${code}`
-        : `common.orders.${code}`,
-      { args },
-    ) ?? code,
+  message: currentI18n()?.t(`common.orders.${code}`, { args }) ?? code,
 });
 
 export const badRequestError = (

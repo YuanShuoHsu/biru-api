@@ -10,6 +10,7 @@ import {
   type LiteralArgsI18n,
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
+import { mailSender } from '../common/utils/mail-sender.js';
 import type { Language } from '../db/schema/enums.js';
 import {
   pushSubscription,
@@ -61,7 +62,7 @@ export class NotificationsService {
     this.i18n = withLiteralArgs(i18n);
     const publicKey = configService.get<string>('NEXT_PUBLIC_VAPID_PUBLIC_KEY');
     const privateKey = configService.get<string>('VAPID_PRIVATE_KEY');
-    const contact = configService.get<string>('MAIL_USER');
+    const contact = mailSender(configService);
     this.vapidDetails =
       publicKey && privateKey && contact
         ? { publicKey, privateKey, subject: `mailto:${contact}` }
@@ -70,10 +71,7 @@ export class NotificationsService {
 
   async notify(
     recipient: PushRecipient,
-    {
-      push,
-      email,
-    }: { push: PushMessage | null; email: (() => Promise<void>) | null },
+    { push, email }: { push: PushMessage; email: (() => Promise<void>) | null },
   ): Promise<void> {
     if (this.vapidDetails) {
       const subscriptions = await this.db
@@ -96,7 +94,7 @@ export class NotificationsService {
         );
       if (
         subscriptions.length &&
-        (!push || (await this.pushAll(subscriptions, push, this.vapidDetails)))
+        (await this.pushAll(subscriptions, push, this.vapidDetails))
       )
         return;
     }

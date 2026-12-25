@@ -1,24 +1,18 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 
 import { Transform } from 'class-transformer';
-import {
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  Matches,
-  MaxLength,
-} from 'class-validator';
-import {
-  IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_INPUT_PATTERN,
-} from '../../common/constants/image.js';
+import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import {
   IsLocalizedText,
   IsCompleteLocalizedText,
 } from '../../common/decorators/is-localized-text.decorator.js';
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import { emptyLocalizedTextToNull } from '../../common/utils/localized-text.js';
-import type { LocalizedText } from '../../db/schema/enums.js';
+import {
+  staffBenefitEnum,
+  type LocalizedText,
+  type StaffBenefit,
+} from '../../db/schema/enums.js';
 
 export class CreateCatalogSectionDto {
   @ApiPropertyOptional({
@@ -50,7 +44,22 @@ export class CreateCatalogSectionDto {
   @ApiPropertyOptional({ nullable: true, type: String })
   @IsOptional()
   @IsString()
-  @MaxLength(IMAGE_DATA_URL_MAX_LENGTH)
-  @Matches(IMAGE_INPUT_PATTERN)
   image?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      '其下品項算哪一種員工免費額度；null 時沿用上層分類，最上層為 null 則不適用',
+    enum: staffBenefitEnum.enumValues,
+    enumName: 'StaffBenefit',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsEnum(staffBenefitEnum.enumValues)
+  staffBenefit?: StaffBenefit | null;
 }
+
+// 員工福利全品牌統一，只有平台管理員能設定
+export class CreateStoreCatalogSectionDto extends OmitType(
+  CreateCatalogSectionDto,
+  ['staffBenefit'] as const,
+) {}

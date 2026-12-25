@@ -19,6 +19,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { ImageOrphansService } from './image-orphans.service.js';
 import { ImageStorageService } from './image-storage.service.js';
+import { MediaStorageService } from './media-storage.service.js';
 
 const S3_ENV: Record<string, string> = {
   S3_ENDPOINT: 'https://project.storage.supabase.co/storage/v1/s3',
@@ -34,9 +35,14 @@ const PAGE_SIZE = 2;
 const OLD = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
 const RECENT = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000);
 
-const storageWith = (env: Record<string, string | undefined>) =>
+const storageWith = (env: Record<string, string>) =>
   new ImageStorageService({
-    get: (key: string) => env[key],
+    getOrThrow: (key: string) => env[key],
+  } as unknown as ConfigService);
+
+const mediaStorageWith = (env: Record<string, string>) =>
+  new MediaStorageService({
+    getOrThrow: (key: string) => env[key],
   } as unknown as ConfigService);
 
 describe('ImageOrphansService', () => {
@@ -81,7 +87,7 @@ describe('ImageOrphansService', () => {
     await db.insert(schema.deletedRecord).values([
       {
         batchId: 1,
-        tableName: 'menu_item',
+        tableName: 'catalog_item',
         recordId: 'item-1',
         data: { id: 'item-1', image: `${PUBLIC_URL}/menuItem/deleted.png` },
       },
@@ -121,7 +127,11 @@ describe('ImageOrphansService', () => {
       .spyOn(S3Client.prototype, 'send')
       .mockImplementation(async (command: unknown) => {
         if (command instanceof ListObjectsV2Command) {
-          const { Prefix = '', ContinuationToken } = command.input;
+          const {
+            Bucket,
+            Prefix = `${Bucket}:`,
+            ContinuationToken,
+          } = command.input;
           await beforeList(Prefix);
           const start = Number(ContinuationToken ?? 0);
           const all = objects[Prefix] ?? [];
@@ -146,8 +156,8 @@ describe('ImageOrphansService', () => {
     vi.restoreAllMocks();
   });
 
-  const createService = (env: Record<string, string | undefined> = S3_ENV) =>
-    new ImageOrphansService(db, storageWith(env));
+  const createService = (env: Record<string, string> = S3_ENV) =>
+    new ImageOrphansService(db, storageWith(env), mediaStorageWith(env));
 
   const kindOf = (
     result: Awaited<ReturnType<ImageOrphansService['sweep']>>,
@@ -192,7 +202,7 @@ describe('ImageOrphansService', () => {
   it('7 天內才被換下的舊圖不刪；超過 7 天、不屬於圖片種類、data URL 或只有新圖的異動不算參照', async () => {
     const audit = (
       id: string,
-      resource: 'modifier' | 'coupon',
+      resource: 'catalogModifier' | 'coupon',
       image: { before: string | null; after: string | null },
       createdAt: SQL,
     ) => ({
@@ -210,52 +220,64 @@ describe('ImageOrphansService', () => {
     const rows = [
       audit(
         'audit-1',
-        'modifier',
-        { before: `${PUBLIC_URL}/modifier/replaced-recently.png`, after: null },
+        'catalogModifier',
+        {
+          before: `${PUBLIC_URL}/catalogModifier/replaced-recently.png`,
+          after: null,
+        },
         sixDaysAgo,
       ),
       audit(
         'audit-2',
-        'modifier',
-        { before: `${PUBLIC_URL}/modifier/replaced-long-ago.png`, after: null },
+        'catalogModifier',
+        {
+          before: `${PUBLIC_URL}/catalogModifier/replaced-long-ago.png`,
+          after: null,
+        },
         eightDaysAgo,
       ),
       audit(
         'audit-3',
         'coupon',
-        { before: `${PUBLIC_URL}/modifier/other-resource.png`, after: null },
+        {
+          before: `${PUBLIC_URL}/catalogModifier/other-resource.png`,
+          after: null,
+        },
         sixDaysAgo,
       ),
       audit(
         'audit-4',
-        'modifier',
-        { before: 'data:image/png;base64,iVBO/modifier/dataurl', after: null },
+        'catalogModifier',
+        {
+          before: 'data:image/png;base64,iVBO/catalogModifier/dataurl',
+          after: null,
+        },
         sixDaysAgo,
       ),
       audit(
         'audit-5',
-        'modifier',
-        { before: null, after: `${PUBLIC_URL}/modifier/after-only.png` },
+        'catalogModifier',
+        { before: null, after: `${PUBLIC_URL}/catalogModifier/after-only.png` },
         sixDaysAgo,
       ),
     ];
-    objects['modifier/'] = [
-      { Key: 'modifier/replaced-recently.png', LastModified: OLD },
-      { Key: 'modifier/replaced-long-ago.png', LastModified: OLD },
-      { Key: 'modifier/other-resource.png', LastModified: OLD },
-      { Key: 'modifier/dataurl', LastModified: OLD },
-      { Key: 'modifier/after-only.png', LastModified: OLD },
+    objects['catalogModifier/'] = [
+      { Key: 'catalogModifier/replaced-recently.png', LastModified: OLD },
+      { Key: 'catalogModifier/replaced-long-ago.png', LastModified: OLD },
+      { Key: 'catalogModifier/other-resource.png', LastModified: OLD },
+      { Key: 'catalogModifier/dataurl', LastModified: OLD },
+      { Key: 'catalogModifier/after-only.png', LastModified: OLD },
     ];
 
     await db.insert(schema.auditLog).values(rows);
     try {
       const result = await createService().sweep(false);
 
-      expect(kindOf(result, 'modifier')?.keys).toEqual([
-        'modifier/replaced-long-ago.png',
-        'modifier/other-resource.png',
-        'modifier/dataurl',
-        'modifier/after-only.png',
+      expect(kindOf(result, 'catalogModifier')?.keys).toEqual([
+        'catalogModifier/replaced-long-ago.png',
+        'catalogModifier/other-resource.png',
+        'catalogModifier/dataurl',
+        'catalogModifier/after-only.png',
       ]);
     } finally {
       await db.delete(schema.auditLog).where(
@@ -270,21 +292,26 @@ describe('ImageOrphansService', () => {
   it('只列出各圖片種類的 prefix，並依 continuation token 讀完每一頁', async () => {
     await createService().sweep(false);
 
-    expect(listCalls().map(({ input }) => input.Prefix)).toEqual([
+    expect(
+      listCalls().map(({ input }) => input.Prefix ?? input.Bucket),
+    ).toEqual([
       'menu/',
-      'menuSection/',
-      'menuItem/',
-      'menuItem/',
-      'modifier/',
       'banner/',
       'banner/',
       'storePhoto/',
       'catalogSection/',
       'catalogItem/',
       'catalogModifier/',
+      'catalogMedia/',
       'ingredient/',
+      'menuSection/',
+      'menuItem/',
+      'menuItem/',
+      'modifier/',
       'user/',
       'organization/',
+      'biru-videos',
+      'biru-models',
     ]);
     expect(
       listCalls()
@@ -307,6 +334,61 @@ describe('ImageOrphansService', () => {
     await createService().sweep(true);
 
     expect(deletedKeys()).not.toContain('menuItem/copied.png');
+  });
+
+  it('品項媒體以欄位、已刪除的列與 7 天內從品項或選項換下的圖為參照', async () => {
+    await db.insert(schema.catalogItem).values({
+      id: 'media-item',
+      name: { 'zh-TW': '拿鐵' },
+      image: `${PUBLIC_URL}/catalogItem/cover.webp`,
+    });
+    await db.insert(schema.catalogMedia).values(
+      ['current', 'deleted'].map((id) => ({
+        id: `media-${id}`,
+        catalogItemId: 'media-item',
+        image: `${PUBLIC_URL}/catalogMedia/${id}.webp`,
+      })),
+    );
+    await db
+      .delete(schema.catalogMedia)
+      .where(sql`${schema.catalogMedia.id} = 'media-deleted'`);
+    await db.insert(schema.auditLog).values(
+      (['catalogItem', 'catalogModifier'] as const).map((resource) => ({
+        id: `audit-media-${resource}`,
+        actorName: 'Admin',
+        actorEmail: 'admin@example.com',
+        resource,
+        resourceId: 'media-item',
+        action: 'update' as const,
+        changes: {
+          image: {
+            before: `${PUBLIC_URL}/catalogMedia/${resource}.webp`,
+            after: null,
+          },
+        },
+        createdAt: sql`now() - interval '6 days'`,
+      })),
+    );
+    objects['catalogMedia/'] = [
+      'current',
+      'deleted',
+      'catalogItem',
+      'catalogModifier',
+      'orphan',
+    ].map((key) => ({ Key: `catalogMedia/${key}.webp`, LastModified: OLD }));
+
+    try {
+      const result = await createService().sweep(false);
+
+      expect(kindOf(result, 'catalogMedia')?.keys).toEqual([
+        'catalogMedia/orphan.webp',
+      ]);
+    } finally {
+      await db.delete(schema.auditLog);
+      await db
+        .delete(schema.catalogItem)
+        .where(sql`${schema.catalogItem.id} = 'media-item'`);
+    }
   });
 
   it('門市 logo 以欄位、已刪除的列與 7 天內換下的舊圖為參照，不合法的網址略過', async () => {
@@ -457,9 +539,9 @@ describe('ImageOrphansService', () => {
       'biru-images',
     ]);
     expect(deletedKeys()).toEqual([
+      'banner/orphan.png',
       'menuItem/not-image-table.png',
       'menuItem/orphan.png',
-      'banner/orphan.png',
     ]);
     expect(result.kinds.flatMap(({ keys }) => keys)).toEqual(deletedKeys());
   });
@@ -479,7 +561,7 @@ describe('ImageOrphansService', () => {
     await createService().sweep(true);
 
     expect(logged.mock.calls.map(([message]) => message)).toEqual([
-      expect.stringContaining('已刪除 2 個孤兒圖片'),
+      expect.stringContaining('已刪除 2 個孤兒檔案'),
       'menuItem：menuItem/not-image-table.png, menuItem/orphan.png',
     ]);
     logged.mockRestore();
@@ -519,6 +601,96 @@ describe('ImageOrphansService', () => {
     expect(kindOf(result, 'banner')?.keys).toEqual(['banner/orphan.png']);
   });
 
+  it('影片和 3D 模型以欄位、已刪除的列與 7 天內換下的檔案為參照，從各自的 bucket 刪除', async () => {
+    const urlOf = (id: string) =>
+      PUBLIC_URL.replace(/[^/]+$/, `biru-videos/${id}.mp4`);
+    await db.insert(schema.catalogItem).values({
+      id: 'video-item',
+      name: { 'zh-TW': '拿鐵' },
+      image: `${PUBLIC_URL}/catalogItem/cover.webp`,
+    });
+    await db.insert(schema.catalogMedia).values(
+      ['current', 'deleted'].map((id) => ({
+        id: `video-${id}`,
+        catalogItemId: 'video-item',
+        type: 'video' as const,
+        image: `${PUBLIC_URL}/catalogMedia/${id}.webp`,
+        url: urlOf(id),
+      })),
+    );
+    await db
+      .delete(schema.catalogMedia)
+      .where(sql`${schema.catalogMedia.id} = 'video-deleted'`);
+    await db.insert(schema.auditLog).values(
+      [6, 8].map((days) => ({
+        id: `audit-video-${days}`,
+        actorName: 'Admin',
+        actorEmail: 'admin@example.com',
+        resource: 'catalogItem' as const,
+        resourceId: 'video-item',
+        action: 'update' as const,
+        changes: { url: { before: urlOf(`replaced-${days}`), after: null } },
+        createdAt: sql`now() - make_interval(days => ${days})`,
+      })),
+    );
+    objects['biru-videos:'] = [
+      'current',
+      'deleted',
+      'replaced-6',
+      'replaced-8',
+      'orphan',
+    ].map((id) => ({ Key: `${id}.mp4`, LastModified: OLD }));
+    objects['biru-models:'] = [
+      { Key: 'orphan.glb', LastModified: OLD },
+      { Key: 'recent.glb', LastModified: RECENT },
+    ];
+
+    try {
+      const result = await createService().sweep(true);
+
+      expect(kindOf(result, 'video')).toEqual({
+        kind: 'video',
+        scanned: 5,
+        count: 2,
+        keys: ['biru-videos/replaced-8.mp4', 'biru-videos/orphan.mp4'],
+      });
+      expect(kindOf(result, 'model')?.keys).toEqual(['biru-models/orphan.glb']);
+      expect(
+        deleteCalls()
+          .filter(({ input }) => input.Bucket !== S3_ENV.S3_BUCKET)
+          .map(({ input }) => [
+            input.Bucket,
+            input.Delete?.Objects?.map(({ Key }) => Key),
+          ]),
+      ).toEqual([
+        ['biru-videos', ['replaced-8.mp4', 'orphan.mp4']],
+        ['biru-models', ['orphan.glb']],
+      ]);
+    } finally {
+      await db.delete(schema.auditLog);
+      await db
+        .delete(schema.catalogItem)
+        .where(sql`${schema.catalogItem.id} = 'video-item'`);
+    }
+  });
+
+  it('影片的 bucket 讀不到時照樣清理圖片', async () => {
+    const warned = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    beforeList = (prefix) =>
+      prefix.startsWith('biru-')
+        ? Promise.reject(new Error('NoSuchBucket'))
+        : Promise.resolve();
+
+    const result = await createService().sweep(true);
+
+    expect(kindOf(result, 'banner')?.count).toBe(1);
+    expect(kindOf(result, 'video')).toMatchObject({ scanned: 0, count: 0 });
+    expect(warned).toHaveBeenCalledTimes(2);
+    warned.mockRestore();
+  });
+
   it('某一批刪除時拋出例外，之前刪掉的批次仍回報，該批計為刪除失敗', async () => {
     objects['storePhoto/'] = Array.from({ length: 1500 }, (_, i) => ({
       Key: `storePhoto/${i}.png`,
@@ -544,13 +716,43 @@ describe('ImageOrphansService', () => {
     warned.mockRestore();
   });
 
-  it('沒設定儲存空間時回傳空結果且不呼叫 S3', async () => {
-    const result = await createService({
-      ...S3_ENV,
-      S3_BUCKET: undefined,
-    }).sweep(true);
+  it('http 的 S3_PUBLIC_URL（本機儲存空間）：欄位、deleted_record 與異動紀錄的參照都不刪', async () => {
+    const httpUrl = 'http://127.0.0.1:54321/storage/v1/object/public/biru';
+    const httpService = new ImageOrphansService(
+      db,
+      storageWith({ ...S3_ENV, S3_PUBLIC_URL: httpUrl }),
+      mediaStorageWith(S3_ENV),
+    );
+    await db.insert(schema.storePhoto).values({
+      id: 'http-photo',
+      alt: {},
+      image: `${httpUrl}/storePhoto/column.png`,
+    });
+    await db.insert(schema.deletedRecord).values({
+      batchId: 9,
+      tableName: 'store_photo',
+      recordId: 'http-deleted',
+      data: { id: 'http-deleted', image: `${httpUrl}/storePhoto/deleted.png` },
+    });
+    await db.insert(schema.auditLog).values({
+      id: 'http-audit',
+      actorName: 'admin',
+      actorEmail: 'admin@example.com',
+      action: 'update',
+      resource: 'storePhoto',
+      resourceId: 'http-photo',
+      changes: {
+        image: { before: `${httpUrl}/storePhoto/replaced.png`, after: null },
+      },
+    });
+    objects = {
+      'storePhoto/': ['column', 'deleted', 'replaced', 'orphan'].map(
+        (name) => ({ Key: `storePhoto/${name}.png`, LastModified: OLD }),
+      ),
+    };
 
-    expect(result).toEqual({ applied: true, kinds: [] });
-    expect(send).not.toHaveBeenCalled();
+    await httpService.sweep(true);
+
+    expect(deletedKeys()).toEqual(['storePhoto/orphan.png']);
   });
 });

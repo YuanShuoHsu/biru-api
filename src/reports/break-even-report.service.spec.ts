@@ -11,10 +11,12 @@ import { createPGlite } from '../../test/pglite.js';
 import {
   BreakEvenReportService,
   breakEvenRevenueOf,
+  pricedAtSale,
 } from './break-even-report.service.js';
 import type { BreakEvenReportPageQueryDto } from './dto/break-even-report.dto.js';
 import type { PayrollService } from '../payroll/payroll.service.js';
 import type { PayrollSnapshot } from '../db/schema/payroll.js';
+import { payrollPeriod } from '../payroll/payroll-calculation.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { SalesReportService } from './sales-report.service.js';
 
@@ -29,6 +31,10 @@ describe('breakEvenRevenueOf', () => {
     expect(breakEvenRevenueOf(70000, 1, null)).toBeNull();
     expect(breakEvenRevenueOf(70000, 1.2, null)).toBeNull();
     expect(breakEvenRevenueOf(70000, 0.3, 0.7)).toBeNull();
+  });
+
+  it('is null instead of already reached without fixed costs', () => {
+    expect(breakEvenRevenueOf(0, 0.3, null)).toBeNull();
   });
 });
 
@@ -62,14 +68,21 @@ describe('BreakEvenReportService', () => {
          ('plan', 'Plan', 'plan', now(), 'TW', '桃園市', '大園區', '中正東路一段', null),
          ('tax', 'Tax', 'tax', now(), 'TW', '桃園市', '大園區', '中正東路一段', null);
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values
-         ('latte', 'menu', '{"zh-TW":"拿鐵"}'),
-         ('cake', 'menu', '{"zh-TW":"蛋糕"}'),
-         ('cookie', 'menu', '{"zh-TW":"餅乾"}');
-       insert into modifier_group (id, menu_id, display_name) values ('milk', 'menu', '{"zh-TW":"奶類"}');
-       insert into modifier (id, modifier_group_id, display_name) values
+       insert into catalog_item (id, name) values
+         ('latte', '{"zh-TW":"拿鐵"}'),
+         ('cake', '{"zh-TW":"蛋糕"}'),
+         ('cookie', '{"zh-TW":"餅乾"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('latte', 'menu', 'latte'),
+         ('cake', 'menu', 'cake'),
+         ('cookie', 'menu', 'cookie');
+       insert into catalog_modifier_group (id, display_name) values ('milk', '{"zh-TW":"奶類"}');
+       insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values
          ('oat', 'milk', '{"zh-TW":"燕麥奶"}'),
          ('less-ice', 'milk', '{"zh-TW":"少冰"}');
+       insert into modifier (id, menu_id, catalog_modifier_id) values
+         ('oat', 'menu', 'oat'),
+         ('less-ice', 'menu', 'less-ice');
        insert into ingredient (id, organization_id, name, unit_code, price, eligible_quantity, eligible_quantity_unit_code) values
          ('beans', 'org', '{"zh-TW":"咖啡豆"}', 'GRM', 1000, 1000, 'GRM'),
          ('oatmilk', 'org', '{"zh-TW":"燕麥奶"}', 'MLT', 100, 1000, 'MLT'),
@@ -98,11 +111,16 @@ describe('BreakEvenReportService', () => {
          ('o3-latte', 'o3', 'latte', '拿鐵', 1, 105, null),
          ('o4-cake', 'o4', 'cake', '蛋糕', 1, 105, null);
        insert into menu (id, organization_id, name) values ('plan-menu', 'plan', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values
-         ('plan-latte', 'plan-menu', '{"zh-TW":"拿鐵"}'),
-         ('plan-steak', 'plan-menu', '{"zh-TW":"牛排"}'),
-         ('plan-soup', 'plan-menu', '{"zh-TW":"湯"}'),
-         ('plan-tea', 'plan-menu', '{"zh-TW":"茶"}');
+       insert into catalog_item (id, name) values
+         ('plan-latte', '{"zh-TW":"拿鐵"}'),
+         ('plan-steak', '{"zh-TW":"牛排"}'),
+         ('plan-soup', '{"zh-TW":"湯"}'),
+         ('plan-tea', '{"zh-TW":"茶"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('plan-latte', 'plan-menu', 'plan-latte'),
+         ('plan-steak', 'plan-menu', 'plan-steak'),
+         ('plan-soup', 'plan-menu', 'plan-soup'),
+         ('plan-tea', 'plan-menu', 'plan-tea');
        insert into offer (id, menu_item_id, price) values
          ('plan-latte-offer', 'plan-latte', 105),
          ('plan-steak-offer', 'plan-steak', 210),
@@ -133,7 +151,8 @@ describe('BreakEvenReportService', () => {
          ('tax-power', 'tax', 'electricity', '2026-01', 10500, true);
        insert into supplier (id, organization_id, name, uniform_invoice) values ('tax-supplier', 'tax', '有發票的供應商', true);
        insert into menu (id, organization_id, name) values ('tax-menu', 'tax', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values ('tax-latte', 'tax-menu', '{"zh-TW":"拿鐵"}');
+       insert into catalog_item (id, name) values ('tax-latte', '{"zh-TW":"拿鐵"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values ('tax-latte', 'tax-menu', 'tax-latte');
        insert into ingredient (id, organization_id, name, unit_code, price, eligible_quantity, eligible_quantity_unit_code, supplier_id) values
          ('tax-beans', 'tax', '{"zh-TW":"咖啡豆"}', 'GRM', 1050, 1000, 'GRM', 'tax-supplier');
        insert into recipe (id, organization_id, menu_item_id, name, recipe_yield) values ('tax-latte-recipe', 'tax', 'tax-latte', '{"zh-TW":"拿鐵"}', 1);
@@ -145,6 +164,12 @@ describe('BreakEvenReportService', () => {
        insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers) values
          ('o5-latte', 'o5', 'tax-latte', '拿鐵', 2, 105, null),
          ('o6-latte', 'o6', 'tax-latte', '拿鐵', 1, 105, null);`,
+    );
+    // 燕麥奶的覆寫列 id 與目錄 id 不同（PR 5c 起新建的覆寫列），成本仍經目錄 id 對到食譜
+    await client.exec(
+      `update recipe set modifier_id = null where id = 'oat-recipe';
+       update modifier set id = 'oat-row' where id = 'oat';
+       update recipe set modifier_id = 'oat-row' where id = 'oat-recipe';`,
     );
   });
 
@@ -227,6 +252,21 @@ describe('BreakEvenReportService', () => {
     ]);
   });
 
+  it('does not count a card order brought down to zero as missing its payment fee', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, discount, order_date) values
+         ('free', '{"name":"客人"}', 'counter', '99', 'OrderDelivered', 'Credit', 'org', 105, 105, '2026-10-09T02:00:00Z'::timestamptz at time zone 'UTC')`,
+    );
+
+    try {
+      const report = await service.getBreakEvenReport('org', october, now);
+
+      expect(report).toMatchObject({ paymentFees: 3.15, unknownFeeOrders: 1 });
+    } finally {
+      await client.exec(`delete from "order" where id = 'free'`);
+    }
+  });
+
   it('takes the cost and fee rates from the 90 days of sales up to now and the after-tax target', async () => {
     const report = await service.getBreakEvenReport(
       'org',
@@ -254,6 +294,67 @@ describe('BreakEvenReportService', () => {
       targetRevenue: 353528.23,
       dailyTargetRevenue: 13093.64,
     });
+  });
+
+  it('charges redeemed prepaid drinks to the month but keeps them and the plans sold out of the cost rate', async () => {
+    const { start, end } = payrollPeriod('2026-10');
+    const before = await service.getBreakEvenReport('tax', october, now);
+    const itemsBefore = await service.itemsOf('tax', start, end);
+    await client.exec(
+      `insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, unit_price) values
+         ('latte-plan', '{"zh-TW":"寄杯"}', 'tax-latte', 10, 100);
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date, prepaid_plan_id) values
+         ('bought', '{"name":"客人"}', 'pickup', '97', 'OrderDelivered', 'Cash', 'tax', 1000, '2026-10-09T02:00:00Z'::timestamptz at time zone 'UTC', 'latte-plan'),
+         ('redeemed', '{"name":"客人"}', 'counter', '98', 'OrderDelivered', 'Cash', 'tax', 0, '2026-10-09T03:00:00Z'::timestamptz at time zone 'UTC', null);
+       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, prepaid_unit_price) values
+         ('bought-plan', 'bought', 'latte-plan', '寄杯', 10, 100, null),
+         ('redeemed-latte', 'redeemed', 'tax-latte', '拿鐵', 3, 0, 105);`,
+    );
+
+    try {
+      const report = await service.getBreakEvenReport('tax', october, now);
+
+      expect(report.revenue).toBe(before.revenue + 1000);
+      expect(report.costOfGoodsSold).toBe(before.costOfGoodsSold * 2);
+      expect(report.costOfGoodsSoldRate).toBe(before.costOfGoodsSoldRate);
+      expect(report.unpricedItems).toBe(0);
+      expect(report.rows.map(({ menuItemId }) => menuItemId)).toEqual([
+        'latte-plan',
+        'tax-latte',
+      ]);
+      expect(await service.itemsOf('tax', start, end, pricedAtSale)).toEqual(
+        itemsBefore,
+      );
+    } finally {
+      await client.exec(
+        `delete from "order" where id in ('bought', 'redeemed'); delete from prepaid_plan where id = 'latte-plan'`,
+      );
+    }
+  });
+
+  it('員工餐視為銷售的稅額由門市負擔，加進銷項稅額並從稅前淨利扣除', async () => {
+    const before = await service.getBreakEvenReport('tax', october, now);
+    await client.exec(
+      `insert into invoice (id, order_id, type, status, invoice_date, deemed_sale_amount) values
+         ('deemed', 'o5', 'company', 'issued', '2026-10-08T02:00:00', 210),
+         ('deemed-voided', 'o5', 'company', 'voided', '2026-10-08T02:00:00', 420)`,
+    );
+    onTestFinished(async () => {
+      await client.exec(
+        `delete from invoice where id in ('deemed', 'deemed-voided')`,
+      );
+    });
+
+    expect(before.deemedSaleTax).toBe(0);
+    expect(await service.getBreakEvenReport('tax', october, now)).toMatchObject(
+      {
+        businessTaxPayable: before.businessTaxPayable + 10,
+        deemedSaleTax: 10,
+        outputTax: before.outputTax + 10,
+        preTaxProfit: before.preTaxProfit - 10,
+        revenue: before.revenue,
+      },
+    );
   });
 
   it('costs invoiced purchases, deductible fixed costs and payment fees without their input tax', async () => {
@@ -327,6 +428,114 @@ describe('BreakEvenReportService', () => {
       breakEvenRevenue: 65625,
       dailyBreakEvenRevenue: 2116.94,
     });
+  });
+
+  it('leaves a set meal without its own recipe out and credits its revenue to the chosen items', async () => {
+    await client.exec(
+      `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date) values
+         ('set-order', '{"name":"客人"}', 'counter', '9', 'OrderDelivered', 'Cash', 'org', 210, '2026-12-05T02:00:00Z'::timestamptz at time zone 'UTC');
+       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers, add_ons) values
+         ('set-line', 'set-order', 'set', '套餐', 1, 210, '[{"modifierId":"less-ice","modifierName":"少冰"}]', '[{"comboGroupId":"drink","listPrice":"150.00","menuItemId":"latte","menuItemName":"拿鐵","modifiers":[],"unitPrice":"0.00"},{"comboGroupId":"dessert","listPrice":"50.00","menuItemId":"cake","menuItemName":"蛋糕","modifiers":[],"unitPrice":"0.00"}]')`,
+    );
+
+    const items = await service.itemsOf(
+      'org',
+      new Date('2026-11-30T16:00:00Z'),
+      new Date('2026-12-31T16:00:00Z'),
+    );
+
+    expect(
+      items.map(({ menuItemId, quantity, revenue, cost }) => [
+        menuItemId,
+        quantity,
+        revenue,
+        cost,
+      ]),
+    ).toEqual([
+      ['latte', 1, 150, 20],
+      ['cake', 1, 50, null],
+    ]);
+  });
+
+  it('charges the takeaway packaging of each cup to its drink and leaves dine-in cups without any', async () => {
+    const line = (
+      id: string,
+      quantity: number,
+      cupSeal: string | null,
+      level: string,
+      modifiers: object[] = [],
+      addOns: object[] = [],
+    ) =>
+      client.query(
+        `insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers, add_ons, serving_temperature_level, cup_seal)
+         values ($1, 'cup-order', 'latte', '拿鐵', $2, 105, $3, $4, $5, $6)`,
+        [
+          id,
+          quantity,
+          JSON.stringify(modifiers),
+          JSON.stringify(addOns),
+          level,
+          cupSeal,
+        ],
+      );
+    await client.exec(
+      `insert into ingredient (id, organization_id, name, unit_code, price, eligible_quantity, eligible_quantity_unit_code) values
+         ('cup-16', 'org', '{"zh-TW":"大杯"}', 'H87', 4000, 1000, 'H87'),
+         ('cup-12', 'org', '{"zh-TW":"小杯"}', 'H87', 3000, 1000, 'H87'),
+         ('paper-lid', 'org', '{"zh-TW":"杯蓋"}', 'H87', null, null, null);
+       insert into recipe (id, organization_id, name) values
+         ('iced-16-film', 'org', '{"zh-TW":"冰飲大杯封膜"}'),
+         ('iced-12-film', 'org', '{"zh-TW":"冰飲小杯封膜"}'),
+         ('hot-12-lid', 'org', '{"zh-TW":"熱飲杯蓋"}');
+       insert into recipe_ingredient (id, recipe_id, ingredient_id, required_quantity) values
+         ('iced-16-cup', 'iced-16-film', 'cup-16', 1),
+         ('iced-12-cup', 'iced-12-film', 'cup-12', 1),
+         ('hot-12-paper-lid', 'hot-12-lid', 'paper-lid', 1);
+       insert into takeaway_packaging (id, organization_id, serving_temperature, cup_size, cup_seal, recipe_id) values
+         ('iced-16-film', 'org', 'Iced', '16oz', 'film', 'iced-16-film'),
+         ('iced-12-film', 'org', 'Iced', '12oz', 'film', 'iced-12-film'),
+         ('hot-12-lid', 'org', 'Hot', '12oz', 'lid', 'hot-12-lid');
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date) values
+         ('cup-order', '{"name":"客人"}', 'counter', '10', 'OrderDelivered', 'Cash', 'org', 420, '2027-01-05T02:00:00Z'::timestamptz at time zone 'UTC');`,
+    );
+    await line('large-cups', 2, 'film', 'LessIce', [
+      { modifierId: 'large', cupSize: '16oz' },
+    ]);
+    await line('dine-in-cup', 1, null, 'RegularIce');
+    await line(
+      'add-on-cup',
+      1,
+      null,
+      'RegularIce',
+      [],
+      [
+        {
+          menuItemId: 'latte',
+          menuItemName: '拿鐵',
+          modifiers: [],
+          servingTemperatureLevel: 'NoIce',
+          cupSeal: 'film',
+          unitPrice: '0.00',
+        },
+      ],
+    );
+
+    const costOf = async () => {
+      const items = await service.itemsOf(
+        'org',
+        new Date('2026-12-31T16:00:00Z'),
+        new Date('2027-01-31T16:00:00Z'),
+      );
+
+      return items.find(({ menuItemId }) => menuItemId === 'latte')?.cost;
+    };
+
+    // 5 份拿鐵的咖啡豆 100 元，加上 2 個大杯 8 元與加購那杯的小杯 3 元
+    expect(await costOf()).toBe(111);
+
+    await line('unpriced-lid', 1, 'lid', 'Hot');
+
+    expect(await costOf()).toBeNull();
   });
 
   it('has no break-even without sales whose cost is known', async () => {

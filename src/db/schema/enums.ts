@@ -55,6 +55,25 @@ export type CupSize = (typeof cupSizeEnum.enumValues)[number];
 export const cupSealEnum = pgEnum('cup_seal', ['lid', 'film']);
 export type CupSeal = (typeof cupSealEnum.enumValues)[number];
 
+export const staffBenefitEnum = pgEnum('staff_benefit', ['meal', 'drink']);
+export type StaffBenefit = (typeof staffBenefitEnum.enumValues)[number];
+
+// https://www.fda.gov.tw/TC/PromotionalContent.aspx?id=491
+export const allergenEnum = pgEnum('allergen', [
+  'Crustacean',
+  'Mango',
+  'Peanut',
+  'Milk',
+  'Egg',
+  'TreeNut',
+  'Sesame',
+  'Gluten',
+  'Soybean',
+  'Fish',
+  'Sulfite',
+]);
+export type Allergen = (typeof allergenEnum.enumValues)[number];
+
 export const sweetnessEnum = pgEnum('sweetness', [
   'NotApplicable',
   'Fixed',
@@ -71,6 +90,15 @@ export const sweetnessLevelEnum = pgEnum('sweetness_level', [
   'NoSugar',
 ]);
 export type SweetnessLevel = (typeof sweetnessLevelEnum.enumValues)[number];
+
+export const spiceLevelEnum = pgEnum('spice_level', [
+  'NotSpicy',
+  'MildSpicy',
+  'LittleSpicy',
+  'MediumSpicy',
+  'ExtraSpicy',
+]);
+export type SpiceLevel = (typeof spiceLevelEnum.enumValues)[number];
 
 export const DEFAULT_GENDER: Gender = 'other';
 export const DEFAULT_LANGUAGE: Language = 'zh-TW';

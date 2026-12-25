@@ -7,6 +7,7 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
   UseInterceptors,
 } from '@nestjs/common';
 import {
@@ -17,10 +18,12 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { I18nLang } from 'nestjs-i18n';
 
 import { Audit } from '../common/decorators/audit.decorator.js';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator.js';
 import { IdsDto } from '../common/dto/ids.dto.js';
+import { toLanguage } from '../common/utils/language.js';
 
 import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { HasPermission } from '../menus/decorators/permission.decorator.js';
@@ -28,7 +31,12 @@ import {
   OrganizationMember,
   Roles,
 } from '../menus/decorators/roles.decorator.js';
+import { MenuEventsInterceptor } from '../menus/interceptors/menu-events.interceptor.js';
 import { ReorderDto } from '../menus/dto/reorder.dto.js';
+import {
+  ApiQrCardPdf,
+  qrCardPdfFile,
+} from '../orders/qr-card-pdf.decorator.js';
 
 import { BatchSuggestionDto } from './dto/batch-suggestion-response.dto.js';
 import { BusinessDayResponseDto } from './dto/business-day-response.dto.js';
@@ -52,9 +60,10 @@ import {
   InventoryReceiptResponseDto,
   InventoryReceiptSuggestionDto,
 } from './dto/inventory-receipt-response.dto.js';
-import { InventoryTransactionResponseDto } from './dto/inventory-transaction-response.dto.js';
+import { InventoryTransactionWithShortfallsResponseDto } from './dto/inventory-transaction-response.dto.js';
 import { RecipePaginationQueryDto } from './dto/recipe-pagination-query.dto.js';
 import {
+  MenuItemRecipeDetailResponseDto,
   RecipeListResponseDto,
   RecipeResponseDto,
 } from './dto/recipe-response.dto.js';
@@ -66,6 +75,7 @@ import {
 import { IngredientsService } from './ingredients.service.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
 import { MenuStockInterceptor } from './menu-stock.interceptor.js';
+import { recipeBookPdfName } from './recipe-pdf.service.js';
 import { RecipesService } from './recipes.service.js';
 import { SuppliersService } from './suppliers.service.js';
 
@@ -119,7 +129,7 @@ export class OrganizationInventoryController {
     @Body() dto: CreateIngredientBatchDto,
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
     @Session() session: UserSession,
-  ): Promise<InventoryTransactionResponseDto> {
+  ): Promise<InventoryTransactionWithShortfallsResponseDto> {
     return this.inventoryTransactionsService.produceBatch(
       organizationId,
       ingredientId,
@@ -137,7 +147,7 @@ export class OrganizationInventoryController {
     @Body() dto: CreateProductWasteDto,
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
     @Session() session: UserSession,
-  ): Promise<InventoryTransactionResponseDto[]> {
+  ): Promise<InventoryTransactionWithShortfallsResponseDto[]> {
     return this.inventoryTransactionsService.wasteProduct(
       organizationId,
       dto,
@@ -337,8 +347,49 @@ export class OrganizationInventoryController {
     );
   }
 
+  @Get('recipes/pdf')
+  @Roles({ inventory: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary:
+      '下載整本食譜 PDF（A4），依菜單品項、客製選項、自製半成品分節，每份食譜換頁',
+  })
+  @ApiQrCardPdf()
+  async findAllRecipesPdf(
+    @OrganizationId() organizationId: string,
+    @Param('organizationSlug') organizationSlug: string,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+    @I18nLang() lang: string,
+  ): Promise<StreamableFile> {
+    return qrCardPdfFile(
+      await this.recipesService.bookPdf(
+        organizationId,
+        canReadPurchasing,
+        toLanguage(lang),
+      ),
+      recipeBookPdfName(organizationSlug),
+    );
+  }
+
+  @Get('catalog-modifiers/:catalogModifierId/recipe')
+  @Roles({ inventory: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '取得目錄選項在本店的食譜' })
+  async findCatalogModifierRecipe(
+    @OrganizationId() organizationId: string,
+    @Param('catalogModifierId') catalogModifierId: string,
+    @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
+  ): Promise<MenuItemRecipeDetailResponseDto> {
+    return {
+      recipe: await this.recipesService.findOneByCatalogModifier(
+        organizationId,
+        catalogModifierId,
+        canReadPurchasing,
+      ),
+    };
+  }
+
   @Post('recipes')
   @Roles({ inventory: ['create'] }, 'organizationSlug')
+  @UseInterceptors(MenuEventsInterceptor)
   @Audit('recipe', { response: true })
   @ApiOperation({ summary: '建立食譜' })
   createRecipe(

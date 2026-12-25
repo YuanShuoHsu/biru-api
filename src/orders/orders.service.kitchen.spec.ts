@@ -57,8 +57,8 @@ describe('OrdersService kitchen lists', () => {
       ],
     );
 
-  const idsOf = async (slug: string, printerId?: string) =>
-    (await service.listKitchenOrders(slug, { printerId })).map(({ id }) => id);
+  const idsOf = async (slug: string) =>
+    (await service.listKitchenOrders(slug, {})).map(({ id }) => id);
 
   beforeAll(async () => {
     client = createPGlite();
@@ -91,28 +91,37 @@ describe('OrdersService kitchen lists', () => {
          ('kitchen-station', 'org', '廚房'),
          ('empty-station', 'org', '外場'),
          ('elsewhere-station', 'other', '吧台');
-       insert into printer (id, organization_id, purpose, name, username, digest_ha1, kitchen_station_id) values
-         ('bar', 'org', 'orderTicket', '吧台', 'bar', 'ha1', 'bar-station'),
-         ('kitchen', 'org', 'orderTicket', '廚房', 'kitchen', 'ha1', 'kitchen-station'),
-         ('kitchen-2', 'org', 'orderTicket', '廚房二', 'kitchen-2', 'ha1', 'kitchen-station'),
-         ('elsewhere-bar', 'other', 'orderTicket', '吧台', 'elsewhere-bar', 'ha1', 'elsewhere-station');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-       insert into menu_section (id, menu_id, name, kitchen_station_id) values
-         ('drinks', 'menu', '{"zh-TW":"飲品"}', 'bar-station'),
-         ('food', 'menu', '{"zh-TW":"餐點"}', 'kitchen-station'),
-         ('misc', 'menu', '{"zh-TW":"其他"}', null);
-       insert into menu_section (id, menu_id, name, parent_section_id) values
-         ('pastry', 'menu', '{"zh-TW":"甜點"}', 'food');
-       insert into menu_item (id, menu_id, menu_section_id, name, kitchen_station_id) values
-         ('m1', 'menu', 'drinks', '{"zh-TW":"拿鐵"}', null),
-         ('m2', 'menu', 'food', '{"zh-TW":"蛋糕"}', null),
-         ('m3', 'menu', 'drinks', '{"zh-TW":"紅茶"}', 'kitchen-station'),
-         ('m4', 'menu', 'drinks', '{"zh-TW":"汽水"}', null),
-         ('m5', 'menu', null, '{"zh-TW":"美式"}', 'kitchen-station'),
-         ('m6', 'menu', 'food', '{"zh-TW":"蛋糕"}', null),
-         ('m7', 'menu', 'pastry', '{"zh-TW":"司康"}', null),
-         ('m8', 'menu', 'misc', '{"zh-TW":"水"}', null);`,
+       insert into catalog_section (id, name) values
+         ('drinks', '{"zh-TW":"飲品"}'),
+         ('food', '{"zh-TW":"餐點"}'),
+         ('misc', '{"zh-TW":"其他"}');
+       insert into menu_section (id, menu_id, catalog_section_id, kitchen_station_id) values
+         ('drinks', 'menu', 'drinks', 'bar-station'),
+         ('food', 'menu', 'food', 'kitchen-station'),
+         ('misc', 'menu', 'misc', null);
+       insert into catalog_section (id, parent_catalog_section_id, name) values ('pastry', 'food', '{"zh-TW":"甜點"}');
+       insert into menu_section (id, menu_id, catalog_section_id) values ('pastry', 'menu', 'pastry');
+       insert into catalog_item (id, catalog_section_id, name) values
+         ('m1', 'drinks', '{"zh-TW":"拿鐵"}'),
+         ('m2', 'food', '{"zh-TW":"蛋糕"}'),
+         ('m3', 'drinks', '{"zh-TW":"紅茶"}'),
+         ('m4', 'drinks', '{"zh-TW":"汽水"}'),
+         ('m5', null, '{"zh-TW":"美式"}'),
+         ('m6', 'food', '{"zh-TW":"蛋糕"}'),
+         ('m7', 'pastry', '{"zh-TW":"司康"}'),
+         ('m8', 'misc', '{"zh-TW":"水"}');
+       insert into menu_item (id, menu_id, catalog_item_id, kitchen_station_id) values
+         ('m1', 'menu', 'm1', null),
+         ('m2', 'menu', 'm2', null),
+         ('m3', 'menu', 'm3', 'kitchen-station'),
+         ('m4', 'menu', 'm4', null),
+         ('m5', 'menu', 'm5', 'kitchen-station'),
+         ('m6', 'menu', 'm6', null),
+         ('m7', 'menu', 'm7', null),
+         ('m8', 'menu', 'm8', null);`,
     );
+    // 分類與品項搬到品牌目錄，工作站改由上架列與目錄分類鏈上的本店分類設定決定
 
     await addOrder('paid-late', { paymentDate: '2026-11-12 03:00:00' });
     await addOrder('paid-early', { paymentDate: '2026-11-12 02:00:00' });
@@ -207,23 +216,11 @@ describe('OrdersService kitchen lists', () => {
          ('scone', 'tie-a', 'm7', '司康', 1, 100),
          ('water', 'tie-b', 'm8', '水', 1, 100),
          ('removed', 'tie-b', 'gone', '已下架', 1, 100);
-       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers, cup_received_at) values
-         ('own-cup-waiting', 'paid-late', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', null),
-         ('own-cup-received', 'paid-late', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', now()),
-         ('add-on-cup-waiting', 'cup-only', 'm6', '蛋糕', 1, 100, null, null),
-         ('ready-own-cup', 'ready-old', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]', null);
-       update order_item set add_ons = '[{"menuItemId":"m5","menuItemName":"美式","unitPrice":"95","modifiers":[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]}]' where id = 'add-on-cup-waiting';
-       insert into order_ticket_job (id, order_id, printer_id, organization_id, kind, order_item_ids, copy, status) values
-         ('early-bar', 'paid-early', 'bar', 'org', 'order', '{latte}', 'original', 'printed'),
-         ('early-kitchen', 'paid-early', 'kitchen', 'org', 'order', '{cake}', 'original', 'queued'),
-         ('late-kitchen', 'paid-late', 'kitchen', 'org', 'order', '{tea}', 'original', 'queued'),
-         ('late-kitchen-2', 'paid-late', 'kitchen-2', 'org', 'order', '{own-cup-received}', 'original', 'queued'),
-         ('scheduled-bar-cancelled', 'scheduled', 'bar', 'org', 'order', '{soda}', 'original', 'cancelled'),
-         ('scheduled-bar-reprint', 'scheduled', 'bar', 'org', 'order', '{soda}', 'reprint', 'printed'),
-         ('other-bar', 'other-store', 'elsewhere-bar', 'other', 'order', '{elsewhere}', 'original', 'printed'),
-         ('ready-new-bar', 'ready-new', 'bar', 'org', 'order', '{ready-latte}', 'original', 'printed'),
-         ('ready-new-kitchen', 'ready-new', 'kitchen', 'org', 'order', '{ready-cake}', 'original', 'printed'),
-         ('ready-old-kitchen', 'ready-old', 'kitchen', 'org', 'order', '{old-tea}', 'original', 'printed');
+       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, modifiers) values
+         ('own-cup', 'paid-late', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]'),
+         ('add-on-cup', 'cup-only', 'm6', '蛋糕', 1, 100, null),
+         ('ready-own-cup', 'ready-old', 'm5', '美式', 1, 95, '[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]');
+       update order_item set add_ons = '[{"menuItemId":"m5","menuItemName":"美式","unitPrice":"95","modifiers":[{"modifierGroupId":"g","modifierGroupName":"封口","modifierId":"own","modifierName":"自備杯","priceAdjustment":"-5.00","customerProvidedCup":true}]}]' where id = 'add-on-cup';
        insert into refund (id, order_id, amount, scope, channel, items, status) values
          ('cake-refund', 'paid-early', 100, 'partial', 'manual', '[{"orderItemId":"cake","quantity":1,"amount":"100","menuItemName":"蛋糕","unitPrice":"100"}]', 'refunded'),
          ('ready-cake-refund', 'ready-new', 100, 'partial', 'manual', '[{"orderItemId":"ready-cake","quantity":1,"amount":"100","menuItemName":"蛋糕","unitPrice":"100"}]', 'refunded'),
@@ -258,6 +255,7 @@ describe('OrdersService kitchen lists', () => {
       'paid-early',
       'scheduled',
       'paid-late',
+      'cup-only',
       'tie-a',
       'tie-b',
       'window-edge',
@@ -283,7 +281,7 @@ describe('OrdersService kitchen lists', () => {
     ]);
   });
 
-  it('帶出品項的已退款數量與工作單印表機', async () => {
+  it('帶出品項的已退款數量', async () => {
     const [paidEarly] = await service.listKitchenOrders('biru', {});
 
     expect(paidEarly.items).toEqual(
@@ -296,14 +294,10 @@ describe('OrdersService kitchen lists', () => {
       ]),
     );
     expect(paidEarly.items).toHaveLength(2);
-    expect(paidEarly.orderTicketPrinterIds).toEqual(['bar']);
   });
 
-  it('指定工作站時只列品項的工作站（沒有則取分類的）是它的品項，不看工作單，沒有品項的訂單不列', async () => {
-    const itemIdsOf = async (query: {
-      printerId?: string;
-      stationId?: string;
-    }) =>
+  it('指定工作站時只列品項的工作站（沒有則取分類的）是它的品項，沒有品項的訂單不列', async () => {
+    const itemIdsOf = async (query: { stationId?: string }) =>
       (await service.listKitchenOrders('biru', query)).map(({ id, items }) => [
         id,
         items.map((item) => item.id).sort(),
@@ -316,7 +310,8 @@ describe('OrdersService kitchen lists', () => {
     ]);
     await expect(itemIdsOf({ stationId: 'kitchen-station' })).resolves.toEqual([
       ['paid-early', ['cake']],
-      ['paid-late', ['own-cup-received', 'tea']],
+      ['paid-late', ['own-cup', 'tea']],
+      ['cup-only', ['add-on-cup']],
       ['tie-a', ['scone']],
       ['tie-b', ['removed', 'water']],
     ]);
@@ -345,32 +340,65 @@ describe('OrdersService kitchen lists', () => {
       ).toEqual(['removed', 'water']);
   });
 
-  it('指定印表機時看它所屬的工作站，與工作站並用時印表機要掛在該工作站上', async () => {
-    const itemIdsOf = async (query: {
-      printerId?: string;
-      stationId?: string;
-    }) =>
-      (await service.listKitchenOrders('biru', query)).map(({ id, items }) => [
-        id,
-        items.map((item) => item.id).sort(),
-      ]);
+  it('套餐列在選到的品項所屬的每個工作站並標出別站的選項，套餐本身沒設工作站時不會到處都列', async () => {
+    await addOrder('combo', { paymentDate: '2026-11-12 03:30:00' });
+    const addCombo = (id: string, options: object[]) =>
+      client.query(
+        `insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, add_ons)
+         values ($1, 'combo', 'm8', '早午餐套餐', 1, 200, $2)`,
+        [id, JSON.stringify(options)],
+      );
+    await addCombo('combo-line', [
+      { comboGroupId: 'main', menuItemId: 'm2' },
+      { comboGroupId: 'drink', menuItemId: 'm1' },
+    ]);
+    await addCombo('unrouted-option', [
+      { comboGroupId: 'drink', menuItemId: 'm8' },
+    ]);
+    const comboItemsAt = async (stationId: string) =>
+      (await service.listKitchenOrders('biru', { stationId }))
+        .find(({ id }) => id === 'combo')
+        ?.items.map(({ id }) => id)
+        .sort();
+    const otherStationIdsAt = async (stationId?: string) =>
+      (await service.listKitchenOrders('biru', { stationId }))
+        .find(({ id }) => id === 'combo')
+        ?.items.sort((a, b) => a.id.localeCompare(b.id))
+        .map(({ otherStationMenuItemIds }) => otherStationMenuItemIds);
 
-    await expect(itemIdsOf({ printerId: 'kitchen-2' })).resolves.toEqual([
-      ['paid-early', ['cake']],
-      ['paid-late', ['own-cup-received', 'tea']],
-      ['tie-a', ['scone']],
-      ['tie-b', ['removed', 'water']],
-    ]);
-    await expect(
-      itemIdsOf({ printerId: 'bar', stationId: 'bar-station' }),
-    ).resolves.toEqual([
-      ['paid-early', ['latte']],
-      ['scheduled', ['soda']],
-      ['tie-b', ['removed', 'water']],
-    ]);
-    await expect(
-      itemIdsOf({ printerId: 'bar', stationId: 'kitchen-station' }),
-    ).resolves.toEqual([]);
+    try {
+      await expect(comboItemsAt('bar-station')).resolves.toEqual([
+        'combo-line',
+        'unrouted-option',
+      ]);
+      await expect(comboItemsAt('kitchen-station')).resolves.toEqual([
+        'combo-line',
+        'unrouted-option',
+      ]);
+      await expect(comboItemsAt('empty-station')).resolves.toEqual([
+        'unrouted-option',
+      ]);
+      await expect(otherStationIdsAt()).resolves.toEqual([[], []]);
+      await expect(otherStationIdsAt('bar-station')).resolves.toEqual([
+        ['m2'],
+        [],
+      ]);
+      await expect(otherStationIdsAt('kitchen-station')).resolves.toEqual([
+        ['m1'],
+        [],
+      ]);
+      await client.exec(
+        `update menu_item set kitchen_station_id = 'bar-station' where id = 'm8'`,
+      );
+      await expect(otherStationIdsAt('kitchen-station')).resolves.toEqual([
+        ['m8', 'm1'],
+      ]);
+    } finally {
+      await client.exec(
+        `delete from "order" where id = 'combo';
+         update menu_item set kitchen_station_id = null where id = 'm8'`,
+      );
+    }
   });
 
   it('別家店的工作站查不到任何訂單', async () => {
@@ -379,18 +407,16 @@ describe('OrdersService kitchen lists', () => {
     ).resolves.toEqual([]);
   });
 
-  it('還沒收杯的自備杯品項不列，品項全在等杯的訂單也不列', async () => {
+  it('自備杯品項照常列出，整張都是自備杯的訂單也列', async () => {
     const orders = await service.listKitchenOrders('biru', {});
+    const itemIdsOf = (orderId: string) =>
+      orders
+        .find(({ id }) => id === orderId)
+        ?.items.map(({ id }) => id)
+        .sort();
 
-    expect(orders.map(({ id }) => id)).not.toContain('cup-only');
-    expect(
-      orders.find(({ id }) => id === 'paid-late')?.items.map(({ id }) => id),
-    ).toEqual(expect.arrayContaining(['tea', 'own-cup-received']));
-    expect(orders.find(({ id }) => id === 'paid-late')?.items).toHaveLength(2);
-  });
-
-  it('別家店的印表機查不到任何訂單', async () => {
-    await expect(idsOf('biru', 'elsewhere-bar')).resolves.toEqual([]);
+    expect(itemIdsOf('cup-only')).toEqual(['add-on-cup']);
+    expect(itemIdsOf('paid-late')).toEqual(['own-cup', 'tea']);
   });
 
   it('最多回 ADMIN_BOARD_COLUMN_LIMIT 筆，取最早的', async () => {

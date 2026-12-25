@@ -3,14 +3,33 @@ import { BadRequestException } from '@nestjs/common';
 import { currentI18n } from './i18n-literal-args.js';
 
 export const importErrorCodes = [
+  'importCatalogSectionNotFound',
   'importColumnCountMismatch',
   'importFileInvalid',
   'importFileMalformed',
   'importFileNotUtf8',
+  'importIngredientAmbiguous',
+  'importIngredientDuplicated',
+  'importIngredientLineInvalid',
+  'importIngredientNotFound',
+  'importIngredientPurchased',
+  'importInstructionCountMismatch',
+  'importInventoryLevelOnUpdate',
+  'importModifierAmbiguous',
+  'importModifierDuplicated',
+  'importModifierGroupAmbiguous',
+  'importModifierGroupNotFound',
+  'importModifierNotFound',
   'importNameAmbiguous',
   'importNameDuplicated',
+  'importRecipeNotFound',
   'importRowsInvalid',
+  'importSupplierNotFound',
+  'importUnitCodeOnUpdate',
+  'importUnlimitedStockRecount',
   'importValueInvalid',
+  'importValueNotAllowed',
+  'importValueRequired',
 ] as const;
 
 export type ImportErrorCode = (typeof importErrorCodes)[number];

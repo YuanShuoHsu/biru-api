@@ -9,6 +9,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { from, lastValueFrom } from 'rxjs';
 
+import { diningTablesSql } from '../../test/dining-tables.js';
 import { createPGlite } from '../../test/pglite.js';
 import { AdminGuard } from '../common/guards/admin.guard.js';
 import { AuditInterceptor } from '../common/interceptors/audit.interceptor.js';
@@ -62,7 +63,8 @@ describe('StoreLayoutService', () => {
   beforeEach(async () => {
     await client.exec(
       `truncate audit_log, organization cascade;
-       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, dine_in_table_count) values ('${ORG}', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段', 10);`,
+       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('${ORG}', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       ${diningTablesSql(ORG, 10)}`,
     );
   });
 
@@ -120,7 +122,7 @@ describe('StoreLayoutService', () => {
     await expect(service.get('biru')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('桌號超過門市的內用桌數時回 400 且不寫入', async () => {
+  it('門市沒有這個桌號時回 400 且不寫入', async () => {
     await service.update('biru', layout([10]));
 
     await expect(service.update('biru', layout([3, 11]))).rejects.toMatchObject(
@@ -131,10 +133,8 @@ describe('StoreLayoutService', () => {
     expect((await service.get('biru')).data).toEqual(layout([10]));
   });
 
-  it('門市沒有設定內用桌數時，任何桌號都回 400', async () => {
-    await client.exec(
-      `update organization set dine_in_table_count = null where id = '${ORG}'`,
-    );
+  it('門市沒有桌位時，任何桌號都回 400', async () => {
+    await client.exec('delete from dining_table');
 
     await expect(service.update('biru', layout([1]))).rejects.toMatchObject({
       response: { code: 'tableNumberOutOfRange' },
@@ -187,6 +187,36 @@ describe('StoreLayoutService', () => {
     await service.update('biru', layout([1]));
     await client.exec(seed ?? '');
     expect((await service.get('biru')).data).toEqual(layout([1]));
+  });
+
+  it('廚房甲案的 migration 只換掉一樓後場，重跑不再改動', async () => {
+    const run = (file: string) =>
+      client.exec(readFileSync(`./drizzle/${file}.sql`, 'utf8'));
+    const seed = readFileSync('./drizzle/0245_store_layout.sql', 'utf8')
+      .split('--> statement-breakpoint')
+      .find((statement) => statement.includes('INSERT INTO "store_layout"'));
+    await client.exec(seed ?? '');
+    await run('0288_store_layout_juicer_stick_blender');
+    const before = (await service.get('biru')).data;
+
+    await run('0391_store_layout_kitchen_plan');
+    const after = (await service.get('biru')).data;
+    const labels = after.items.map(({ label }) => label);
+
+    expect(after.items).toHaveLength(145);
+    expect(labels).toEqual(
+      expect.arrayContaining(['dishwasher', 'fryer', 'speedOven']),
+    );
+    expect(after.items.filter(({ label }) => label === 'rangeHood')).toEqual([
+      expect.objectContaining({ width: 3.7, depth: 1.25 }),
+    ]);
+    expect(after.seats).toEqual(before.seats);
+    expect(after.items.filter((item) => item.tableNumber)).toEqual(
+      before.items.filter((item) => item.tableNumber),
+    );
+
+    await run('0391_store_layout_kitchen_plan');
+    expect((await service.get('biru')).data).toEqual(after);
   });
 
   it('PUT 以門市為對象寫入異動紀錄', async () => {

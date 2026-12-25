@@ -9,6 +9,7 @@ import PDFDocument from 'pdfkit';
 import { languagesEnum } from '../db/schema/enums.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
+import { UNDERIVABLE_LABELS } from '../inventory/recipe-labels.js';
 
 import type { OrderMenuResponseDto } from './dto/order-menu-response.dto.js';
 import { MENU_PDF_FONT_FAMILIES } from './menu-pdf-layout.js';
@@ -55,12 +56,24 @@ const menuOf = (sections: { name: string; items: number }[]) =>
         description: '冷萃麥茶加氣泡水，上層鋪咖啡奶蓋。',
         offers: [{ price: '140.00' }],
         excludedModifierIds: [],
+        labels: UNDERIVABLE_LABELS,
+        comboGroups: [],
         modifierGroups: [
           {
             displayName: '辣度',
             modifiers: [
-              { displayName: '不辣', priceAdjustment: null },
-              { displayName: '大辣', priceAdjustment: '10.00' },
+              {
+                id: 'not-spicy',
+                displayName: '不辣',
+                priceAdjustment: null,
+                labels: UNDERIVABLE_LABELS,
+              },
+              {
+                id: 'extra-spicy',
+                displayName: '大辣',
+                priceAdjustment: '10.00',
+                labels: UNDERIVABLE_LABELS,
+              },
             ],
           },
         ],
@@ -102,8 +115,10 @@ const COLUMN_RIGHTS = [mm(20) + COLUMN_WIDTH, 595.28 - mm(20)];
 
 const recordText = () => {
   const original = PDFDocument.prototype.text;
+  const pages: PDFKit.PDFPage[] = [];
   const drawn: {
     text: string;
+    page: number;
     column: number;
     x: number;
     y: number;
@@ -117,8 +132,10 @@ const recordText = () => {
     y: number,
     options?: PDFKit.Mixins.TextOptions,
   ) {
+    if (!pages.includes(this.page)) pages.push(this.page);
     drawn.push({
       text,
+      page: pages.indexOf(this.page),
       column: x < COLUMN_RIGHTS[0] ? 0 : 1,
       x,
       y,
@@ -128,9 +145,11 @@ const recordText = () => {
     return original.call(this, text, x, y, options);
   } as never);
 
-  const lines = (column: number) => {
+  const lines = (column: number, page = 0) => {
     const rows = new Map<number, typeof drawn>();
-    for (const entry of drawn.filter((run) => run.column === column))
+    for (const entry of drawn.filter(
+      (run) => run.column === column && run.page === page,
+    ))
       rows.set(entry.y, [...(rows.get(entry.y) ?? []), entry]);
     return [...rows]
       .sort(([a], [b]) => a - b)
@@ -290,19 +309,81 @@ describe('MenuPdfService', () => {
     expect(raw).not.toContain('/JavaScript');
   });
 
-  it('refuses a menu that does not fit on one page', async () => {
+  it('continues a menu that does not fit on one page on more pages without splitting an item', async () => {
     publicMenusService.findOrderMenu.mockResolvedValue(
-      menuOf([{ name: '飲品', items: 40 }]),
+      menuOf([
+        { name: '飲品', items: 40 },
+        { name: '甜點', items: 2 },
+      ]),
     );
+    const { drawn, lines } = recordText();
 
-    const error: unknown = await service
-      .orderMenu('org-1', 'en')
-      .catch((caught: unknown) => caught);
+    const raw = (await service.orderMenu('org-1', 'zh-TW')).toString('latin1');
 
-    expect(responseOf(error)).toEqual([
-      400,
-      expect.objectContaining({ code: 'menuPdfTooLong' }),
-    ]);
+    const pageCount = Number(/\/Type \/Pages\n\/Count (\d+)\n/.exec(raw)?.[1]);
+    expect(pageCount).toBeGreaterThan(1);
+    expect(raw.match(/\/TrimBox \[0 0 595\.28 841\.89\]/g)).toHaveLength(
+      pageCount,
+    );
+    const names = [
+      ...Array.from({ length: 40 }, (_, index) => `飲品 ${index + 1}`),
+      '甜點 1',
+      '甜點 2',
+    ];
+    expect(
+      drawn.map(({ text }) => text).filter((text) => names.includes(text)),
+    ).toEqual(names);
+
+    for (let page = 0; page < pageCount; page += 1) {
+      const runs = drawn.filter((run) => run.page === page);
+      const texts = runs.map(({ text }) => text);
+      expect(texts).toContain('BIRU COFFEE');
+      expect(texts).toContain('價格以新台幣計');
+      expect(texts).toContain(`${page + 1} / ${pageCount}`);
+
+      const footerY = runs.find(({ text }) => text === '價格以新台幣計')!.y;
+      const contentBottom = Math.max(
+        ...runs.filter(({ y }) => y < footerY).map(({ bottom }) => bottom),
+      );
+      expect(contentBottom).toBeLessThanOrEqual(footerY - mm(8) + 0.01);
+    }
+
+    const headerBottom = drawn.find(({ text }) => text === '飲品')!.y;
+    for (const [page, column] of [
+      [0, 1],
+      [1, 0],
+    ]) {
+      const [heading, item] = lines(column, page)
+        .filter(({ y }) => y >= headerBottom - 0.01)
+        .map(({ text }) => text);
+      expect(heading).toBe('飲品（續）');
+      expect(item).toMatch(/^飲品 \d+140$/);
+    }
+    expect(drawn.filter(({ text }) => text === '甜點')).toHaveLength(1);
+    expect(drawn.filter(({ text }) => text.startsWith('辣度：'))).toHaveLength(
+      2,
+    );
+  });
+
+  it('continues an item taller than a column line by line in the next column', async () => {
+    const menu = menuOf([{ name: '飲品', items: 1 }]);
+    const steps = Array.from({ length: 120 }, (_, index) => `第${index}行`);
+    menu.sections[0].menuItems[0].description = steps.join('\n');
+    publicMenusService.findOrderMenu.mockResolvedValue(menu);
+    const { drawn, lines } = recordText();
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    expect(
+      drawn.map(({ text }) => text).filter((text) => steps.includes(text)),
+    ).toEqual(steps);
+    expect(lines(1).map(({ text }) => text)).toContain('飲品（續）');
+    const footerY = drawn.find(({ text }) => text === '價格以新台幣計')!.y;
+    expect(
+      Math.max(
+        ...drawn.filter(({ y }) => y < footerY).map(({ bottom }) => bottom),
+      ),
+    ).toBeLessThanOrEqual(footerY - mm(8) + 0.01);
   });
 
   it.each(languagesEnum.enumValues)(
@@ -351,14 +432,16 @@ describe('MenuPdfService', () => {
     const texts = (column: number) => lines(column).map(({ text }) => text);
     const pastaLines = texts(0);
     const heading = pastaLines.indexOf('義大利麵');
-    expect(pastaLines.slice(heading, heading + 8)).toEqual([
+    expect(pastaLines.slice(heading, heading + 10)).toEqual([
       '義大利麵',
       '義大利麵 1140',
       '冷萃麥茶加氣泡水，上層鋪咖啡奶蓋。',
       '加購：加麵\u00a0+20',
+      '標示資料不完整',
       '義大利麵 2140',
       '冷萃麥茶加氣泡水，上層鋪咖啡奶蓋。',
       '加購：加蛋\u00a0+15',
+      '標示資料不完整',
       '辣度：不辣・大辣\u00a0+10',
     ]);
     const dessertLines = texts(1);
@@ -404,14 +487,10 @@ describe('MenuPdfService', () => {
       );
       return service.orderMenu('org-1', 'zh-TW');
     };
+    const pageCountOf = (pdf: Buffer) =>
+      Number(/\/Count (\d+)\n/.exec(pdf.toString('latin1'))?.[1]);
     let items = 1;
-    while (
-      await render(items + 1).then(
-        () => true,
-        () => false,
-      )
-    )
-      items += 1;
+    while (pageCountOf(await render(items + 1)) === 1) items += 1;
     const { drawn } = recordText();
 
     await render(items);
@@ -421,9 +500,6 @@ describe('MenuPdfService', () => {
     expect(
       Math.max(...content.map(({ bottom }) => bottom)),
     ).toBeLessThanOrEqual(footerY - mm(8) + 0.01);
-    expect(
-      responseOf(await render(items + 1).catch((caught: unknown) => caught)),
-    ).toEqual([400, expect.objectContaining({ code: 'menuPdfTooLong' })]);
   });
 
   it('draws each character the language font lacks with the first font that has it', async () => {
@@ -543,6 +619,104 @@ describe('MenuPdfService', () => {
     });
   });
 
+  const comboMenu = () => {
+    const menu = menuOf([{ name: '套餐', items: 1 }]);
+    const [combo] = menu.sections[0].menuItems;
+    const milk = {
+      ...UNDERIVABLE_LABELS,
+      allergens: ['Milk'],
+      complete: true,
+      derivable: true,
+    };
+    combo.modifierGroups = [];
+    combo.addOns = [
+      {
+        menuItems: [
+          {
+            id: 'cake',
+            name: '蛋糕',
+            addOnPrice: '60.00',
+            offers: [{ price: '90.00' }],
+          },
+        ],
+      },
+    ] as unknown as typeof combo.addOns;
+    combo.comboGroups = [
+      {
+        displayName: '主餐',
+        minSelectionCount: 1,
+        menuItems: [
+          {
+            id: 'pasta',
+            name: '培根麵',
+            surcharge: '220.00',
+            labels: { ...milk, animalOrigins: { pork: ['TW'] } },
+          },
+          {
+            id: 'steak',
+            name: '牛排',
+            surcharge: '420.00',
+            labels: UNDERIVABLE_LABELS,
+          },
+        ],
+      },
+      {
+        displayName: '甜點',
+        minSelectionCount: 0,
+        menuItems: [
+          {
+            id: 'pudding',
+            name: '布丁',
+            surcharge: '50.00',
+            labels: milk,
+          },
+        ],
+      },
+    ] as unknown as typeof combo.comboGroups;
+    return menu;
+  };
+
+  it('prints the starting price of a set meal and what each choice adds to it', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(comboMenu());
+    const { drawn } = recordText();
+
+    expect(await renderedOptions()).toEqual({
+      主餐: '培根麵・牛排\u00a0+200',
+      甜點: '布丁\u00a0+50',
+      加購: '蛋糕\u00a0+60',
+    });
+    expect(drawn.map(({ text }) => text)).toContain('360 起');
+  });
+
+  it('prints a fixed set meal price without marking it as a starting price', async () => {
+    const menu = comboMenu();
+    const [combo] = menu.sections[0].menuItems;
+    combo.comboGroups = [
+      {
+        ...combo.comboGroups[0],
+        menuItems: [combo.comboGroups[0].menuItems[0]],
+      },
+    ];
+    publicMenusService.findOrderMenu.mockResolvedValue(menu);
+    const { drawn } = recordText();
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    expect(drawn.map(({ text }) => text)).toContain('360');
+  });
+
+  it('labels a set meal without its own recipe by its choices, joining choices with the same labels', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(comboMenu());
+    const { drawn } = recordText();
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    const text = drawn.map((run) => run.text).join('');
+    expect(text).toContain(
+      '過敏原：牛奶羊奶（培根麵、布丁）；標示資料不完整（牛排）豬肉產地：台灣（培根麵）',
+    );
+  });
+
   it('leaves out options the item excludes or that miss their required options', async () => {
     const menu = menuOf([{ name: '飲品', items: 1 }]);
     const [item] = menu.sections[0].menuItems;
@@ -550,23 +724,46 @@ describe('MenuPdfService', () => {
       {
         displayName: '冰量',
         modifiers: [
-          { id: 'ice', displayName: '正常冰', priceAdjustment: null },
-          { id: 'no-ice', displayName: '去冰', priceAdjustment: null },
+          {
+            id: 'ice',
+            displayName: '正常冰',
+            priceAdjustment: null,
+            labels: UNDERIVABLE_LABELS,
+          },
+          {
+            id: 'no-ice',
+            displayName: '去冰',
+            priceAdjustment: null,
+            labels: UNDERIVABLE_LABELS,
+          },
         ],
       },
       {
         displayName: '溫度',
-        modifiers: [{ id: 'hot', displayName: '熱', priceAdjustment: null }],
+        modifiers: [
+          {
+            id: 'hot',
+            displayName: '熱',
+            priceAdjustment: null,
+            labels: UNDERIVABLE_LABELS,
+          },
+        ],
       },
       {
         displayName: '奶蓋',
         modifiers: [
-          { id: 'foam', displayName: '加奶蓋', priceAdjustment: '15.00' },
+          {
+            id: 'foam',
+            displayName: '加奶蓋',
+            priceAdjustment: '15.00',
+            labels: UNDERIVABLE_LABELS,
+          },
           {
             id: 'extra-foam',
             displayName: '雙倍奶蓋',
             priceAdjustment: '25.00',
             requiredModifiersMissing: true,
+            labels: UNDERIVABLE_LABELS,
           },
         ],
       },
@@ -581,11 +778,230 @@ describe('MenuPdfService', () => {
     });
   });
 
+  const labeledMenu = (bacon: string) => {
+    const menu = menuOf([{ name: '義大利麵', items: 1 }]);
+    const [pasta] = menu.sections[0].menuItems;
+    pasta.addOns = [];
+    pasta.labels = {
+      animalOrigins: { pork: ['US'] },
+      geneticallyModified: false,
+      allergens: ['Egg'],
+      vegetarianCategory: null,
+      derivable: true,
+      complete: true,
+    };
+    pasta.modifierGroups = [
+      {
+        displayName: '配料',
+        modifiers: [
+          {
+            id: 'bacon',
+            displayName: bacon,
+            priceAdjustment: '30.00',
+            labels: {
+              animalOrigins: { pork: ['CA', 'US'] },
+              geneticallyModified: true,
+              allergens: ['Soybean'],
+              vegetarianCategory: null,
+              derivable: true,
+              complete: true,
+            },
+          },
+          {
+            id: 'cheese',
+            displayName: '加起司',
+            priceAdjustment: '20.00',
+            labels: UNDERIVABLE_LABELS,
+          },
+        ],
+      },
+    ] as unknown as typeof pasta.modifierGroups;
+    return menu;
+  };
+
+  const recordSizes = () => {
+    const original = PDFDocument.prototype.text;
+    const drawn: { text: string; size: number }[] = [];
+    vi.spyOn(PDFDocument.prototype, 'text').mockImplementation(function (
+      this: PDFKit.PDFDocument & { _fontSize: number },
+      text: string,
+      x: number,
+      y: number,
+      options?: PDFKit.Mixins.TextOptions,
+    ) {
+      drawn.push({ text, size: this._fontSize });
+      return original.call(this, text, x, y, options);
+    } as never);
+    return drawn;
+  };
+
+  it('prints pork origins and GMO at legal size, marking what only an option adds, after allergens', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(labeledMenu('加培根'));
+    const drawn = recordSizes();
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    const texts = drawn.map(({ text }) => text);
+    const allergens = texts.indexOf('過敏原：蛋；大豆（加培根）');
+    expect(allergens).toBeGreaterThan(
+      texts.indexOf('配料：加培根\u00a0+30・加起司\u00a0+20'),
+    );
+    expect(drawn.slice(allergens + 1, allergens + 3)).toEqual([
+      { text: '豬肉產地：美國；加拿大（加培根）', size: mm(4) },
+      { text: '含基因改造（加培根）', size: mm(4) },
+    ]);
+  });
+
+  it('adds the Chinese original of legal labels to other languages, with Chinese option names', async () => {
+    publicMenusService.findOrderMenu.mockImplementation((_id, lang: string) =>
+      Promise.resolve(labeledMenu(lang === 'zh-TW' ? '加培根' : 'Bacon')),
+    );
+    const { lines } = recordText();
+
+    await service.orderMenu('org-1', 'en');
+
+    const texts = lines(0).map(({ text }) => text);
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        'Allergens: Eggs; Soybeans (Bacon)',
+        'Pork origin: United States; Canada (Bacon)',
+        'Contains GMO (Bacon)',
+        '豬肉產地：美國；加拿大（加培根）',
+        '含基因改造（加培根）',
+      ]),
+    );
+    expect(publicMenusService.findOrderMenu).toHaveBeenCalledWith(
+      'org-1',
+      'zh-TW',
+    );
+  });
+
+  it('says the labels are incomplete for items and options whose ingredients are not all labeled', async () => {
+    const menu = labeledMenu('加培根');
+    const [pasta] = menu.sections[0].menuItems;
+    pasta.labels.complete = false;
+    const incompleteOption = labeledMenu('加培根');
+    incompleteOption.sections[0].menuItems[0].modifierGroups[0].modifiers[0].labels.complete = false;
+    const { drawn } = recordText();
+
+    publicMenusService.findOrderMenu.mockResolvedValue(menu);
+    await service.orderMenu('org-1', 'zh-TW');
+    publicMenusService.findOrderMenu.mockResolvedValue(incompleteOption);
+    await service.orderMenu('org-1', 'zh-TW');
+
+    const text = drawn.map((run) => run.text).join('');
+    expect(text).toContain(
+      '過敏原：蛋；大豆（加培根）；標示資料不完整豬肉產地',
+    );
+    expect(text).toContain(
+      '過敏原：蛋；大豆（加培根）；標示資料不完整（加培根）',
+    );
+  });
+
+  it('prints only that the labels are incomplete for items without a recipe', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(
+      menuOf([{ name: '甜點', items: 1 }]),
+    );
+    const translate = vi.spyOn(service['i18n'], 't');
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    expect(
+      new Set(
+        translate.mock.calls
+          .map(([key]) => key)
+          .filter((key) =>
+            /Origin|allergenList|geneticallyModified|incomplete|vegetarian/.test(
+              key,
+            ),
+          ),
+      ),
+    ).toEqual(new Set(['common.menus.pdf.incomplete']));
+  });
+
+  const recordChilies = () => {
+    const original = PDFDocument.prototype.path;
+    const chilies: { x: number; y: number }[] = [];
+    vi.spyOn(PDFDocument.prototype, 'path').mockImplementation(function (
+      this: PDFKit.PDFDocument & { _ctm: number[] },
+      path: string,
+    ) {
+      // 每顆辣椒畫果身、蒂頭和梗三條路徑，只數果身
+      if (path.startsWith('M12.6 4.6'))
+        chilies.push({ x: this._ctm[4], y: this._ctm[5] });
+      return original.call(this, path);
+    } as never);
+    return chilies;
+  };
+
+  it('draws one chili per fixed spice level right of the item name and a legend of the levels used', async () => {
+    const menu = menuOf([{ name: '炒麵', items: 3 }]);
+    const [medium, mild, notSpicy] = menu.sections[0].menuItems;
+    medium.fixedSpiceLevel = 'MediumSpicy';
+    mild.fixedSpiceLevel = 'MildSpicy';
+    notSpicy.fixedSpiceLevel = 'NotSpicy';
+    publicMenusService.findOrderMenu.mockResolvedValue(menu);
+    const chilies = recordChilies();
+    const { drawn } = recordText();
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    // 品項 3 + 1，圖例 1 + 3；不辣不畫
+    expect(chilies).toHaveLength(8);
+    const nameOf = (text: string) => drawn.find((run) => run.text === text)!;
+    const mediumName = nameOf('炒麵 1');
+    const pageHeight = 841.89;
+    const itemChilies = chilies.filter(
+      ({ y }) => pageHeight - y < mediumName.bottom + 1,
+    );
+    expect(itemChilies.slice(0, 3).every(({ x }) => x > mediumName.right)).toBe(
+      true,
+    );
+
+    const legend = nameOf('辣椒圖示為固定辣度，不能調整：');
+    const currency = drawn.find((run) => run.text.startsWith('價格以'))!;
+    expect(legend.bottom).toBeLessThanOrEqual(currency.y);
+    const legendRow = drawn
+      .filter((run) => run.y === legend.y)
+      .sort((a, b) => a.x - b.x)
+      .map(({ text }) => text);
+    expect(legendRow).toEqual([
+      '辣椒圖示為固定辣度，不能調整：',
+      '微辣',
+      '中辣',
+    ]);
+    const lastItemLine = Math.max(
+      ...drawn
+        .filter((run) => run.y < legend.y && run !== legend)
+        .map(({ bottom }) => bottom),
+    );
+    expect(lastItemLine).toBeLessThanOrEqual(legend.y);
+  });
+
+  it('draws no chilies or legend when no item has a fixed spice level', async () => {
+    publicMenusService.findOrderMenu.mockResolvedValue(
+      menuOf([{ name: '炒麵', items: 2 }]),
+    );
+    const chilies = recordChilies();
+    const translate = vi.spyOn(service['i18n'], 't');
+
+    await service.orderMenu('org-1', 'zh-TW');
+
+    expect(chilies).toEqual([]);
+    expect(
+      translate.mock.calls.filter(([key]) => key.includes('spice')),
+    ).toEqual([]);
+  });
+
   it.each(languagesEnum.enumValues)(
     'has glyphs in both weights of its font for every %s label',
     (lang) => {
-      const labels = Object.values(
-        (translationsOf(lang).menus as { pdf: Record<string, string> }).pdf,
+      const valuesOf = (node: unknown): string[] =>
+        typeof node === 'string'
+          ? [node]
+          : Object.values(node as Record<string, unknown>).flatMap(valuesOf);
+      const labels = valuesOf(
+        (translationsOf(lang).menus as { pdf: unknown }).pdf,
       );
       const text = [
         ...labels,

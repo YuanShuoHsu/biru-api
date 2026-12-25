@@ -1,4 +1,8 @@
-import { platformDateString } from '../common/constants/timezone.js';
+import {
+  DAY_MS,
+  platformDateString,
+  platformDayNumber,
+} from '../common/constants/timezone.js';
 import {
   openingCalendar,
   specialHoursOn,
@@ -6,16 +10,25 @@ import {
   type SpecialOpeningHours,
 } from '../common/utils/opening-hours.js';
 import type {
-  WaitlistGroup,
   WaitlistTicket,
   WaitlistTicketStatus,
 } from '../db/schema/waitlist.js';
+
+export interface WaitlistGroup {
+  maxPartySize: number;
+  minPartySize: number;
+  prefix: string;
+}
 
 export const WAITLIST_CUTOFF_MINUTES = 60;
 export const CALLED_HOLD_MINUTES = 10;
 export const NEAR_TURN_AHEAD_COUNT = 2;
 export const NEAR_TURN_ASK_TTL_MINUTES = 30;
+export const REJOIN_AHEAD_COUNT = 2;
+const NO_SHOW_RETURN_MINUTES = 30;
 const CONFIRMED_HOLD_MINUTES = 20;
+const STALE_TICKET_MIN_AGE_MS = 3 * 60 * 60 * 1000;
+const STALE_TICKET_MAX_AGE_MS = DAY_MS;
 
 export const WAITLIST_GROUPS: WaitlistGroup[] = [
   { maxPartySize: 2, minPartySize: 1, prefix: 'A' },
@@ -95,6 +108,27 @@ export const isClosedTodayBySpecialHours = (
   specialHoursOn(specialHours, platformDateString(now)).length > 0 &&
   openingCalendar(openingHours, specialHours).isClosedForRestOfDay(now);
 
+export const staleTicketCutoff = (
+  openingHours: string | null,
+  specialHours: SpecialOpeningHours[],
+  now: Date,
+): Date => {
+  const calendar = openingCalendar(openingHours, specialHours);
+  const today = platformDayNumber(now.getTime());
+  const reopenedAt = [today + 1, today, today - 1]
+    // 臨時公休日不算新的一天，否則會搶在店員通知客人取消之前先作廢當天的號碼牌
+    .filter((day) => calendar.isOpenOn(day) && calendar.hasClosingGap(day))
+    .map((day) => calendar.businessDayStart(day))
+    .find((start) => start <= now.getTime());
+
+  return new Date(
+    Math.min(
+      Math.max(reopenedAt ?? 0, now.getTime() - STALE_TICKET_MAX_AGE_MS),
+      now.getTime() - STALE_TICKET_MIN_AGE_MS,
+    ),
+  );
+};
+
 export const isOverdue = (
   ticket: Pick<WaitlistTicket, 'calledAt' | 'confirmedAt' | 'status'>,
   at: Date,
@@ -117,3 +151,20 @@ export const getHoldUntil = ({
             1000,
       )
     : null;
+
+export const getRejoinUntil = (
+  {
+    endedAt,
+    rejoinedAt,
+    status,
+  }: Pick<WaitlistTicket, 'endedAt' | 'rejoinedAt' | 'status'>,
+  at: Date,
+): Date | null => {
+  if (status !== 'noShow' || !endedAt || rejoinedAt) return null;
+
+  const rejoinUntil = new Date(
+    endedAt.getTime() + NO_SHOW_RETURN_MINUTES * 60 * 1000,
+  );
+
+  return rejoinUntil >= at ? rejoinUntil : null;
+};

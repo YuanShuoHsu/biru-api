@@ -6,6 +6,7 @@ import {
   asc,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNull,
@@ -37,6 +38,7 @@ import {
   organizationSpecialHours,
 } from '../db/schema/organizations.js';
 import { refund } from '../db/schema/refunds.js';
+import { reservation } from '../db/schema/reservations.js';
 import {
   WAITLIST_ACTIVE_STATUSES,
   waitlistTicket,
@@ -46,6 +48,9 @@ import { EcpayOrderRefundService } from '../ecpay/services/ecpay-order-refund.se
 import { getRefundChannel } from '../orders/order-transitions.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { pickupHoursError } from '../orders/pickup-hours.js';
+import { AdminReservationsService } from '../reservations/admin-reservations.service.js';
+import { BOOKING_HORIZON_DAYS } from '../reservations/reservation-rules.js';
+import { closedBySpecialHours } from '../reservations/special-hours-closure.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
 import {
   formatTicketNumber,
@@ -56,6 +61,7 @@ import type {
   ProcessSpecialHoursAffectedDto,
   SpecialHoursAffectedDto,
   SpecialHoursAffectedOrderDto,
+  SpecialHoursAffectedReservationDto,
   SpecialHoursProcessResponseDto,
   SpecialHoursProcessResultDto,
   SpecialHoursProcessStatus,
@@ -71,6 +77,12 @@ import {
   conflictError,
   notFoundError,
 } from './organization-errors.js';
+
+type AffectedPermissions = {
+  orders: boolean;
+  reservations: boolean;
+  waitlist: boolean;
+};
 
 type AffectingOrganization = {
   id: string;
@@ -101,6 +113,15 @@ const closedPickup = (
     ) && !!pickupHoursError(calendar, pickupTime);
 };
 
+interface SpecialHoursRange {
+  validFrom: string;
+  validThrough: string;
+}
+
+const endsEarly = (existing: SpecialHoursRange, next: SpecialHoursRange) =>
+  existing.validThrough >= platformDateString(new Date()) &&
+  next.validFrom === existing.validFrom;
+
 @Injectable()
 export class SpecialHoursService {
   private readonly logger = new Logger(SpecialHoursService.name);
@@ -110,6 +131,7 @@ export class SpecialHoursService {
     private readonly ordersService: OrdersService,
     private readonly refundService: EcpayOrderRefundService,
     private readonly waitlistService: WaitlistService,
+    private readonly adminReservationsService: AdminReservationsService,
   ) {}
 
   async findUpcoming(organizationId: string): Promise<SpecialHoursDto[]> {
@@ -127,7 +149,7 @@ export class SpecialHoursService {
 
   async findAffected(
     organizationSlug: string,
-    { orders, waitlist }: { orders: boolean; waitlist: boolean },
+    { orders, reservations, waitlist }: AffectedPermissions,
   ): Promise<SpecialHoursAffectedDto> {
     const { org, specialHours } = await this.findAffecting(organizationSlug);
     const now = new Date();
@@ -137,22 +159,38 @@ export class SpecialHoursService {
       ...(waitlist && {
         waitlistTickets: await this.findAffectedTickets(org, specialHours, now),
       }),
+      ...(reservations && {
+        reservations: await this.findAffectedReservations(
+          org,
+          specialHours,
+          now,
+        ),
+      }),
     };
   }
 
   async processAffected(
     organizationSlug: string,
-    { orderIds = [], ticketIds = [] }: ProcessSpecialHoursAffectedDto,
-    { orders, waitlist }: { orders: boolean; waitlist: boolean },
+    {
+      orderIds = [],
+      reservationIds = [],
+      ticketIds = [],
+    }: ProcessSpecialHoursAffectedDto,
+    { orders, reservations, waitlist }: AffectedPermissions,
     operatorId: string | undefined,
     idempotencyKey: string | null,
   ): Promise<SpecialHoursProcessResponseDto> {
-    if ((orderIds.length && !orders) || (ticketIds.length && !waitlist))
+    if (
+      (orderIds.length && !orders) ||
+      (reservationIds.length && !reservations) ||
+      (ticketIds.length && !waitlist)
+    )
       throw accessForbiddenError();
 
     const { org } = await this.findAffecting(organizationSlug);
     const result: SpecialHoursProcessResponseDto = {
       orders: [],
+      reservations: [],
       waitlistTickets: [],
     };
 
@@ -191,6 +229,29 @@ export class SpecialHoursService {
         }),
       );
 
+    for (const id of reservationIds)
+      result.reservations.push(
+        await this.settleFailure(id, async () => {
+          const { org, specialHours } =
+            await this.findAffecting(organizationSlug);
+          const [affected] = await this.findAffectedReservations(
+            org,
+            specialHours,
+            new Date(),
+            id,
+          );
+
+          return (affected &&
+            (await this.adminReservationsService.cancelForStoreClosed(
+              org.id,
+              id,
+            ))) ||
+            (await this.isReservationStoreClosed(org.id, id))
+            ? 'cancelled'
+            : 'skipped';
+        }),
+      );
+
     this.logger.log(
       `特殊營業日批次處理 ${org.id}（Idempotency-Key ${idempotencyKey ?? '無'}）：${JSON.stringify(result)}`,
     );
@@ -212,6 +273,7 @@ export class SpecialHoursService {
         organizationSlug,
         [id],
         'OrderCancelled',
+        'storeClosed',
       );
 
       return 'cancelled';
@@ -295,6 +357,22 @@ export class SpecialHoursService {
     return cancelled ? 'cancelled' : 'skipped';
   }
 
+  private async isReservationStoreClosed(
+    organizationId: string,
+    reservationId: string,
+  ): Promise<boolean> {
+    const cancelled = await this.db.query.reservation.findFirst({
+      where: and(
+        eq(reservation.id, reservationId),
+        eq(reservation.organizationId, organizationId),
+        eq(reservation.cancelReason, 'storeClosed'),
+      ),
+      columns: { id: true },
+    });
+
+    return !!cancelled;
+  }
+
   private async settleFailure(
     id: string,
     process: () => Promise<SpecialHoursProcessStatus>,
@@ -336,7 +414,10 @@ export class SpecialHoursService {
       this.db,
       org.id,
       new Date(now.getTime() - DAY_MS),
-      new Date(now.getTime() + (PICKUP_ADVANCE_DAYS + 2) * DAY_MS),
+      new Date(
+        now.getTime() +
+          (Math.max(PICKUP_ADVANCE_DAYS, BOOKING_HORIZON_DAYS) + 2) * DAY_MS,
+      ),
     );
 
     return { org, specialHours };
@@ -377,6 +458,43 @@ export class SpecialHoursService {
       ...ticket,
       ticketNumber: formatTicketNumber(prefix, number),
     }));
+  }
+
+  private async findAffectedReservations(
+    org: AffectingOrganization,
+    specialHours: SpecialHoursRows,
+    now: Date,
+    reservationId?: string,
+  ): Promise<SpecialHoursAffectedReservationDto[]> {
+    if (!specialHours.length) return [];
+
+    const booked = await this.db.query.reservation.findMany({
+      where: and(
+        eq(reservation.organizationId, org.id),
+        reservationId ? eq(reservation.id, reservationId) : undefined,
+        eq(reservation.status, 'booked'),
+        gt(reservation.endAt, now),
+      ),
+      columns: {
+        endAt: true,
+        id: true,
+        name: true,
+        partySize: true,
+        phoneNumber: true,
+        startAt: true,
+      },
+      with: { tables: { columns: { tableNumber: true } } },
+      orderBy: asc(reservation.startAt),
+    });
+
+    return booked
+      .filter(closedBySpecialHours(org.openingHours, specialHours))
+      .map(({ tables, ...found }) => ({
+        ...found,
+        tableNumbers: tables
+          .map(({ tableNumber }) => tableNumber)
+          .toSorted((a, b) => a - b),
+      }));
   }
 
   private async findAffectedOrders(
@@ -441,7 +559,10 @@ export class SpecialHoursService {
 
       if (pickup.orderStatus === 'OrderPaymentDue')
         affected.unpaidOrders.push(pickup);
-      else if (getRefundChannel(pickup.paymentMethod) === 'ecpay')
+      else if (
+        !Number(pickup.total) ||
+        getRefundChannel(pickup.paymentMethod) === 'ecpay'
+      )
         affected.refundOrders.push(pickup);
       else affected.manualRefundOrders.push(pickup);
     }
@@ -453,7 +574,8 @@ export class SpecialHoursService {
     organizationId: string,
     dto: CreateSpecialHoursDto,
   ): Promise<SpecialHoursDto> {
-    this.assertUpcomingRange(dto);
+    this.assertRange(dto);
+    this.assertNotEnded(dto);
 
     const [created] = await this.rejectOverlap(
       { ...dto, organizationId },
@@ -481,7 +603,9 @@ export class SpecialHoursService {
     if (!existing) throw notFoundError('specialHoursNotFound');
 
     const next = { ...existing, ...dto };
-    this.assertUpcomingRange(next);
+    this.assertRange(next);
+    // 進行中的可以提早結束，刪掉整筆會讓已過的公休日從損益兩平的營業日數消失
+    if (!endsEarly(existing, next)) this.assertNotEnded(next);
 
     const [updated] = await this.rejectOverlap(
       next,
@@ -509,13 +633,7 @@ export class SpecialHoursService {
     if (!deleted.length) throw notFoundError('specialHoursNotFound');
   }
 
-  private assertUpcomingRange({
-    validFrom,
-    validThrough,
-  }: {
-    validFrom: string;
-    validThrough: string;
-  }): void {
+  private assertRange({ validFrom, validThrough }: SpecialHoursRange): void {
     if (validFrom > validThrough)
       throw badRequestError('specialHoursInvalidRange');
 
@@ -523,7 +641,9 @@ export class SpecialHoursService {
     yearAfter.setUTCFullYear(yearAfter.getUTCFullYear() + 1);
     if (validThrough >= yearAfter.toISOString().slice(0, 10))
       throw badRequestError('specialHoursTooLong');
+  }
 
+  private assertNotEnded({ validThrough }: SpecialHoursRange): void {
     if (validThrough < platformDateString(new Date()))
       throw badRequestError('specialHoursEnded');
   }

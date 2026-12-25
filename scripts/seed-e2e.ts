@@ -3,7 +3,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { hashPassword, symmetricEncrypt } from 'better-auth/crypto';
 
 import { statutoryLeaveTypeSeeds } from '../src/attendance/statutory-leave-types.js';
+import { platformDateString } from '../src/common/constants/timezone.js';
 import * as schema from '../src/db/schema/index.js';
+import { newQrSecret } from '../src/orders/order-qr-token.js';
 
 const ACCOUNTS = {
   PLATFORM_ADMIN: { role: 'admin', memberRole: null },
@@ -22,6 +24,8 @@ const totpSecret = (password: string) =>
     .update(`biru-e2e-totp:${password}`)
     .digest('hex')
     .slice(0, 32);
+
+const PREPAID_TICKET_COUNT = 50;
 
 const requiredEnv = [
   'DATABASE_URL',
@@ -74,11 +78,25 @@ async function main() {
         .insert(schema.organizationOperatingType)
         .values({ organizationId, operatingType: 'direct' });
       await tx
+        .insert(schema.organizationQrSecret)
+        .values({ organizationId, secret: newQrSecret() });
+      await tx
+        .insert(schema.cashDevice)
+        .values({ id: randomUUID(), organizationId, name: 'E2E cash device' });
+      await tx
         .insert(schema.attendanceLeaveType)
         .values(statutoryLeaveTypeSeeds(organizationId));
+      const year = Number(platformDateString(now).slice(0, 4));
+      await tx.insert(schema.statutoryHoliday).values(
+        [year, year + 1].map((holidayYear) => ({
+          date: `${holidayYear}-01-01`,
+          name: '開國紀念日',
+        })),
+      );
 
+      const customerId = randomUUID();
       for (const [key, { role, memberRole }] of Object.entries(ACCOUNTS)) {
-        const userId = randomUUID();
+        const userId = key === 'CUSTOMER' ? customerId : randomUUID();
         const lastName = key.toLowerCase().replace('_', ' ');
         const password = process.env[`E2E_${key}_PASSWORD`]!;
         const twoFactorEnabled = role === 'admin' || memberRole !== null;
@@ -129,71 +147,132 @@ async function main() {
         name: localized('E2E Store'),
       });
 
-      const sectionId = randomUUID();
-      await tx.insert(schema.menuSection).values({
-        id: sectionId,
-        menuId,
-        name: localized('Coffee'),
-      });
+      const catalogSectionId = randomUUID();
+      await tx
+        .insert(schema.catalogSection)
+        .values({ id: catalogSectionId, name: localized('Coffee') });
 
       const items = [
         { name: 'Latte', price: '120' },
         { name: 'Americano', price: '90' },
         { name: 'Cookie', price: '50' },
       ].map((item, sortOrder) => ({ ...item, id: randomUUID(), sortOrder }));
-      await tx.insert(schema.menuItem).values(
-        items.map(({ id, name, sortOrder }) => ({
+      const [latte, americano, cookie] = items;
+      await tx.insert(schema.catalogItem).values(
+        items.map(({ id, name, price, sortOrder }) => ({
           id,
-          menuId,
-          menuSectionId: sectionId,
+          catalogSectionId,
           name: localized(name),
+          suggestedPrice: price,
           sortOrder,
         })),
       );
+      const listings = items.map(({ id, price }) => ({
+        id: randomUUID(),
+        catalogItemId: id,
+        price,
+      }));
+      await tx.insert(schema.menuItem).values(
+        listings.map(({ id, catalogItemId }) => ({
+          id,
+          menuId,
+          catalogItemId,
+        })),
+      );
       await tx.insert(schema.offer).values(
-        items.map(({ id, price }) => ({
+        listings.map(({ id, price }) => ({
           id: randomUUID(),
           menuItemId: id,
           price,
         })),
       );
-      const [latte, americano, cookie] = items;
-
-      await tx.insert(schema.menuItemAddOn).values({
+      await tx.insert(schema.catalogItemAddOn).values({
         id: randomUUID(),
-        menuItemId: latte.id,
-        addOnMenuItemId: cookie.id,
+        catalogItemId: latte.id,
+        addOnCatalogItemId: cookie.id,
       });
 
-      const modifierGroupId = randomUUID();
-      await tx.insert(schema.modifierGroup).values({
-        id: modifierGroupId,
-        menuId,
+      const catalogModifierGroupId = randomUUID();
+      await tx.insert(schema.catalogModifierGroup).values({
+        id: catalogModifierGroupId,
         displayName: localized('Milk'),
         minSelectionCount: 1,
         maxSelectionCount: 1,
       });
-      await tx.insert(schema.modifier).values([
+      await tx.insert(schema.catalogModifier).values([
         {
           id: randomUUID(),
-          modifierGroupId,
+          catalogModifierGroupId,
           displayName: localized('Whole milk'),
           priceAdjustment: '0',
           sortOrder: 0,
         },
         {
           id: randomUUID(),
-          modifierGroupId,
+          catalogModifierGroupId,
           displayName: localized('Oat milk'),
           priceAdjustment: '15',
           sortOrder: 1,
         },
       ]);
-      await tx.insert(schema.menuItemModifierGroup).values(
+      await tx.insert(schema.catalogItemModifierGroup).values(
         [latte, americano].map(({ id }) => ({
           id: randomUUID(),
-          menuItemId: id,
-          modifierGroupId,
+          catalogItemId: id,
+          catalogModifierGroupId,
+        })),
+      );
+
+      const prepaidPlanId = randomUUID();
+      const prepaidPlanName = 'Latte prepaid 5 + 1';
+      await tx.insert(schema.prepaidPlan).values({
+        id: prepaidPlanId,
+        name: localized(prepaidPlanName),
+        catalogItemId: latte.id,
+        paidQuantity: 5,
+        giftQuantity: 1,
+        unitPrice: latte.price,
+      });
+      // 發券要經過綠界，測試用的券直接寫進資料庫；放在一年前，不影響當期報表
+      const prepaidOrderId = randomUUID();
+      const purchasedAt = new Date(now);
+      purchasedAt.setFullYear(year - 1);
+      await tx.insert(schema.order).values({
+        id: prepaidOrderId,
+        sellerId: organizationId,
+        confirmationNumber: 'E2EPREPAID',
+        customer: { name: 'E2E customer' },
+        locale: 'zh-TW',
+        mode: 'pickup',
+        createdAt: purchasedAt,
+        orderDate: purchasedAt,
+        orderNumber: '1',
+        orderStatus: 'OrderDelivered',
+        paymentDate: purchasedAt,
+        paymentMethod: 'Credit',
+        prepaidPlanId,
+        subtotal: (PREPAID_TICKET_COUNT * Number(latte.price)).toFixed(2),
+        userId: customerId,
+      });
+      await tx.insert(schema.orderItem).values({
+        id: randomUUID(),
+        menuItemId: prepaidPlanId,
+        menuItemName: prepaidPlanName,
+        orderId: prepaidOrderId,
+        orderQuantity: PREPAID_TICKET_COUNT,
+        unitPrice: latte.price,
+      });
+      await tx.insert(schema.prepaidPurchase).values({
+        orderId: prepaidOrderId,
+        giftQuantity: 0,
+        issuedAt: purchasedAt,
+      });
+      await tx.insert(schema.prepaidTicket).values(
+        Array.from({ length: PREPAID_TICKET_COUNT }, (_, index) => ({
+          id: randomUUID(),
+          orderId: prepaidOrderId,
+          ticketNo: `E2E${String(index + 1).padStart(5, '0')}`,
+          type: 'paid' as const,
         })),
       );
 

@@ -8,6 +8,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   ilike,
   inArray,
   lt,
@@ -17,6 +18,7 @@ import {
   type Column,
   type SQL,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { randomUUID } from 'node:crypto';
 
 import { isAuthorized } from '../auth/permissions.js';
@@ -42,10 +44,12 @@ import {
   attendanceLeaveBalance,
   attendanceLeaveCase,
   attendanceLeaveType,
+  attendanceOpenShift,
   attendanceParentalReturn,
   attendanceRequest,
   attendanceShift,
 } from '../db/schema/attendance.js';
+import { member } from '../db/schema/organizations.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -66,21 +70,30 @@ import { AttendanceLeavesService } from './attendance-leaves.service.js';
 import {
   ATTENDANCE_REQUEST_REVIEWED_EVENT,
   ATTENDANCE_REQUEST_SUBMITTED_EVENT,
+  OVERTIME_REVOCATION_REQUESTED_EVENT,
+  OVERTIME_REVOCATION_REVIEWED_EVENT,
   type AttendanceNotificationKind,
   type AttendanceRequestReviewedEvent,
   type AttendanceRequestSubmittedEvent,
+  type OvertimeRevocationRequestedEvent,
+  type OvertimeRevocationReviewedEvent,
+  SHIFT_RELEASE_FILLED_EVENT,
+  type ShiftReleaseFilledEvent,
+  OPEN_SHIFTS_ADDED_EVENT,
+  type OpenShiftsAddedEvent,
 } from './attendance-notification.events.js';
 import {
   blockingRequestStatuses,
   countedIntervals,
   countedRequestStatuses,
+  claimedOvertimeStatuses,
   JOB_SEARCH_DAYS_PER_WEEK,
   maternalNightWork,
   maternalProtectionPeriods,
   MAX_DAILY_WORK_SECONDS,
   NOTICE_TERMINATION_REASONS,
+  pendingShiftChangeStatuses,
   punchLeewayMs,
-  scheduledWorkSeconds,
   summarizeEvents,
   unreviewedOvertime,
   weekStartOfDate,
@@ -93,6 +106,10 @@ import {
 } from './dto/attendance-request-pagination-query.dto.js';
 import { AttendanceShiftRangeQueryDto } from './dto/attendance-shift-range-query.dto.js';
 import { CreateAttendanceRequestDto } from './dto/create-attendance-request.dto.js';
+import type {
+  RequestOvertimeRevocationDto,
+  ReviewOvertimeRevocationDto,
+} from './dto/overtime-revocation.dto.js';
 import { ReviewAttendanceExtraWorkDto } from './dto/review-attendance-extra-work.dto.js';
 import {
   ReviewAttendanceBatchDto,
@@ -107,6 +124,7 @@ import {
 import { requireActiveEmployee, requireEmployee } from './employee-lookup.js';
 import {
   countedLeaves,
+  coversDayOffShift,
   leaveBalanceRow,
   leaveCaseUsage,
   leaveMinutes,
@@ -132,10 +150,20 @@ import {
 import { parentalLeaveErrors, parentalMode } from './parental-leave.js';
 import { assertNoParentalReturn } from './parental-ledger.js';
 import {
+  assertRestoredHoursFit,
   loadPlannedOvertimeInputs,
   overtimeLimitViolation,
   plannedWorkDays,
 } from './overtime-limit.js';
+import {
+  healthCheckStatusSql,
+  hygieneTrainingStatusSql,
+} from './food-hygiene-status.js';
+import {
+  approveShiftChange,
+  closeOpenShift,
+  isShiftChange,
+} from './shift-changes.js';
 import { parseInterval } from './shift-intervals.js';
 import {
   AttendanceShiftsService,
@@ -144,6 +172,8 @@ import {
 import { unfinishedShift } from './shift-queries.js';
 import {
   assertIndependentReview,
+  independentReviewSql,
+  reviewerUserIds,
   selfReviewAllowance,
 } from './review-separation.js';
 import { workPermitStatusSql } from './work-permit-status.js';
@@ -154,11 +184,42 @@ const REQUEST_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   leaveTypeName: 'last',
   leaveTypeStatutoryKind: 'last',
   reviewReason: 'last',
+  revocationReason: 'last',
 };
 
 type AttendanceRequestRow = typeof attendanceRequest.$inferSelect;
 
+const counterpartEmployee = alias(attendanceEmployee, 'counterpart_employee');
+
+const counterpartUser = alias(user, 'counterpart_user');
+const INVOLVED_USER_IDS = [
+  attendanceEmployee.userId,
+  counterpartEmployee.userId,
+];
+
 type AttendanceShiftRow = typeof attendanceShift.$inferSelect;
+
+const cancellationKindOf = ({ kind }: Pick<AttendanceRequestRow, 'kind'>) =>
+  kind === 'overtime' ? 'overtimeCancellation' : 'cancellation';
+
+const assertOvertimeNotStarted = async (
+  tx: Transaction,
+  { shiftId, startsAt }: Pick<AttendanceRequestRow, 'shiftId' | 'startsAt'>,
+) => {
+  if (startsAt <= new Date()) throw conflictError('overtimeStarted');
+  const [clockedBefore] = await tx
+    .select({ id: attendanceEvent.id })
+    .from(attendanceEvent)
+    .innerJoin(attendanceShift, eq(attendanceShift.id, attendanceEvent.shiftId))
+    .where(
+      and(
+        eq(attendanceEvent.shiftId, shiftId!),
+        gte(attendanceShift.startsAt, startsAt),
+      ),
+    )
+    .limit(1);
+  if (clockedBefore) throw conflictError('overtimeStarted');
+};
 
 @Injectable()
 export class AttendanceRequestsService {
@@ -201,13 +262,18 @@ export class AttendanceRequestsService {
   }
 
   async reviewCounts(actor: AttendanceActor) {
-    const selfReview = await selfReviewAllowance(this.db, actor);
+    const [selfReview, reviewers] = await Promise.all([
+      selfReviewAllowance(this.db, actor),
+      reviewerUserIds(this.db, actor.organizationId, 'attendanceRequest'),
+    ]);
     const [
       [requests],
       [parentalReturns],
       extraWork,
       holidaySubstitutes,
-      [workPermits],
+      workPermits,
+      healthChecks,
+      hygieneTrainings,
     ] = await Promise.all([
       isAuthorized(actor.role, { attendanceRequest: ['update'] })
         ? this.db
@@ -217,6 +283,13 @@ export class AttendanceRequestsService {
               attendanceEmployee,
               eq(attendanceEmployee.id, attendanceRequest.employeeId),
             )
+            .leftJoin(
+              counterpartEmployee,
+              eq(
+                counterpartEmployee.id,
+                attendanceRequest.counterpartEmployeeId,
+              ),
+            )
             .where(
               and(
                 eq(attendanceRequest.organizationId, actor.organizationId),
@@ -224,9 +297,11 @@ export class AttendanceRequestsService {
                   'pending',
                   'cancellationPending',
                 ]),
-                selfReview.attendanceRequest
-                  ? undefined
-                  : ne(attendanceEmployee.userId, actor.userId),
+                independentReviewSql(
+                  actor.userId,
+                  reviewers,
+                  INVOLVED_USER_IDS,
+                ),
               ),
             )
         : [{ count: 0 }],
@@ -262,25 +337,41 @@ export class AttendanceRequestsService {
       isAuthorized(actor.role, { shift: ['update'] })
         ? this.leaves.unresolvedHolidaySubstitutes(actor)
         : 0,
-      isAuthorized(actor.role, { employee: ['update'] })
-        ? this.db
-            .select({ count: count() })
-            .from(attendanceEmployee)
-            .where(
-              and(
-                eq(attendanceEmployee.organizationId, actor.organizationId),
-                inArray(workPermitStatusSql, ['expiring', 'invalid']),
-              ),
-            )
-        : [{ count: 0 }],
+      this.countEmployeesDue(actor, workPermitStatusSql),
+      this.countEmployeesDue(actor, healthCheckStatusSql),
+      this.countEmployeesDue(actor, hygieneTrainingStatusSql),
     ]);
     return {
       requests: requests.count,
       parentalReturns: parentalReturns.count,
       extraWork: extraWork.length,
       holidaySubstitutes,
-      workPermits: workPermits.count,
+      workPermits,
+      healthChecks,
+      hygieneTrainings,
     };
+  }
+
+  private async countEmployeesDue(actor: AttendanceActor, status: SQL) {
+    if (!isAuthorized(actor.role, { employee: ['update'] })) return 0;
+    const [{ total }] = await this.db
+      .select({ total: count() })
+      .from(attendanceEmployee)
+      // 員工頁只列出現有成員，已移除的成員無從補登，不計入
+      .innerJoin(
+        member,
+        and(
+          eq(member.organizationId, attendanceEmployee.organizationId),
+          eq(member.userId, attendanceEmployee.userId),
+        ),
+      )
+      .where(
+        and(
+          eq(attendanceEmployee.organizationId, actor.organizationId),
+          inArray(status, ['expiring', 'invalid']),
+        ),
+      );
+    return total;
   }
 
   async requests(
@@ -310,6 +401,7 @@ export class AttendanceRequestsService {
       leaveTypeStatutoryKind: attendanceLeaveType.statutoryKind,
       reason: attendanceRequest.reason,
       reviewReason: attendanceRequest.reviewReason,
+      revocationReason: attendanceRequest.revocationReason,
       startsAt: attendanceRequest.startsAt,
       endsAt: attendanceRequest.endsAt,
       kind: attendanceRequest.kind,
@@ -317,7 +409,12 @@ export class AttendanceRequestsService {
     };
     const where = and(
       eq(attendanceRequest.organizationId, actor.organizationId),
-      employeeId ? eq(attendanceRequest.employeeId, employeeId) : undefined,
+      employeeId
+        ? or(
+            eq(attendanceRequest.employeeId, employeeId),
+            eq(attendanceRequest.counterpartEmployeeId, employeeId),
+          )
+        : undefined,
       scope,
       filterField && filterOperator
         ? buildFilterCondition(
@@ -341,6 +438,7 @@ export class AttendanceRequestsService {
           ilike(attendanceLeaveType.name, `%${escapeLike(value)}%`),
           ilike(attendanceRequest.reason, `%${escapeLike(value)}%`),
           ilike(attendanceRequest.reviewReason, `%${escapeLike(value)}%`),
+          ilike(attendanceRequest.revocationReason, `%${escapeLike(value)}%`),
           ilike(
             localTimeText(attendanceRequest.startsAt),
             `%${escapeLike(value)}%`,
@@ -352,10 +450,18 @@ export class AttendanceRequestsService {
         ],
       }),
     );
+    const reviewers = await reviewerUserIds(
+      this.db,
+      actor.organizationId,
+      'attendanceRequest',
+    );
     const [data, [{ total }]] = await Promise.all([
       this.db
         .select({
           request: attendanceRequest,
+          reviewable: reviewers.includes(actor.userId)
+            ? independentReviewSql(actor.userId, reviewers, INVOLVED_USER_IDS)
+            : sql<boolean>`false`,
           employeeName: user.name,
           employeeEmail: user.email,
           leaveTypeName: attendanceLeaveType.name,
@@ -365,6 +471,8 @@ export class AttendanceRequestsService {
           shiftStartsAt: attendanceShift.startsAt,
           shiftEndsAt: attendanceShift.endsAt,
           shiftDayKind: attendanceShift.dayKind,
+          counterpartEmployeeName: counterpartUser.name,
+          openShiftStatus: attendanceOpenShift.status,
         })
         .from(attendanceRequest)
         .innerJoin(
@@ -379,6 +487,18 @@ export class AttendanceRequestsService {
         .leftJoin(
           attendanceShift,
           eq(attendanceShift.id, attendanceRequest.shiftId),
+        )
+        .leftJoin(
+          counterpartEmployee,
+          eq(counterpartEmployee.id, attendanceRequest.counterpartEmployeeId),
+        )
+        .leftJoin(
+          counterpartUser,
+          eq(counterpartUser.id, counterpartEmployee.userId),
+        )
+        .leftJoin(
+          attendanceOpenShift,
+          eq(attendanceOpenShift.id, attendanceRequest.openShiftId),
         )
         .where(where)
         .orderBy(
@@ -424,6 +544,7 @@ export class AttendanceRequestsService {
       data: data.map(
         ({
           request,
+          reviewable,
           employeeName,
           employeeEmail,
           leaveTypeName,
@@ -432,8 +553,11 @@ export class AttendanceRequestsService {
           shiftStartsAt,
           shiftEndsAt,
           shiftDayKind,
+          counterpartEmployeeName,
+          openShiftStatus,
         }) => ({
           ...request,
+          reviewable,
           employeeName,
           employeeEmail,
           leaveTypeName,
@@ -448,6 +572,10 @@ export class AttendanceRequestsService {
           shiftStartsAt,
           shiftEndsAt,
           shiftDayKind,
+          counterpartEmployeeName,
+          openShiftStatus,
+          isCounterpart:
+            !!employeeId && request.counterpartEmployeeId === employeeId,
           originalEvents:
             request.kind === 'correction'
               ? events
@@ -483,7 +611,7 @@ export class AttendanceRequestsService {
         false,
         and(
           eq(attendanceRequest.kind, 'leave'),
-          eq(attendanceRequest.status, 'approved'),
+          inArray(attendanceRequest.status, countedRequestStatuses),
           gt(attendanceRequest.endsAt, new Date(from)),
           lt(attendanceRequest.startsAt, new Date(to)),
         ),
@@ -498,7 +626,10 @@ export class AttendanceRequestsService {
   async createRequest(actor: AttendanceActor, dto: CreateAttendanceRequestDto) {
     const row = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const employee = await requireActiveEmployee(actor, tx);
+      const employee =
+        dto.kind === 'correction'
+          ? await requireEmployee(actor, tx)
+          : await requireActiveEmployee(actor, tx);
       const interval = parseInterval(dto.startsAt, dto.endsAt);
       if (!dto.reason.trim()) throw badRequestError('reasonRequired');
       if (dto.kind === 'leave') {
@@ -669,12 +800,16 @@ export class AttendanceRequestsService {
     dto: ReviewAttendanceRequestDto,
   ) {
     let kind: AttendanceNotificationKind = 'leave';
+    let change: Awaited<ReturnType<typeof approveShiftChange>> = {};
     const result = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       const [row] = await tx
         .select({
           request: attendanceRequest,
           userId: attendanceEmployee.userId,
+          counterpartUserId: sql<string | null>`(SELECT counterpart.user_id
+            FROM ${attendanceEmployee} counterpart
+            WHERE counterpart.id = ${attendanceRequest.counterpartEmployeeId})`,
         })
         .from(attendanceRequest)
         .innerJoin(
@@ -690,20 +825,27 @@ export class AttendanceRequestsService {
       if (!row) throw notFoundError();
       await assertIndependentReview(tx, actor, 'attendanceRequest', [
         row.userId,
+        ...(row.counterpartUserId ? [row.counterpartUserId] : []),
       ]);
       const { request } = row;
       kind =
         request.status === 'cancellationPending'
-          ? 'cancellation'
+          ? cancellationKindOf(request)
           : request.kind;
-      if (request.status === 'cancellationPending')
+      if (request.status === 'cancellationPending') {
         await assertNoParentalReturn(tx, request.id);
-      if (request.status === 'cancellationPending' && request.kind === 'leave')
-        return this.reviewLeaveCancellation(tx, actor, request, dto);
-      if (request.status !== 'pending')
+        return this.reviewCancellation(tx, actor, request, dto);
+      }
+      if (request.status === 'counterpartPending' && dto.status === 'approved')
+        throw conflictError('swapCounterpartPending');
+      if (
+        !pendingShiftChangeStatuses.some((status) => status === request.status)
+      )
         throw conflictError('requestAlreadyReviewed');
       const reason = reviewReasonOf(dto);
-      if (dto.status === 'approved') {
+      if (dto.status === 'approved' && isShiftChange(request.kind))
+        change = await approveShiftChange(tx, actor, this.shifts, request);
+      else if (dto.status === 'approved') {
         await this.assertRequestPayrollUnlocked(tx, request);
         if (request.kind === 'overtime')
           await this.approveOvertime(tx, actor, request, dto);
@@ -729,7 +871,48 @@ export class AttendanceRequestsService {
       return result;
     });
     this.notifyReviewed(actor, result, kind, dto.status);
+    this.notifyShiftChange(actor, result, dto.status, change);
     return result;
+  }
+
+  private notifyShiftChange(
+    actor: AttendanceActor,
+    request: AttendanceRequestRow,
+    status: AttendanceRequestReviewedEvent['status'],
+    {
+      openShift,
+      rejected = [],
+      release,
+    }: Awaited<ReturnType<typeof approveShiftChange>>,
+  ) {
+    if (request.kind === 'swap')
+      this.notifyReviewed(
+        actor,
+        {
+          ...request,
+          employeeId: request.counterpartEmployeeId!,
+          startsAt: request.counterpartStartsAt!,
+          endsAt: request.counterpartEndsAt!,
+        },
+        'swap',
+        status,
+      );
+    for (const claim of rejected)
+      this.notifyReviewed(actor, claim, 'claim', 'rejected');
+    if (release)
+      this.events.emit(SHIFT_RELEASE_FILLED_EVENT, {
+        organizationId: release.organizationId,
+        employeeId: release.employeeId,
+        claimantEmployeeId: request.employeeId,
+        startsAt: release.startsAt,
+        endsAt: release.endsAt,
+      } satisfies ShiftReleaseFilledEvent);
+    if (openShift)
+      this.events.emit(OPEN_SHIFTS_ADDED_EVENT, {
+        organizationId: actor.organizationId,
+        addedByUserId: actor.userId,
+        shifts: [{ ...openShift, releasedByEmployeeId: request.employeeId }],
+      } satisfies OpenShiftsAddedEvent);
   }
 
   reviewBatch(
@@ -842,14 +1025,14 @@ export class AttendanceRequestsService {
         and(
           eq(attendanceRequest.shiftId, shift.id),
           eq(attendanceRequest.kind, 'overtime'),
-          inArray(attendanceRequest.status, [
-            'pending',
-            'approved',
-            'rejected',
-          ]),
+          inArray(attendanceRequest.status, claimedOvertimeStatuses),
         ),
       );
-    if (overtime.some((request) => request.status === 'pending'))
+    if (
+      overtime.some(({ status }) =>
+        ['pending', 'cancellationPending'].includes(status),
+      )
+    )
       throw conflictError('pendingRequestExists');
     const extraWork =
       summarizeEvents(events, shift).state === 'completed'
@@ -878,7 +1061,12 @@ export class AttendanceRequestsService {
       ...interval,
     });
     if (dto.status === 'approved')
-      await this.assertOvertimeFits(tx, shift, interval);
+      await this.assertOvertimeFits(
+        tx,
+        shift,
+        interval,
+        overtime.filter((request) => request.status === 'approved'),
+      );
     const reviewedAt = new Date();
     const [request] = await tx
       .insert(attendanceRequest)
@@ -908,7 +1096,7 @@ export class AttendanceRequestsService {
     return request;
   }
 
-  private async reviewLeaveCancellation(
+  private async reviewCancellation(
     tx: Transaction,
     actor: AttendanceActor,
     request: AttendanceRequestRow,
@@ -916,33 +1104,11 @@ export class AttendanceRequestsService {
   ) {
     const reason = reviewReasonOf(dto);
     if (dto.status === 'approved') {
+      if (request.kind === 'overtime')
+        await assertOvertimeNotStarted(tx, request);
       await this.assertRequestPayrollUnlocked(tx, request);
-      const [policy] = await tx
-        .select()
-        .from(attendanceLeaveType)
-        .where(eq(attendanceLeaveType.id, request.leaveTypeId!));
-      if (policy?.requiresBalance) {
-        const balance = await leaveBalanceRow(
-          tx,
-          request.employeeId,
-          policy.id,
-          request.startsAt,
-        );
-        if (
-          !balance ||
-          request.leaveMinutes === null ||
-          balance.usedMinutes < request.leaveMinutes
-        )
-          throw conflictError('insufficientLeaveBalance');
-        await tx
-          .update(attendanceLeaveBalance)
-          .set({ usedMinutes: balance.usedMinutes - request.leaveMinutes })
-          .where(eq(attendanceLeaveBalance.id, balance.id));
-        await writeAudit(tx, actor, 'leave.restore', balance.id, {
-          requestId: request.id,
-          minutes: request.leaveMinutes,
-        });
-      }
+      if (request.kind === 'leave')
+        await this.restoreLeaveBalance(tx, actor, request);
     }
     const status =
       dto.status === 'approved'
@@ -958,11 +1124,56 @@ export class AttendanceRequestsService {
       })
       .where(eq(attendanceRequest.id, request.id))
       .returning();
-    await writeAudit(tx, actor, 'leave.cancelReview', request.id, {
-      status,
-      reason,
-    });
+    if (status === 'cancelled' && request.kind === 'leave')
+      await assertRestoredHoursFit(
+        tx,
+        actor.organizationId,
+        request.employeeId,
+        request,
+      );
+    await writeAudit(
+      tx,
+      actor,
+      request.kind === 'overtime'
+        ? 'overtime.cancelReview'
+        : 'leave.cancelReview',
+      request.id,
+      { status, reason },
+    );
     return result;
+  }
+
+  private async restoreLeaveBalance(
+    tx: Transaction,
+    actor: AttendanceActor,
+    request: AttendanceRequestRow,
+  ) {
+    const [policy] = await tx
+      .select()
+      .from(attendanceLeaveType)
+      .where(eq(attendanceLeaveType.id, request.leaveTypeId!));
+    if (policy?.requiresBalance) {
+      const balance = await leaveBalanceRow(
+        tx,
+        request.employeeId,
+        policy.id,
+        request.startsAt,
+      );
+      if (
+        !balance ||
+        request.leaveMinutes === null ||
+        balance.usedMinutes < request.leaveMinutes
+      )
+        throw conflictError('insufficientLeaveBalance');
+      await tx
+        .update(attendanceLeaveBalance)
+        .set({ usedMinutes: balance.usedMinutes - request.leaveMinutes })
+        .where(eq(attendanceLeaveBalance.id, balance.id));
+      await writeAudit(tx, actor, 'leave.restore', balance.id, {
+        requestId: request.id,
+        minutes: request.leaveMinutes,
+      });
+    }
   }
 
   private async assertRequestPayrollUnlocked(
@@ -1000,38 +1211,20 @@ export class AttendanceRequestsService {
     );
   }
 
-  private async overtimeSeconds(
-    tx: Transaction,
-    employeeId: string,
-    scope: SQL,
-  ) {
-    const [{ seconds }] = await tx
-      .select({
-        seconds: sql<number>`COALESCE(SUM(EXTRACT(EPOCH FROM (${attendanceRequest.endsAt} - ${attendanceRequest.startsAt}))), 0)::int`,
-      })
-      .from(attendanceRequest)
-      .where(
-        and(
-          eq(attendanceRequest.employeeId, employeeId),
-          eq(attendanceRequest.kind, 'overtime'),
-          inArray(attendanceRequest.status, blockingRequestStatuses),
-          scope,
-        ),
-      );
-    return seconds;
-  }
-
   private async assertOvertimeFits(
     tx: Transaction,
     shift: AttendanceShiftRow,
     interval: { endsAt: Date; startsAt: Date },
+    approvedOvertime: { endsAt: Date; startsAt: Date }[] = [],
   ) {
     const workday = shift.dayKind === 'workday';
-    const adjacent =
-      interval.startsAt.getTime() === shift.endsAt.getTime() ||
-      interval.endsAt.getTime() === shift.startsAt.getTime();
+    const touches = (other: { endsAt: Date; startsAt: Date }) =>
+      interval.startsAt.getTime() === other.endsAt.getTime() ||
+      interval.endsAt.getTime() === other.startsAt.getTime();
     const inside =
       interval.startsAt >= shift.startsAt && interval.endsAt <= shift.endsAt;
+    const adjacent =
+      touches(shift) || (!inside && approvedOvertime.some(touches));
     if (workday ? !adjacent : !adjacent && !inside)
       throw badRequestError('invalidInterval');
     const [protection] = await tx
@@ -1053,35 +1246,30 @@ export class AttendanceRequestsService {
       )
     )
       throw badRequestError('maternalNightWork');
-    const seconds =
-      (interval.endsAt.getTime() - interval.startsAt.getTime()) / 1000;
-    if (shift.dayKind !== 'regularLeave') {
-      const sameShift = await this.overtimeSeconds(
-        tx,
-        shift.employeeId,
-        eq(attendanceRequest.shiftId, shift.id),
-      );
-      if (
-        (adjacent ? scheduledWorkSeconds(shift) : 0) + sameShift + seconds >
-        MAX_DAILY_WORK_SECONDS
-      )
-        throw badRequestError('dailyHoursExceeded');
-    }
-    const month = platformDateString(shift.startsAt).slice(0, 7);
+    const date = platformDateString(shift.startsAt);
+    const month = date.slice(0, 7);
     const planned = await loadPlannedOvertimeInputs(
       tx,
       shift.organizationId,
       shift.employeeId,
       [month],
     );
-    const violation = overtimeLimitViolation(
-      plannedWorkDays(planned.shifts, [
-        ...planned.overtime,
-        { shiftId: shift.id, ...interval },
-      ]),
-      planned.limits,
-      [month],
+    const days = plannedWorkDays(
+      // 只看打卡會漏掉這次申請中沒打到卡的時段，之後補打卡就能繞過上限
+      planned.shifts.map((item) =>
+        item.id === shift.id ? { ...item, punched: undefined } : item,
+      ),
+      [...planned.overtime, { shiftId: shift.id, ...interval }],
+      planned.leaves,
     );
+    if (
+      shift.dayKind !== 'regularLeave' &&
+      days.some(
+        (day) => day.date === date && day.seconds > MAX_DAILY_WORK_SECONDS,
+      )
+    )
+      throw badRequestError('dailyHoursExceeded');
+    const violation = overtimeLimitViolation(days, planned.limits, [month]);
     if (violation) throw badRequestError(violation);
   }
 
@@ -1262,6 +1450,13 @@ export class AttendanceRequestsService {
         ? calendarLeaveMinutes(leave.startsAt, leave.endsAt)
         : await leaveMinutes(tx, employee.id, leave.startsAt, leave.endsAt);
     if (!minutes) throw badRequestError('leaveOutsideShift');
+    // 這些日子本來就免出勤且工資照給（勞基法 §39），用特休抵等於少一天假
+    // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=39
+    if (
+      policy.statutoryKind === 'annual' &&
+      (await coversDayOffShift(tx, employee.id, leave.startsAt, leave.endsAt))
+    )
+      throw badRequestError('annualLeaveOnDayOff');
     return { medical, minutes };
   }
 
@@ -1577,8 +1772,147 @@ export class AttendanceRequestsService {
     });
   }
 
+  private async withdrawShiftChange(
+    tx: Transaction,
+    actor: AttendanceActor,
+    request: AttendanceRequestRow,
+  ) {
+    // 已核准讓出、還沒人接手的班仍是自己的，收回不用再審
+    if (request.kind === 'release' && request.status === 'approved') {
+      const rejected = await closeOpenShift(tx, actor, request.openShiftId!);
+      await writeAudit(tx, actor, 'request.withdraw', request.id, {
+        status: 'cancelled',
+      });
+      return rejected;
+    }
+    if (!pendingShiftChangeStatuses.some((status) => status === request.status))
+      throw conflictError('requestAlreadyReviewed');
+    await tx
+      .update(attendanceRequest)
+      .set({ status: 'withdrawn' })
+      .where(eq(attendanceRequest.id, request.id));
+    await writeAudit(tx, actor, 'request.withdraw', request.id, {
+      status: 'withdrawn',
+    });
+    return [];
+  }
+
   async withdraw(actor: AttendanceActor, id: string) {
+    let rejectedClaims: AttendanceRequestRow[] = [];
     const cancellation = await this.db.transaction(async (tx) => {
+      await lockOrganization(tx, actor.organizationId);
+      const employee = await requireEmployee(actor, tx);
+      const [row] = await tx
+        .select()
+        .from(attendanceRequest)
+        .where(
+          and(
+            eq(attendanceRequest.id, id),
+            eq(attendanceRequest.organizationId, actor.organizationId),
+            or(
+              eq(attendanceRequest.employeeId, employee.id),
+              eq(attendanceRequest.counterpartEmployeeId, employee.id),
+            ),
+          ),
+        );
+      if (!row) throw notFoundError();
+      if (isShiftChange(row.kind)) {
+        rejectedClaims = await this.withdrawShiftChange(tx, actor, row);
+        return null;
+      }
+      await assertNoParentalReturn(tx, row.id);
+      if (
+        row.status !== 'pending' &&
+        (row.status !== 'approved' || row.kind === 'correction')
+      )
+        throw conflictError('requestAlreadyReviewed');
+      if (row.kind === 'overtime' && row.status === 'approved') {
+        await assertOvertimeNotStarted(tx, row);
+        if (row.revocationStatus === 'pending')
+          throw conflictError('overtimeRevocationPending');
+      }
+      const status =
+        row.status === 'approved'
+          ? ('cancellationPending' as const)
+          : ('withdrawn' as const);
+      await tx
+        .update(attendanceRequest)
+        .set({ status })
+        .where(eq(attendanceRequest.id, id));
+      await writeAudit(tx, actor, 'request.withdraw', id, { status });
+      return status === 'cancellationPending' ? row : null;
+    });
+    if (cancellation)
+      this.notifySubmitted(cancellation, cancellationKindOf(cancellation));
+    for (const claim of rejectedClaims)
+      this.notifyReviewed(actor, claim, 'claim', 'rejected');
+    return { id };
+  }
+
+  async requestOvertimeRevocation(
+    actor: AttendanceActor,
+    id: string,
+    { reason }: RequestOvertimeRevocationDto,
+  ) {
+    const request = await this.db.transaction(async (tx) => {
+      await lockOrganization(tx, actor.organizationId);
+      const [row] = await tx
+        .select({
+          request: attendanceRequest,
+          userId: attendanceEmployee.userId,
+        })
+        .from(attendanceRequest)
+        .innerJoin(
+          attendanceEmployee,
+          eq(attendanceEmployee.id, attendanceRequest.employeeId),
+        )
+        .where(
+          and(
+            eq(attendanceRequest.id, id),
+            eq(attendanceRequest.organizationId, actor.organizationId),
+            eq(attendanceRequest.kind, 'overtime'),
+          ),
+        );
+      if (!row) throw notFoundError();
+      await assertIndependentReview(tx, actor, 'attendanceRequest', [
+        row.userId,
+      ]);
+      if (row.request.status !== 'approved')
+        throw conflictError('requestAlreadyReviewed');
+      if (row.request.revocationStatus === 'pending')
+        throw conflictError('overtimeRevocationPending');
+      await assertOvertimeNotStarted(tx, row.request);
+      await this.assertRequestPayrollUnlocked(tx, row.request);
+      await tx
+        .update(attendanceRequest)
+        .set({
+          revocationStatus: 'pending',
+          revocationReason: reason,
+          revocationRequestedBy: actor.userId,
+        })
+        .where(eq(attendanceRequest.id, id));
+      await writeAudit(tx, actor, 'overtime.revocationRequest', id, {
+        revocationReason: reason,
+      });
+      return row.request;
+    });
+    this.events.emit(OVERTIME_REVOCATION_REQUESTED_EVENT, {
+      organizationId: request.organizationId,
+      employeeId: request.employeeId,
+      startsAt: request.startsAt,
+      endsAt: request.endsAt,
+      requesterUserId: actor.userId,
+      reason,
+    } satisfies OvertimeRevocationRequestedEvent);
+    return { id };
+  }
+
+  async reviewOvertimeRevocation(
+    actor: AttendanceActor,
+    id: string,
+    { status }: ReviewOvertimeRevocationDto,
+  ) {
+    const request = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       const employee = await requireEmployee(actor, tx);
       const [row] = await tx
@@ -1592,24 +1926,32 @@ export class AttendanceRequestsService {
           ),
         );
       if (!row) throw notFoundError();
-      await assertNoParentalReturn(tx, row.id);
-      if (
-        row.status !== 'pending' &&
-        !(row.kind === 'leave' && row.status === 'approved')
-      )
+      if (row.status !== 'approved' || row.revocationStatus !== 'pending')
         throw conflictError('requestAlreadyReviewed');
-      const status =
-        row.status === 'approved'
-          ? ('cancellationPending' as const)
-          : ('withdrawn' as const);
+      if (status === 'approved') {
+        await assertOvertimeNotStarted(tx, row);
+        await this.assertRequestPayrollUnlocked(tx, row);
+      }
       await tx
         .update(attendanceRequest)
-        .set({ status })
+        .set({
+          revocationStatus: status,
+          status: status === 'approved' ? 'cancelled' : 'approved',
+        })
         .where(eq(attendanceRequest.id, id));
-      await writeAudit(tx, actor, 'request.withdraw', id, { status });
-      return status === 'cancellationPending' ? row : null;
+      await writeAudit(tx, actor, 'overtime.revocationReview', id, {
+        revocationStatus: status,
+      });
+      return row;
     });
-    if (cancellation) this.notifySubmitted(cancellation, 'cancellation');
+    this.events.emit(OVERTIME_REVOCATION_REVIEWED_EVENT, {
+      organizationId: request.organizationId,
+      employeeId: request.employeeId,
+      startsAt: request.startsAt,
+      endsAt: request.endsAt,
+      requesterUserId: request.revocationRequestedBy!,
+      status,
+    } satisfies OvertimeRevocationReviewedEvent);
     return { id };
   }
 }

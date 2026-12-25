@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { diningTablesSql } from '../../test/dining-tables.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import { order, orderItem } from '../db/schema/orders.js';
@@ -13,6 +14,7 @@ import {
   sharedCartParticipant,
 } from '../db/schema/shared-carts.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import type { ImageStorageService } from '../images/image-storage.service.js';
 import type { IssuedSharedCartParticipant } from '../shared-carts/shared-cart-participant-token.js';
 import {
   SHARED_CART_CHECKOUT_LOCK_MS,
@@ -27,6 +29,7 @@ import { OrderQrService } from './order-qr.service.js';
 import { OrdersService } from './orders.service.js';
 
 const ORG = 'org';
+const QR_SECRET = 'qr-secret';
 const SLUG = 'biru';
 const AMY = {
   id: 'amy',
@@ -48,7 +51,7 @@ const item = (menuItemId: string, quantity = 1) => ({
 
 const dtoOf = (overrides: Partial<CreateOrderDto> = {}) =>
   ({
-    customer: { name: 'Amy' },
+    customer: { email: 'amy@example.com', name: 'Amy' },
     invoice: { type: 'personal' },
     mode: 'counter',
     payment: 'Credit',
@@ -65,17 +68,18 @@ describe('OrdersService.createOrder from a shared cart', () => {
   const eventEmitter = new EventEmitter2();
 
   const counterSession = () =>
-    issueOrderQrSession(ORG, null, 'counter', null).value;
+    issueOrderQrSession(ORG, QR_SECRET, 'counter', null).value;
 
   const submit = (
     participant: SharedCartResult | null,
     dto = dtoOf(),
     idempotencyKey: string | null = null,
+    userId: string | null = null,
   ) =>
     orders.createOrder(
       SLUG,
       dto,
-      null,
+      userId,
       'zh-TW',
       idempotencyKey,
       counterSession(),
@@ -135,6 +139,9 @@ describe('OrdersService.createOrder from a shared cart', () => {
       orderQr,
       orderPricing,
       eventEmitter,
+      {
+        publicMemberImage: (image: string | null) => image,
+      } as ImageStorageService,
     );
     orders = new OrdersService(
       db as unknown as DrizzleDB,
@@ -142,6 +149,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
       {
         consume: () =>
           Promise.resolve({ lowStock: [], offerStockChanged: false }),
+        restoreAll: () => Promise.resolve(false),
       } as never,
       orderPricing,
       orderQr,
@@ -151,13 +159,24 @@ describe('OrdersService.createOrder from a shared cart', () => {
         resetDailyLimits: () => Promise.resolve(0),
       } as never,
       {} as never,
-      { expectedPoints: () => Promise.resolve(new Map()) } as never,
+      {
+        expectedPoints: () => Promise.resolve(new Map()),
+        revokeForCancelledOrder: () => Promise.resolve(),
+      } as never,
       {} as never,
     );
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into organization_operating_type (organization_id, operating_type) values ('org', 'direct');
+       ${diningTablesSql('org', 10)}
+       insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}'), ('cake', 'menu', '{"zh-TW":"蛋糕"}');
+       insert into catalog_item (id, name) values
+         ('latte', '{"zh-TW":"拿鐵"}'),
+         ('cake', '{"zh-TW":"蛋糕"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('latte', 'menu', 'latte'),
+         ('cake', 'menu', 'cake');
        insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now()), ('cake-offer', 'cake', 80, now());
        insert into "user" (id, name, first_name, email, lang) values ('amy', 'Amy', 'Amy', 'amy@example.com', 'zh-TW');`,
     );
@@ -178,6 +197,20 @@ describe('OrdersService.createOrder from a shared cart', () => {
   afterAll(async () => {
     vi.unstubAllEnvs();
     await client.close();
+  });
+
+  it('does not apply the staff discount to a shared order', async () => {
+    await client.exec(
+      `insert into attendance_employee (id, organization_id, user_id, hired_at) values ('emp', 'org', 'amy', '2026-01-01T00:00:00+08:00');
+       insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, breaks) values ('shift', 'org', 'emp', now(), now() + interval '4 hours', '[]');`,
+    );
+    const host = await startCart();
+    await addItems(host, [item('latte')]);
+    await lock(host);
+
+    await expect(submit(host, dtoOf(), null, 'amy')).resolves.toMatchObject({
+      total: '100.00',
+    });
   });
 
   it('turns the cart into one order, empties it and releases the lock', async () => {
@@ -226,7 +259,6 @@ describe('OrdersService.createOrder from a shared cart', () => {
       .from(order)
       .where(eq(order.id, created.id));
     expect(placed.sharedCartId).toBe(row.id);
-    expect(await cartItems()).toEqual([]);
     expect(row).toMatchObject({
       checkoutLockedAt: null,
       checkoutParticipantId: null,
@@ -236,6 +268,78 @@ describe('OrdersService.createOrder from a shared cart', () => {
       (await carts.findCurrent(SLUG, null, cookiesOf(host.issued))).cart,
     ).toMatchObject({ checkout: null, code: host.cart.code, items: [] });
     expect(await db.select().from(sharedCartParticipant)).toHaveLength(2);
+  });
+
+  const itemsSeenBy = async ({ issued }: SharedCartResult) =>
+    (await carts.findCurrent(SLUG, null, cookiesOf(issued))).cart.items.map(
+      ({ menuItemId }) => menuItemId,
+    );
+
+  const placeOrder = async (host: SharedCartResult) => {
+    await lock(host);
+    return submit(host);
+  };
+
+  it('brings the items back when the online payment fails, and submits them again', async () => {
+    const host = await startCart();
+    const guest = await joinApproved(host);
+    await addItems(host, [item('latte')]);
+    await addItems(guest, [item('cake')]);
+    const failed = await placeOrder(host);
+    expect(await itemsSeenBy(guest)).toEqual([]);
+
+    await db
+      .update(order)
+      .set({ orderStatus: 'OrderProblem' })
+      .where(eq(order.id, failed.id));
+    expect(await itemsSeenBy(guest)).toEqual(['latte', 'cake']);
+
+    await addItems(guest, [item('cake')]);
+    const retried = await placeOrder(host);
+    expect(retried).toMatchObject({ subtotal: '260.00' });
+    expect(retried.items).toHaveLength(3);
+    expect(await itemsSeenBy(guest)).toEqual([]);
+  });
+
+  it('hides the items again when the failed payment turns out to be paid', async () => {
+    const host = await startCart();
+    await addItems(host, [item('latte')]);
+    const { id } = await placeOrder(host);
+    const moveTo = (orderStatus: 'OrderProblem' | 'OrderProcessing') =>
+      db.update(order).set({ orderStatus }).where(eq(order.id, id));
+
+    await moveTo('OrderProblem');
+    expect(await itemsSeenBy(host)).toEqual(['latte']);
+    await moveTo('OrderProcessing');
+    expect(await itemsSeenBy(host)).toEqual([]);
+  });
+
+  it('brings the items back and tells the cart when the order expires unpaid', async () => {
+    const host = await startCart();
+    await addItems(host, [item('latte')]);
+    const { id } = await placeOrder(host);
+    const emit = vi.spyOn(eventEmitter, 'emit');
+
+    await orders.cancelOrders([id]);
+
+    const [row] = await db.select().from(sharedCart);
+    expect(emit).toHaveBeenCalledWith('sharedCart.updated', {
+      sharedCartId: row.id,
+    });
+    expect(await itemsSeenBy(host)).toEqual(['latte']);
+  });
+
+  it('keeps the items out when staff cancel the order', async () => {
+    const host = await startCart();
+    await addItems(host, [item('latte')]);
+    const { id } = await placeOrder(host);
+
+    await db
+      .update(order)
+      .set({ orderStatus: 'OrderCancelled' })
+      .where(eq(order.id, id));
+
+    expect(await itemsSeenBy(host)).toEqual([]);
   });
 
   it('tells the cart once the order is placed, and not for a replay or a refusal', async () => {
@@ -300,7 +404,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
         null,
         'zh-TW',
         null,
-        issueOrderQrSession(ORG, null, 'driveThru', null).value,
+        issueOrderQrSession(ORG, QR_SECRET, 'driveThru', null).value,
         cookiesOf(host.issued),
       ),
     ).rejects.toMatchObject({
@@ -308,6 +412,38 @@ describe('OrdersService.createOrder from a shared cart', () => {
       response: { code: 'sharedCartModeMismatch' },
     });
     expect(await cartItems()).toHaveLength(1);
+  });
+
+  it('places the order at the table the submitter is at, wherever the cart started', async () => {
+    const tableSession = (table: number) =>
+      issueOrderQrSession(ORG, QR_SECRET, 'dineIn', table).value;
+    const host = await carts.create(
+      SLUG,
+      { mode: 'dineIn' },
+      null,
+      tableSession(3),
+      undefined,
+    );
+    const submitAt = async (table: number) => {
+      await addItems(host, [item('latte')]);
+      await lock(host);
+      return orders.createOrder(
+        SLUG,
+        dtoOf({ mode: 'dineIn', tableNumber: table }),
+        null,
+        'zh-TW',
+        null,
+        tableSession(table),
+        cookiesOf(host.issued),
+      );
+    };
+
+    expect(await submitAt(3)).toMatchObject({ tableNumber: 3 });
+    expect(await submitAt(8)).toMatchObject({ tableNumber: 8 });
+    expect(
+      new Set((await db.select().from(order)).map((row) => row.sharedCartId))
+        .size,
+    ).toBe(1);
   });
 
   it('rejects an empty cart and a caller outside any cart', async () => {

@@ -11,6 +11,8 @@ import { EcpayMode } from '../types/ecpay.types.js';
 
 import { decodeUrlEncoded, decryptData, encryptData } from '../utils/ecpay.js';
 
+import type { EcpayCredentials } from './ecpay-payment-merchant.service.js';
+
 import { HttpService } from '@nestjs/axios';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -23,43 +25,39 @@ const getEcpayUpdateInvoiceWordStatusApiUrl = (mode: EcpayMode): string => {
 
 @Injectable()
 export class EcpayUpdateInvoiceWordStatusService {
-  private readonly merchantId: string;
-  private readonly hashKey: string;
-  private readonly hashIV: string;
   private readonly apiUrl: string;
 
   constructor(
-    private readonly configService: ConfigService,
+    configService: ConfigService,
     private readonly httpService: HttpService,
   ) {
-    this.merchantId = this.configService.getOrThrow(
-      'ECPAY_INVOICE_MERCHANT_ID',
-    );
-    this.hashKey = this.configService.getOrThrow('ECPAY_INVOICE_HASH_KEY');
-    this.hashIV = this.configService.getOrThrow('ECPAY_INVOICE_HASH_IV');
-
     this.apiUrl = getEcpayUpdateInvoiceWordStatusApiUrl(
       getEcpayMode(configService),
     );
   }
 
   async updateInvoiceWordStatus(
+    credentials: EcpayCredentials,
     trackId: string,
   ): Promise<UpdateInvoiceWordStatusEcpayDecryptedResponseDto> {
     const timestamp = Math.floor(Date.now() / 1000);
 
     const payload = {
-      MerchantID: this.merchantId,
+      MerchantID: credentials.merchantId,
       TrackID: trackId,
       InvoiceStatus: 2,
     };
 
     const json = JSON.stringify(payload);
     const encoded = encodeURIComponent(json);
-    const encrypted = encryptData(encoded, this.hashKey, this.hashIV);
+    const encrypted = encryptData(
+      encoded,
+      credentials.hashKey,
+      credentials.hashIv,
+    );
 
     const requestBody = {
-      MerchantID: this.merchantId,
+      MerchantID: credentials.merchantId,
       RqHeader: {
         Timestamp: timestamp,
       },
@@ -80,7 +78,11 @@ export class EcpayUpdateInvoiceWordStatusService {
 
     if (TransCode !== 1) throw new Error(TransMsg);
 
-    const decrypted = decryptData(Data, this.hashKey, this.hashIV);
+    const decrypted = decryptData(
+      Data,
+      credentials.hashKey,
+      credentials.hashIv,
+    );
     const decoded = decodeUrlEncoded(decrypted);
     const parsed = JSON.parse(
       decoded,

@@ -22,6 +22,7 @@ import { Audit } from '../common/decorators/audit.decorator.js';
 
 import { HasPermission } from '../menus/decorators/permission.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
+import { MenuEventsInterceptor } from '../menus/interceptors/menu-events.interceptor.js';
 
 import { CreateIngredientWasteDto } from './dto/create-ingredient-waste.dto.js';
 import { UpdateIngredientDto } from './dto/create-ingredient.dto.js';
@@ -38,6 +39,7 @@ import {
 import {
   InventoryTransactionListResponseDto,
   InventoryTransactionResponseDto,
+  InventoryTransactionWithShortfallsResponseDto,
 } from './dto/inventory-transaction-response.dto.js';
 import { OpenedLotResponseDto } from './dto/opened-lot-response.dto.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
@@ -69,6 +71,7 @@ export class IngredientsController {
 
   @Patch()
   @Roles({ inventory: ['update'] }, 'ingredientId')
+  @UseInterceptors(MenuEventsInterceptor)
   @Audit('ingredient', { param: 'ingredientId' })
   @ApiOperation({ summary: '更新食材' })
   update(
@@ -172,7 +175,7 @@ export class IngredientsController {
     @Body() dto: CreateIngredientWasteDto,
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
     @Session() session: UserSession,
-  ): Promise<InventoryTransactionResponseDto> {
+  ): Promise<InventoryTransactionWithShortfallsResponseDto> {
     return this.inventoryTransactionsService.waste(
       ingredientId,
       dto,

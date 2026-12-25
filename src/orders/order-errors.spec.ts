@@ -17,29 +17,21 @@ import {
   conflictError,
   notFoundError,
   orderErrorCodes,
-  orderTicketErrorCodes,
 } from './order-errors.js';
 
-const messagesOf = (
-  language: string,
-  namespace: 'orders' | 'orderTickets',
-): Record<string, unknown> =>
+const messagesOf = (language: string): Record<string, unknown> =>
   (
     JSON.parse(readFileSync(`src/i18n/${language}/common.json`, 'utf8')) as {
       orders: Record<string, unknown>;
-      orderTickets: Record<string, unknown>;
     }
-  )[namespace];
+  ).orders;
 
 describe('orderErrorCodes', () => {
   it.each(languagesEnum.enumValues)('每個代碼在 %s 都有翻譯', (language) => {
-    const orders = messagesOf(language, 'orders');
-    const orderTickets = messagesOf(language, 'orderTickets');
+    const orders = messagesOf(language);
 
     for (const code of orderErrorCodes)
       expect(orders[code], code).toEqual(expect.stringMatching(/\S/));
-    for (const code of orderTicketErrorCodes)
-      expect(orderTickets[code], code).toEqual(expect.stringMatching(/\S/));
   });
 });
 
@@ -76,17 +68,6 @@ describe('order error helpers', () => {
       code: 'menuItemUnavailable',
       error: 'Bad Request',
       message: 'common.orders.menuItemUnavailable:拿鐵',
-    });
-  });
-
-  it('工作單錯誤從工作單的翻譯取訊息', () => {
-    const error = conflictError('printJobResolved');
-
-    expect(error).toBeInstanceOf(ConflictException);
-    expect(error.getResponse()).toEqual({
-      code: 'printJobResolved',
-      error: 'Conflict',
-      message: 'common.orderTickets.printJobResolved',
     });
   });
 });

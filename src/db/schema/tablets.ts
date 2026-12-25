@@ -39,7 +39,7 @@ export const tabletDevice = pgTable(
     index('tabletDevice_organizationId_idx').on(table.organizationId),
     index('tabletDevice_createdBy_idx').on(table.createdBy),
   ],
-);
+).enableRLS();
 
 export type TabletDevice = typeof tabletDevice.$inferSelect;
 
@@ -59,6 +59,6 @@ export const tabletPairing = pgTable(
     uniqueIndex('tabletPairing_codeHash_idx').on(table.codeHash),
     index('tabletPairing_tabletDeviceId_idx').on(table.tabletDeviceId),
   ],
-);
+).enableRLS();
 
 export type TabletPairing = typeof tabletPairing.$inferSelect;

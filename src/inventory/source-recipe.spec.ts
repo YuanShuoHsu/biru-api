@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { I18nContext } from 'nestjs-i18n';
 
@@ -8,6 +7,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import type { BaseUnitCode } from '../common/constants/units.js';
 import * as schema from '../db/schema/index.js';
@@ -15,9 +15,9 @@ import {
   ingredient,
   recipe,
   recipeIngredient,
+  takeawayPackaging,
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
 
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
@@ -26,6 +26,7 @@ import {
   bindMenuItemByRecipeName,
   bindRecipeByMenuItemName,
 } from './recipe-menu-item-binding.js';
+import type { RecipePdfService } from './recipe-pdf.service.js';
 import { RecipesService } from './recipes.service.js';
 
 const ORG = 'org';
@@ -63,11 +64,9 @@ describe('來源食譜', () => {
       db,
       transactions,
       new IngredientPriceHistoryService(db),
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
-    recipes = new RecipesService(db);
+    recipes = new RecipesService(db, {} as RecipePdfService);
   }, 60_000);
 
   afterAll(async () => {
@@ -159,20 +158,30 @@ describe('來源食譜', () => {
       unitCode,
     });
 
-  const addMenuItem = (id: string, name: string) =>
-    client.query(
-      `insert into menu_item (id, menu_id, name) values ($1, 'menu', $2)`,
-      [id, JSON.stringify({ 'zh-TW': name })],
+  const addMenuItem = async (id: string, name: string) => {
+    await client.query(`insert into catalog_item (id, name) values ($1, $2)`, [
+      id,
+      JSON.stringify({ 'zh-TW': name }),
+    ]);
+    await client.query(
+      `insert into menu_item (id, menu_id, catalog_item_id) values ($1, 'menu', $1)`,
+      [id],
     );
+  };
 
+  // 搬移過的選項：目錄選項與本店覆寫列同 id；別店菜單的選項是那間店的獨家選項
   const addModifier = async (id: string, name: string, menuId = 'menu') => {
     await client.query(
-      `insert into modifier_group (id, menu_id, display_name) values ($1, $2, '{"zh-TW":"群組"}') on conflict do nothing`,
-      [`${menuId}-group`, menuId],
+      `insert into catalog_modifier_group (id, owner_organization_id, display_name) values ($1, $2, '{"zh-TW":"群組"}') on conflict do nothing`,
+      [`${menuId}-group`, menuId === 'menu' ? null : OTHER_ORG],
     );
     await client.query(
-      `insert into modifier (id, modifier_group_id, display_name) values ($1, $2, $3)`,
+      `insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values ($1, $2, $3)`,
       [id, `${menuId}-group`, JSON.stringify({ 'zh-TW': name })],
+    );
+    await client.query(
+      `insert into modifier (id, menu_id, catalog_modifier_id) values ($1, $2, $1)`,
+      [id, menuId],
     );
   };
 
@@ -532,6 +541,66 @@ describe('來源食譜', () => {
       ).toBe('openedShelfLifeDaysOnSourcedIngredient');
     });
 
+    it('有來源食譜的食材新增或更新時帶標示回 400，帶預設值照常', async () => {
+      const sauce = await createSauce();
+
+      for (const labels of [
+        { animalOrigins: { pork: ['US'] } },
+        { allergens: ['Egg' as const] },
+        { geneticallyModified: true },
+        { containsFivePungent: true },
+        { labelsConfirmed: true },
+      ]) {
+        expect(await codeOf(ingredients.update(sauce.id, labels))).toBe(
+          'labelsOnSourcedIngredient',
+        );
+        expect(
+          await codeOf(
+            ingredients.create(ORG, {
+              name: { 'zh-TW': '自製番茄醬' },
+              recipeId: 'sauceRecipe',
+              unitCode: 'GRM',
+              ...labels,
+            }),
+          ),
+        ).toBe('labelsOnSourcedIngredient');
+      }
+      expect(
+        await ingredients.update(sauce.id, {
+          allergens: [],
+          animalOrigins: null,
+          containsMeat: false,
+        }),
+      ).toMatchObject({ allergens: [], animalOrigins: null });
+    });
+
+    it('指定來源食譜時清掉標示', async () => {
+      await db.insert(ingredient).values({
+        id: 'bacon',
+        allergens: ['Soybean'],
+        animalOrigins: { pork: ['US'] },
+        containsMeat: true,
+        eligibleQuantity: '1',
+        eligibleQuantityUnitCode: 'KGM',
+        geneticallyModified: true,
+        labelsConfirmed: true,
+        name: { 'zh-TW': '培根' },
+        organizationId: ORG,
+        price: '320',
+        unitCode: 'GRM',
+      });
+
+      expect(
+        await ingredients.update('bacon', { recipeId: 'sauceRecipe' }),
+      ).toMatchObject({
+        allergens: [],
+        animalOrigins: null,
+        containsMeat: false,
+        geneticallyModified: false,
+        labelsConfirmed: false,
+      });
+    });
+
     it('指定來源食譜時清掉保存天數', async () => {
       await db.insert(ingredient).values({
         id: 'paste',
@@ -633,7 +702,7 @@ describe('來源食譜', () => {
     });
 
     it('產量單位與庫存單位不同維度時拒絕', async () => {
-      expect(await codeOf(createSauce('sauceRecipe', 'MLT'))).toBe(
+      expect(await codeOf(createSauce('sauceRecipe', 'H87'))).toBe(
         'sourceRecipeUnitIncompatible',
       );
     });
@@ -688,7 +757,7 @@ describe('來源食譜', () => {
       const sauce = await createSauce();
 
       expect(
-        await codeOf(ingredients.update(sauce.id, { unitCode: 'MLT' })),
+        await codeOf(ingredients.update(sauce.id, { unitCode: 'H87' })),
       ).toBe('sourceRecipeUnitIncompatible');
     });
   });
@@ -803,6 +872,27 @@ describe('來源食譜', () => {
           'common.inventory.recipeInUseAsSource:{"names":"Pizza sauce and 自製番茄醬"}',
       });
       vi.restoreAllMocks();
+    });
+
+    it('仍用在外帶包材時回 409，取消設定後可以刪除', async () => {
+      await db.insert(takeawayPackaging).values({
+        id: 'iced-12oz-film',
+        cupSeal: 'film',
+        cupSize: '12oz',
+        organizationId: ORG,
+        recipeId: 'noYield',
+        servingTemperature: 'Iced',
+      });
+
+      expect(await codeOf(recipes.remove('noYield'))).toBe(
+        'recipeInUseAsPackaging',
+      );
+      expect(await db.$count(takeawayPackaging)).toBe(1);
+
+      await db.delete(takeawayPackaging);
+      await recipes.remove('noYield');
+
+      expect(await codeOf(recipes.remove('noYield'))).toBe('recipeNotFound');
     });
 
     it('食材取消來源食譜後可以刪除', async () => {

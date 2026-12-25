@@ -59,6 +59,12 @@ class UserResponseDto {
   emailSubscribed: boolean;
 
   @ApiProperty({
+    description: '電子郵件是否已驗證；未驗證時不能用密碼登入',
+    example: true,
+  })
+  emailVerified: boolean;
+
+  @ApiProperty({
     description: '名',
     example: 'Coffee',
   })
@@ -72,9 +78,17 @@ class UserResponseDto {
   // gender: Gender;
 
   @ApiProperty({
+    description: '會員自行填寫、未經驗證的電話，前台存成 E.164',
+    example: '+886912345678',
+    nullable: true,
+    type: String,
+  })
+  phoneNumber: string | null;
+
+  @ApiProperty({
     description: '頭像網址',
     example:
-      '/api/users/123e4567-e89b-12d3-a456-426614174000/image/0123456789abcdef.webp',
+      'https://ref.supabase.co/storage/v1/object/public/images/user/0123456789abcdef.webp',
     nullable: true,
     type: String,
   })

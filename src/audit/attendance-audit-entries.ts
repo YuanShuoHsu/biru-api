@@ -23,16 +23,20 @@ const READ_PERMISSIONS: Record<
   attendanceSetting: { attendanceSetting: ['read'] },
   earningType: { payrollTerm: ['read'] },
   employee: { employee: ['read'] },
+  healthCheck: { employee: ['read'] },
   holidaySubstitute: { shift: ['read'] },
+  hygieneTraining: { employee: ['read'] },
   leaveBalance: { leaveBalance: ['read'] },
   leaveCase: { leaveCase: ['read'] },
   leaveDeferral: { leaveBalance: ['read'] },
   leaveType: null,
+  openShift: { shift: ['read'] },
   parentalChild: { parentalChild: ['read'] },
   parentalReturn: { parentalReturn: ['read'] },
   payrollTerm: { payrollTerm: ['read'] },
   payslip: { payslip: ['read'] },
   shift: { shift: ['read'] },
+  shiftDraft: { shift: ['read'] },
   shiftType: { shift: ['read'] },
   taxIdentity: { payrollTerm: ['read'] },
   withholdingCertificate: { payrollTerm: ['read'], payslip: ['read'] },
@@ -41,7 +45,9 @@ const READ_PERMISSIONS: Record<
 
 const EMPLOYEE_TABLES: Partial<Record<AttendanceAuditResource, string>> = {
   attendanceRequest: 'attendance_request',
+  healthCheck: 'attendance_health_check',
   holidaySubstitute: 'attendance_holiday_substitute',
+  hygieneTraining: 'attendance_hygiene_training',
   leaveBalance: 'attendance_leave_balance',
   leaveCase: 'attendance_leave_case',
   leaveDeferral: 'attendance_annual_leave_deferral',
@@ -50,6 +56,7 @@ const EMPLOYEE_TABLES: Partial<Record<AttendanceAuditResource, string>> = {
   payrollTerm: 'payroll_terms',
   payslip: 'payroll_statement',
   shift: 'attendance_shift',
+  shiftDraft: 'attendance_shift_draft',
 };
 
 const EMPLOYEE_RESOURCES: AttendanceAuditResource[] = [

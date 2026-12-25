@@ -16,7 +16,7 @@ import { PointsService } from '../points/points.service.js';
 import { OrderFiringService } from './order-firing.service.js';
 import { OrdersService } from './orders.service.js';
 
-describe('OrdersService 轉換時的開火事件', () => {
+describe('OrdersService 訂單狀態轉換', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: OrdersService;
@@ -29,7 +29,7 @@ describe('OrdersService 轉換時的開火事件', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new OrdersService(
       db as unknown as DrizzleDB,
-      {} as never,
+      { revokeUnearnedSpendCoupons: vi.fn() } as never,
       {
         consume: vi
           .fn()
@@ -126,6 +126,23 @@ describe('OrdersService 轉換時的開火事件', () => {
     expect(firedEvents()).toEqual([
       [ORDER_FIRED_EVENT, { orderId: 'o1', organizationId: 'org' }],
     ]);
+  });
+
+  it('有退款的現金單不能退回待付款', async () => {
+    await addOrder('o1', 'OrderPaymentDue');
+    await service.applyTransitions('biru', ['o1'], 'OrderProcessing');
+    await client.query(
+      `insert into refund (id, order_id, amount, scope, channel, status) values ('r1', 'o1', 50, 'partial', 'manual', 'refunded')`,
+    );
+
+    await expect(
+      service.applyTransitions('biru', ['o1'], 'OrderPaymentDue'),
+    ).rejects.toThrow('orderRefunded');
+
+    const { rows } = await client.query(
+      `select order_status, payment_date is not null as paid from "order" where id = 'o1'`,
+    );
+    expect(rows).toEqual([{ order_status: 'OrderProcessing', paid: true }]);
   });
 
   it('還沒開火就標為可取餐時視同開火，寫入開火時間並送出事件', async () => {

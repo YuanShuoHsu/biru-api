@@ -4,20 +4,28 @@ import {
   and,
   asc,
   eq,
+  exists,
   inArray,
   isNotNull,
   isNull,
   ne,
-  not,
   notInArray,
   or,
   sql,
+  type AnyColumn,
   type SQL,
 } from 'drizzle-orm';
+import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
 import { v4 as uuidv4 } from 'uuid';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
+import { DEFAULT_CUP_SIZE } from '../common/constants/serving-temperature.js';
+import {
+  isCheckViolation,
+  isUniqueViolation,
+  pgConstraint,
+} from '../common/utils/pg-errors.js';
 import { orderByDirection } from '../common/utils/data-grid-sort.js';
 import { toLanguage } from '../common/utils/language.js';
 import { localizedTextSql } from '../common/utils/localized-text.js';
@@ -25,38 +33,50 @@ import { reorderSortOrders } from '../common/utils/sort-order.js';
 import {
   catalogItem,
   catalogItemAddOn,
+  catalogItemComboChoice,
+  catalogItemComboGroup,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
+  catalogMedia,
   catalogModifier,
   catalogModifierGroup,
   catalogModifierRule,
   catalogModifierRuleKindEnum,
   catalogSection,
   type CatalogItem,
+  type CatalogItemAddOn,
+  type CatalogItemComboChoice,
+  type CatalogItemComboGroup,
   type CatalogModifier,
   type CatalogModifierGroup,
   type CatalogModifierRuleKind,
   type CatalogSection,
 } from '../db/schema/catalog.js';
 import type { Language } from '../db/schema/enums.js';
+import { recipe } from '../db/schema/inventory.js';
 import {
   menu,
   menuItem,
   menuSection,
   modifier,
-  modifierGroup,
+  offer,
 } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
+import { prepaidPlan } from '../db/schema/prepaid-plans.js';
+import { deleteRetainingReferences } from '../deleted-records/set-null-references.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { badRequestError as imageError } from '../images/image-errors.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
-import { imageRefQuery, type WithImageRef } from '../images/image-url.js';
+import { MediaStorageService } from '../images/media-storage.service.js';
 import {
   assertPromoDateRange,
+  assertPromoWithinPrice,
   DRINK_OPTION_FIELDS,
   NEW_MENU_ITEM_DRINK_OPTIONS,
   resolveDrinkOptions,
   validateSelectionCounts,
 } from '../menus/menus.service.js';
+import { flatNumeric, loadComboGroups } from '../menus/store-catalog-reads.js';
 
 import {
   badRequestError,
@@ -65,17 +85,33 @@ import {
   notFoundError,
   type CatalogErrorCode,
 } from './catalog-errors.js';
+import {
+  mediaQuery,
+  replaceMedia,
+  selectMedia,
+  toMedia,
+} from './catalog-media.js';
+import type {
+  CatalogMediaDto,
+  CatalogMediaResponseDto,
+} from './dto/catalog-media.dto.js';
 import type {
   CatalogItemAddOnDto,
   CreateCatalogItemDto,
 } from './dto/create-catalog-item.dto.js';
+import type {
+  CatalogItemComboChoiceDto,
+  CreateCatalogItemComboGroupDto,
+} from './dto/create-catalog-item-combo-group.dto.js';
 import type { CreateCatalogModifierGroupDto } from './dto/create-catalog-modifier-group.dto.js';
 import type { CreateCatalogModifierDto } from './dto/create-catalog-modifier.dto.js';
 import type { CreateCatalogSectionDto } from './dto/create-catalog-section.dto.js';
+import type { UpdateCatalogItemComboGroupDto } from './dto/update-catalog-item-combo-group.dto.js';
 import type { UpdateCatalogItemDto } from './dto/update-catalog-item.dto.js';
 import type { UpdateCatalogModifierGroupDto } from './dto/update-catalog-modifier-group.dto.js';
 import type { UpdateCatalogModifierDto } from './dto/update-catalog-modifier.dto.js';
 import type { UpdateCatalogSectionDto } from './dto/update-catalog-section.dto.js';
+import { listingStillSold } from './listing-still-sold.js';
 
 const assertItemSection = (
   section: Pick<CatalogSection, 'ownerOrganizationId'> | undefined,
@@ -88,6 +124,25 @@ const assertItemSection = (
   )
     throw badRequestError('catalogItemSectionOwnerMismatch');
 };
+
+const lockItemSection = async (
+  tx: Transaction,
+  catalogSectionId: string,
+  ownerOrganizationId: string | null,
+) => {
+  const [section] = await tx
+    .select({ ownerOrganizationId: catalogSection.ownerOrganizationId })
+    .from(catalogSection)
+    .where(eq(catalogSection.id, catalogSectionId))
+    .for('key share');
+  assertItemSection(section, ownerOrganizationId);
+};
+
+const shiftItemsDown = (tx: Transaction, catalogSectionId: string) =>
+  tx
+    .update(catalogItem)
+    .set({ sortOrder: sql`${catalogItem.sortOrder} + 1` })
+    .where(eq(catalogItem.catalogSectionId, catalogSectionId));
 
 const assertNoReferences = (
   code: CatalogErrorCode,
@@ -131,31 +186,46 @@ const assertPromotable = (dependencies: PromotionDependency[]) =>
     ),
   );
 
-const lockExclusiveSection = (tx: Transaction, lang: Language, id: string) =>
-  tx
+const lockExclusive = async (
+  tx: Transaction,
+  lang: Language,
+  kind: 'catalogItem' | 'catalogSection',
+  targetIds: (string | null)[],
+) => {
+  const ids = targetIds.filter((id) => id !== null);
+  if (!ids.length) return [];
+
+  const table = { catalogItem, catalogSection }[kind];
+  const rows = await tx
     .select({
-      id: catalogSection.id,
-      name: localizedTextSql(catalogSection.name, lang).mapWith(String),
+      id: table.id,
+      name: localizedTextSql(table.name, lang).mapWith(String),
     })
-    .from(catalogSection)
-    .where(
-      and(
-        eq(catalogSection.id, id),
-        isNotNull(catalogSection.ownerOrganizationId),
-      ),
-    )
-    .for('key share')
-    .then(promotionDependencies('catalogSection'));
+    .from(table)
+    .where(and(inArray(table.id, ids), isNotNull(table.ownerOrganizationId)))
+    .orderBy(asc(table.id))
+    .for('key share');
+
+  return promotionDependencies(kind)(
+    rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)),
+  );
+};
 
 type ItemAddOn = {
   catalogItemId: string | null;
   catalogSectionId: string | null;
+  price: string | null;
 };
 
 type WithItemLinks<T> = T & {
   modifierGroupIds: string[];
   excludedModifierIds: string[];
   addOns: ItemAddOn[];
+  media: CatalogMediaResponseDto[];
+};
+
+type CatalogItemListRow = WithItemLinks<CatalogItem> & {
+  drinkFactsMissing: boolean;
 };
 
 const itemLinksQuery = {
@@ -172,12 +242,17 @@ const itemLinksQuery = {
       orderBy: asc(catalogItemExcludedModifier.catalogModifierId),
     },
     addOns: {
-      columns: { addOnCatalogItemId: true, addOnCatalogSectionId: true },
+      columns: {
+        addOnCatalogItemId: true,
+        addOnCatalogSectionId: true,
+        price: true,
+      },
       orderBy: [
         asc(catalogItemAddOn.sortOrder),
         asc(catalogItemAddOn.id),
       ] as SQL[],
     },
+    media: mediaQuery,
   },
 } as const;
 
@@ -188,15 +263,18 @@ const withItemLinks = <
     addOns: {
       addOnCatalogItemId: string | null;
       addOnCatalogSectionId: string | null;
+      price: string | null;
     }[];
+    media: Parameters<typeof toMedia>[0][];
   },
 >({
   modifierGroups,
   excludedModifiers,
   addOns,
+  media,
   ...row
 }: T): WithItemLinks<
-  Omit<T, 'modifierGroups' | 'excludedModifiers' | 'addOns'>
+  Omit<T, 'modifierGroups' | 'excludedModifiers' | 'addOns' | 'media'>
 > => ({
   ...row,
   modifierGroupIds: modifierGroups.map(
@@ -205,10 +283,8 @@ const withItemLinks = <
   excludedModifierIds: excludedModifiers.map(
     ({ catalogModifierId }) => catalogModifierId,
   ),
-  addOns: addOns.map(({ addOnCatalogItemId, addOnCatalogSectionId }) => ({
-    catalogItemId: addOnCatalogItemId,
-    catalogSectionId: addOnCatalogSectionId,
-  })),
+  addOns: addOns.map(toAddOn),
+  media: media.map(toMedia),
 });
 
 const selectModifierGroupIds = async (tx: Transaction, catalogItemId: string) =>
@@ -285,105 +361,440 @@ const replaceModifierGroups = async (
       });
 };
 
+const toAddOn = ({
+  addOnCatalogItemId,
+  addOnCatalogSectionId,
+  price,
+}: Pick<
+  CatalogItemAddOn,
+  'addOnCatalogItemId' | 'addOnCatalogSectionId' | 'price'
+>) => ({
+  catalogItemId: addOnCatalogItemId,
+  catalogSectionId: addOnCatalogSectionId,
+  price: flatNumeric(price),
+});
+
 const selectAddOns = (tx: Transaction, catalogItemId: string) =>
   tx
     .select({
       catalogItemId: catalogItemAddOn.addOnCatalogItemId,
       catalogSectionId: catalogItemAddOn.addOnCatalogSectionId,
+      price: catalogItemAddOn.price,
     })
     .from(catalogItemAddOn)
     .where(eq(catalogItemAddOn.catalogItemId, catalogItemId))
     .orderBy(asc(catalogItemAddOn.sortOrder), asc(catalogItemAddOn.id));
 
-const lockAddOnTargets = async (
+const ownedByOther = (
+  found: { ownerOrganizationId: string | null }[],
+  ownerOrganizationId: string | null,
+) =>
+  found.some(
+    (row) =>
+      row.ownerOrganizationId !== null &&
+      row.ownerOrganizationId !== ownerOrganizationId,
+  );
+
+type OptionTarget = {
+  catalogItemId?: string | null;
+  catalogSectionId?: string | null;
+};
+
+const optionKey = ({ catalogItemId, catalogSectionId }: OptionTarget) =>
+  JSON.stringify([catalogItemId, catalogSectionId]);
+
+const targetItemIds = (options: OptionTarget[]) =>
+  options.flatMap((option) => option.catalogItemId ?? []);
+
+// 建立套餐與把同一個品項設為選項或加購同時發生時，各自檢查都看不到對方未提交的變更；
+// 依 id 順序一次鎖住之後會寫到的品項，避免互相等待而死結
+const lockItems = (tx: Transaction, ids: string[], catalogSectionId?: string) =>
+  tx
+    .select({
+      id: catalogItem.id,
+      ownerOrganizationId: catalogItem.ownerOrganizationId,
+    })
+    .from(catalogItem)
+    .where(
+      or(
+        inArray(catalogItem.id, ids),
+        catalogSectionId
+          ? eq(catalogItem.catalogSectionId, catalogSectionId)
+          : undefined,
+      ),
+    )
+    .orderBy(asc(catalogItem.id))
+    .for('update');
+
+type LockedItem = Pick<CatalogItem, 'id' | 'ownerOrganizationId'>;
+
+type OptionKind = 'catalogItemAddOn' | 'catalogItemComboChoice';
+
+const assertOptionTargets = async (
   tx: Transaction,
-  table: typeof catalogItem | typeof catalogSection,
-  ids: string[],
+  { ownerOrganizationId }: LockedItem,
+  options: OptionTarget[],
+  kind: OptionKind,
+  lockedItems: LockedItem[],
 ) => {
-  if (!ids.length) return [];
+  const itemIds = targetItemIds(options);
+  const sectionIds = options.flatMap((option) => option.catalogSectionId ?? []);
+  const items = lockedItems.filter(({ id }) => itemIds.includes(id));
+  const sections = sectionIds.length
+    ? await tx
+        .select({ ownerOrganizationId: catalogSection.ownerOrganizationId })
+        .from(catalogSection)
+        .where(inArray(catalogSection.id, sectionIds))
+        .for('key share')
+    : [];
+  if (items.length !== itemIds.length || sections.length !== sectionIds.length)
+    throw notFoundError(`${kind}TargetNotFound`);
+  if (ownedByOther([...items, ...sections], ownerOrganizationId))
+    throw badRequestError(`${kind}OwnerMismatch`);
+  if (
+    itemIds.length &&
+    (await tx.$count(
+      catalogItemComboGroup,
+      inArray(catalogItemComboGroup.catalogItemId, itemIds),
+    ))
+  )
+    throw badRequestError(`${kind}TargetIsCombo`);
+};
 
-  const found = await tx
-    .select({ ownerOrganizationId: table.ownerOrganizationId })
-    .from(table)
-    .where(inArray(table.id, ids))
-    .for('key share');
-  if (found.length !== ids.length)
-    throw notFoundError('catalogItemAddOnTargetNotFound');
+const replaceOptions = async (
+  tx: Transaction,
+  item: LockedItem,
+  options: OptionTarget[],
+  lockedItems: LockedItem[],
+  {
+    kind,
+    table,
+    price,
+    scope,
+    rows,
+  }: {
+    kind: OptionKind;
+    table: typeof catalogItemAddOn | typeof catalogItemComboChoice;
+    price: Record<string, PgColumn>;
+    scope: SQL;
+    rows: { id: string }[];
+  },
+) => {
+  if (
+    options.some((option) => !option.catalogItemId === !option.catalogSectionId)
+  )
+    throw badRequestError(`${kind}TargetRequired`);
+  if (options.some((option) => option.catalogItemId === item.id))
+    throw badRequestError(`${kind}Self`);
+  await assertOptionTargets(tx, item, options, kind, lockedItems);
 
-  return found;
+  await tx.delete(table).where(
+    and(
+      scope,
+      notInArray(
+        table.id,
+        rows.map(({ id }) => id),
+      ),
+    ),
+  );
+  if (!rows.length) return;
+
+  const [[key, column]] = Object.entries(price);
+  const newPrice = sql`excluded.${sql.identifier(column.name)}`;
+  const newSortOrder = sql`excluded.sort_order`;
+  await tx
+    .insert(table as PgTable)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: table.id,
+      set: {
+        [key]: newPrice,
+        sortOrder: newSortOrder,
+        updatedAt: new Date(),
+      },
+      setWhere: or(
+        ne(table.sortOrder, newSortOrder),
+        sql`${column} IS DISTINCT FROM ${newPrice}`,
+      ),
+    });
 };
 
 const replaceAddOns = async (
   tx: Transaction,
-  { id: catalogItemId, ownerOrganizationId }: CatalogItem,
+  item: CatalogItem,
   addOns: CatalogItemAddOnDto[] | undefined,
+  lockedItems: LockedItem[],
 ) => {
   if (!addOns) return;
 
-  if (addOns.some((addOn) => !addOn.catalogItemId === !addOn.catalogSectionId))
-    throw badRequestError('catalogItemAddOnTargetRequired');
-  if (addOns.some((addOn) => addOn.catalogItemId === catalogItemId))
-    throw badRequestError('catalogItemAddOnSelf');
-
-  const rows = addOns.map((addOn, sortOrder) => ({
-    id: uuidv4(),
-    catalogItemId,
-    addOnCatalogItemId: addOn.catalogItemId ?? null,
-    addOnCatalogSectionId: addOn.catalogSectionId ?? null,
-    sortOrder,
-  }));
-  const itemRows = rows.filter((row) => row.addOnCatalogItemId);
-  const sectionRows = rows.filter((row) => row.addOnCatalogSectionId);
-  const itemIds = addOns.flatMap((addOn) => addOn.catalogItemId ?? []);
-  const sectionIds = addOns.flatMap((addOn) => addOn.catalogSectionId ?? []);
-
-  const targets = [
-    ...(await lockAddOnTargets(tx, catalogItem, itemIds)),
-    ...(await lockAddOnTargets(tx, catalogSection, sectionIds)),
-  ];
-  if (
-    targets.some(
-      (target) =>
-        target.ownerOrganizationId !== null &&
-        target.ownerOrganizationId !== ownerOrganizationId,
-    )
-  )
-    throw badRequestError('catalogItemAddOnOwnerMismatch');
-
-  const kept = or(
-    itemIds.length
-      ? and(
-          isNotNull(catalogItemAddOn.addOnCatalogItemId),
-          isNull(catalogItemAddOn.addOnCatalogSectionId),
-          inArray(catalogItemAddOn.addOnCatalogItemId, itemIds),
-        )
-      : undefined,
-    sectionIds.length
-      ? and(
-          isNotNull(catalogItemAddOn.addOnCatalogSectionId),
-          isNull(catalogItemAddOn.addOnCatalogItemId),
-          inArray(catalogItemAddOn.addOnCatalogSectionId, sectionIds),
-        )
-      : undefined,
+  const scope = eq(catalogItemAddOn.catalogItemId, item.id);
+  const current = new Map(
+    (await tx.select().from(catalogItemAddOn).where(scope)).map((row) => [
+      optionKey(toAddOn(row)),
+      row,
+    ]),
   );
-  await tx
-    .delete(catalogItemAddOn)
-    .where(
-      and(eq(catalogItemAddOn.catalogItemId, catalogItemId), kept && not(kept)),
-    );
-  for (const [values, target] of [
-    [itemRows, catalogItemAddOn.addOnCatalogItemId],
-    [sectionRows, catalogItemAddOn.addOnCatalogSectionId],
-  ] as const)
-    if (values.length)
-      await tx
-        .insert(catalogItemAddOn)
-        .values(values)
-        .onConflictDoUpdate({
-          target: [catalogItemAddOn.catalogItemId, target],
-          set: { sortOrder: sql`excluded.sort_order`, updatedAt: new Date() },
-          setWhere: ne(catalogItemAddOn.sortOrder, sql`excluded.sort_order`),
-        });
+  await replaceOptions(tx, item, addOns, lockedItems, {
+    kind: 'catalogItemAddOn',
+    table: catalogItemAddOn,
+    price: { price: catalogItemAddOn.price },
+    scope,
+    rows: addOns.map((addOn, sortOrder) => {
+      const saved = current.get(optionKey(addOn));
+
+      return {
+        id: saved?.id ?? uuidv4(),
+        catalogItemId: item.id,
+        addOnCatalogItemId: addOn.catalogItemId,
+        addOnCatalogSectionId: addOn.catalogSectionId,
+        price: addOn.price === undefined ? saved?.price : addOn.price,
+        sortOrder,
+      };
+    }),
+  });
+};
+
+const toComboChoice = ({
+  id,
+  choiceCatalogItemId,
+  choiceCatalogSectionId,
+  priceAdjustment,
+}: CatalogItemComboChoice) => ({
+  id,
+  catalogItemId: choiceCatalogItemId,
+  catalogSectionId: choiceCatalogSectionId,
+  priceAdjustment: flatNumeric(priceAdjustment),
+});
+
+type WithComboChoices = CatalogItemComboGroup & {
+  choices: ReturnType<typeof toComboChoice>[];
+};
+
+const selectComboChoices = async (
+  tx: Transaction,
+  catalogItemComboGroupId: string,
+) =>
+  (
+    await tx
+      .select()
+      .from(catalogItemComboChoice)
+      .where(
+        eq(
+          catalogItemComboChoice.catalogItemComboGroupId,
+          catalogItemComboGroupId,
+        ),
+      )
+      .orderBy(
+        asc(catalogItemComboChoice.sortOrder),
+        asc(catalogItemComboChoice.id),
+      )
+  ).map(toComboChoice);
+
+const lockComboItem = async (
+  tx: Transaction,
+  catalogItemId: string,
+  ownerOrganizationId: string | undefined,
+  notFoundCode: 'catalogItemNotFound' | 'catalogItemComboGroupNotFound',
+  choices: OptionTarget[] = [],
+) => {
+  const lockedItems = await lockItems(tx, [
+    catalogItemId,
+    ...targetItemIds(choices),
+  ]);
+  const item = lockedItems.find(({ id }) => id === catalogItemId);
+  if (
+    !item ||
+    (ownerOrganizationId !== undefined &&
+      item.ownerOrganizationId !== ownerOrganizationId)
+  )
+    throw notFoundError(notFoundCode);
+
+  return { item, lockedItems };
+};
+
+const lockComboGroup = async (
+  tx: Transaction,
+  id: string,
+  ownerOrganizationId: string | undefined,
+  choices?: OptionTarget[],
+) => {
+  const [found] = await tx
+    .select({ catalogItemId: catalogItemComboGroup.catalogItemId })
+    .from(catalogItemComboGroup)
+    .where(eq(catalogItemComboGroup.id, id));
+  if (!found) throw notFoundError('catalogItemComboGroupNotFound');
+  const locked = await lockComboItem(
+    tx,
+    found.catalogItemId,
+    ownerOrganizationId,
+    'catalogItemComboGroupNotFound',
+    choices,
+  );
+  const [group] = await tx
+    .select()
+    .from(catalogItemComboGroup)
+    .where(eq(catalogItemComboGroup.id, id))
+    .for('update');
+  if (!group) throw notFoundError('catalogItemComboGroupNotFound');
+
+  return { ...locked, group };
+};
+
+const assertNotOffered = async (tx: Transaction, catalogItemId: string) =>
+  assertNoReferences(
+    'catalogItemComboReferenced',
+    'catalogItems',
+    await tx
+      .select({
+        id: catalogItem.id,
+        name: localizedTextSql(
+          catalogItem.name,
+          toLanguage(I18nContext.current()?.lang),
+        ).mapWith(String),
+      })
+      .from(catalogItem)
+      .where(
+        or(
+          inArray(
+            catalogItem.id,
+            tx
+              .select({ id: catalogItemAddOn.catalogItemId })
+              .from(catalogItemAddOn)
+              .where(eq(catalogItemAddOn.addOnCatalogItemId, catalogItemId)),
+          ),
+          inArray(
+            catalogItem.id,
+            tx
+              .select({ id: catalogItemComboGroup.catalogItemId })
+              .from(catalogItemComboGroup)
+              .innerJoin(
+                catalogItemComboChoice,
+                eq(
+                  catalogItemComboChoice.catalogItemComboGroupId,
+                  catalogItemComboGroup.id,
+                ),
+              )
+              .where(
+                eq(catalogItemComboChoice.choiceCatalogItemId, catalogItemId),
+              ),
+          ),
+        ),
+      )
+      .orderBy(asc(catalogItem.sortOrder), asc(catalogItem.id)),
+  );
+
+const replaceComboChoices = async (
+  tx: Transaction,
+  item: LockedItem,
+  catalogItemComboGroupId: string,
+  choices: CatalogItemComboChoiceDto[] | undefined,
+  lockedItems: LockedItem[],
+) => {
+  if (!choices) return;
+
+  const currentIds = new Map(
+    (await selectComboChoices(tx, catalogItemComboGroupId)).map((choice) => [
+      optionKey(choice),
+      choice.id,
+    ]),
+  );
+  await replaceOptions(tx, item, choices, lockedItems, {
+    kind: 'catalogItemComboChoice',
+    table: catalogItemComboChoice,
+    price: { priceAdjustment: catalogItemComboChoice.priceAdjustment },
+    scope: eq(
+      catalogItemComboChoice.catalogItemComboGroupId,
+      catalogItemComboGroupId,
+    ),
+    rows: choices.map((choice, sortOrder) => ({
+      id: currentIds.get(optionKey(choice)) ?? uuidv4(),
+      catalogItemComboGroupId,
+      choiceCatalogItemId: choice.catalogItemId,
+      choiceCatalogSectionId: choice.catalogSectionId,
+      priceAdjustment: choice.priceAdjustment,
+      sortOrder,
+    })),
+  });
+};
+
+export const assertRestoredOptions = async (
+  tx: Transaction,
+  catalogItemIds: string[],
+  catalogItemComboGroupIds: string[],
+) => {
+  const items = await tx.query.catalogItem.findMany({
+    columns: { id: true },
+    where: or(
+      inArray(catalogItem.id, catalogItemIds),
+      inArray(
+        catalogItem.id,
+        tx
+          .select({ id: catalogItemComboGroup.catalogItemId })
+          .from(catalogItemComboGroup)
+          .where(inArray(catalogItemComboGroup.id, catalogItemComboGroupIds)),
+      ),
+    ),
+    with: { addOns: true, comboGroups: { with: { choices: true } } },
+  });
+  const parents = items.map(({ id, addOns, comboGroups }) => ({
+    id,
+    isCombo: comboGroups.length > 0,
+    addOns: addOns.map(toAddOn),
+    comboChoices: comboGroups.map(({ choices }) => choices.map(toComboChoice)),
+  }));
+  const locked = await lockItems(
+    tx,
+    parents.flatMap(({ id, addOns, comboChoices }) => [
+      id,
+      ...targetItemIds([...addOns, ...comboChoices.flat()]),
+    ]),
+  );
+  for (const { id, isCombo, addOns, comboChoices } of parents) {
+    const item = locked.find((row) => row.id === id);
+    if (!item) continue;
+    if (isCombo) await assertNotOffered(tx, id);
+    await assertOptionTargets(tx, item, addOns, 'catalogItemAddOn', locked);
+    for (const choices of comboChoices)
+      await assertOptionTargets(
+        tx,
+        item,
+        choices,
+        'catalogItemComboChoice',
+        locked,
+      );
+  }
+};
+
+const assertEnoughChoices = (
+  choices: OptionTarget[],
+  minSelectionCount: number,
+) => {
+  if (
+    choices.length < minSelectionCount &&
+    choices.every(({ catalogSectionId }) => !catalogSectionId)
+  )
+    throw badRequestError('catalogItemComboChoicesTooFew');
+};
+
+const assertEnoughModifiers = async (
+  tx: Transaction,
+  catalogModifierGroupId: string,
+  minSelectionCount: number,
+) => {
+  if (
+    (await tx.$count(
+      catalogModifier,
+      eq(catalogModifier.catalogModifierGroupId, catalogModifierGroupId),
+    )) < minSelectionCount &&
+    (await tx.$count(
+      catalogItemModifierGroup,
+      eq(
+        catalogItemModifierGroup.catalogModifierGroupId,
+        catalogModifierGroupId,
+      ),
+    ))
+  )
+    throw badRequestError('catalogModifiersTooFew');
 };
 
 const selectExcludedModifierIds = async (
@@ -418,6 +829,7 @@ const lockOwnedModifier = async (
   tx: Transaction,
   id: string,
   ownerOrganizationId?: string,
+  strength: 'no key update' | 'update' = 'update',
 ) => {
   if (ownerOrganizationId !== undefined) {
     const [current] = await tx
@@ -434,22 +846,14 @@ const lockOwnedModifier = async (
   }
 
   const [locked] = await tx
-    .select({ id: catalogModifier.id })
+    .select()
     .from(catalogModifier)
     .where(eq(catalogModifier.id, id))
-    .for('update');
+    .for(strength);
   if (!locked) throw notFoundError('catalogModifierNotFound');
-};
 
-const ownedByOther = (
-  found: { ownerOrganizationId: string | null }[],
-  ownerOrganizationId: string | null,
-) =>
-  found.some(
-    (row) =>
-      row.ownerOrganizationId !== null &&
-      row.ownerOrganizationId !== ownerOrganizationId,
-  );
+  return locked;
+};
 
 const replaceExcludedModifiers = async (
   tx: Transaction,
@@ -498,17 +902,20 @@ type ModifierRuleIds = {
   excludesModifierIds: string[];
 };
 
+type ModifierLinks = ModifierRuleIds & { media: CatalogMediaResponseDto[] };
+
 type ModifierRuleRow = {
   otherCatalogModifierId: string;
   kind: CatalogModifierRuleKind;
 };
 
-const modifierRulesQuery = {
+const modifierLinksQuery = {
   with: {
     rules: {
       columns: { otherCatalogModifierId: true, kind: true },
       orderBy: asc(catalogModifierRule.otherCatalogModifierId),
     },
+    media: mediaQuery,
   },
 } as const;
 
@@ -524,12 +931,19 @@ const toModifierRuleIds = (rules: ModifierRuleRow[]): ModifierRuleIds => {
   };
 };
 
-const withModifierRuleIds = <T extends { rules: ModifierRuleRow[] }>({
+const withModifierLinks = <
+  T extends {
+    rules: ModifierRuleRow[];
+    media: Parameters<typeof toMedia>[0][];
+  },
+>({
   rules,
+  media,
   ...row
-}: T): Omit<T, 'rules'> & ModifierRuleIds => ({
+}: T): Omit<T, 'rules' | 'media'> & ModifierLinks => ({
   ...row,
   ...toModifierRuleIds(rules),
+  media: media.map(toMedia),
 });
 
 const selectModifierRuleIds = async (
@@ -546,6 +960,14 @@ const selectModifierRuleIds = async (
       .where(eq(catalogModifierRule.catalogModifierId, catalogModifierId))
       .orderBy(asc(catalogModifierRule.otherCatalogModifierId)),
   );
+
+const selectModifierLinks = async (
+  tx: Transaction,
+  catalogModifierId: string,
+): Promise<ModifierLinks> => ({
+  ...(await selectModifierRuleIds(tx, catalogModifierId)),
+  media: await selectMedia(tx, { catalogModifierId }),
+});
 
 const lockModifierRules = (tx: Transaction) =>
   tx.execute(
@@ -668,25 +1090,214 @@ const modifiersWithRulesOn = (
       asc(catalogModifier.id),
     );
 
-const organizationsOverriding = (tx: Transaction, where: SQL) =>
+// 覆寫列掛著食譜的門市：這些門市的食譜綁在覆寫列上，刪了覆寫列食譜就會失去綁定，所以擋下
+const organizationsWithModifierRecipes = (tx: Transaction, where: SQL) =>
   tx
     .selectDistinct({ id: organization.id, name: organization.name })
     .from(modifier)
-    .leftJoin(modifierGroup, eq(modifierGroup.id, modifier.modifierGroupId))
-    .innerJoin(
-      menu,
-      eq(menu.id, sql`coalesce(${modifier.menuId}, ${modifierGroup.menuId})`),
-    )
+    .innerJoin(recipe, eq(recipe.modifierId, modifier.id))
+    .innerJoin(menu, eq(menu.id, modifier.menuId))
     .innerJoin(organization, eq(organization.id, menu.organizationId))
     .where(where)
     .orderBy(asc(organization.name), asc(organization.id));
+
+const notExcluded = (
+  catalogItemId: AnyColumn | string,
+  catalogModifierId: AnyColumn | SQL | string,
+) =>
+  sql`NOT EXISTS (
+    SELECT 1 FROM ${catalogItemExcludedModifier}
+    WHERE ${catalogItemExcludedModifier.catalogItemId} = ${catalogItemId}
+      AND ${catalogItemExcludedModifier.catalogModifierId} = ${catalogModifierId}
+  )`;
+
+// 推薦辣度要對得到品項上可選的辣度選項；固定辣度的品項不能再讓客人選辣度
+const assertItemSpiceLevel = async (tx: Transaction, catalogItemId: string) => {
+  const [item] = await tx
+    .select({
+      recommendedSpiceLevel: catalogItem.recommendedSpiceLevel,
+      fixedSpiceLevel: catalogItem.fixedSpiceLevel,
+    })
+    .from(catalogItem)
+    .where(eq(catalogItem.id, catalogItemId));
+  if (!item?.recommendedSpiceLevel && !item?.fixedSpiceLevel) return;
+
+  const offered = await tx
+    .selectDistinct({ spiceLevel: catalogModifier.spiceLevel })
+    .from(catalogItemModifierGroup)
+    .innerJoin(
+      catalogModifier,
+      eq(
+        catalogModifier.catalogModifierGroupId,
+        catalogItemModifierGroup.catalogModifierGroupId,
+      ),
+    )
+    .where(
+      and(
+        eq(catalogItemModifierGroup.catalogItemId, catalogItemId),
+        isNotNull(catalogModifier.spiceLevel),
+        notExcluded(catalogItemId, catalogModifier.id),
+      ),
+    );
+
+  if (item.fixedSpiceLevel && offered.length)
+    throw badRequestError('catalogItemFixedSpiceLevelAdjustable');
+  if (
+    item.recommendedSpiceLevel &&
+    !offered.some(({ spiceLevel }) => spiceLevel === item.recommendedSpiceLevel)
+  )
+    throw badRequestError('catalogItemRecommendedSpiceLevelUnavailable');
+};
+
+const assertGroupAllowsSpiceLevel = async (
+  tx: Transaction,
+  catalogModifierGroupId: string,
+  catalogModifierId?: string,
+) => {
+  const [fixed] = await tx
+    .select({ id: catalogItem.id })
+    .from(catalogItemModifierGroup)
+    .innerJoin(
+      catalogItem,
+      eq(catalogItem.id, catalogItemModifierGroup.catalogItemId),
+    )
+    .where(
+      and(
+        eq(
+          catalogItemModifierGroup.catalogModifierGroupId,
+          catalogModifierGroupId,
+        ),
+        isNotNull(catalogItem.fixedSpiceLevel),
+        catalogModifierId
+          ? notExcluded(catalogItem.id, catalogModifierId)
+          : undefined,
+      ),
+    )
+    .limit(1);
+  if (fixed) throw badRequestError('catalogModifierGroupHasFixedSpiceItem');
+};
+
+const assertSpiceLevelNotRecommended = async (
+  tx: Transaction,
+  { id, catalogModifierGroupId, spiceLevel }: CatalogModifier,
+) => {
+  if (!spiceLevel) return;
+
+  assertNoReferences(
+    'catalogModifierSpiceLevelRecommended',
+    'catalogItems',
+    await tx
+      .select({
+        id: catalogItem.id,
+        name: localizedTextSql(
+          catalogItem.name,
+          toLanguage(I18nContext.current()?.lang),
+        ).mapWith(String),
+      })
+      .from(catalogItemModifierGroup)
+      .innerJoin(
+        catalogItem,
+        eq(catalogItem.id, catalogItemModifierGroup.catalogItemId),
+      )
+      .where(
+        and(
+          eq(
+            catalogItemModifierGroup.catalogModifierGroupId,
+            catalogModifierGroupId,
+          ),
+          eq(catalogItem.recommendedSpiceLevel, spiceLevel),
+          notExcluded(catalogItem.id, id),
+          sql`NOT EXISTS (
+            SELECT 1 FROM ${catalogItemModifierGroup} linked
+            JOIN ${catalogModifier} offered
+              ON offered.catalog_modifier_group_id = linked.catalog_modifier_group_id
+            WHERE linked.catalog_item_id = ${catalogItem.id}
+              AND offered.id <> ${id}
+              AND offered.spice_level = ${spiceLevel}
+              AND ${notExcluded(catalogItem.id, sql`offered.id`)}
+          )`,
+        ),
+      )
+      .orderBy(asc(catalogItem.sortOrder), asc(catalogItem.id)),
+  );
+};
+
+const rethrowSpiceLevelConstraint = (error: unknown): never => {
+  if (
+    isCheckViolation(error) &&
+    pgConstraint(error) === 'catalogItem_spice_level'
+  )
+    throw badRequestError('catalogItemSpiceLevelConflict');
+  if (
+    isUniqueViolation(error) &&
+    pgConstraint(error) ===
+      'catalogModifier_catalogModifierGroupId_spiceLevel_uidx'
+  )
+    throw conflictError('catalogModifierSpiceLevelTaken');
+  throw error;
+};
 
 @Injectable()
 export class CatalogService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly imageStorage: ImageStorageService,
+    private readonly mediaStorage: MediaStorageService,
   ) {}
+
+  within(tx: Transaction): CatalogService {
+    return new CatalogService(
+      tx as DrizzleDB,
+      this.imageStorage,
+      this.mediaStorage,
+    );
+  }
+
+  // 封面和媒體可以互換位置，兩種路徑的圖片都收
+  private async requireUploadedMedia<T extends string | null | undefined>(
+    kind: 'catalogItem' | 'catalogModifier',
+    cover: T,
+    media: CatalogMediaDto[] | undefined,
+  ): Promise<T> {
+    const kinds = [kind, 'catalogMedia'] as const;
+    media?.forEach(({ image }) =>
+      this.imageStorage.requireUploaded(kinds, image),
+    );
+
+    const image = this.imageStorage.requireUploaded(kinds, cover);
+    await this.requireUploadedFiles(media ?? []);
+
+    return image;
+  }
+
+  private async requireUploadedFiles(media: CatalogMediaDto[]) {
+    const files = media.flatMap(({ type = 'image', url }) => {
+      if (!url) return [];
+      if (type === 'image') throw imageError('mediaUrlNotAllowed');
+
+      return [{ type, url }];
+    });
+    if (!files.length) return;
+
+    // 存過的檔案在當時就檢查過，網址的內容也不會變，不必每次儲存都再讀一次
+    const stored = await this.db
+      .select({ type: catalogMedia.type, url: catalogMedia.url })
+      .from(catalogMedia)
+      .where(
+        inArray(
+          catalogMedia.url,
+          files.map(({ url }) => url),
+        ),
+      );
+    await Promise.all(
+      files
+        .filter(
+          ({ type, url }) =>
+            !stored.some((row) => row.type === type && row.url === url),
+        )
+        .map(({ type, url }) => this.mediaStorage.requireUploaded(type, url)),
+    );
+  }
 
   private async validateParentSection(
     tx: Transaction,
@@ -747,7 +1358,10 @@ export class CatalogService {
     data: CreateCatalogSectionDto,
     ownerOrganizationId: string | null = null,
   ): Promise<CatalogSection> {
-    const image = await this.imageStorage.store('catalogSection', data.image);
+    const image = this.imageStorage.requireUploaded(
+      'catalogSection',
+      data.image,
+    );
 
     return this.db.transaction(async (tx) => {
       await this.validateParentSection(
@@ -780,9 +1394,8 @@ export class CatalogService {
     });
   }
 
-  sections(): Promise<WithImageRef<CatalogSection>[]> {
+  sections(): Promise<CatalogSection[]> {
     return this.db.query.catalogSection.findMany({
-      ...imageRefQuery,
       orderBy: [
         orderByDirection(catalogSection.ownerOrganizationId, 'asc', 'lowest'),
         asc(catalogSection.sortOrder),
@@ -805,7 +1418,10 @@ export class CatalogService {
     data: UpdateCatalogSectionDto,
     ownerOrganizationId?: string,
   ): Promise<CatalogSection> {
-    const image = await this.imageStorage.store('catalogSection', data.image);
+    const image = this.imageStorage.requireUploaded(
+      'catalogSection',
+      data.image,
+    );
 
     return this.db.transaction(async (tx) => {
       const [current] = await tx
@@ -857,9 +1473,9 @@ export class CatalogService {
 
       const lang = toLanguage(I18nContext.current()?.lang);
       assertPromotable(
-        current.parentCatalogSectionId
-          ? await lockExclusiveSection(tx, lang, current.parentCatalogSectionId)
-          : [],
+        await lockExclusive(tx, lang, 'catalogSection', [
+          current.parentCatalogSectionId,
+        ]),
       );
 
       await tx
@@ -903,8 +1519,8 @@ export class CatalogService {
         )
       )
         throw conflictError('catalogSectionHasSubsections');
-      if (await tx.$count(menuSection, eq(menuSection.catalogSectionId, id)))
-        throw conflictError('catalogSectionInUse');
+      // 本店分類設定列隨目錄分類刪除
+      await tx.delete(menuSection).where(eq(menuSection.catalogSectionId, id));
 
       const [deleted] = await tx
         .delete(catalogSection)
@@ -921,11 +1537,13 @@ export class CatalogService {
       modifierGroupIds,
       excludedModifierIds,
       addOns,
+      media,
       ...data
     }: CreateCatalogItemDto,
     ownerOrganizationId: string | null = null,
   ): Promise<WithItemLinks<CatalogItem>> {
     assertPromoDateRange(data.priceSpecification);
+    assertPromoWithinPrice(data.suggestedPrice, data.priceSpecification);
     assertItemSection(
       await this.db.query.catalogSection.findFirst({
         where: eq(catalogSection.id, catalogSectionId),
@@ -933,49 +1551,55 @@ export class CatalogService {
       }),
       ownerOrganizationId,
     );
-    const image = await this.imageStorage.store('catalogItem', data.image);
+    const image = await this.requireUploadedMedia(
+      'catalogItem',
+      data.image,
+      media,
+    );
 
-    return this.db.transaction(async (tx) => {
-      const [section] = await tx
-        .select({ ownerOrganizationId: catalogSection.ownerOrganizationId })
-        .from(catalogSection)
-        .where(eq(catalogSection.id, catalogSectionId))
-        .for('key share');
-      assertItemSection(section, ownerOrganizationId);
+    return this.db
+      .transaction(async (tx) => {
+        await lockItemSection(tx, catalogSectionId, ownerOrganizationId);
+        const lockedItems = addOns?.length
+          ? await lockItems(tx, targetItemIds(addOns), catalogSectionId)
+          : [];
+        await shiftItemsDown(tx, catalogSectionId);
 
-      await tx
-        .update(catalogItem)
-        .set({ sortOrder: sql`${catalogItem.sortOrder} + 1` })
-        .where(eq(catalogItem.catalogSectionId, catalogSectionId));
+        const [created] = await tx
+          .insert(catalogItem)
+          .values({
+            id: uuidv4(),
+            ownerOrganizationId,
+            catalogSectionId,
+            sortOrder: 0,
+            ...data,
+            image,
+            ...resolveDrinkOptions(NEW_MENU_ITEM_DRINK_OPTIONS, data),
+          })
+          .returning();
+        await replaceModifierGroups(tx, created, modifierGroupIds);
+        await replaceExcludedModifiers(tx, created, excludedModifierIds);
+        await replaceAddOns(tx, created, addOns, lockedItems);
+        await replaceMedia(
+          tx,
+          { catalogItemId: created.id },
+          created.image,
+          media,
+        );
+        await assertItemSpiceLevel(tx, created.id);
 
-      const [created] = await tx
-        .insert(catalogItem)
-        .values({
-          id: uuidv4(),
-          ownerOrganizationId,
-          catalogSectionId,
-          sortOrder: 0,
-          ...data,
-          image,
-          ...resolveDrinkOptions(NEW_MENU_ITEM_DRINK_OPTIONS, data),
-        })
-        .returning();
-      await replaceModifierGroups(tx, created, modifierGroupIds);
-      await replaceExcludedModifiers(tx, created, excludedModifierIds);
-      await replaceAddOns(tx, created, addOns);
-
-      return {
-        ...created,
-        modifierGroupIds: await selectModifierGroupIds(tx, created.id),
-        excludedModifierIds: await selectExcludedModifierIds(tx, created.id),
-        addOns: await selectAddOns(tx, created.id),
-      };
-    });
+        return {
+          ...created,
+          modifierGroupIds: await selectModifierGroupIds(tx, created.id),
+          excludedModifierIds: await selectExcludedModifierIds(tx, created.id),
+          addOns: await selectAddOns(tx, created.id),
+          media: await selectMedia(tx, { catalogItemId: created.id }),
+        };
+      })
+      .catch(rethrowSpiceLevelConstraint);
   }
 
-  async items(
-    catalogSectionId: string,
-  ): Promise<WithItemLinks<WithImageRef<CatalogItem>>[]> {
+  async items(catalogSectionId: string): Promise<CatalogItemListRow[]> {
     const found = await this.db.query.catalogSection.findFirst({
       where: eq(catalogSection.id, catalogSectionId),
       columns: { id: true },
@@ -983,13 +1607,63 @@ export class CatalogService {
     if (!found) throw notFoundError('catalogSectionNotFound');
 
     const rows = await this.db.query.catalogItem.findMany({
-      ...imageRefQuery,
       ...itemLinksQuery,
       where: eq(catalogItem.catalogSectionId, catalogSectionId),
       orderBy: [asc(catalogItem.sortOrder), asc(catalogItem.id)],
     });
 
-    return rows.map(withItemLinks);
+    return this.withDrinkFactsMissing(rows.map(withItemLinks));
+  }
+
+  async allItems(): Promise<CatalogItemListRow[]> {
+    const rows = await this.db.query.catalogItem.findMany({
+      ...itemLinksQuery,
+      orderBy: [asc(catalogItem.sortOrder), asc(catalogItem.id)],
+    });
+
+    return this.withDrinkFactsMissing(rows.map(withItemLinks));
+  }
+
+  private async withDrinkFactsMissing(
+    items: WithItemLinks<CatalogItem>[],
+  ): Promise<CatalogItemListRow[]> {
+    const cupModifiers = await this.db
+      .select({
+        id: catalogModifier.id,
+        catalogModifierGroupId: catalogModifier.catalogModifierGroupId,
+        cupSize: catalogModifier.cupSize,
+      })
+      .from(catalogModifier)
+      .where(isNotNull(catalogModifier.cupSize));
+
+    return items.map((item) => {
+      const cupSizes = [
+        DEFAULT_CUP_SIZE,
+        ...cupModifiers
+          .filter(
+            ({ catalogModifierGroupId, id }) =>
+              item.modifierGroupIds.includes(catalogModifierGroupId) &&
+              !item.excludedModifierIds.includes(id),
+          )
+          .map(({ cupSize }) => cupSize),
+      ];
+
+      return {
+        ...item,
+        drinkFactsMissing:
+          item.servingTemperatures.length > 0 &&
+          cupSizes.some(
+            (size) =>
+              !item.drinkFacts.some(
+                ({ cupSize, caffeineMaxMg, sugarMaxG, caloriesMaxKcal }) =>
+                  cupSize === size &&
+                  caffeineMaxMg !== null &&
+                  sugarMaxG !== null &&
+                  caloriesMaxKcal !== null,
+              ),
+          ),
+      };
+    });
   }
 
   async item(id: string): Promise<WithItemLinks<CatalogItem>> {
@@ -1008,6 +1682,8 @@ export class CatalogService {
       modifierGroupIds,
       excludedModifierIds,
       addOns,
+      media,
+      catalogSectionId,
       ...data
     }: UpdateCatalogItemDto,
     ownerOrganizationId?: string,
@@ -1016,56 +1692,92 @@ export class CatalogService {
     const touchesDrinkOptions = DRINK_OPTION_FIELDS.some(
       (field) => data[field] !== undefined,
     );
-    const image = await this.imageStorage.store('catalogItem', data.image);
+    const image = await this.requireUploadedMedia(
+      'catalogItem',
+      data.image,
+      media,
+    );
 
-    return this.db.transaction(async (tx) => {
-      const [current] =
-        touchesDrinkOptions || ownerOrganizationId !== undefined
-          ? await tx
-              .select({
-                ownerOrganizationId: catalogItem.ownerOrganizationId,
-                servingTemperatures: catalogItem.servingTemperatures,
-                recommendedServingTemperatureLevel:
-                  catalogItem.recommendedServingTemperatureLevel,
-                sweetness: catalogItem.sweetness,
-                fixedSweetnessLevel: catalogItem.fixedSweetnessLevel,
-                recommendedSweetnessLevel:
-                  catalogItem.recommendedSweetnessLevel,
-              })
-              .from(catalogItem)
-              .where(eq(catalogItem.id, id))
-              .for('update')
+    return this.db
+      .transaction(async (tx) => {
+        const lockedItems = addOns
+          ? await lockItems(tx, [id, ...targetItemIds(addOns)])
           : [];
-      if (
-        ownerOrganizationId !== undefined &&
-        current?.ownerOrganizationId !== ownerOrganizationId
-      )
-        throw notFoundError('catalogItemNotFound');
+        const [current] =
+          touchesDrinkOptions ||
+          catalogSectionId !== undefined ||
+          ownerOrganizationId !== undefined
+            ? await tx
+                .select({
+                  ownerOrganizationId: catalogItem.ownerOrganizationId,
+                  catalogSectionId: catalogItem.catalogSectionId,
+                  servingTemperatures: catalogItem.servingTemperatures,
+                  recommendedServingTemperatureLevel:
+                    catalogItem.recommendedServingTemperatureLevel,
+                  sweetness: catalogItem.sweetness,
+                  fixedSweetnessLevel: catalogItem.fixedSweetnessLevel,
+                  recommendedSweetnessLevel:
+                    catalogItem.recommendedSweetnessLevel,
+                })
+                .from(catalogItem)
+                .where(eq(catalogItem.id, id))
+                .for('update')
+            : [];
+        if (
+          ownerOrganizationId !== undefined &&
+          current?.ownerOrganizationId !== ownerOrganizationId
+        )
+          throw notFoundError('catalogItemNotFound');
+        const movesSection =
+          current &&
+          catalogSectionId !== undefined &&
+          current.catalogSectionId !== catalogSectionId;
+        if (movesSection) {
+          await lockItemSection(
+            tx,
+            catalogSectionId,
+            current.ownerOrganizationId,
+          );
+          await shiftItemsDown(tx, catalogSectionId);
+        }
 
-      const [updated] = await tx
-        .update(catalogItem)
-        .set({
-          ...data,
-          image,
-          ...(touchesDrinkOptions &&
-            current &&
-            resolveDrinkOptions(current, data)),
-          updatedAt: new Date(),
-        })
-        .where(eq(catalogItem.id, id))
-        .returning();
-      if (!updated) throw notFoundError('catalogItemNotFound');
-      await replaceModifierGroups(tx, updated, modifierGroupIds);
-      await replaceExcludedModifiers(tx, updated, excludedModifierIds);
-      await replaceAddOns(tx, updated, addOns);
+        const [updated] = await tx
+          .update(catalogItem)
+          .set({
+            ...data,
+            image,
+            ...(touchesDrinkOptions &&
+              current &&
+              resolveDrinkOptions(current, data)),
+            ...(movesSection && { catalogSectionId, sortOrder: 0 }),
+            updatedAt: new Date(),
+          })
+          .where(eq(catalogItem.id, id))
+          .returning();
+        if (!updated) throw notFoundError('catalogItemNotFound');
+        if (
+          data.suggestedPrice !== undefined ||
+          data.priceSpecification !== undefined
+        )
+          assertPromoWithinPrice(
+            updated.suggestedPrice,
+            updated.priceSpecification,
+          );
+        await replaceModifierGroups(tx, updated, modifierGroupIds);
+        await replaceExcludedModifiers(tx, updated, excludedModifierIds);
+        await replaceAddOns(tx, updated, addOns, lockedItems);
+        await replaceMedia(tx, { catalogItemId: id }, updated.image, media);
+        await assertItemSpiceLevel(tx, id);
 
-      return {
-        ...updated,
-        modifierGroupIds: await selectModifierGroupIds(tx, id),
-        excludedModifierIds: await selectExcludedModifierIds(tx, id),
-        addOns: await selectAddOns(tx, id),
-      };
-    });
+        return {
+          ...updated,
+          modifierGroupIds: await selectModifierGroupIds(tx, id),
+          excludedModifierIds: await selectExcludedModifierIds(tx, id),
+          addOns: await selectAddOns(tx, id),
+          media: await selectMedia(tx, { catalogItemId: id }),
+        };
+      })
+      .catch(rethrowSpiceLevelConstraint);
   }
 
   async reorderItems(catalogSectionId: string, ids: string[]): Promise<void> {
@@ -1096,6 +1808,7 @@ export class CatalogService {
         modifierGroupIds: await selectModifierGroupIds(tx, id),
         excludedModifierIds: await selectExcludedModifierIds(tx, id),
         addOns: await selectAddOns(tx, id),
+        media: await selectMedia(tx, { catalogItemId: id }),
       };
     });
   }
@@ -1105,10 +1818,14 @@ export class CatalogService {
     { id, catalogSectionId }: CatalogItem,
   ): Promise<CatalogItem> {
     const lang = toLanguage(I18nContext.current()?.lang);
+    const options = [
+      ...(await selectAddOns(tx, id)),
+      ...(await loadComboGroups(tx, [id])).flatMap(({ choices }) =>
+        choices.map(toComboChoice),
+      ),
+    ];
     assertPromotable([
-      ...(catalogSectionId
-        ? await lockExclusiveSection(tx, lang, catalogSectionId)
-        : []),
+      ...(await lockExclusive(tx, lang, 'catalogSection', [catalogSectionId])),
       ...(await tx
         .select({
           id: catalogModifierGroup.id,
@@ -1166,44 +1883,18 @@ export class CatalogService {
         )
         .for('key share', { of: catalogModifierGroup })
         .then(promotionDependencies('catalogModifierGroup'))),
-      ...(await tx
-        .select({
-          id: catalogItem.id,
-          name: localizedTextSql(catalogItem.name, lang).mapWith(String),
-        })
-        .from(catalogItemAddOn)
-        .innerJoin(
-          catalogItem,
-          eq(catalogItem.id, catalogItemAddOn.addOnCatalogItemId),
-        )
-        .where(
-          and(
-            eq(catalogItemAddOn.catalogItemId, id),
-            isNotNull(catalogItem.ownerOrganizationId),
-          ),
-        )
-        .orderBy(asc(catalogItemAddOn.sortOrder), asc(catalogItem.id))
-        .for('key share', { of: catalogItem })
-        .then(promotionDependencies('catalogItem'))),
-      ...(await tx
-        .select({
-          id: catalogSection.id,
-          name: localizedTextSql(catalogSection.name, lang).mapWith(String),
-        })
-        .from(catalogItemAddOn)
-        .innerJoin(
-          catalogSection,
-          eq(catalogSection.id, catalogItemAddOn.addOnCatalogSectionId),
-        )
-        .where(
-          and(
-            eq(catalogItemAddOn.catalogItemId, id),
-            isNotNull(catalogSection.ownerOrganizationId),
-          ),
-        )
-        .orderBy(asc(catalogItemAddOn.sortOrder), asc(catalogSection.id))
-        .for('key share', { of: catalogSection })
-        .then(promotionDependencies('catalogSection'))),
+      ...(await lockExclusive(
+        tx,
+        lang,
+        'catalogItem',
+        options.map((option) => option.catalogItemId),
+      )),
+      ...(await lockExclusive(
+        tx,
+        lang,
+        'catalogSection',
+        options.map((option) => option.catalogSectionId),
+      )),
     ]);
 
     const [promoted] = await tx
@@ -1232,24 +1923,204 @@ export class CatalogService {
       )
         throw notFoundError('catalogItemNotFound');
 
+      // 鎖住上架列與它們的 offer，避免判斷完到刪除之間有門市重新上架
+      await tx
+        .select({ id: offer.id })
+        .from(offer)
+        .innerJoin(menuItem, eq(menuItem.id, offer.menuItemId))
+        .where(eq(menuItem.catalogItemId, id))
+        .orderBy(asc(offer.id))
+        .for('update');
       const organizations = await tx
         .selectDistinct({ id: organization.id, name: organization.name })
         .from(menuItem)
         .innerJoin(menu, eq(menu.id, menuItem.menuId))
         .innerJoin(organization, eq(organization.id, menu.organizationId))
-        .where(eq(menuItem.catalogItemId, id))
+        .where(and(eq(menuItem.catalogItemId, id), listingStillSold))
         .orderBy(asc(organization.name), asc(organization.id));
       assertNoReferences('catalogItemListed', 'organizations', organizations);
+      if (await tx.$count(prepaidPlan, eq(prepaidPlan.catalogItemId, id)))
+        throw conflictError('catalogItemHasPrepaidPlan');
       const modifierGroupIds = await selectModifierGroupIds(tx, id);
       const excludedModifierIds = await selectExcludedModifierIds(tx, id);
       const addOns = await selectAddOns(tx, id);
+      const media = await selectMedia(tx, { catalogItemId: id });
 
+      // 剩下的都是已下架的上架列：連同 offer 一起刪（cascade），它們的食譜失去綁定（set null）
+      const listings = await tx
+        .select({ id: menuItem.id })
+        .from(menuItem)
+        .where(eq(menuItem.catalogItemId, id))
+        .orderBy(asc(menuItem.id));
+      for (const listing of listings)
+        await deleteRetainingReferences(tx, 'menu_item', listing.id, () =>
+          tx.delete(menuItem).where(eq(menuItem.id, listing.id)),
+        );
       const [deleted] = await tx
         .delete(catalogItem)
         .where(eq(catalogItem.id, id))
         .returning();
 
-      return { ...deleted, modifierGroupIds, excludedModifierIds, addOns };
+      return {
+        ...deleted,
+        modifierGroupIds,
+        excludedModifierIds,
+        addOns,
+        media,
+      };
+    });
+  }
+
+  async createComboGroup(
+    catalogItemId: string,
+    { choices, ...data }: CreateCatalogItemComboGroupDto,
+    ownerOrganizationId?: string,
+  ): Promise<WithComboChoices> {
+    validateSelectionCounts(
+      data.minSelectionCount ?? 1,
+      data.maxSelectionCount ?? 1,
+    );
+
+    return this.db.transaction(async (tx) => {
+      const { item, lockedItems } = await lockComboItem(
+        tx,
+        catalogItemId,
+        ownerOrganizationId,
+        'catalogItemNotFound',
+        choices,
+      );
+      await assertNotOffered(tx, catalogItemId);
+
+      await tx
+        .update(catalogItemComboGroup)
+        .set({ sortOrder: sql`${catalogItemComboGroup.sortOrder} + 1` })
+        .where(eq(catalogItemComboGroup.catalogItemId, catalogItemId));
+      const [created] = await tx
+        .insert(catalogItemComboGroup)
+        .values({ id: uuidv4(), catalogItemId, sortOrder: 0, ...data })
+        .returning();
+      await replaceComboChoices(tx, item, created.id, choices, lockedItems);
+      assertEnoughChoices(choices, created.minSelectionCount);
+
+      return {
+        ...created,
+        choices: await selectComboChoices(tx, created.id),
+      };
+    });
+  }
+
+  async combosOffering(
+    catalogItemId: string,
+  ): Promise<Pick<CatalogItem, 'id' | 'name'>[]> {
+    const item = await this.db.query.catalogItem.findFirst({
+      where: eq(catalogItem.id, catalogItemId),
+      columns: { id: true },
+    });
+    if (!item) throw notFoundError('catalogItemNotFound');
+
+    return this.db
+      .select({ id: catalogItem.id, name: catalogItem.name })
+      .from(catalogItem)
+      .where(
+        exists(
+          this.db
+            .select({ id: catalogItemComboChoice.id })
+            .from(catalogItemComboChoice)
+            .innerJoin(
+              catalogItemComboGroup,
+              eq(
+                catalogItemComboGroup.id,
+                catalogItemComboChoice.catalogItemComboGroupId,
+              ),
+            )
+            .where(
+              and(
+                eq(catalogItemComboGroup.catalogItemId, catalogItem.id),
+                eq(catalogItemComboChoice.choiceCatalogItemId, catalogItemId),
+              ),
+            ),
+        ),
+      )
+      .orderBy(asc(catalogItem.sortOrder), asc(catalogItem.id));
+  }
+
+  async comboGroups(catalogItemId: string): Promise<WithComboChoices[]> {
+    const found = await this.db.query.catalogItem.findFirst({
+      where: eq(catalogItem.id, catalogItemId),
+      columns: { id: true },
+    });
+    if (!found) throw notFoundError('catalogItemNotFound');
+
+    return (await loadComboGroups(this.db, [catalogItemId])).map((group) => ({
+      ...group,
+      choices: group.choices.map(toComboChoice),
+    }));
+  }
+
+  async updateComboGroup(
+    id: string,
+    { choices, ...data }: UpdateCatalogItemComboGroupDto,
+    ownerOrganizationId?: string,
+  ): Promise<WithComboChoices> {
+    return this.db.transaction(async (tx) => {
+      const { item, lockedItems, group } = await lockComboGroup(
+        tx,
+        id,
+        ownerOrganizationId,
+        choices,
+      );
+      validateSelectionCounts(
+        data.minSelectionCount ?? group.minSelectionCount,
+        data.maxSelectionCount ?? group.maxSelectionCount,
+      );
+
+      const [updated] = await tx
+        .update(catalogItemComboGroup)
+        .set({ ...data, updatedAt: new Date() })
+        .where(eq(catalogItemComboGroup.id, id))
+        .returning();
+      await replaceComboChoices(tx, item, id, choices, lockedItems);
+      const saved = await selectComboChoices(tx, id);
+      if (choices || data.minSelectionCount !== undefined)
+        assertEnoughChoices(saved, updated.minSelectionCount);
+
+      return { ...updated, choices: saved };
+    });
+  }
+
+  async reorderComboGroups(
+    catalogItemId: string,
+    ids: string[],
+    ownerOrganizationId?: string,
+  ): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await lockComboItem(
+        tx,
+        catalogItemId,
+        ownerOrganizationId,
+        'catalogItemNotFound',
+      );
+      await reorderSortOrders(
+        tx,
+        catalogItemComboGroup,
+        ids,
+        eq(catalogItemComboGroup.catalogItemId, catalogItemId),
+      );
+    });
+  }
+
+  async deleteComboGroup(
+    id: string,
+    ownerOrganizationId?: string,
+  ): Promise<WithComboChoices> {
+    return this.db.transaction(async (tx) => {
+      const { group } = await lockComboGroup(tx, id, ownerOrganizationId);
+      const choices = await selectComboChoices(tx, id);
+      await tx
+        .delete(catalogItemComboGroup)
+        .where(eq(catalogItemComboGroup.id, id));
+
+      return { ...group, choices };
     });
   }
 
@@ -1337,6 +2208,8 @@ export class CatalogService {
         .set({ ...data, updatedAt: new Date() })
         .where(eq(catalogModifierGroup.id, id))
         .returning();
+      if (updated.minSelectionCount > current.minSelectionCount)
+        await assertEnoughModifiers(tx, id, updated.minSelectionCount);
 
       return updated;
     });
@@ -1470,19 +2343,24 @@ export class CatalogService {
           .where(eq(catalogItemModifierGroup.catalogModifierGroupId, id))
           .orderBy(asc(catalogItem.sortOrder), asc(catalogItem.id)),
       );
+      const overridesOfGroup = inArray(
+        modifier.catalogModifierId,
+        tx
+          .select({ id: catalogModifier.id })
+          .from(catalogModifier)
+          .where(eq(catalogModifier.catalogModifierGroupId, id)),
+      );
+      // 鎖住門市覆寫列，避免判斷完到刪除之間有門市替它建食譜
+      await tx
+        .select({ id: modifier.id })
+        .from(modifier)
+        .where(overridesOfGroup)
+        .orderBy(asc(modifier.id))
+        .for('update');
       assertNoReferences(
         'catalogModifierGroupInUse',
         'organizations',
-        await organizationsOverriding(
-          tx,
-          inArray(
-            modifier.catalogModifierId,
-            tx
-              .select({ id: catalogModifier.id })
-              .from(catalogModifier)
-              .where(eq(catalogModifier.catalogModifierGroupId, id)),
-          ),
-        ),
+        await organizationsWithModifierRecipes(tx, overridesOfGroup),
       );
       const groupModifierIds = tx
         .select({ id: catalogModifier.id })
@@ -1498,6 +2376,7 @@ export class CatalogService {
         ),
       );
 
+      await tx.delete(modifier).where(overridesOfGroup);
       const [deleted] = await tx
         .delete(catalogModifierGroup)
         .where(eq(catalogModifierGroup.id, id))
@@ -1512,85 +2391,109 @@ export class CatalogService {
     {
       requiresModifierIds,
       excludesModifierIds,
+      media,
       ...data
     }: CreateCatalogModifierDto,
     ownerOrganizationId?: string,
-  ): Promise<CatalogModifier & ModifierRuleIds> {
+  ): Promise<CatalogModifier & ModifierLinks> {
     const found = await this.modifierGroup(catalogModifierGroupId);
     if (
       ownerOrganizationId !== undefined &&
       found.ownerOrganizationId !== ownerOrganizationId
     )
       throw notFoundError('catalogModifierGroupNotFound');
-    const image = await this.imageStorage.store('catalogModifier', data.image);
+    const image = await this.requireUploadedMedia(
+      'catalogModifier',
+      data.image,
+      media,
+    );
 
-    return this.db.transaction(async (tx) => {
-      const [group] = await tx
-        .select({
-          ownerOrganizationId: catalogModifierGroup.ownerOrganizationId,
-        })
-        .from(catalogModifierGroup)
-        .where(eq(catalogModifierGroup.id, catalogModifierGroupId))
-        .for(ownerOrganizationId === undefined ? 'key share' : 'share');
-      if (
-        !group ||
-        (ownerOrganizationId !== undefined &&
-          group.ownerOrganizationId !== ownerOrganizationId)
-      )
-        throw notFoundError('catalogModifierGroupNotFound');
+    return this.db
+      .transaction(async (tx) => {
+        const [group] = await tx
+          .select({
+            ownerOrganizationId: catalogModifierGroup.ownerOrganizationId,
+          })
+          .from(catalogModifierGroup)
+          .where(eq(catalogModifierGroup.id, catalogModifierGroupId))
+          .for(ownerOrganizationId === undefined ? 'key share' : 'share');
+        if (
+          !group ||
+          (ownerOrganizationId !== undefined &&
+            group.ownerOrganizationId !== ownerOrganizationId)
+        )
+          throw notFoundError('catalogModifierGroupNotFound');
 
-      await tx
-        .update(catalogModifier)
-        .set({ sortOrder: sql`${catalogModifier.sortOrder} + 1` })
-        .where(
-          eq(catalogModifier.catalogModifierGroupId, catalogModifierGroupId),
+        if (data.spiceLevel)
+          await assertGroupAllowsSpiceLevel(tx, catalogModifierGroupId);
+
+        await tx
+          .update(catalogModifier)
+          .set({ sortOrder: sql`${catalogModifier.sortOrder} + 1` })
+          .where(
+            eq(catalogModifier.catalogModifierGroupId, catalogModifierGroupId),
+          );
+
+        const [created] = await tx
+          .insert(catalogModifier)
+          .values({
+            id: uuidv4(),
+            catalogModifierGroupId,
+            sortOrder: 0,
+            ...data,
+            image,
+          })
+          .returning();
+        await replaceModifierRules(tx, created.id, {
+          requires: requiresModifierIds,
+          excludes: excludesModifierIds,
+        });
+        await replaceMedia(
+          tx,
+          { catalogModifierId: created.id },
+          created.image,
+          media,
         );
 
-      const [created] = await tx
-        .insert(catalogModifier)
-        .values({
-          id: uuidv4(),
-          catalogModifierGroupId,
-          sortOrder: 0,
-          ...data,
-          image,
-        })
-        .returning();
-      await replaceModifierRules(tx, created.id, {
-        requires: requiresModifierIds,
-        excludes: excludesModifierIds,
-      });
-
-      return {
-        ...created,
-        ...(await selectModifierRuleIds(tx, created.id)),
-      };
-    });
+        return {
+          ...created,
+          ...(await selectModifierLinks(tx, created.id)),
+        };
+      })
+      .catch(rethrowSpiceLevelConstraint);
   }
 
   async modifiers(
     catalogModifierGroupId: string,
-  ): Promise<(WithImageRef<CatalogModifier> & ModifierRuleIds)[]> {
+  ): Promise<(CatalogModifier & ModifierLinks)[]> {
     await this.modifierGroup(catalogModifierGroupId);
 
     const rows = await this.db.query.catalogModifier.findMany({
-      ...imageRefQuery,
-      ...modifierRulesQuery,
+      ...modifierLinksQuery,
       where: eq(catalogModifier.catalogModifierGroupId, catalogModifierGroupId),
       orderBy: [asc(catalogModifier.sortOrder), asc(catalogModifier.id)],
     });
 
-    return rows.map(withModifierRuleIds);
+    return rows.map(withModifierLinks);
   }
 
-  async modifier(id: string): Promise<CatalogModifier & ModifierRuleIds> {
+  async allModifiers(): Promise<(CatalogModifier & ModifierLinks)[]> {
+    const rows = await this.db.query.catalogModifier.findMany({
+      ...modifierLinksQuery,
+      orderBy: [asc(catalogModifier.sortOrder), asc(catalogModifier.id)],
+    });
+
+    return rows.map(withModifierLinks);
+  }
+
+  async modifier(id: string): Promise<CatalogModifier & ModifierLinks> {
     const found = await this.db.query.catalogModifier.findFirst({
-      ...modifierRulesQuery,
+      ...modifierLinksQuery,
       where: eq(catalogModifier.id, id),
     });
     if (!found) throw notFoundError('catalogModifierNotFound');
 
-    return withModifierRuleIds(found);
+    return withModifierLinks(found);
   }
 
   async updateModifier(
@@ -1598,29 +2501,52 @@ export class CatalogService {
     {
       requiresModifierIds,
       excludesModifierIds,
+      media,
       ...data
     }: UpdateCatalogModifierDto,
     ownerOrganizationId?: string,
-  ): Promise<CatalogModifier & ModifierRuleIds> {
-    const image = await this.imageStorage.store('catalogModifier', data.image);
+  ): Promise<CatalogModifier & ModifierLinks> {
+    const image = await this.requireUploadedMedia(
+      'catalogModifier',
+      data.image,
+      media,
+    );
 
-    return this.db.transaction(async (tx) => {
-      if (ownerOrganizationId !== undefined)
-        await lockOwnedModifier(tx, id, ownerOrganizationId);
+    return this.db
+      .transaction(async (tx) => {
+        const current = await lockOwnedModifier(
+          tx,
+          id,
+          ownerOrganizationId,
+          'no key update',
+        );
+        if (
+          data.spiceLevel !== undefined &&
+          data.spiceLevel !== current.spiceLevel
+        )
+          await assertSpiceLevelNotRecommended(tx, current);
 
-      const [updated] = await tx
-        .update(catalogModifier)
-        .set({ ...data, image, updatedAt: new Date() })
-        .where(eq(catalogModifier.id, id))
-        .returning();
-      if (!updated) throw notFoundError('catalogModifierNotFound');
-      await replaceModifierRules(tx, id, {
-        requires: requiresModifierIds,
-        excludes: excludesModifierIds,
-      });
+        const [updated] = await tx
+          .update(catalogModifier)
+          .set({ ...data, image, updatedAt: new Date() })
+          .where(eq(catalogModifier.id, id))
+          .returning();
+        if (!updated) throw notFoundError('catalogModifierNotFound');
+        if (data.spiceLevel)
+          await assertGroupAllowsSpiceLevel(
+            tx,
+            updated.catalogModifierGroupId,
+            id,
+          );
+        await replaceModifierRules(tx, id, {
+          requires: requiresModifierIds,
+          excludes: excludesModifierIds,
+        });
+        await replaceMedia(tx, { catalogModifierId: id }, updated.image, media);
 
-      return { ...updated, ...(await selectModifierRuleIds(tx, id)) };
-    });
+        return { ...updated, ...(await selectModifierLinks(tx, id)) };
+      })
+      .catch(rethrowSpiceLevelConstraint);
   }
 
   async reorderModifiers(
@@ -1638,14 +2564,37 @@ export class CatalogService {
   async deleteModifier(
     id: string,
     ownerOrganizationId?: string,
-  ): Promise<CatalogModifier & ModifierRuleIds> {
+  ): Promise<CatalogModifier & ModifierLinks> {
     return this.db.transaction(async (tx) => {
-      await lockOwnedModifier(tx, id, ownerOrganizationId);
+      // 先鎖群組，同時刪同一群組的兩個選項時才不會各自算到對方還在
+      const [group] = await tx
+        .select({
+          id: catalogModifierGroup.id,
+          minSelectionCount: catalogModifierGroup.minSelectionCount,
+        })
+        .from(catalogModifier)
+        .innerJoin(
+          catalogModifierGroup,
+          eq(catalogModifierGroup.id, catalogModifier.catalogModifierGroupId),
+        )
+        .where(eq(catalogModifier.id, id))
+        .for('no key update', { of: catalogModifierGroup });
+      const current = await lockOwnedModifier(tx, id, ownerOrganizationId);
+      // 鎖住門市覆寫列，避免判斷完到刪除之間有門市替它建食譜
+      await tx
+        .select({ id: modifier.id })
+        .from(modifier)
+        .where(eq(modifier.catalogModifierId, id))
+        .orderBy(asc(modifier.id))
+        .for('update');
 
       assertNoReferences(
         'catalogModifierInUse',
         'organizations',
-        await organizationsOverriding(tx, eq(modifier.catalogModifierId, id)),
+        await organizationsWithModifierRecipes(
+          tx,
+          eq(modifier.catalogModifierId, id),
+        ),
       );
       assertNoReferences(
         'catalogModifierReferencedByRules',
@@ -1655,14 +2604,18 @@ export class CatalogService {
           eq(catalogModifierRule.otherCatalogModifierId, id),
         ),
       );
-      const ruleIds = await selectModifierRuleIds(tx, id);
+      await assertSpiceLevelNotRecommended(tx, current);
+      const links = await selectModifierLinks(tx, id);
 
+      // 沒有食譜的覆寫列只是門市的價格與供應狀態，隨目錄選項一起刪
+      await tx.delete(modifier).where(eq(modifier.catalogModifierId, id));
       const [deleted] = await tx
         .delete(catalogModifier)
         .where(eq(catalogModifier.id, id))
         .returning();
+      await assertEnoughModifiers(tx, group.id, group.minSelectionCount);
 
-      return { ...deleted, ...ruleIds };
+      return { ...deleted, ...links };
     });
   }
 }

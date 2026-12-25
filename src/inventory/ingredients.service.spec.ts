@@ -1,11 +1,12 @@
-import type { ConfigService } from '@nestjs/config';
-
-import { S3Client } from '@aws-sdk/client-s3';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
+import {
+  FakeImageStorageService,
+  storedImageUrl,
+} from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import type { FilterOperator } from '../common/constants/pagination.js';
 import * as schema from '../db/schema/index.js';
@@ -15,8 +16,6 @@ import {
   recipeIngredient,
 } from '../db/schema/inventory.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
-import { imageVersion } from '../images/image-url.js';
 
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsService } from './ingredients.service.js';
@@ -37,9 +36,7 @@ describe('IngredientsService.findAll lowStock', () => {
       db as unknown as DrizzleDB,
       {} as InventoryTransactionsService,
       new IngredientPriceHistoryService(db as unknown as DrizzleDB),
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
   }, 60_000);
 
@@ -96,9 +93,7 @@ describe('IngredientsService.findAll name sort', () => {
       db as unknown as DrizzleDB,
       {} as InventoryTransactionsService,
       new IngredientPriceHistoryService(db as unknown as DrizzleDB),
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
@@ -179,9 +174,7 @@ describe('IngredientsService name filter and purchasing fields', () => {
       db as unknown as DrizzleDB,
       {} as InventoryTransactionsService,
       new IngredientPriceHistoryService(db as unknown as DrizzleDB),
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
@@ -317,9 +310,7 @@ describe('IngredientsService remove', () => {
       db as unknown as DrizzleDB,
       {} as InventoryTransactionsService,
       new IngredientPriceHistoryService(db as unknown as DrizzleDB),
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
   }, 60_000);
 
@@ -373,10 +364,10 @@ describe('IngredientsService unlimitedStock', () => {
 
   const dto = {
     eligibleQuantity: '1000',
-    eligibleQuantityUnitCode: 'LTR' as const,
+    eligibleQuantityUnitCode: 'KGM' as const,
     name: { 'zh-TW': '水' },
     price: '12.08',
-    unitCode: 'MLT' as const,
+    unitCode: 'GRM' as const,
   };
 
   beforeAll(async () => {
@@ -391,9 +382,7 @@ describe('IngredientsService unlimitedStock', () => {
       db as unknown as DrizzleDB,
       { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
       new IngredientPriceHistoryService(db as unknown as DrizzleDB),
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
   }, 60_000);
 
@@ -429,6 +418,44 @@ describe('IngredientsService unlimitedStock', () => {
     expect(tracked.inventoryLevel).toBe('500.000');
   });
 
+  it('既有的毫升食材不帶單位更新時照舊接受，單位不變', async () => {
+    const { id } = await service.create(ORG, {
+      ...dto,
+      name: { 'zh-TW': '牛奶' },
+    });
+    await client.query(
+      `update ingredient set unit_code = 'MLT', eligible_quantity_unit_code = 'LTR' where id = '${id}'`,
+    );
+
+    const updated = await service.update(id, {
+      eligibleQuantity: '936',
+      eligibleQuantityUnitCode: 'MLT',
+      price: '90',
+    });
+
+    expect(updated).toMatchObject({
+      eligibleQuantityUnitCode: 'MLT',
+      price: '90.00',
+      unitCode: 'MLT',
+    });
+  });
+
+  it('既有的毫升自製食材沿用毫升的來源食譜時可以更新', async () => {
+    await client.query(
+      `insert into recipe (id, organization_id, name, recipe_yield, recipe_yield_quantity, recipe_yield_unit_code) values ('syrup-recipe', '${ORG}', '{"zh-TW":"糖漿"}', 1, 1000, 'MLT')`,
+    );
+    await client.query(
+      `insert into ingredient (id, organization_id, name, unit_code, recipe_id) values ('syrup', '${ORG}', '{"zh-TW":"糖漿"}', 'MLT', 'syrup-recipe')`,
+    );
+
+    const updated = await service.update('syrup', {
+      note: '冷藏',
+      recipeId: 'syrup-recipe',
+    });
+
+    expect(updated).toMatchObject({ note: '冷藏', unitCode: 'MLT' });
+  });
+
   it('不限量的食材不列入低庫存篩選', async () => {
     const { id } = await service.create(ORG, {
       ...dto,
@@ -441,38 +468,269 @@ describe('IngredientsService unlimitedStock', () => {
 
     expect(data.map((row) => row.id)).not.toContain(id);
   });
+
+  it('不限量的食材依庫存排序時視為最大，篩選與搜尋不比對留存的庫存與警示量', async () => {
+    const brand = '排序';
+    const create = (unlimitedStock: boolean, lowStockThreshold: string) =>
+      service.create(ORG, { ...dto, brand, lowStockThreshold, unlimitedStock });
+    const unlimited = await create(true, '4567');
+    const tracked = await create(false, '10');
+    const ids = [unlimited.id, tracked.id];
+    const idsOf = async (
+      query: Parameters<IngredientsService['findAll']>[1],
+    ) => {
+      const { data } = await service.findAll(ORG, { limit: 100, ...query });
+      return data.map(({ id }) => id).filter((id) => ids.includes(id));
+    };
+
+    expect(
+      await idsOf({ sortBy: 'inventoryLevel', sortDirection: 'asc' }),
+    ).toEqual([tracked.id, unlimited.id]);
+    expect(
+      await idsOf({ sortBy: 'inventoryLevel', sortDirection: 'desc' }),
+    ).toEqual([unlimited.id, tracked.id]);
+    expect(
+      await idsOf({ sortBy: 'lowStockThreshold', sortDirection: 'desc' }),
+    ).toEqual([tracked.id, unlimited.id]);
+    expect(
+      await idsOf({
+        filterField: 'inventoryLevel',
+        filterOperator: '<=',
+        filterValue: '0',
+      }),
+    ).toEqual([tracked.id]);
+    expect(await idsOf({ quickFilterValue: '4567' })).toEqual([]);
+  });
+});
+
+describe('IngredientsService labels', () => {
+  let client: PGlite;
+  let service: IngredientsService;
+
+  const dto = {
+    eligibleQuantity: '1',
+    eligibleQuantityUnitCode: 'KGM' as const,
+    name: { 'zh-TW': '冷藏切片培根' },
+    price: '320',
+    unitCode: 'GRM' as const,
+  };
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    await client.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address)
+       values ('${ORG}', 'biru', 'biru', now(), 'TW', '大園區', '桃園市', '中正東路一段')`,
+    );
+    service = new IngredientsService(
+      db as unknown as DrizzleDB,
+      { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
+      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
+      new FakeImageStorageService(),
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('沒帶標示時為預設值', async () => {
+    const created = await service.create(ORG, dto);
+
+    expect(created).toMatchObject({
+      allergens: [],
+      animalOrigins: null,
+      containsEgg: false,
+      containsFivePungent: false,
+      containsMeat: false,
+      containsMilk: false,
+      geneticallyModified: false,
+      labelsConfirmed: false,
+    });
+  });
+
+  it('新增、查詢與列表都帶標示', async () => {
+    const labels = {
+      allergens: ['Milk', 'Soybean'] as const,
+      animalOrigins: { pork: ['US', 'CA'] },
+      containsMeat: true,
+      geneticallyModified: true,
+    };
+    const { id } = await service.create(ORG, {
+      ...dto,
+      ...labels,
+      allergens: [...labels.allergens],
+    });
+
+    const expected = { ...labels, allergens: [...labels.allergens] };
+    expect(await service.findOne(id, false)).toMatchObject(expected);
+    const { data } = await service.findAll(ORG);
+    expect(data.find((row) => row.id === id)).toMatchObject(expected);
+  });
+
+  it('更新只改有帶的標示，產地清空時存成 null', async () => {
+    const { id } = await service.create(ORG, {
+      ...dto,
+      animalOrigins: { pork: ['US'] },
+      containsMeat: true,
+    });
+
+    const updated = await service.update(id, {
+      animalOrigins: { pork: ['US'], beef: ['AU'] },
+    });
+    expect(updated).toMatchObject({
+      animalOrigins: { pork: ['US'], beef: ['AU'] },
+      containsMeat: true,
+    });
+
+    expect(await service.update(id, { animalOrigins: {} })).toMatchObject({
+      animalOrigins: null,
+    });
+  });
+
+  it('還沒確認標示的列為沒填，填了部分標示也算；確認過與自製半成品不列', async () => {
+    const missing = await service.create(ORG, dto);
+    const partial = await service.create(ORG, { ...dto, containsMilk: true });
+    const confirmed = await service.create(ORG, {
+      ...dto,
+      labelsConfirmed: true,
+    });
+    await client.query(
+      `insert into recipe (id, organization_id, name, recipe_yield_quantity, recipe_yield_unit_code) values ('sauce', $1, '{"zh-TW":"紅醬"}', 100, 'GRM')`,
+      [ORG],
+    );
+    const sourced = await service.create(ORG, {
+      name: { 'zh-TW': '紅醬' },
+      unitCode: 'GRM',
+      recipeId: 'sauce',
+    });
+
+    const listed = await service.findAll(ORG, {
+      labelsMissing: 'true',
+      limit: 100,
+    });
+    const ids = listed.data.map(({ id }) => id);
+    expect(listed.data.every((row) => row.labelsMissing)).toBe(true);
+    for (const row of [missing, partial]) {
+      expect(row.labelsMissing).toBe(true);
+      expect(ids).toContain(row.id);
+    }
+    for (const row of [confirmed, sourced]) {
+      expect(row.labelsMissing).toBe(false);
+      expect(ids).not.toContain(row.id);
+    }
+
+    const updated = await service.update(missing.id, {
+      labelsConfirmed: true,
+    });
+    expect(updated.labelsMissing).toBe(false);
+    expect((await service.findOne(missing.id)).labelsMissing).toBe(false);
+  });
+});
+
+describe('IngredientsService pieces', () => {
+  let client: PGlite;
+  let service: IngredientsService;
+
+  const dto = {
+    eligibleQuantity: '400',
+    eligibleQuantityUnitCode: 'GRM' as const,
+    name: { 'zh-TW': '雞蛋' },
+    price: '130',
+    unitCode: 'GRM' as const,
+  };
+  const pieces = { pieceUnitText: { 'zh-TW': '顆' }, pieceWeight: '55' };
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: './drizzle' });
+    await client.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address)
+       values ('${ORG}', 'biru', 'biru', now(), 'TW', '中壢區', '桃園市', '中正路')`,
+    );
+    service = new IngredientsService(
+      db as unknown as DrizzleDB,
+      { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
+      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
+      new FakeImageStorageService(),
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it('每個約重與個數單位可以一起設定、分開修改、一起清除', async () => {
+    const { id } = await service.create(ORG, { ...dto, ...pieces });
+    expect(await service.findOne(id)).toMatchObject({
+      ...pieces,
+      pieceWeight: '55.000',
+    });
+
+    expect(await service.update(id, { pieceWeight: '60' })).toMatchObject({
+      ...pieces,
+      pieceWeight: '60.000',
+    });
+
+    const cleared = { pieceUnitText: null, pieceWeight: null };
+    expect(await service.update(id, cleared)).toMatchObject(cleared);
+  });
+
+  it('只設定或只清除其中一個時回 400 pieceUnpaired', async () => {
+    await expect(
+      service.create(ORG, { ...dto, pieceWeight: '55' }),
+    ).rejects.toMatchObject({ response: { code: 'pieceUnpaired' } });
+
+    const { id } = await service.create(ORG, { ...dto, ...pieces });
+    await expect(
+      service.update(id, { pieceUnitText: null }),
+    ).rejects.toMatchObject({ response: { code: 'pieceUnpaired' } });
+  });
+
+  it('不以公克計量的食材不能設定，改用個計量時要一起清除', async () => {
+    const counted = {
+      eligibleQuantityUnitCode: 'H87' as const,
+      unitCode: 'H87' as const,
+    };
+    await expect(
+      service.create(ORG, { ...dto, ...counted, ...pieces }),
+    ).rejects.toMatchObject({ response: { code: 'pieceUnitNotGram' } });
+
+    const { id } = await service.create(ORG, { ...dto, ...pieces });
+    await expect(service.update(id, counted)).rejects.toMatchObject({
+      response: { code: 'pieceUnitNotGram' },
+    });
+    expect(
+      await service.update(id, {
+        ...counted,
+        pieceUnitText: null,
+        pieceWeight: null,
+      }),
+    ).toMatchObject({ pieceWeight: null, unitCode: 'H87' });
+  });
 });
 
 describe('IngredientsService image', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
 
-  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
-  const PUBLIC_URL = 'https://images.example.com/storage/v1/object/public/biru';
-  const S3_ENV: Record<string, string> = {
-    S3_ENDPOINT: 'https://project.storage.supabase.co/storage/v1/s3',
-    S3_REGION: 'ap-northeast-1',
-    S3_ACCESS_KEY_ID: 'key',
-    S3_SECRET_ACCESS_KEY: 'secret',
-    S3_BUCKET: 'biru-images',
-    S3_PUBLIC_URL: PUBLIC_URL,
-  };
-  const dto = { name: { 'zh-TW': '牛奶' }, unitCode: 'MLT' as const };
+  const IMAGE = storedImageUrl('ingredient');
+  const dto = { name: { 'zh-TW': '牛奶' }, unitCode: 'GRM' as const };
 
-  const serviceWith = (env: Record<string, string> = {}) =>
-    new IngredientsService(
-      db as unknown as DrizzleDB,
-      { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
-      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
-      new ImageStorageService({
-        get: (key: string) => env[key],
-      } as unknown as ConfigService),
-    );
+  let service: IngredientsService;
 
   beforeAll(async () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
+    service = new IngredientsService(
+      db as unknown as DrizzleDB,
+      { notifyLowStock: () => {} } as unknown as InventoryTransactionsService,
+      new IngredientPriceHistoryService(db as unknown as DrizzleDB),
+      new FakeImageStorageService(),
+    );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
       [ORG],
@@ -483,62 +741,39 @@ describe('IngredientsService image', () => {
     await client.close();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  it('新增、單筆與列表的 imageUrl 是儲存網址，不另外回傳 image', async () => {
+    const created = await service.create(ORG, { ...dto, image: IMAGE });
+
+    for (const response of [
+      created,
+      await service.findOne(created.id),
+      (await service.findAll(ORG)).data.find(({ id }) => id === created.id),
+    ]) {
+      expect(response).toMatchObject({ imageUrl: IMAGE });
+      expect(response).not.toHaveProperty('image');
+    }
   });
 
-  it('沒有物件儲存時保留 data URL，並同時回傳 image 與 imageUrl', async () => {
-    const service = serviceWith();
-    const { id, image, imageUrl } = await service.create(ORG, {
-      ...dto,
-      image: PNG,
-    });
-    const expected = `/api/images/ingredient/${id}/${imageVersion(PNG)}.png`;
-
-    expect({ image, imageUrl }).toEqual({ image: PNG, imageUrl: expected });
-    expect(await service.findOne(id)).toMatchObject({
-      image: PNG,
-      imageUrl: expected,
-    });
-    expect(
-      (await service.findAll(ORG)).data.find((row) => row.id === id),
-    ).toMatchObject({ image: PNG, imageUrl: expected });
-  });
-
-  it('設定物件儲存時上傳到 ingredient 前綴，image 與 imageUrl 都是儲存網址', async () => {
-    const send = vi
-      .spyOn(S3Client.prototype, 'send')
-      .mockResolvedValue({} as never);
-    const service = serviceWith(S3_ENV);
-    const stored = `${PUBLIC_URL}/ingredient/${imageVersion(PNG)}.png`;
-
-    const created = await service.create(ORG, { ...dto, image: PNG });
-    expect(created).toMatchObject({ image: stored, imageUrl: stored });
-
+  it.each([
+    'https://example.com/ingredient/a.png',
+    'data:image/png;base64,iVBORw0KGgo=',
+    '',
+  ])('%j 不是上傳得到的網址，以 imageUrlNotAllowed 拒絕', async (image) => {
     const { id } = await service.create(ORG, dto);
-    expect(await service.update(id, { image: PNG })).toMatchObject({
-      image: stored,
-      imageUrl: stored,
-    });
-    expect(send).toHaveBeenCalledTimes(2);
-  });
+    const rejected = { response: { code: 'imageUrlNotAllowed' } };
 
-  it('不是自家儲存的網址以 imageUrlNotAllowed 拒絕，原圖不變', async () => {
-    const service = serviceWith(S3_ENV);
-    const { id } = await service.create(ORG, dto);
-
-    await expect(
-      service.update(id, { image: 'https://example.com/ingredient/a.png' }),
-    ).rejects.toMatchObject({ response: { code: 'imageUrlNotAllowed' } });
-    expect((await service.findOne(id)).image).toBeNull();
+    await expect(service.create(ORG, { ...dto, image })).rejects.toMatchObject(
+      rejected,
+    );
+    await expect(service.update(id, { image })).rejects.toMatchObject(rejected);
+    expect((await service.findOne(id)).imageUrl).toBeNull();
   });
 
   it('更新沒送圖片時保留原圖', async () => {
-    const service = serviceWith();
-    const { id } = await service.create(ORG, { ...dto, image: PNG });
+    const { id } = await service.create(ORG, { ...dto, image: IMAGE });
 
     expect(await service.update(id, { note: '鮮奶' })).toMatchObject({
-      image: PNG,
+      imageUrl: IMAGE,
       note: '鮮奶',
     });
   });

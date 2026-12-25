@@ -6,31 +6,25 @@ import {
   Param,
   Query,
   Req,
-  Res,
-  StreamableFile,
   UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOkResponse,
-  ApiOperation,
-  ApiProduces,
-} from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation } from '@nestjs/swagger';
 
-import type { Request, Response } from 'express';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import type { Request } from 'express';
 
 import { AuthBatchService } from '../auth/auth-batch.service.js';
+import type { Auth } from '../auth/index.js';
 import { IdsDto } from '../common/dto/ids.dto.js';
 import { StatsBucketQueryDto } from '../common/dto/stats-bucket-query.dto.js';
 import { AdminGuard } from '../common/guards/admin.guard.js';
 
 import { ListUsersQueryDto } from './dto/list-users-query.dto.js';
-import { UserImageParamsDto } from './dto/user-image-params.dto.js';
 import { UserListResponseDto } from './dto/user-response.dto.js';
 import { UserSessionPaginationQueryDto } from './dto/user-session-pagination-query.dto.js';
 import { UserSessionListResponseDto } from './dto/user-session-response.dto.js';
 import { UserStatsResponseDto } from './dto/user-stats.dto.js';
+import { TwoFactorResetService } from './two-factor-reset.service.js';
 import { UsersService } from './users.service.js';
 
 @ApiBearerAuth()
@@ -40,6 +34,7 @@ export class UsersController {
   constructor(
     private readonly usersService: UsersService,
     private readonly authBatchService: AuthBatchService,
+    private readonly twoFactorResetService: TwoFactorResetService,
   ) {}
 
   @Get('list')
@@ -65,33 +60,6 @@ export class UsersController {
     return this.authBatchService.removeUsers(headers, ids);
   }
 
-  // https://docs.nestjs.com/techniques/streaming-files
-  @Get(':id/image/:version.:extension')
-  @SkipThrottle()
-  @ApiOperation({ summary: '取得使用者的頭像' })
-  @ApiProduces('image/*')
-  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
-  async findImage(
-    @Param() params: UserImageParamsDto,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<StreamableFile> {
-    const { current, mimeType, data } =
-      await this.usersService.findImage(params);
-
-    // 錯誤回應不能帶永久快取，所以不用 @Header()
-    // https://www.rfc-editor.org/rfc/rfc9111#section-5.2.2.7
-    res.set({
-      'Cache-Control': current
-        ? 'private, max-age=31536000, immutable'
-        : 'private, no-cache',
-      'Content-Security-Policy':
-        "default-src 'self'; script-src 'none'; sandbox;",
-      'Cross-Origin-Resource-Policy': 'cross-origin',
-    });
-
-    return new StreamableFile(data, { type: mimeType });
-  }
-
   @Get(':id/sessions')
   @ApiOperation({ summary: '查詢使用者的登入裝置' })
   @ApiOkResponse({ type: UserSessionListResponseDto })
@@ -110,5 +78,17 @@ export class UsersController {
     @Body() { ids }: IdsDto,
   ): Promise<void> {
     return this.authBatchService.revokeUserSessions(headers, id, ids);
+  }
+
+  @Delete(':id/two-factor')
+  @ApiOperation({ summary: '重設使用者的兩步驟驗證與通行金鑰' })
+  resetTwoFactor(
+    @Param('id') id: string,
+    @Session() { session, user }: UserSession<Auth>,
+  ): Promise<void> {
+    return this.twoFactorResetService.reset(
+      id,
+      session.impersonatedBy ?? user.id,
+    );
   }
 }

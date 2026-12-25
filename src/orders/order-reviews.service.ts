@@ -8,6 +8,7 @@ import {
   count,
   desc,
   eq,
+  exists,
   ilike,
   inArray,
   isNotNull,
@@ -45,13 +46,18 @@ import {
   STORE_ORDER_REVIEW_BOOLEAN_FILTER_FIELDS,
   STORE_ORDER_REVIEW_DATE_FILTER_FIELDS,
   STORE_ORDER_REVIEW_NUMBER_FILTER_FIELDS,
+  type ReplyOrderReviewDto,
   type StoreOrderReviewDto,
   type StoreOrderReviewListResponseDto,
   type StoreOrderReviewPaginationQueryDto,
 } from './dto/store-order-review.dto.js';
 import { isGuestPersonalDataExpired } from './guest-personal-data.js';
-import { isValidOrderAccessToken } from './order-access-token.js';
-import { badRequestError, notFoundError } from './order-errors.js';
+import { isOrderCustomer } from './order-access-token.js';
+import {
+  badRequestError,
+  conflictError,
+  notFoundError,
+} from './order-errors.js';
 import { type OrderViewer, OrdersService } from './orders.service.js';
 
 export const ORDER_REVIEW_EDIT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -105,6 +111,7 @@ export class OrderReviewsService {
         sellerId: order.sellerId,
         userId: order.userId,
         orderStatus: order.orderStatus,
+        prepaidPlanId: order.prepaidPlanId,
       })
       .from(order)
       .innerJoin(organization, eq(organization.id, order.sellerId))
@@ -151,11 +158,15 @@ export class OrderReviewsService {
         { of: order },
       );
       if (!found) throw notFoundError('orderNotFound');
-      const isCustomer =
-        isValidOrderAccessToken(orderId, accessToken) ||
-        (!!viewer && !!found.userId && found.userId === viewer.id);
-      if (!isCustomer) throw accessForbiddenError();
-      if (found.orderStatus !== 'OrderDelivered')
+      if (
+        !isOrderCustomer(
+          { id: orderId, userId: found.userId },
+          viewer,
+          accessToken,
+        )
+      )
+        throw accessForbiddenError();
+      if (found.orderStatus !== 'OrderDelivered' || found.prepaidPlanId)
         throw badRequestError('orderNotDelivered');
 
       const orderItemIds = new Set(
@@ -320,7 +331,7 @@ export class OrderReviewsService {
     organizationId: string,
     reviewId: string,
     repliedBy: string,
-    reply: string,
+    { reply, previousRepliedAt }: ReplyOrderReviewDto,
   ): Promise<StoreOrderReviewDto> {
     const now = new Date();
     const review = await this.setReply(
@@ -328,7 +339,7 @@ export class OrderReviewsService {
       reviewId,
       now,
       { reply, repliedAt: now, repliedBy },
-      isGuestPersonalDataExpired(now),
+      { previousRepliedAt, refusedOrder: isGuestPersonalDataExpired(now) },
     );
     const [unnotified] = await this.db
       .update(orderReview)
@@ -367,7 +378,10 @@ export class OrderReviewsService {
       typeof orderReview.$inferInsert,
       'reply' | 'repliedAt' | 'repliedBy'
     >,
-    refusedOrder?: SQL,
+    {
+      previousRepliedAt,
+      refusedOrder,
+    }: { previousRepliedAt?: string | null; refusedOrder?: SQL } = {},
   ): Promise<StoreOrderReviewDto> {
     const isReview = and(
       eq(orderReview.id, reviewId),
@@ -379,6 +393,11 @@ export class OrderReviewsService {
       .where(
         and(
           isReview,
+          previousRepliedAt === undefined
+            ? undefined
+            : previousRepliedAt === null
+              ? isNull(orderReview.repliedAt)
+              : eq(orderReview.repliedAt, new Date(previousRepliedAt)),
           refusedOrder &&
             notExists(
               this.db
@@ -390,15 +409,23 @@ export class OrderReviewsService {
       )
       .returning({ id: orderReview.id });
     if (!updated) {
-      const [review] = refusedOrder
-        ? await this.db
-            .select({ id: orderReview.id })
-            .from(orderReview)
-            .where(isReview)
-        : [];
-      throw review
+      const [review] = await this.db
+        .select({
+          isRefused: refusedOrder
+            ? sql<boolean>`${exists(
+                this.db
+                  .select({ id: order.id })
+                  .from(order)
+                  .where(and(eq(order.id, orderReview.orderId), refusedOrder)),
+              )}`
+            : sql<boolean>`false`,
+        })
+        .from(orderReview)
+        .where(isReview);
+      if (!review) throw notFoundError('orderReviewNotFound');
+      throw review.isRefused
         ? badRequestError('orderReviewReplyExpired')
-        : notFoundError('orderReviewNotFound');
+        : conflictError('orderReviewReplyChanged');
     }
 
     const rows = await this.db

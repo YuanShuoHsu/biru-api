@@ -2,15 +2,20 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { UNIT_FACTORS } from '../../common/constants/units.js';
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
-import type { LocalizedText } from '../../db/schema/enums.js';
+import {
+  allergenEnum,
+  type Allergen,
+  type LocalizedText,
+} from '../../db/schema/enums.js';
 import type { UnitCode } from '../../db/schema/inventory.js';
+
+import { AnimalOriginsDto } from './create-ingredient.dto.js';
 
 export class IngredientResponseDto {
   @ApiProperty() id: string;
   @ApiProperty() organizationId: string;
   @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
   @ApiPropertyOptional() brand: string | null;
-  @ApiPropertyOptional() image: string | null;
   @ApiProperty({ type: String, nullable: true }) imageUrl: string | null;
   @ApiPropertyOptional({ description: '無 purchasing 權限時不回傳' })
   supplierId?: string | null;
@@ -29,6 +34,14 @@ export class IngredientResponseDto {
   shelfLifeDays: number | null;
   @ApiPropertyOptional({ description: '開封後的保存天數，開封當天算第 1 天' })
   openedShelfLifeDays: number | null;
+  @ApiPropertyOptional({ description: '每個約重（g）' })
+  pieceWeight: string | null;
+  @ApiPropertyOptional({
+    type: LocalizedTextDto,
+    nullable: true,
+    description: '約略個數的單位',
+  })
+  pieceUnitText: LocalizedText | null;
   @ApiPropertyOptional({
     description: '一個包裝的價錢；無 purchasing 權限時不回傳',
   })
@@ -48,6 +61,31 @@ export class IngredientResponseDto {
   recipeId: string | null;
   @ApiPropertyOptional({ type: LocalizedTextDto, nullable: true })
   recipeName: LocalizedText | null;
+  @ApiPropertyOptional({
+    type: AnimalOriginsDto,
+    nullable: true,
+    description: '豬肉、牛肉原料的原產地；自製半成品恆為 null',
+  })
+  animalOrigins: AnimalOriginsDto | null;
+  @ApiProperty() geneticallyModified: boolean;
+  @ApiProperty({
+    enum: allergenEnum.enumValues,
+    enumName: 'Allergen',
+    isArray: true,
+  })
+  allergens: Allergen[];
+  @ApiProperty() containsMeat: boolean;
+  @ApiProperty() containsEgg: boolean;
+  @ApiProperty() containsMilk: boolean;
+  @ApiProperty() containsFivePungent: boolean;
+  @ApiProperty({
+    description: '已核對完標示欄位；自製半成品恆為 false',
+  })
+  labelsConfirmed: boolean;
+  @ApiProperty({
+    description: '還沒確認標示；自製半成品由來源食譜推算，恆為 false',
+  })
+  labelsMissing: boolean;
   @ApiPropertyOptional({ description: '每基準單位價格' })
   unitPrice?: number | null;
   @ApiPropertyOptional({ description: '包裝量，與 eligibleQuantity 相同' })

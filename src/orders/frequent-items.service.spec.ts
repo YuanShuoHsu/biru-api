@@ -2,18 +2,10 @@ import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { seedStoreMenu } from '../../test/store-menu.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
-import {
-  type ItemAvailability,
-  menu,
-  menuItem,
-  menuItemAddOn,
-  menuItemModifierGroup,
-  modifier,
-  modifierGroup,
-  offer,
-} from '../db/schema/menus.js';
+import { type ItemAvailability, menu, offer } from '../db/schema/menus.js';
 import {
   order,
   orderItem,
@@ -157,13 +149,43 @@ describe('FrequentItemsService.findForUser', () => {
       { id: 'bagel', availableModes: ['dineIn' as const] },
       { id: 'otherLatte', menuId: 'otherMenu' },
     ];
-    await db.insert(menuItem).values(
-      items.map((item) => ({
+    await seedStoreMenu(db as unknown as DrizzleDB, {
+      items: items.map((item) => ({
         menuId: 'menu',
         name: { 'zh-TW': item.id },
         ...item,
       })),
-    );
+      modifierGroups: [{ id: 'milk', displayName: { 'zh-TW': '奶' } }],
+      modifiers: [
+        {
+          id: 'oat',
+          menuId: 'menu',
+          catalogModifierGroupId: 'milk',
+          displayName: { 'zh-TW': '燕麥奶' },
+        },
+        {
+          id: 'soy',
+          menuId: 'menu',
+          catalogModifierGroupId: 'milk',
+          displayName: { 'zh-TW': '豆漿' },
+          availability: 'SoldOut',
+        },
+      ],
+      itemModifierGroups: [
+        {
+          id: 'latte-milk',
+          catalogItemId: 'latte',
+          catalogModifierGroupId: 'milk',
+        },
+      ],
+      addOns: [
+        {
+          id: 'latte-cookie',
+          catalogItemId: 'latte',
+          addOnCatalogItemId: 'cookie',
+        },
+      ],
+    });
     await db.insert(offer).values(
       items.map(({ id }) => ({
         id: `offer-${id}`,
@@ -172,34 +194,6 @@ describe('FrequentItemsService.findForUser', () => {
         price: '100',
       })),
     );
-    await db.insert(menuItemAddOn).values({
-      id: 'latte-cookie',
-      menuItemId: 'latte',
-      addOnMenuItemId: 'cookie',
-    });
-    await db.insert(modifierGroup).values({
-      id: 'milk',
-      menuId: 'menu',
-      displayName: { 'zh-TW': '奶' },
-    });
-    await db.insert(menuItemModifierGroup).values({
-      id: 'latte-milk',
-      menuItemId: 'latte',
-      modifierGroupId: 'milk',
-    });
-    await db.insert(modifier).values([
-      {
-        id: 'oat',
-        modifierGroupId: 'milk',
-        displayName: { 'zh-TW': '燕麥奶' },
-      },
-      {
-        id: 'soy',
-        modifierGroupId: 'milk',
-        displayName: { 'zh-TW': '豆漿' },
-        availability: 'SoldOut',
-      },
-    ]);
   });
 
   afterEach(async () => {

@@ -29,7 +29,6 @@ const responseOf = async (promise: Promise<unknown>) => {
   } catch (error) {
     return (error as BadRequestException).getResponse() as {
       code: string;
-      ingredients?: { id: string; shortfall: string }[];
     };
   }
 
@@ -67,16 +66,23 @@ describe('依食譜登記成品報廢', () => {
       await client.exec(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('${id}', '${id}', '${id}', now(), 'TW', '桃園市', '大園區', '中正東路一段');
          insert into menu (id, organization_id, name) values ('${id}', '${id}', '{"zh-TW":"菜單"}');
-         insert into modifier_group (id, menu_id, display_name) values ('${id}', '${id}', '{"zh-TW":"群組"}');`,
+         insert into catalog_modifier_group (id, owner_organization_id, display_name) values ('${id}', '${id}', '{"zh-TW":"群組"}');`,
       );
     await client.exec(
-      `insert into menu_item (id, menu_id, name) values
-         ('${LATTE}', '${ORG}', '{"zh-TW":"拿鐵"}'),
-         ('${NO_RECIPE}', '${ORG}', '{"zh-TW":"冰塊"}'),
-         ('${OTHER_LATTE}', '${OTHER_ORG}', '{"zh-TW":"拿鐵"}');
-       insert into modifier (id, modifier_group_id, display_name) values
+      `insert into catalog_item (id, name) values
+        ('${LATTE}', '{"zh-TW":"拿鐵"}'),
+        ('${NO_RECIPE}', '{"zh-TW":"冰塊"}'),
+        ('${OTHER_LATTE}', '{"zh-TW":"拿鐵"}');
+      insert into menu_item (id, menu_id, catalog_item_id) values
+        ('${LATTE}', '${ORG}', '${LATTE}'),
+        ('${NO_RECIPE}', '${ORG}', '${NO_RECIPE}'),
+        ('${OTHER_LATTE}', '${OTHER_ORG}', '${OTHER_LATTE}');
+       insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values
          ('${OAT}', '${ORG}', '{"zh-TW":"燕麥奶"}'),
          ('${OTHER_OAT}', '${OTHER_ORG}', '{"zh-TW":"燕麥奶"}');
+       insert into modifier (id, menu_id, catalog_modifier_id) values
+         ('${OAT}', '${ORG}', '${OAT}'),
+         ('${OTHER_OAT}', '${OTHER_ORG}', '${OTHER_OAT}');
        insert into ingredient (id, organization_id, name, unit_code, inventory_level, low_stock_threshold, unlimited_stock, eligible_quantity, eligible_quantity_unit_code, price) values
          ('beans', '${ORG}', '{"zh-TW":"beans"}', 'GRM', 100, null, false, 1000, 'GRM', 1000),
          ('milk', '${ORG}', '{"zh-TW":"milk"}', 'GRM', 1000, 700, false, 1000, 'GRM', 1000),
@@ -185,6 +191,30 @@ describe('依食譜登記成品報廢', () => {
     ).toBe('modifierNotFound');
   });
 
+  it('選項以目錄 id 指定，經本店覆寫列找食譜；沒有覆寫列的品牌選項沒有食譜，不展開', async () => {
+    const BRAND_OAT = '00000000-0000-4000-8000-000000000013';
+    const PLAIN = '00000000-0000-4000-8000-000000000014';
+    await client.exec(
+      `update recipe set modifier_id = null where id = 'oat';
+       delete from modifier where id = '${OAT}';
+       insert into catalog_modifier_group (id, display_name) values ('brand', '{"zh-TW":"品牌群組"}');
+       insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values
+         ('${BRAND_OAT}', 'brand', '{"zh-TW":"燕麥奶"}'),
+         ('${PLAIN}', 'brand', '{"zh-TW":"原味"}');
+       insert into modifier (id, menu_id, catalog_modifier_id) values ('oat-row', '${ORG}', '${BRAND_OAT}');
+       update recipe set modifier_id = 'oat-row' where id = 'oat';`,
+    );
+
+    await service.wasteProduct(ORG, {
+      menuItemId: NO_RECIPE,
+      modifierIds: [BRAND_OAT, PLAIN],
+      servings: 2,
+      wasteReason: 'spilled',
+    });
+
+    expect(await levels()).toEqual({ beans: 100, milk: 900, water: 0 });
+  });
+
   it('品項沒有食譜時以 wasteRecipeMissing 擋下', async () => {
     expect(
       (
@@ -234,22 +264,80 @@ describe('依食譜登記成品報廢', () => {
     ).toBe('wasteRecipeMissing');
   });
 
-  it('展開的用量超過帳上數量時列出短缺食材且不寫入異動', async () => {
-    const response = await responseOf(
-      service.wasteProduct(ORG, {
-        menuItemId: LATTE,
-        servings: 6,
-        wasteReason: 'expired',
-      }),
+  it('展開的用量超過帳上數量時照樣扣成負數', async () => {
+    const created = await service.wasteProduct(ORG, {
+      menuItemId: LATTE,
+      servings: 6,
+      wasteReason: 'expired',
+    });
+
+    expect(
+      created
+        .map(({ balance, ingredientId, shortfalls }) => ({
+          balance,
+          ingredientId,
+          shortfalls,
+        }))
+        .sort((a, b) => a.ingredientId.localeCompare(b.ingredientId)),
+    ).toEqual([
+      {
+        balance: '-8.000',
+        ingredientId: 'beans',
+        shortfalls: [
+          {
+            id: 'beans',
+            name: { 'zh-TW': 'beans' },
+            unitCode: 'GRM',
+            shortfall: '8.000',
+          },
+        ],
+      },
+      {
+        balance: '-200.000',
+        ingredientId: 'milk',
+        shortfalls: [
+          {
+            id: 'milk',
+            name: { 'zh-TW': 'milk' },
+            unitCode: 'GRM',
+            shortfall: '200.000',
+          },
+        ],
+      },
+    ]);
+    expect(await levels()).toEqual({ beans: -8, milk: -200, water: 0 });
+  });
+
+  it('帳上已是負數時缺口等於整個用量，夠扣的食材沒有缺口', async () => {
+    await client.exec(
+      `update ingredient set inventory_level = -10 where id = 'beans'`,
     );
 
-    expect(response.code).toBe('wasteExceedsStock');
-    expect(response.ingredients).toEqual([
-      { id: 'beans', name: { 'zh-TW': 'beans' }, shortfall: '8.000' },
-      { id: 'milk', name: { 'zh-TW': 'milk' }, shortfall: '200.000' },
+    const created = await service.wasteProduct(ORG, {
+      menuItemId: LATTE,
+      servings: 1,
+      wasteReason: 'expired',
+    });
+
+    expect(
+      created
+        .map(({ ingredientId, shortfalls }) => ({ ingredientId, shortfalls }))
+        .sort((a, b) => a.ingredientId.localeCompare(b.ingredientId)),
+    ).toEqual([
+      {
+        ingredientId: 'beans',
+        shortfalls: [
+          {
+            id: 'beans',
+            name: { 'zh-TW': 'beans' },
+            unitCode: 'GRM',
+            shortfall: '18.000',
+          },
+        ],
+      },
+      { ingredientId: 'milk', shortfalls: [] },
     ]);
-    expect(await levels()).toEqual({ beans: 100, milk: 1000, water: 0 });
-    expect(await db.select().from(inventoryTransaction)).toEqual([]);
+    expect(await levels()).toEqual({ beans: -28, milk: 800, water: 0 });
   });
 
   it('降到低庫存門檻時送出通知', async () => {

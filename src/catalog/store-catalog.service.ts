@@ -32,18 +32,40 @@ import { localizedTextSql } from '../common/utils/localized-text.js';
 import { getOrganizationCurrency } from '../common/utils/organizations.js';
 import {
   catalogItem,
+  catalogModifier,
+  catalogModifierGroup,
   catalogSection,
   type CatalogItem,
+  type CatalogModifier,
+  type CatalogSection,
 } from '../db/schema/catalog.js';
 import type { LocalizedText } from '../db/schema/enums.js';
-import { menu, menuItem, offer, type Offer } from '../db/schema/menus.js';
+import {
+  menu,
+  menuItem,
+  menuSection,
+  modifier,
+  offer,
+  type ItemAvailability,
+  type MenuSection,
+  type Modifier,
+  type Offer,
+} from '../db/schema/menus.js';
+import { orderModeEnum } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
-  withImageRefs,
-  withoutImage,
-  type WithImageRef,
-} from '../images/image-url.js';
+  recipeLabelsOf,
+  UNDERIVABLE_LABELS,
+  type RecipeLabels,
+} from '../inventory/recipe-labels.js';
+import {
+  isSectionHidden,
+  loadHiddenSectionIds,
+  loadSectionParents,
+  ownedByStore,
+} from '../menus/store-catalog-reads.js';
+import { storePriceSpecification } from '../menus/store-price.js';
 
 import { notFoundError } from './catalog-errors.js';
 import {
@@ -64,12 +86,15 @@ const SORT_NULLS: Partial<Record<StoreCatalogItemField, NullsAs>> = {
   availability: 'last',
 };
 
-export type StoreCatalogItem = WithImageRef<CatalogItem> & {
+export type StoreCatalogItem = CatalogItem & {
   catalogSectionName: LocalizedText | null;
+  catalogSectionHidden: boolean;
   listing: {
     menuItemId: string;
     listed: boolean;
     offer: (Offer & { priceCurrency: string }) | null;
+    labels: RecipeLabels;
+    promoPriceIgnored: boolean;
   } | null;
 };
 
@@ -83,9 +108,40 @@ export type CatalogItemListing = {
   offer: (Offer & { priceCurrency: string }) | null;
 };
 
+export type StoreCatalogSection = CatalogSection & {
+  hiddenByParent: boolean;
+  settings: Pick<MenuSection, 'hidden' | 'kitchenStationId'>;
+};
+
+export type StoreCatalogModifier = CatalogModifier & {
+  catalogModifierGroupName: LocalizedText;
+  ownerOrganizationId: string | null;
+  priceCurrency: string;
+  settings: Pick<
+    Modifier,
+    | 'autoSoldOut'
+    | 'availableModes'
+    | 'dailyLimit'
+    | 'eligibleQuantity'
+    | 'inventoryLevel'
+    | 'priceAdjustment'
+  > & { availability: ItemAvailability };
+};
+
 @Injectable()
 export class StoreCatalogService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+
+  private async hiddenSectionIds(organizationId: string) {
+    const [storeMenu] = await this.db
+      .select({ id: menu.id })
+      .from(menu)
+      .where(eq(menu.organizationId, organizationId));
+
+    return storeMenu
+      ? loadHiddenSectionIds(this.db, storeMenu.id)
+      : new Set<string>();
+  }
 
   private async firstOffers(
     menuItemIds: string[],
@@ -191,7 +247,10 @@ export class StoreCatalogService {
             )
           : undefined,
       buildQuickFilterCondition({
-        enumFields: STORE_CATALOG_ITEM_ENUM_FILTER_FIELDS,
+        enumFields: [
+          ...STORE_CATALOG_ITEM_ENUM_FILTER_FIELDS,
+          ...STORE_CATALOG_ITEM_BOOLEAN_FILTER_FIELDS,
+        ],
         fieldMap,
         quickFilterEnums,
         quickFilterValue,
@@ -202,6 +261,9 @@ export class StoreCatalogService {
               'contains',
               value,
             ),
+          ),
+          ...STORE_CATALOG_ITEM_NUMBER_FILTER_FIELDS.map((field) =>
+            ilike(sql`${fieldMap[field]}::text`, `%${escapeLike(value)}%`),
           ),
           ilike(localTimeText(catalogItem.createdAt), `%${escapeLike(value)}%`),
           ilike(localTimeText(catalogItem.updatedAt), `%${escapeLike(value)}%`),
@@ -224,7 +286,7 @@ export class StoreCatalogService {
     const [rows, [{ total }], priceCurrency] = await Promise.all([
       this.db
         .select({
-          ...withoutImage(getTableColumns(catalogItem)),
+          ...getTableColumns(catalogItem),
           catalogSectionName: catalogSection.name,
           menuItemId: menuItem.id,
         })
@@ -247,28 +309,154 @@ export class StoreCatalogService {
     const menuItemIds = rows.flatMap(({ menuItemId }) =>
       menuItemId ? [menuItemId] : [],
     );
-    const [data, offerByMenuItemId] = await Promise.all([
-      withImageRefs(this.db, catalogItem, rows),
-      this.firstOffers(menuItemIds),
-    ]);
+    const [parentSectionIdOf, hiddenSectionIds, offerByMenuItemId, labels] =
+      await Promise.all([
+        loadSectionParents(this.db, organizationId),
+        this.hiddenSectionIds(organizationId),
+        this.firstOffers(menuItemIds),
+        recipeLabelsOf(this.db, organizationId, menuItemIds),
+      ]);
 
     return {
-      data: data.map(({ menuItemId, ...row }) => {
+      data: rows.map(({ menuItemId, ...row }) => {
         const found = menuItemId ? offerByMenuItemId.get(menuItemId) : null;
 
         return {
           ...row,
+          catalogSectionHidden: isSectionHidden(
+            parentSectionIdOf,
+            hiddenSectionIds,
+            row.catalogSectionId,
+          ),
           listing: menuItemId
             ? {
                 menuItemId,
                 listed: found?.availability !== 'Discontinued',
                 offer: found ? { ...found, priceCurrency } : null,
+                labels: labels.menuItems.get(menuItemId) ?? UNDERIVABLE_LABELS,
+                promoPriceIgnored:
+                  !!found?.priceSpecification &&
+                  !storePriceSpecification(found, row),
               }
             : null,
         };
       }),
       total,
     };
+  }
+
+  async sections(organizationId: string): Promise<StoreCatalogSection[]> {
+    const rows = await this.db
+      .select({
+        ...getTableColumns(catalogSection),
+        hidden: menuSection.hidden,
+        kitchenStationId: menuSection.kitchenStationId,
+      })
+      .from(catalogSection)
+      .leftJoin(menu, eq(menu.organizationId, organizationId))
+      .leftJoin(
+        menuSection,
+        and(
+          eq(menuSection.menuId, menu.id),
+          eq(menuSection.catalogSectionId, catalogSection.id),
+        ),
+      )
+      .where(ownedByStore(catalogSection.ownerOrganizationId, organizationId))
+      .orderBy(
+        orderByDirection(catalogSection.ownerOrganizationId, 'asc', 'lowest'),
+        asc(catalogSection.sortOrder),
+        asc(catalogSection.id),
+      );
+
+    const parentSectionIdOf = new Map(
+      rows.map(({ id, parentCatalogSectionId }) => [
+        id,
+        parentCatalogSectionId,
+      ]),
+    );
+    const hiddenSectionIds = new Set(
+      rows.flatMap(({ id, hidden }) => (hidden ? [id] : [])),
+    );
+
+    return rows.map(({ hidden, kitchenStationId, ...row }) => ({
+      ...row,
+      hiddenByParent: isSectionHidden(
+        parentSectionIdOf,
+        hiddenSectionIds,
+        row.parentCatalogSectionId,
+      ),
+      settings: {
+        hidden: hidden ?? false,
+        kitchenStationId,
+      },
+    }));
+  }
+
+  async modifiers(organizationId: string): Promise<StoreCatalogModifier[]> {
+    const [rows, priceCurrency] = await Promise.all([
+      this.db
+        .select({
+          ...getTableColumns(catalogModifier),
+          catalogModifierGroupName: catalogModifierGroup.displayName,
+          ownerOrganizationId: catalogModifierGroup.ownerOrganizationId,
+          override: {
+            autoSoldOut: modifier.autoSoldOut,
+            availability: modifier.availability,
+            availableModes: modifier.availableModes,
+            dailyLimit: modifier.dailyLimit,
+            eligibleQuantity: modifier.eligibleQuantity,
+            inventoryLevel: modifier.inventoryLevel,
+            priceAdjustment: modifier.priceAdjustment,
+          },
+        })
+        .from(catalogModifier)
+        .innerJoin(
+          catalogModifierGroup,
+          eq(catalogModifierGroup.id, catalogModifier.catalogModifierGroupId),
+        )
+        .leftJoin(menu, eq(menu.organizationId, organizationId))
+        .leftJoin(
+          modifier,
+          and(
+            eq(modifier.menuId, menu.id),
+            eq(modifier.catalogModifierId, catalogModifier.id),
+          ),
+        )
+        .where(
+          ownedByStore(
+            catalogModifierGroup.ownerOrganizationId,
+            organizationId,
+          ),
+        )
+        .orderBy(
+          orderByDirection(
+            catalogModifierGroup.ownerOrganizationId,
+            'asc',
+            'lowest',
+          ),
+          asc(catalogModifierGroup.sortOrder),
+          asc(catalogModifierGroup.id),
+          asc(catalogModifier.sortOrder),
+          asc(catalogModifier.id),
+        ),
+      getOrganizationCurrency(this.db, organizationId),
+    ]);
+
+    return rows.map(({ override, ...row }) => ({
+      ...row,
+      priceCurrency,
+      settings: {
+        autoSoldOut: override?.autoSoldOut ?? false,
+        availability: override?.availability ?? 'InStock',
+        availableModes: override?.availableModes ?? [
+          ...orderModeEnum.enumValues,
+        ],
+        dailyLimit: override?.dailyLimit ?? null,
+        eligibleQuantity: override?.eligibleQuantity ?? null,
+        inventoryLevel: override?.inventoryLevel ?? null,
+        priceAdjustment: override?.priceAdjustment ?? null,
+      },
+    }));
   }
 
   async listings(catalogItemId: string): Promise<CatalogItemListing[]> {

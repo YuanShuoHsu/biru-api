@@ -20,7 +20,6 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
-import { SERVING_TEMPERATURE_OF_LEVEL } from '../common/constants/serving-temperature.js';
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import { UNIT_FACTORS } from '../common/constants/units.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
@@ -35,12 +34,7 @@ import {
   type NullsAs,
   orderByDirection,
 } from '../common/utils/data-grid-sort.js';
-import type {
-  CupSeal,
-  CupSize,
-  ServingTemperature,
-  ServingTemperatureLevel,
-} from '../db/schema/enums.js';
+import { catalogModifier, catalogModifierGroup } from '../db/schema/catalog.js';
 import {
   ingredient,
   inventoryLot,
@@ -55,18 +49,8 @@ import {
   type InventoryTransaction,
   type WasteReason,
 } from '../db/schema/inventory.js';
-import {
-  menu,
-  menuItem,
-  modifier,
-  modifierGroup,
-  offer,
-} from '../db/schema/menus.js';
-import {
-  order,
-  orderItem,
-  type OrderItemModifierSnapshot,
-} from '../db/schema/orders.js';
+import { menu, menuItem, modifier, offer } from '../db/schema/menus.js';
+import { order, orderItem } from '../db/schema/orders.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
@@ -74,6 +58,10 @@ import {
   type LowStockReachedEvent,
 } from '../events/low-stock-reached.event.js';
 import { notFoundError as menuNotFoundError } from '../menus/menu-errors.js';
+import {
+  loadStoreModifierIds,
+  ownedByStore,
+} from '../menus/store-catalog-reads.js';
 import { servingsByModifierId as modifierServings } from '../orders/eligible-quantity.js';
 
 import {
@@ -112,6 +100,7 @@ import {
 } from './dto/inventory-receipt-response.dto.js';
 import {
   InventoryTransactionResponseDto,
+  InventoryTransactionWithShortfallsResponseDto,
   type InventoryTransactionReason,
 } from './dto/inventory-transaction-response.dto.js';
 import {
@@ -137,6 +126,7 @@ import {
   RECEIVABLE_STATUSES,
   receivedStatusOf,
 } from './purchase-order-receipts.js';
+import { packagingKey, takeawayPackagingKey } from './takeaway-packaging.js';
 
 type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
 
@@ -151,6 +141,9 @@ type LotSource = Pick<
   > & { expiresOn?: string | null };
 
 type ReturnableLot = { lotId: string; quantity: number };
+
+const shortfallOf = (used: number, inventoryLevel: string) =>
+  Math.min(used, used - Math.max(0, Number(inventoryLevel)));
 
 const expiryDateOf = (madeAt: Date, shelfLifeDays: number | null) =>
   shelfLifeDays
@@ -195,25 +188,6 @@ const reachesThreshold = (
   threshold !== null &&
   level > Number(threshold) &&
   nextLevel <= Number(threshold);
-
-const packagingKey = (
-  servingTemperature: ServingTemperature,
-  cupSize: CupSize,
-  cupSeal: CupSeal,
-) => `${servingTemperature}:${cupSize}:${cupSeal}`;
-
-const takeawayPackagingKey = (
-  servingTemperatureLevel: ServingTemperatureLevel | null | undefined,
-  modifiers: OrderItemModifierSnapshot[] | null | undefined,
-  cupSeal: CupSeal | null | undefined,
-): string | null =>
-  servingTemperatureLevel && cupSeal
-    ? packagingKey(
-        SERVING_TEMPERATURE_OF_LEVEL[servingTemperatureLevel],
-        modifiers?.find((mod) => mod.cupSize)?.cupSize ?? '12oz',
-        cupSeal,
-      )
-    : null;
 
 const INVENTORY_TRANSACTION_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   unitCost: 'last',
@@ -279,6 +253,7 @@ export class InventoryTransactionsService {
         .select({ total: count() })
         .from(inventoryTransaction)
         .leftJoin(order, eq(order.id, inventoryTransaction.orderId))
+        .leftJoin(user, eq(user.id, inventoryTransaction.createdBy))
         .where(where),
     ]);
 
@@ -397,6 +372,9 @@ export class InventoryTransactionsService {
             : []),
           ilike(inventoryTransaction.note, `%${escapeLike(value)}%`),
           ilike(order.orderNumber, `%${escapeLike(value)}%`),
+          ilike(order.confirmationNumber, `%${escapeLike(value)}%`),
+          ilike(user.name, `%${escapeLike(value)}%`),
+          ilike(user.email, `%${escapeLike(value)}%`),
           ilike(
             localTimeText(inventoryTransaction.createdAt),
             `%${escapeLike(value)}%`,
@@ -409,12 +387,16 @@ export class InventoryTransactionsService {
       .select({
         inventoryTransaction,
         balance: ledger.balance,
+        confirmationNumber: order.confirmationNumber,
+        createdByEmail: user.email,
+        createdByName: user.name,
         orderNumber: order.orderNumber,
         reason,
       })
       .from(inventoryTransaction)
       .innerJoin(ledger, eq(ledger.id, inventoryTransaction.id))
       .leftJoin(order, eq(order.id, inventoryTransaction.orderId))
+      .leftJoin(user, eq(user.id, inventoryTransaction.createdBy))
       .where(where)
       .orderBy(...orderBy);
 
@@ -426,17 +408,26 @@ export class InventoryTransactionsService {
     ({
       inventoryTransaction: { unitCost, ...row },
       balance,
+      confirmationNumber,
+      createdByEmail,
+      createdByName,
       orderNumber,
       reason,
     }: {
       inventoryTransaction: InventoryTransaction;
       balance: string;
+      confirmationNumber: string | null;
+      createdByEmail?: string | null;
+      createdByName?: string | null;
       orderNumber: string | null;
       reason: InventoryTransactionReason;
     }): InventoryTransactionResponseDto => ({
       ...row,
       ...(canReadPurchasing && { unitCost }),
       balance,
+      confirmationNumber,
+      createdByEmail,
+      createdByName,
       orderNumber,
       reason,
     });
@@ -464,7 +455,10 @@ export class InventoryTransactionsService {
     dto: CreateInventoryTransactionDto,
     tx: Tx,
     createdBy?: string,
-    { openingStock = false }: { openingStock?: boolean } = {},
+    {
+      openingStock = false,
+      replaceLots = false,
+    }: { openingStock?: boolean; replaceLots?: boolean } = {},
   ): Promise<{
     created: InventoryTransactionResponseDto;
     lowStock: LowStockReachedEvent['ingredients'];
@@ -507,13 +501,20 @@ export class InventoryTransactionsService {
       .set({ inventoryLevel: String(inventoryLevel) })
       .where(eq(ingredient.id, ingredientId))
       .returning({ balance: ingredient.inventoryLevel });
-    const lotCost = await this.syncLots(tx, created, balance);
+    const lotCost = await this.syncLots(
+      tx,
+      created,
+      replaceLots ? '0' : balance,
+    );
+    if (replaceLots)
+      await this.syncLots(tx, { ...created, unitCost: unitPrice }, balance);
 
     return {
       created: {
         ...created,
         ...lotCost,
         balance,
+        confirmationNumber: null,
         orderNumber: null,
         reason: 'count',
       },
@@ -546,8 +547,8 @@ export class InventoryTransactionsService {
     { expiresOn, note, quantity }: CreateIngredientBatchDto,
     canReadPurchasing = true,
     createdBy?: string,
-  ): Promise<InventoryTransactionResponseDto> {
-    const { batch, balance, lowStock } = await this.db.transaction(
+  ): Promise<InventoryTransactionWithShortfallsResponseDto> {
+    const { batch, balance, lowStock, shortfalls } = await this.db.transaction(
       async (tx) => {
         const [target] = await tx
           .select({
@@ -607,6 +608,7 @@ export class InventoryTransactionsService {
             id: ingredient.id,
             inventoryLevel: ingredient.inventoryLevel,
             name: ingredient.name,
+            unitCode: ingredient.unitCode,
           })
           .from(ingredient)
           .where(inArray(ingredient.id, [...ids]))
@@ -617,21 +619,19 @@ export class InventoryTransactionsService {
 
         const shortfalls = used.flatMap(({ ingredientId, quantity }) => {
           const material = locked.find(({ id }) => id === ingredientId);
-          const shortfall = quantity - Number(material?.inventoryLevel);
-          return material && shortfall > QUANTITY_TOLERANCE
+          if (!material) return [];
+          const shortfall = shortfallOf(quantity, material.inventoryLevel);
+          return shortfall > QUANTITY_TOLERANCE
             ? [
                 {
                   id: material.id,
                   name: material.name,
+                  unitCode: material.unitCode,
                   shortfall: shortfall.toFixed(3),
                 },
               ]
             : [];
         });
-        if (shortfalls.length)
-          throw badRequestError('insufficientStock', {
-            ingredients: shortfalls,
-          });
 
         const batchOptions = {
           createdBy,
@@ -690,6 +690,7 @@ export class InventoryTransactionsService {
           batch: producedRecord.created[0],
           balance,
           lowStock: [...consumed.lowStock, ...producedRecord.lowStock],
+          shortfalls,
         };
       },
     );
@@ -702,8 +703,10 @@ export class InventoryTransactionsService {
       ...rest,
       ...(canReadPurchasing && { unitCost }),
       balance,
+      confirmationNumber: null,
       orderNumber: null,
       reason: 'batch',
+      shortfalls,
     };
   }
 
@@ -712,8 +715,8 @@ export class InventoryTransactionsService {
     { note, quantity, wasteReason }: CreateIngredientWasteDto,
     canReadPurchasing = true,
     createdBy?: string,
-  ): Promise<InventoryTransactionResponseDto> {
-    const { wasted, balance, lowStock, organizationId } =
+  ): Promise<InventoryTransactionWithShortfallsResponseDto> {
+    const { wasted, balance, lowStock, organizationId, shortfalls } =
       await this.db.transaction(async (tx) => {
         const [found] = await tx
           .select({
@@ -721,6 +724,7 @@ export class InventoryTransactionsService {
             inventoryLevel: ingredient.inventoryLevel,
             name: ingredient.name,
             organizationId: ingredient.organizationId,
+            unitCode: ingredient.unitCode,
             unitPrice: unitPriceSql,
             unlimitedStock: ingredient.unlimitedStock,
           })
@@ -730,17 +734,7 @@ export class InventoryTransactionsService {
         if (!found) throw notFoundError('ingredientNotFound');
         if (found.unlimitedStock) throw badRequestError('unlimitedStockWaste');
 
-        const shortfall = Number(quantity) - Number(found.inventoryLevel);
-        if (shortfall > QUANTITY_TOLERANCE)
-          throw badRequestError('wasteExceedsStock', {
-            ingredients: [
-              {
-                id: found.id,
-                name: found.name,
-                shortfall: shortfall.toFixed(3),
-              },
-            ],
-          });
+        const shortfall = shortfallOf(Number(quantity), found.inventoryLevel);
 
         const {
           created: [wasted],
@@ -772,6 +766,17 @@ export class InventoryTransactionsService {
           balance,
           lowStock,
           organizationId: found.organizationId,
+          shortfalls:
+            shortfall > QUANTITY_TOLERANCE
+              ? [
+                  {
+                    id: found.id,
+                    name: found.name,
+                    unitCode: found.unitCode,
+                    shortfall: shortfall.toFixed(3),
+                  },
+                ]
+              : [],
         };
       });
 
@@ -783,8 +788,10 @@ export class InventoryTransactionsService {
       ...rest,
       ...(canReadPurchasing && { unitCost }),
       balance,
+      confirmationNumber: null,
       orderNumber: null,
       reason: 'waste',
+      shortfalls,
     };
   }
 
@@ -1011,8 +1018,8 @@ export class InventoryTransactionsService {
     }: CreateProductWasteDto,
     canReadPurchasing = true,
     createdBy?: string,
-  ): Promise<InventoryTransactionResponseDto[]> {
-    const { wasted, balances, lowStock } = await this.db.transaction(
+  ): Promise<InventoryTransactionWithShortfallsResponseDto[]> {
+    const { wasted, balances, lowStock, locked } = await this.db.transaction(
       async (tx) => {
         const [item] = await tx
           .select({ id: menuItem.id })
@@ -1026,28 +1033,41 @@ export class InventoryTransactionsService {
           );
         if (!item) throw menuNotFoundError('menuItemNotFound');
 
-        if (modifierIds.length) {
-          const modifiers = await tx
-            .select({ id: modifier.id })
-            .from(modifier)
+        // 選項 id 是目錄 id（與點餐菜單相同），食譜掛在本店覆寫列上；
+        // 沒有覆寫列的目錄選項沒有食譜，不展開
+        const storeModifierIdOf = await loadStoreModifierIds(
+          tx,
+          organizationId,
+          modifierIds,
+        );
+        const unlisted = modifierIds.filter((id) => !storeModifierIdOf.has(id));
+        if (unlisted.length) {
+          const found = await tx
+            .select({ id: catalogModifier.id })
+            .from(catalogModifier)
             .innerJoin(
-              modifierGroup,
-              eq(modifierGroup.id, modifier.modifierGroupId),
+              catalogModifierGroup,
+              eq(
+                catalogModifierGroup.id,
+                catalogModifier.catalogModifierGroupId,
+              ),
             )
-            .innerJoin(menu, eq(menu.id, modifierGroup.menuId))
             .where(
               and(
-                inArray(modifier.id, modifierIds),
-                eq(menu.organizationId, organizationId),
+                inArray(catalogModifier.id, unlisted),
+                ownedByStore(
+                  catalogModifierGroup.ownerOrganizationId,
+                  organizationId,
+                ),
               ),
             );
-          if (modifiers.length !== modifierIds.length)
+          if (found.length !== unlisted.length)
             throw menuNotFoundError('modifierNotFound');
         }
 
         const { quantities } = await this.ingredientUsage(
           new Map([[menuItemId, servings]]),
-          new Map(modifierIds.map((id) => [id, servings])),
+          new Map([...storeModifierIdOf.values()].map((id) => [id, servings])),
           tx,
         );
         if (!quantities.size) throw badRequestError('wasteRecipeMissing');
@@ -1057,6 +1077,7 @@ export class InventoryTransactionsService {
             id: ingredient.id,
             inventoryLevel: ingredient.inventoryLevel,
             name: ingredient.name,
+            unitCode: ingredient.unitCode,
             unitPrice: unitPriceSql,
           })
           .from(ingredient)
@@ -1065,24 +1086,6 @@ export class InventoryTransactionsService {
           .for('update');
         if (locked.length !== quantities.size)
           throw notFoundError('ingredientNotFound');
-
-        const shortfalls = [...quantities].flatMap(([ingredientId, used]) => {
-          const material = locked.find(({ id }) => id === ingredientId);
-          const shortfall = used - Number(material?.inventoryLevel);
-          return material && shortfall > QUANTITY_TOLERANCE
-            ? [
-                {
-                  id: material.id,
-                  name: material.name,
-                  shortfall: shortfall.toFixed(3),
-                },
-              ]
-            : [];
-        });
-        if (shortfalls.length)
-          throw badRequestError('wasteExceedsStock', {
-            ingredients: shortfalls,
-          });
 
         const { created, lowStock } = await this.record(
           [...quantities].map(([ingredientId, used]) => ({
@@ -1110,19 +1113,39 @@ export class InventoryTransactionsService {
           .from(ingredient)
           .where(inArray(ingredient.id, [...quantities.keys()]));
 
-        return { wasted: created, balances, lowStock };
+        return { wasted: created, balances, lowStock, locked };
       },
     );
 
     this.notifyLowStock(organizationId, lowStock);
 
-    return wasted.map(({ unitCost, ...rest }) => ({
-      ...rest,
-      ...(canReadPurchasing && { unitCost }),
-      balance: balances.find(({ id }) => id === rest.ingredientId)!.balance,
-      orderNumber: null,
-      reason: 'waste',
-    }));
+    return wasted.map(({ unitCost, ...rest }) => {
+      const material = locked.find(({ id }) => id === rest.ingredientId)!;
+      const shortfall = shortfallOf(
+        -Number(rest.quantity),
+        material.inventoryLevel,
+      );
+
+      return {
+        ...rest,
+        ...(canReadPurchasing && { unitCost }),
+        balance: balances.find(({ id }) => id === rest.ingredientId)!.balance,
+        confirmationNumber: null,
+        orderNumber: null,
+        reason: 'waste',
+        shortfalls:
+          shortfall > QUANTITY_TOLERANCE
+            ? [
+                {
+                  id: material.id,
+                  name: material.name,
+                  unitCode: material.unitCode,
+                  shortfall: shortfall.toFixed(3),
+                },
+              ]
+            : [],
+      };
+    });
   }
 
   async receive(
@@ -1807,6 +1830,7 @@ export class InventoryTransactionsService {
         ({ ingredientName, unitCode, subtotal, ...row }) => ({
           ...this.toLedgerRow(canReadPurchasing)({
             ...row,
+            confirmationNumber: null,
             orderNumber: null,
             reason: 'receive',
           }),
@@ -1845,7 +1869,19 @@ export class InventoryTransactionsService {
       .where(eq(orderItem.orderId, orderId));
 
     const servingsByMenuItemId = new Map<string, number>();
-    const servingsByModifierId = modifierServings(items);
+    // 快照的選項 id 是目錄 id；庫存與食譜掛在本店覆寫列上，先換成覆寫列 id
+    const servingsByCatalogModifierId = modifierServings(items);
+    const storeModifierIdOf = await loadStoreModifierIds(
+      tx,
+      placed.sellerId,
+      servingsByCatalogModifierId.keys(),
+    );
+    const servingsByModifierId = new Map(
+      [...storeModifierIdOf].map(([catalogModifierId, modifierId]) => [
+        modifierId,
+        servingsByCatalogModifierId.get(catalogModifierId) ?? 0,
+      ]),
+    );
     const servingsByPackagingKey = new Map<string, number>();
     for (const {
       addOns,
@@ -1867,11 +1903,7 @@ export class InventoryTransactionsService {
         { cupSeal, menuItemId, modifiers, servingTemperatureLevel },
         ...(addOns ?? []),
       ]) {
-        const key = takeawayPackagingKey(
-          cup.servingTemperatureLevel,
-          cup.modifiers,
-          cup.cupSeal,
-        );
+        const key = takeawayPackagingKey(cup);
         if (!key) continue;
         servingsByPackagingKey.set(
           key,
@@ -1892,9 +1924,12 @@ export class InventoryTransactionsService {
       (await this.holdStock(
         orderId,
         new Map(
-          [...servingsByModifierId].map(([modifierId, servings]) => [
+          [...storeModifierIdOf].map(([catalogModifierId, modifierId]) => [
             modifierId,
-            { servings, source: { modifierId } },
+            {
+              servings: servingsByCatalogModifierId.get(catalogModifierId) ?? 0,
+              source: { modifierId: catalogModifierId },
+            },
           ]),
         ),
         enforceStock,
@@ -1913,9 +1948,7 @@ export class InventoryTransactionsService {
         })
         .from(takeawayPackaging)
         .where(eq(takeawayPackaging.organizationId, placed.sellerId))) {
-        const servings = servingsByPackagingKey.get(
-          packagingKey(row.servingTemperature, row.cupSize, row.cupSeal),
-        );
+        const servings = servingsByPackagingKey.get(packagingKey(row));
         if (!servings) continue;
         servingsByPackagingRecipeId.set(
           row.recipeId,

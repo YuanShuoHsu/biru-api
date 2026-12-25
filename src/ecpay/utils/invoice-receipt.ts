@@ -2,16 +2,24 @@ import QRCode from 'qrcode';
 
 import type { GetIssueInvoiceEcpayDecryptedResponseDto } from '../dto/get-issue-invoice-ecpay.dto.js';
 
-import { escapeXml } from '../../printers/server-direct-print.js';
+import {
+  createBitmap,
+  DOTS_PER_MM,
+  drawQrModules,
+  fillRect,
+  IMAGE_DOTS,
+  toImageElement,
+} from '../../printers/receipt-image.js';
+import {
+  columns,
+  formatAmount,
+  line,
+  LINE_DOTS,
+  RULE,
+  textDots,
+} from '../../printers/receipt-text.js';
 
-// 證明聯寬 5.7 公分（±3%）；TM-m30III 換 58mm 紙寬後可印 420 dots（203 dpi）
-const LINE_DOTS = 420;
-// 點陣圖寬度要是 8 的倍數
-const IMAGE_DOTS = 416;
-const DOTS_PER_CM = 80;
-
-const HALF_WIDTH_DOTS = 12;
-const FULL_WIDTH_DOTS = 24;
+const DOTS_PER_CM = DOTS_PER_MM * 10;
 
 // 財政部規格：條碼高 0.5 公分以上、QR 編碼區 1.5 公分以上且四周留白 0.2 公分以上
 const BARCODE_HEIGHT_DOTS = Math.ceil(0.6 * DOTS_PER_CM);
@@ -72,40 +80,6 @@ const TAX_TYPE_MARKS: Record<string, string> = {
   '3': 'TF',
 };
 
-type Bitmap = { height: number; pixels: boolean[][]; width: number };
-
-const createBitmap = (width: number, height: number): Bitmap => ({
-  height,
-  pixels: Array.from({ length: height }, () =>
-    Array<boolean>(width).fill(false),
-  ),
-  width,
-});
-
-const fillRect = (
-  bitmap: Bitmap,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-) => {
-  for (let row = y; row < y + height; row++)
-    for (let col = x; col < x + width; col++) bitmap.pixels[row][col] = true;
-};
-
-const toImageElement = ({ height, pixels, width }: Bitmap): string => {
-  const bytesPerRow = width / 8;
-  const raster = Buffer.alloc(bytesPerRow * height);
-
-  pixels.forEach((row, y) =>
-    row.forEach((black, x) => {
-      if (black) raster[y * bytesPerRow + (x >> 3)] |= 0x80 >> (x & 7);
-    }),
-  );
-
-  return `<image width="${width}" height="${height}">${raster.toString('base64')}</image>`;
-};
-
 const code39Image = (value: string): string => {
   const bars = `*${value}*`.split('').flatMap((char, index) => {
     const pattern = CODE39_PATTERNS[char];
@@ -152,34 +126,12 @@ const qrPairImage = (left: string, right: string): string => {
   const bitmap = createBitmap(IMAGE_DOTS, qrDots);
   const startX = Math.floor((IMAGE_DOTS - totalWidth) / 2);
 
-  [leftQr, rightQr].forEach((modules, index) => {
-    const offsetX = startX + index * (qrDots + gap);
-
-    for (let row = 0; row < modules.size; row++)
-      for (let col = 0; col < modules.size; col++)
-        if (modules.get(row, col))
-          fillRect(bitmap, offsetX + col * scale, row * scale, scale, scale);
-  });
+  [leftQr, rightQr].forEach((modules, index) =>
+    drawQrModules(bitmap, modules, startX + index * (qrDots + gap), 0, scale),
+  );
 
   return toImageElement(bitmap);
 };
-
-const textDots = (value: string): number =>
-  Array.from(value).reduce(
-    (sum, char) =>
-      sum +
-      ((char.codePointAt(0) ?? 0) < 0x80 ? HALF_WIDTH_DOTS : FULL_WIDTH_DOTS),
-    0,
-  );
-
-const line = (value: string) => `<text>${escapeXml(value)}&#10;</text>`;
-
-const columns = (left: string, right: string) =>
-  right
-    ? `<text>${escapeXml(left)}</text><text x="${LINE_DOTS - textDots(right)}"/><text>${escapeXml(right)}&#10;</text>`
-    : line(left);
-
-const formatAmount = (value: number) => value.toLocaleString('en-US');
 
 const toPeriodText = (createDate: string): string => {
   const [year, month] = createDate.split(/[-/ ]/).map(Number);
@@ -265,7 +217,7 @@ export const buildInvoiceReceipt = ({
         `${formatAmount(item.ItemAmount)} ${TAX_TYPE_MARKS[item.ItemTaxType] ?? 'TX'}`,
       ),
     ]),
-    line('-'.repeat(LINE_DOTS / HALF_WIDTH_DOTS)),
+    line(RULE),
     line(`合計 ${items.length} 項`),
     ...(buyer
       ? [

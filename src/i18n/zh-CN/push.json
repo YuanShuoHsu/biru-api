@@ -3,6 +3,17 @@
     "title": "{organizationName}：餐点好了",
     "body": "{orderNumber} 号餐点好了，请到取餐处取餐。"
   },
+  "order_cancelled": {
+    "title": "{organizationName}：订单已取消",
+    "body": "{orderNumber} 号订单已由店家取消，请不用前往取餐。如需餐点，请重新下单。",
+    "body_prepaid": "{orderNumber} 号预购券订单已由店家取消，不会发行预购券。如仍需要，请重新购买。"
+  },
+  "order_refunded": {
+    "title": "{organizationName}：订单退款通知",
+    "body_full": "{orderNumber} 号订单已全部退款，这次退 {amount}（{paymentMethod}）。如果还没取餐，请不用前往。",
+    "body_partial": "{orderNumber} 号订单部分退款 {amount}（{paymentMethod}），其他商品不受影响。",
+    "body_prepaid": "{orderNumber} 号预购券订单已退券，这次退 {amount}。如果还有没用的赠送券，也同时失效。"
+  },
   "waitlist_called": {
     "title": "{organizationName}：轮到您了",
     "body": "现在叫号 {ticketNumber}，请至柜台报到。"
@@ -23,9 +34,41 @@
     "title": "{organizationName}：发票机离线",
     "body": "发票机没有响应，请检查电源与网络。"
   },
+  "staff_invoice_failed": {
+    "title": "{organizationName}：发票没有开出来",
+    "body": "订单 {orderNumber} 的发票送出后没有收到绿界的结果，系统每 10 分钟会向绿界查证。目前共有 {unissued} 张未开立。",
+    "body_merchant_missing": "订单 {orderNumber} 的发票没有开出来，因为这家门店还没有设置发票特店。目前共 {unissued} 张未开立，请到后台「绿界特店」页设置。",
+    "body_rejected": "订单 {orderNumber} 的发票被绿界拒绝：{rejection}。系统每 10 分钟会再试一次，目前共有 {unissued} 张未开立。"
+  },
+  "staff_invoice_numbers": {
+    "exhausted": {
+      "title": "{organizationName}：发票字轨没有可用的号码",
+      "body": "{period} 没有可用的发票号码，发票会开不出来。请到财政部平台增加取号。"
+    },
+    "low": {
+      "title": "{organizationName}：发票号码快用完了",
+      "body": "{period} 的发票号码只剩 {remaining} 张，用完会开不出发票。请到财政部平台增加取号。"
+    },
+    "nextTermMissing": {
+      "title": "{organizationName}：下一期的发票字轨还没准备好",
+      "body": "{period} 还没有启用的发票字轨，换期后会开不出发票。请到财政部平台确认取号。"
+    },
+    "syncFailed": {
+      "title": "{organizationName}：发票字轨同步失败",
+      "body": "连续同步失败，无法确认 {period} 的发票号码是否够用。系统每小时会再试一次。"
+    }
+  },
+  "staff_checklist_incomplete": {
+    "title": "{organizationName}：检查表还没填完",
+    "body": "{checklists}检查表还没填完，请尽快补填。"
+  },
   "staff_order_problem": {
     "title": "{organizationName}：付款异常",
     "body": "{orderNumber} 号订单付款异常，请查看。"
+  },
+  "staff_ingredient_oversold": {
+    "title": "{organizationName}：食材库存变负数",
+    "body": "{ingredients}账上已为负数，可能漏登进货或份量有误，请补登进货或盘点。"
   },
   "attendance_submitted": {
     "title": "{organizationName}：{requestName}申请待审核",
@@ -34,5 +77,62 @@
   "attendance_reviewed": {
     "title": "{organizationName}：您的{requestName}申请{result}",
     "body": "{reviewerName} 已审核您的{requestName}申请（{period}）。"
+  },
+  "overtime_revocation_requested": {
+    "title": "{organizationName}：{reviewerName} 提议撤销您的加班",
+    "body": "期间 {period}。您同意后才会撤销，没有回复就照原本的加班进行。"
+  },
+  "overtime_revocation_approved": {
+    "title": "{organizationName}：{employeeName} 同意撤销加班",
+    "body": "期间 {period}，这笔加班已经取消。"
+  },
+  "overtime_revocation_rejected": {
+    "title": "{organizationName}：{employeeName} 不同意撤销加班",
+    "body": "期间 {period}，请照原本的加班安排。"
+  },
+  "attendance_shifts_published": {
+    "title": "{organizationName}：新的班表已发布",
+    "body": "{period}，共 {shiftCount} 个班。"
+  },
+  "shift_swap_requested": {
+    "title": "{organizationName}：{employeeName} 想和您换班",
+    "body": "用 {offeredPeriod} 的班换您 {period} 的班。您同意后再由主管审核。"
+  },
+  "shift_release_approved": {
+    "title": "{organizationName}：您让出的班已开放认领",
+    "body": "期间 {period}。有人接手前，这个班仍由您负责。"
+  },
+  "shift_release_filled": {
+    "title": "{organizationName}：您让出的班已由 {employeeName} 接手",
+    "body": "期间 {period}，这个班不再由您负责。"
+  },
+  "open_shifts_available": {
+    "title": "{organizationName}：有空班可以认领",
+    "body": "{period}，共 {shiftCount} 个班。"
+  },
+  "staff_unmatched_payment": {
+    "title": "{organizationName}：有一笔款项要退回",
+    "body_manual": "订单 {orderNumber} 收到不能认列的 {amount}（{paymentMethod}），请到该平台退款后在后台按已退款。",
+    "body_failed": "订单 {orderNumber} 收到不能认列的 {amount}，自动退刷被绿界拒绝，请到绿界后台退刷后在后台按已退款。"
+  },
+  "staff_reservation_table_in_use": {
+    "title": "{organizationName}：订位桌还有其他客人",
+    "body": "{time} 有订位的 {tableNumbers} 号桌还有其他客人，请协助换位。没有空位时个人客人不用离开，订位客人排第一顺位。"
+  },
+  "staff_reservation_slip_voided": {
+    "title": "{organizationName}：请收掉预约席牌",
+    "body": "{tableNumbers} 号桌 {time} 的订位有变动，请收掉桌上的预约席牌。需要新的小单时，发票机会自动打印。"
+  },
+  "staff_customer_milestone_reached": {
+    "title": "{organizationName}：第 {serial} 位顾客",
+    "body": "{orderNumber} 号订单的客人是{scopes}的第 {serial} 位顾客，可以当场颁奖。"
+  },
+  "staff_customer_milestone_approaching": {
+    "title": "{organizationName}：快到第 {serial} 位顾客了",
+    "body": "{scopes}再 {remaining} 位新顾客就是第 {serial} 位，请准备颁奖。"
+  },
+  "customer_reward": {
+    "title": "恭喜，您获得奖励！",
+    "body": "{rewards}"
   }
 }

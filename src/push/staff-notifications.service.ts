@@ -1,22 +1,13 @@
+import { randomUUID } from 'node:crypto';
+
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
-import {
-  and,
-  desc,
-  eq,
-  gt,
-  gte,
-  inArray,
-  isNull,
-  lte,
-  or,
-  sql,
-} from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 
-import { isAuthorized } from '../auth/permissions.js';
-import { PICKUP_MINUTES_STEP } from '../common/constants/pickup.js';
-import { DAY_MS } from '../common/constants/timezone.js';
+import { isAuthorized, type PermissionRequest } from '../auth/permissions.js';
+import { BRAND_SCOPE_NAME } from '../common/constants/brand-scope.js';
+import { DAY_MS, platformClock } from '../common/constants/timezone.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import { findSpecialHoursByOrganization } from '../common/utils/organizations.js';
 import { notBanned } from '../common/utils/users.js';
@@ -26,8 +17,7 @@ import {
   attendanceEvent,
   attendanceShift,
 } from '../db/schema/attendance.js';
-import { offer } from '../db/schema/menus.js';
-import { order, orderItem } from '../db/schema/orders.js';
+import { order } from '../db/schema/orders.js';
 import {
   member,
   type MemberRole,
@@ -36,12 +26,28 @@ import {
 import { printer } from '../db/schema/printers.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import {
+  CUSTOMER_MILESTONE_EVENT,
+  type CustomerMilestoneEvent,
+  type CustomerMilestoneNotice,
+} from '../events/customer-milestone.event.js';
 import { EventsGateway } from '../events/events.gateway.js';
+import {
+  LOW_STOCK_REACHED_EVENT,
+  type LowStockReachedEvent,
+} from '../events/low-stock-reached.event.js';
 import {
   ORDER_STATUS_UPDATED_EVENT,
   type OrderStatusUpdatedEvent,
 } from '../events/order-status-updated.event.js';
+import {
+  RESERVATION_SLIP_VOIDED_EVENT,
+  type ReservationSlipVoidedEvent,
+} from '../events/reservation-slip-voided.event.js';
+import { localize } from '../menus/menus-public.service.js';
 import { PrintersService } from '../printers/printers.service.js';
+import { AdminReservationsService } from '../reservations/admin-reservations.service.js';
+import { TABLE_IN_USE_NOTICE_MINUTES } from '../reservations/reservation-rules.js';
 
 import {
   NotificationsService,
@@ -56,7 +62,7 @@ const ON_SHIFT_GRACE_MS = 30 * 60_000;
 const PRINTER_OPENING_GRACE_MS = 15 * 60_000;
 const MANAGER_ROLES: MemberRole[] = ['owner', 'admin'];
 
-type Audience = 'onShift' | 'managers';
+type Audience = 'onShift' | 'managers' | 'onShiftAndManagers';
 
 const organizationQuery = (slug: string, extra: Record<string, string> = {}) =>
   new URLSearchParams({ organization: slug, ...extra }).toString();
@@ -70,29 +76,19 @@ export class StaffNotificationsService {
     private readonly eventsGateway: EventsGateway,
     private readonly notifications: NotificationsService,
     private readonly printersService: PrintersService,
+    private readonly adminReservationsService: AdminReservationsService,
   ) {}
 
   async notifyUnattendedOrders(now = new Date()): Promise<number> {
     const due = await this.db
       .select({ id: order.id, organizationId: order.sellerId })
       .from(order)
-      .innerJoin(organization, eq(organization.id, order.sellerId))
       .where(
         and(
           eq(order.orderStatus, 'OrderProcessing'),
           isNull(order.unattendedNotifiedAt),
-          or(
-            isNull(order.pickupTime),
-            lte(
-              order.pickupTime,
-              sql`${order.paymentDate} + make_interval(mins => greatest(${organization.pickupLeadMinutes}, ${this.itemLeadMinutes()}) + ${PICKUP_MINUTES_STEP})`,
-            ),
-          ),
-          gte(
-            order.paymentDate,
-            new Date(now.getTime() - UNATTENDED_LOOKBACK_MS),
-          ),
-          lte(order.paymentDate, new Date(now.getTime() - UNATTENDED_AFTER_MS)),
+          gte(order.firedAt, new Date(now.getTime() - UNATTENDED_LOOKBACK_MS)),
+          lte(order.firedAt, new Date(now.getTime() - UNATTENDED_AFTER_MS)),
         ),
       );
     const unwatched = due.filter(
@@ -145,7 +141,7 @@ export class StaffNotificationsService {
       .where(gt(printer.lastSeenAt, printer.offlineNotifiedAt));
 
     const offline = (await this.printersService.listOffline('invoice')).filter(
-      ({ offlineNotifiedAt }) => !offlineNotifiedAt,
+      ({ lastSeenAt, offlineNotifiedAt }) => lastSeenAt && !offlineNotifiedAt,
     );
     if (!offline.length) return 0;
 
@@ -187,6 +183,69 @@ export class StaffNotificationsService {
     return claimed.length;
   }
 
+  async notifyReservedTablesInUse(): Promise<number> {
+    const inUse = await this.adminReservationsService.claimTablesInUse();
+    const organizations = await this.organizationsById(
+      inUse.map(({ organizationId }) => organizationId),
+    );
+
+    for (const { id, organizationId, startAt, tableNumbers } of inUse) {
+      const { name, slug } = organizations.get(organizationId)!;
+      await this.push(
+        organizationId,
+        'onShift',
+        {
+          title: 'push.staff_reservation_table_in_use.title',
+          body: 'push.staff_reservation_table_in_use.body',
+          args: {
+            organizationName: name,
+            tableNumbers: tableNumbers.join('＋'),
+            time: platformClock(startAt),
+          },
+          path: `/reservations?${organizationQuery(slug)}`,
+          tag: `reservation-table-in-use:${id}`,
+          ttlSeconds: TABLE_IN_USE_NOTICE_MINUTES * 60,
+        },
+        { reservation: ['read'] },
+      ).catch((error: unknown) => this.logger.error(error));
+    }
+
+    return inUse.length;
+  }
+
+  @OnEvent(RESERVATION_SLIP_VOIDED_EVENT, { async: true })
+  async onReservationSlipVoided({
+    organizationId,
+    reservationId,
+    startAt,
+    tableNumbers,
+  }: ReservationSlipVoidedEvent): Promise<void> {
+    try {
+      const { name, slug } = (
+        await this.organizationsById([organizationId])
+      ).get(organizationId)!;
+      await this.push(
+        organizationId,
+        'onShift',
+        {
+          title: 'push.staff_reservation_slip_voided.title',
+          body: 'push.staff_reservation_slip_voided.body',
+          args: {
+            organizationName: name,
+            tableNumbers: tableNumbers.join('＋'),
+            time: platformClock(startAt),
+          },
+          path: `/reservations?${organizationQuery(slug)}`,
+          tag: `reservation-slip-voided:${reservationId}`,
+          ttlSeconds: STAFF_PUSH_TTL_SECONDS,
+        },
+        { reservation: ['read'] },
+      );
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
   @OnEvent(ORDER_STATUS_UPDATED_EVENT, { async: true })
   async onStatusUpdated({
     orderId,
@@ -197,7 +256,10 @@ export class StaffNotificationsService {
 
     try {
       const [found] = await this.db
-        .select({ orderNumber: order.orderNumber })
+        .select({
+          confirmationNumber: order.confirmationNumber,
+          orderNumber: order.orderNumber,
+        })
         .from(order)
         .where(eq(order.id, orderId));
       const seller = (await this.organizationsById([organizationId])).get(
@@ -212,7 +274,7 @@ export class StaffNotificationsService {
           orderNumber: found.orderNumber,
           organizationName: seller.name,
         },
-        path: `/orders/list?${organizationQuery(seller.slug, { quickFilterValue: found.orderNumber })}`,
+        path: `/orders/list?${organizationQuery(seller.slug, { quickFilterValue: found.confirmationNumber ?? found.orderNumber })}`,
         tag: `order-problem:${orderId}`,
         ttlSeconds: STAFF_PUSH_TTL_SECONDS,
       });
@@ -221,9 +283,134 @@ export class StaffNotificationsService {
     }
   }
 
-  private async recipients(
+  @OnEvent(LOW_STOCK_REACHED_EVENT, { async: true })
+  async onLowStockReached({
+    ingredients,
+    organizationId,
+  }: LowStockReachedEvent) {
+    const oversold = ingredients.filter((ingredient) => ingredient.oversold);
+    if (!oversold.length) return;
+
+    try {
+      const store = (await this.organizationsById([organizationId])).get(
+        organizationId,
+      );
+      if (!store) return;
+
+      await this.push(
+        organizationId,
+        'onShift',
+        {
+          title: 'push.staff_ingredient_oversold.title',
+          body: 'push.staff_ingredient_oversold.body',
+          args: { organizationName: store.name },
+          localizedArgs: (lang) => ({
+            ingredients: new Intl.ListFormat(lang, {
+              type: 'conjunction',
+            }).format(oversold.map(({ name }) => localize(name, lang) ?? '')),
+          }),
+          path: `/inventory/ingredients?${organizationQuery(store.slug)}`,
+          tag: `ingredient-oversold:${randomUUID()}`,
+          ttlSeconds: STAFF_PUSH_TTL_SECONDS,
+        },
+        { inventory: ['read'] },
+      );
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
+  // 同一張訂單可能同時是全品牌與門市的里程碑，合成一則
+  @OnEvent(CUSTOMER_MILESTONE_EVENT, { async: true })
+  async onCustomerMilestone(event: CustomerMilestoneEvent) {
+    try {
+      const notices = event.notices.filter(
+        (notice) => notice.kind !== 'revoked',
+      );
+      const openStores = notices.some(
+        ({ kind, organizationId }) =>
+          kind === 'approaching' && organizationId === null,
+      )
+        ? (
+            await this.db
+              .select({ id: organization.id })
+              .from(organization)
+              .where(isNull(organization.closedAt))
+          ).map(({ id }) => id)
+        : [];
+      const pushes = new Map<
+        string,
+        {
+          brand: boolean;
+          notice: Exclude<CustomerMilestoneNotice, { kind: 'revoked' }>;
+          store: boolean;
+          storeId: string;
+        }
+      >();
+      for (const notice of notices) {
+        const storeIds =
+          notice.kind === 'reached'
+            ? [notice.sellerId]
+            : notice.organizationId === null
+              ? openStores
+              : [notice.organizationId];
+        for (const storeId of storeIds) {
+          const key = [
+            storeId,
+            notice.kind === 'reached' ? notice.orderId : '',
+            notice.serial,
+          ].join(':');
+          const merged = pushes.get(key);
+          pushes.set(key, {
+            brand: !!merged?.brand || notice.organizationId === null,
+            notice,
+            store: !!merged?.store || notice.organizationId !== null,
+            storeId,
+          });
+        }
+      }
+
+      const organizations = await this.organizationsById(
+        [...pushes.values()].map(({ storeId }) => storeId),
+      );
+      const orderNumbers = await this.orderNumbersById(
+        notices.flatMap((notice) =>
+          notice.kind === 'reached' ? notice.orderId : [],
+        ),
+      );
+      for (const { brand, notice, store, storeId } of pushes.values()) {
+        const { name, slug } = organizations.get(storeId)!;
+        const reached = notice.kind === 'reached';
+        await this.push(storeId, 'onShiftAndManagers', {
+          title: `push.staff_customer_milestone_${notice.kind}.title`,
+          body: `push.staff_customer_milestone_${notice.kind}.body`,
+          args: {
+            organizationName: name,
+            serial: notice.serial.toLocaleString('en'),
+            ...(reached
+              ? { orderNumber: orderNumbers.get(notice.orderId) ?? '' }
+              : { remaining: String(notice.remaining) }),
+          },
+          localizedArgs: (lang) => ({
+            scopes: new Intl.ListFormat(lang, { type: 'conjunction' }).format([
+              ...(brand ? [localize(BRAND_SCOPE_NAME, lang) ?? ''] : []),
+              ...(store ? [name] : []),
+            ]),
+          }),
+          path: `/orders/board?${organizationQuery(slug)}`,
+          tag: `customer-milestone-${notice.kind}:${reached ? notice.orderId : storeId}:${notice.serial}`,
+          ttlSeconds: STAFF_PUSH_TTL_SECONDS,
+        }).catch((error: unknown) => this.logger.error(error));
+      }
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
+  async recipients(
     organizationId: string,
     audience: Audience,
+    permission: PermissionRequest = { order: ['read'] },
     now = new Date(),
   ): Promise<string[]> {
     const members = await this.db
@@ -235,7 +422,7 @@ export class StaffNotificationsService {
       .filter(({ role }) => MANAGER_ROLES.includes(role))
       .map(({ userId }) => userId);
     const readers = members
-      .filter(({ role }) => isAuthorized(role, { order: ['read'] }))
+      .filter(({ role }) => isAuthorized(role, permission))
       .map(({ userId }) => userId);
     if (audience === 'managers' || !readers.length) return managers;
 
@@ -273,31 +460,41 @@ export class StaffNotificationsService {
       )
       .map(({ userId }) => userId);
 
-    return onShift.length ? onShift : managers;
-  }
+    if (audience === 'onShiftAndManagers')
+      return [...new Set([...managers, ...onShift])];
 
-  private itemLeadMinutes() {
-    return sql`coalesce((
-      select max(${offer.deliveryLeadTimeMinutes})
-      from ${orderItem}
-      join ${offer} on ${offer.menuItemId} = ${orderItem.menuItemId}
-        or ${offer.menuItemId} in (
-          select add_on->>'menuItemId'
-          from jsonb_array_elements(coalesce(${orderItem.addOns}, '[]'::jsonb)) as add_on
-        )
-      where ${orderItem.orderId} = ${order.id}
-    ), 0)`;
+    return onShift.length ? onShift : managers;
   }
 
   private async push(
     organizationId: string,
     audience: Audience,
     message: PushMessage,
+    permission: PermissionRequest = { order: ['read'] },
   ): Promise<void> {
-    await this.notifications.pushToAdminUsers(
-      await this.recipients(organizationId, audience),
-      message,
+    const userIds = await this.recipients(organizationId, audience, permission);
+    const pushed = await this.notifications.pushToAdminUsers(userIds, message);
+    if (pushed || audience !== 'onShift') return;
+
+    const managers = await this.recipients(
+      organizationId,
+      'managers',
+      permission,
     );
+    const others = managers.filter((userId) => !userIds.includes(userId));
+    if (others.length)
+      await this.notifications.pushToAdminUsers(others, message);
+  }
+
+  private async orderNumbersById(ids: string[]) {
+    const rows = ids.length
+      ? await this.db
+          .select({ id: order.id, orderNumber: order.orderNumber })
+          .from(order)
+          .where(inArray(order.id, ids))
+      : [];
+
+    return new Map(rows.map(({ id, orderNumber }) => [id, orderNumber]));
   }
 
   private async organizationsById(ids: string[]) {

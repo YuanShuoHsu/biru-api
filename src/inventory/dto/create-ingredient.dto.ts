@@ -1,8 +1,15 @@
+import { applyDecorators } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
+  IsEnum,
   IsIn,
+  IsISO31661Alpha2,
   IsInt,
   IsNotEmpty,
   IsNumberString,
@@ -14,12 +21,11 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 
-import {
-  IMAGE_DATA_URL_MAX_LENGTH,
-  IMAGE_INPUT_PATTERN,
-} from '../../common/constants/image.js';
+import { trim } from '../../common/utils/trim.js';
+
 import {
   BASE_UNIT_CODES,
   UNIT_FACTORS,
@@ -28,9 +34,14 @@ import {
 import {
   IsLocalizedText,
   IsCompleteLocalizedText,
+  MaxLocalizedTextLength,
 } from '../../common/decorators/is-localized-text.decorator.js';
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
-import type { LocalizedText } from '../../db/schema/enums.js';
+import {
+  allergenEnum,
+  type Allergen,
+  type LocalizedText,
+} from '../../db/schema/enums.js';
 import type { UnitCode } from '../../db/schema/inventory.js';
 
 export const PURCHASED_FIELDS = [
@@ -39,6 +50,46 @@ export const PURCHASED_FIELDS = [
   'eligibleQuantityUnitCode',
   'supplierId',
 ] as const;
+
+export const LABEL_FIELDS = [
+  'allergens',
+  'animalOrigins',
+  'containsEgg',
+  'containsFivePungent',
+  'containsMeat',
+  'containsMilk',
+  'geneticallyModified',
+  'labelsConfirmed',
+] as const;
+
+export const IsCountryCodes = () =>
+  applyDecorators(
+    IsOptional(),
+    IsArray(),
+    ArrayNotEmpty(),
+    ArrayUnique(),
+    Matches(/^[A-Z]{2}$/, { each: true }),
+    IsISO31661Alpha2({ each: true }),
+  );
+
+const countryCodes = (animal: string) =>
+  ApiPropertyOptional({
+    type: [String],
+    example: ['US'],
+    description: `含${animal}或其可食部位原料時的原產地，以屠宰地（國）為準；ISO 3166-1 alpha-2`,
+  });
+
+// https://www.fda.gov.tw/TC/newsContent.aspx?cid=3&id=26398
+// https://www.mohw.gov.tw/cp-2704-24112-1.html
+export class AnimalOriginsDto {
+  @countryCodes('豬肉')
+  @IsCountryCodes()
+  pork?: string[];
+
+  @countryCodes('牛肉')
+  @IsCountryCodes()
+  beef?: string[];
+}
 
 export class CreateIngredientDto {
   @ApiProperty({
@@ -57,8 +108,6 @@ export class CreateIngredientDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  @MaxLength(IMAGE_DATA_URL_MAX_LENGTH)
-  @Matches(IMAGE_INPUT_PATTERN)
   image?: string | null;
 
   @ApiPropertyOptional({ description: '向哪一家採購' })
@@ -137,6 +186,28 @@ export class CreateIngredientDto {
   @Max(3650)
   openedShelfLifeDays?: number | null;
 
+  @ApiPropertyOptional({
+    example: '55.000',
+    description:
+      '每個約重（g），食譜據此顯示約略個數，不影響庫存與成本；與 pieceUnitText 同時有值或同時為 null，且 unitCode 要是 GRM',
+  })
+  @IsOptional()
+  @Matches(/^(?!0+(\.0+)?$)\d{1,9}(\.\d{1,3})?$/)
+  @IsNumberString()
+  pieceWeight?: string | null;
+
+  @ApiPropertyOptional({
+    type: LocalizedTextDto,
+    nullable: true,
+    example: { 'zh-TW': '顆', en: 'eggs' },
+    description: '約略個數的單位',
+  })
+  @IsOptional()
+  @IsLocalizedText()
+  @IsCompleteLocalizedText()
+  @MaxLocalizedTextLength(20)
+  pieceUnitText?: LocalizedText | null;
+
   @ApiPropertyOptional({ description: '採購連結' })
   @IsOptional()
   @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
@@ -145,6 +216,8 @@ export class CreateIngredientDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @Transform(trim)
+  @MaxLength(500)
   note?: string | null;
 
   @ApiPropertyOptional({
@@ -178,7 +251,86 @@ export class CreateIngredientDto {
   })
   @IsOptional()
   @IsString()
+  @Transform(trim)
+  @MaxLength(500)
   transactionNote?: string | null;
+
+  @ApiPropertyOptional({
+    type: AnimalOriginsDto,
+    nullable: true,
+    description:
+      '豬肉、牛肉原料的原產地，依包裝標示填寫；不含豬牛肉時為 null。帶 recipeId 時不能設定，改由來源食譜推算',
+  })
+  @IsOptional()
+  @Type(() => AnimalOriginsDto)
+  @ValidateNested()
+  animalOrigins?: AnimalOriginsDto | null;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      '含基因改造原料，依包裝標示填寫。帶 recipeId 時不能設定，改由來源食譜推算',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  geneticallyModified?: boolean;
+
+  @ApiPropertyOptional({
+    enum: allergenEnum.enumValues,
+    enumName: 'Allergen',
+    isArray: true,
+    default: [],
+    description:
+      '含有的過敏原，依包裝標示填寫。帶 recipeId 時不能設定，改由來源食譜推算',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayUnique()
+  @IsEnum(allergenEnum.enumValues, { each: true })
+  allergens?: Allergen[];
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      '含肉類或海鮮（含魚露、動物膠等動物來源成分），判定是否為素食。帶 recipeId 時不能設定',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  containsMeat?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description: '含蛋，判定素食類別。帶 recipeId 時不能設定',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  containsEgg?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description: '含奶，判定素食類別。帶 recipeId 時不能設定',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  containsMilk?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      '含植物五辛（蔥、蒜、韭、蕎、興渠），判定素食類別。帶 recipeId 時不能設定',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  containsFivePungent?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      '已依包裝或供應商標示核對完標示欄位；都不含的原料（例如水、鹽）也要確認，用到它的品項才會標示素食類別。帶 recipeId 時不能設定',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  labelsConfirmed?: boolean;
 }
 
 export class UpdateIngredientDto extends PartialType(CreateIngredientDto, {

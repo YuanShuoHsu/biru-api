@@ -26,6 +26,11 @@ export type SyncInvoiceWordSettingOutcome =
   (typeof SYNC_INVOICE_WORD_SETTING_OUTCOMES)[number];
 
 export class SyncInvoiceWordSettingResultDto {
+  @ApiProperty({ description: '字軌所屬的綠界發票特店編號' })
+  @IsDefined()
+  @IsString()
+  merchantId: string;
+
   @ApiProperty({
     description: '期別，1 為 1-2 月、2 為 3-4 月，依此類推',
     enum: INVOICE_TERMS,

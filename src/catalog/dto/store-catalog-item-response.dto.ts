@@ -2,6 +2,7 @@ import { ApiProperty, PickType } from '@nestjs/swagger';
 
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import type { LocalizedText } from '../../db/schema/enums.js';
+import { MenuLabelsDto } from '../../menus/dto/menu-labels.dto.js';
 import { OfferResponseDto } from '../../menus/dto/offer-response.dto.js';
 
 import { CatalogItemResponseDto } from './catalog-item-response.dto.js';
@@ -20,6 +21,20 @@ export class StoreCatalogListingResponseDto {
   offer: OfferResponseDto | null;
 }
 
+export class StoreCatalogItemListingResponseDto extends StoreCatalogListingResponseDto {
+  @ApiProperty({
+    description: '由本店這個品項的食譜推算',
+    type: MenuLabelsDto,
+  })
+  labels: MenuLabelsDto;
+
+  @ApiProperty({
+    description:
+      '本店的促銷價高於原價，前台顯示與下單都不套用；品牌調降建議售價後會發生',
+  })
+  promoPriceIgnored: boolean;
+}
+
 export class StoreCatalogItemResponseDto extends PickType(
   CatalogItemResponseDto,
   [
@@ -31,6 +46,7 @@ export class StoreCatalogItemResponseDto extends PickType(
     'imageUrl',
     'suggestedPrice',
     'priceSpecification',
+    'suitableForDiet',
     'discontinued',
     'sortOrder',
     'createdAt',
@@ -41,11 +57,17 @@ export class StoreCatalogItemResponseDto extends PickType(
   catalogSectionName: LocalizedText | null;
 
   @ApiProperty({
+    description:
+      '品項的分類或其任一上層分類在本店隱藏，上架中也不會出現在點餐菜單',
+  })
+  catalogSectionHidden: boolean;
+
+  @ApiProperty({
     description: '本店的上架列；null 代表本店沒有上架列',
-    type: StoreCatalogListingResponseDto,
+    type: StoreCatalogItemListingResponseDto,
     nullable: true,
   })
-  listing: StoreCatalogListingResponseDto | null;
+  listing: StoreCatalogItemListingResponseDto | null;
 }
 
 export class StoreCatalogItemListResponseDto {

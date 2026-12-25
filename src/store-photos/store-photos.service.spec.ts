@@ -1,17 +1,17 @@
-import type { ConfigService } from '@nestjs/config';
-
 import { PGlite } from '@electric-sql/pglite';
 import { plainToInstance } from 'class-transformer';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { I18nContext } from 'nestjs-i18n';
 
+import {
+  FakeImageStorageService,
+  storedImageUrl,
+} from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import { storePhoto } from '../db/schema/store-photos.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { ImageStorageService } from '../images/image-storage.service.js';
-import { withImageUrl } from '../images/image-url.js';
 
 import { UpdateStorePhotoDto } from './dto/create-store-photo.dto.js';
 import { StorePhotosService } from './store-photos.service.js';
@@ -27,9 +27,7 @@ describe('StorePhotosService.findAll alt', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new StorePhotosService(
       db as unknown as DrizzleDB,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     await client.exec('truncate store_photo');
     await db.insert(storePhoto).values([
@@ -103,13 +101,20 @@ describe('StorePhotosService.findAll alt', () => {
     ]);
   });
 
-  it('更新不存在的門市照片並帶新圖片時，先回 404，不上傳圖片', async () => {
-    const store = vi.spyOn(ImageStorageService.prototype, 'store');
-
+  it('更新不存在的門市照片並帶新圖片時回 404', async () => {
     await expect(
-      service.update('missing', { image: 'data:image/jpeg;base64,/9j/4AAQ' }),
+      service.update('missing', { image: storedImageUrl('storePhoto') }),
     ).rejects.toMatchObject({ status: 404 });
-    expect(store).not.toHaveBeenCalled();
+  });
+
+  it('更新時拒絕 data URL，原圖不變', async () => {
+    await expect(
+      service.update('door', { image: 'data:image/jpeg;base64,/9j/4AAQ' }),
+    ).rejects.toMatchObject({ response: { code: 'imageUrlNotAllowed' } });
+    expect((await service.findAllActive('zh-TW')).at(-1)).toMatchObject({
+      id: 'door',
+      imageUrl: 'door.jpg',
+    });
   });
 
   it('更新時只寫入有送的欄位，沒送圖片就保留原圖', async () => {
@@ -153,8 +158,8 @@ describe('StorePhotosService.findAll alt', () => {
     await service.update('patio', { isActive: false });
     try {
       expect(await service.findAllActive('en')).toEqual([
-        { id: 'bar', imageUrl: null, alt: 'Coffee bar' },
-        { id: 'door', imageUrl: null, alt: '門口' },
+        { id: 'bar', imageUrl: 'bar.jpg', alt: 'Coffee bar' },
+        { id: 'door', imageUrl: 'door.jpg', alt: '門口' },
       ]);
       expect((await service.findAllActive('ja'))[0].alt).toBe('吧台');
     } finally {
@@ -185,8 +190,8 @@ describe('StorePhotosService.findAll alt', () => {
 describe('StorePhotosService 圖片網址', () => {
   let client: PGlite;
   let service: StorePhotosService;
-  const image = 'data:image/jpeg;base64,/9j/4AAQ';
-  const r2Url = 'https://images.example.com/storePhoto/0123456789abcdef.jpg';
+  const url = storedImageUrl('storePhoto');
+  const leftover = 'data:image/jpeg;base64,/9j/4AAQ';
 
   beforeAll(async () => {
     client = createPGlite();
@@ -194,15 +199,12 @@ describe('StorePhotosService 圖片網址', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new StorePhotosService(
       db as unknown as DrizzleDB,
-      new ImageStorageService({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new FakeImageStorageService(),
     );
     await client.exec('truncate store_photo');
     await db.insert(storePhoto).values([
-      { id: 'bar', image, alt: { 'zh-TW': '吧台' }, sortOrder: 0 },
-      { id: 'door', image: 'door.jpg', alt: { 'zh-TW': '門口' }, sortOrder: 1 },
-      { id: 'counter', image: r2Url, alt: { 'zh-TW': '櫃台' }, sortOrder: 2 },
+      { id: 'bar', image: url, alt: { 'zh-TW': '吧台' }, sortOrder: 0 },
+      { id: 'door', image: leftover, alt: { 'zh-TW': '門口' }, sortOrder: 1 },
     ]);
   }, 60_000);
 
@@ -210,31 +212,13 @@ describe('StorePhotosService 圖片網址', () => {
     await client.close();
   });
 
-  it('前台與後台列表在資料庫組出和 withImageUrl 相同的網址', async () => {
-    const expected = [
-      withImageUrl('storePhoto', { id: 'bar', image }).imageUrl,
-      null,
-      r2Url,
-    ];
-
+  it('前台與後台列表原樣回傳欄位，漏網的 data URL 不會讓列表失敗', async () => {
     expect(
       (await service.findAllActive('zh-TW')).map(({ imageUrl }) => imageUrl),
-    ).toEqual(expected);
-    expect(
-      (await service.findAll()).data.map(({ imageUrl }) => imageUrl),
-    ).toEqual(expected);
-  });
+    ).toEqual([url, leftover]);
 
-  it('分頁時每一頁的網址對應到自己的列', async () => {
-    const page = async (offset: number) =>
-      (await service.findAll({ limit: 1, offset })).data.map(
-        ({ id, imageUrl }) => [id, imageUrl],
-      );
-
-    expect(await page(0)).toEqual([
-      ['bar', withImageUrl('storePhoto', { id: 'bar', image }).imageUrl],
-    ]);
-    expect(await page(1)).toEqual([['door', null]]);
-    expect(await page(2)).toEqual([['counter', r2Url]]);
+    const { data } = await service.findAll();
+    expect(data.map(({ imageUrl }) => imageUrl)).toEqual([url, leftover]);
+    expect(data[0]).not.toHaveProperty('image');
   });
 });

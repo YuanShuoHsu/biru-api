@@ -1,6 +1,7 @@
-import type {
-  BreakEvenReportService,
-  CostedItem,
+import {
+  type BreakEvenReportService,
+  type CostedItem,
+  pricedAtSale,
 } from './break-even-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 
@@ -47,6 +48,7 @@ describe('MenuEngineeringReportService', () => {
       'org',
       new Date(range.since),
       new Date(range.until),
+      pricedAtSale,
     );
     expect(report.marginThreshold).toBe(15.16);
     expect(report.popularityThreshold).toBe(27.13);

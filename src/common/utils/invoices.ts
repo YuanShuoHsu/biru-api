@@ -1,7 +1,6 @@
 import type {
   Invoice,
   InvoicePrintJob,
-  InvoiceStatus,
   InvoiceType,
 } from '../../db/schema/invoices.js';
 
@@ -52,7 +51,9 @@ export const toInvoiceBuyer = ({
 };
 
 export const toActiveInvoice = <
-  TOrder extends { invoices: { status: InvoiceStatus }[] },
+  TOrder extends {
+    invoices: Pick<Invoice, 'deemedSaleAmount' | 'status'>[];
+  },
 >({
   invoices,
   ...rest
@@ -60,7 +61,34 @@ export const toActiveInvoice = <
   invoice: TOrder['invoices'][number] | null;
 } => ({
   ...rest,
-  invoice: invoices.find(({ status }) => status !== 'voided') ?? null,
+  invoice:
+    invoices.find(
+      ({ deemedSaleAmount, status }) =>
+        status !== 'voided' && deemedSaleAmount === null,
+    ) ?? null,
+});
+
+export const activeDeemedSaleInvoiceOf = <
+  TInvoice extends Pick<Invoice, 'deemedSaleAmount' | 'status'>,
+>(
+  invoices: TInvoice[],
+): TInvoice | null =>
+  invoices.find(
+    ({ deemedSaleAmount, status }) =>
+      status !== 'voided' && deemedSaleAmount !== null,
+  ) ?? null;
+
+// 平板訂單以 email 認列會員，打錯 email 時買受人是別人，會員自己看的訂單不帶
+export const withoutInvoiceBuyer = <TInvoice extends object>(
+  data: TInvoice,
+) => ({
+  ...data,
+  carrierNum: null,
+  customerAddr: null,
+  customerIdentifier: null,
+  customerName: null,
+  donateCode: null,
+  email: null,
 });
 
 export type PrintableInvoice = Invoice & {
@@ -70,6 +98,7 @@ export type PrintableInvoice = Invoice & {
 
 export const isPrintable = (data: Invoice): data is PrintableInvoice =>
   data.status === 'issued' &&
+  data.deemedSaleAmount === null &&
   !!data.invoiceNumber &&
   !!data.invoiceDate &&
   !data.carrierType &&
@@ -89,6 +118,8 @@ export const IN_FLIGHT_PRINT_JOB_STATUSES = [
   'sent',
   'unknown',
 ] as const satisfies InvoicePrintJob['status'][];
+
+export const INVOICE_VOIDED_AT_ECPAY = 'INVOICE_VOIDED_AT_ECPAY';
 
 export const withPrintJob = <
   TInvoice extends { printJobs: InvoicePrintJob[] },

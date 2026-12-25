@@ -4,6 +4,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { testInvoiceMerchants } from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import { invoice } from '../../db/schema/invoices.js';
@@ -42,6 +43,7 @@ describe('EcpayOrderInvoiceService 開立中發票對帳（PGlite）', () => {
       {} as never,
       { enqueueIssued: () => Promise.resolve() } as never,
       new EventEmitter2(),
+      testInvoiceMerchants,
     );
   }, 60_000);
 
@@ -84,7 +86,7 @@ describe('EcpayOrderInvoiceService 開立中發票對帳（PGlite）', () => {
 
   const queried = () =>
     getIssue.mock.calls.map(
-      ([query]) => (query as { RelateNumber: string }).RelateNumber,
+      ([, query]) => (query as { RelateNumber: string }).RelateNumber,
     );
 
   const statuses = async () =>
@@ -188,6 +190,7 @@ describe('EcpayOrderInvoiceService 開立中發票對帳（PGlite）', () => {
           getOrThrow: () => 'http://api.test',
         } as unknown as ConfigService,
       ),
+      testInvoiceMerchants,
     );
     await invoicePrinter.registerPrinter('biru');
     await addIssuing('scheduled', 30);
@@ -205,6 +208,7 @@ describe('EcpayOrderInvoiceService 開立中發票對帳（PGlite）', () => {
       {} as never,
       invoicePrinter,
       new EventEmitter2(),
+      testInvoiceMerchants,
     ).retryPendingInvoices();
 
     expect(await statuses()).toEqual([{ id: 'scheduled', status: 'issued' }]);

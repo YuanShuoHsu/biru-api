@@ -3,6 +3,7 @@ import { ECPAY_TRADE_STATUS } from '../dto/query-trade-info-ecpay.dto.js';
 
 import type { EcpayCallbackLogService } from './ecpay-callback-log.service.js';
 import type { EcpayEmbeddedService } from './ecpay-embedded.service.js';
+import type { EcpayPaymentMerchantService } from './ecpay-payment-merchant.service.js';
 import type { EcpayQueryTradeInfoService } from './ecpay-query-trade-info.service.js';
 import { EcpayUnpaidOrderReconcileService } from './ecpay-unpaid-order-reconcile.service.js';
 
@@ -21,6 +22,7 @@ const candidateOf = (
 ) => ({
   attempts: Array.from({ length: attempts }, (_, i) => ({
     integration,
+    merchantId: null as string | null,
     merchantTradeNo: `${id}-${i}`,
     paymentRequestedAt: integration === 'embedded' ? LONG_AGO : null,
   })),
@@ -42,20 +44,21 @@ const setup = (
     markReconciled: vi.fn(),
     recordPaymentResult: vi.fn().mockResolvedValue('unmatched'),
   };
-  const queryTradeInfo = vi.fn((merchantTradeNo: string) =>
-    Promise.resolve({
-      MerchantTradeNo: merchantTradeNo,
-      PaymentDate: '',
-      PaymentTypeChargeFee: '3',
-      TradeAmt: '100',
-      TradeNo: 't',
-      TradeStatus: paidTradeNos.includes(merchantTradeNo)
-        ? ECPAY_TRADE_STATUS.Paid
-        : defaultStatus,
-    }),
+  const queryTradeInfo = vi.fn(
+    (merchantTradeNo: string, _credentials?: unknown) =>
+      Promise.resolve({
+        MerchantTradeNo: merchantTradeNo,
+        PaymentDate: '',
+        PaymentTypeChargeFee: '3',
+        TradeAmt: '100',
+        TradeNo: 't',
+        TradeStatus: paidTradeNos.includes(merchantTradeNo)
+          ? ECPAY_TRADE_STATUS.Paid
+          : defaultStatus,
+      }),
   );
 
-  const queryTrade = vi.fn((merchantTradeNo: string) =>
+  const queryTrade = vi.fn((merchantTradeNo: string, _credentials?: unknown) =>
     Promise.resolve({
       MerchantTradeNo: merchantTradeNo,
       PaymentDate: paidTradeNos.includes(merchantTradeNo)
@@ -78,6 +81,11 @@ const setup = (
       markHandled: vi.fn(),
       record: vi.fn().mockResolvedValue('log'),
     } as unknown as EcpayCallbackLogService,
+    {
+      get: vi.fn((merchantId: string | null) =>
+        Promise.resolve({ merchantId: merchantId ?? 'brand' }),
+      ),
+    } as unknown as EcpayPaymentMerchantService,
   );
 
   const queriedOrders = () =>
@@ -113,6 +121,19 @@ describe('EcpayUnpaidOrderReconcileService', () => {
       TradeAmt: '100',
       TradeNo: 'e',
     });
+    expect(cancelled(0)).toEqual([]);
+  });
+
+  it('查到已付款但訂單不能認列時記為已處理，接著查其他付款嘗試，這輪不取消', async () => {
+    const { cancelled, ordersService, queryTradeInfo, service } = setup(
+      [candidateOf('a', 2)],
+      ['a-0'],
+    );
+    ordersService.recordPaymentResult.mockResolvedValue('refundPending');
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(queryTradeInfo.mock.calls.map(([no]) => no)).toEqual(['a-0', 'a-1']);
     expect(cancelled(0)).toEqual([]);
   });
 
@@ -207,6 +228,7 @@ describe('EcpayUnpaidOrderReconcileService', () => {
       attempts: [
         {
           integration: 'embedded' as const,
+          merchantId: null,
           merchantTradeNo: `${id}-0`,
           paymentRequestedAt: null,
         },
@@ -402,6 +424,35 @@ describe('EcpayUnpaidOrderReconcileService', () => {
 
     expect(ordersService.recordPaymentResult).toHaveBeenCalledOnce();
     expect(cancelled(0)).toEqual([]);
+    expect(ordersService.markReconciled).toHaveBeenCalledWith([]);
+  });
+
+  it('已取消的訂單在待付款訂單之後查，查完沒付款就結案、不再取消一次', async () => {
+    const { cancelled, ordersService, queryTradeInfo, service } = setup([]);
+    ordersService.findOrdersToReconcile.mockResolvedValue([
+      { ...candidateOf('x', 1), orderStatus: 'OrderCancelled' },
+      candidateOf('a', 1),
+    ]);
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(queryTradeInfo.mock.calls.map(([no]) => no)).toEqual(['a-0', 'x-0']);
+    expect(cancelled(0)).toEqual(['a']);
+    expect(ordersService.markReconciled).toHaveBeenCalledWith(['x']);
+  });
+
+  it('已取消的訂單查到已付款時交給認列，標記待退回後不結案', async () => {
+    const { ordersService, service } = setup([], ['x-0']);
+    ordersService.findOrdersToReconcile.mockResolvedValue([
+      { ...candidateOf('x', 1), orderStatus: 'OrderCancelled' },
+    ]);
+    ordersService.recordPaymentResult.mockResolvedValue('refundPending');
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(ordersService.recordPaymentResult).toHaveBeenCalledWith(
+      expect.objectContaining({ MerchantTradeNo: 'x-0', RtnCode: '1' }),
+    );
     expect(ordersService.markReconciled).toHaveBeenCalledWith([]);
   });
 });

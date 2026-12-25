@@ -28,6 +28,7 @@ export const loginMethods = [
   'password',
   'trustedDevice',
   'twoFactor',
+  'emailOtp',
   'passkey',
   'social',
   'emailVerification',
@@ -109,7 +110,7 @@ export const user = pgTable(
       .on(table.phoneNumber)
       .where(sql`${table.phoneNumberVerified}`),
   ],
-);
+).enableRLS();
 
 export type User = typeof user.$inferSelect;
 
@@ -134,7 +135,7 @@ export const session = pgTable(
     loginMethod: text('login_method', { enum: loginMethods }),
   },
   (table) => [index('session_userId_idx').on(table.userId)],
-);
+).enableRLS();
 
 export const account = pgTable(
   'account',
@@ -158,7 +159,7 @@ export const account = pgTable(
       .notNull(),
   },
   (table) => [index('account_userId_idx').on(table.userId)],
-);
+).enableRLS();
 
 export const verification = pgTable(
   'verification',
@@ -174,7 +175,7 @@ export const verification = pgTable(
       .notNull(),
   },
   (table) => [index('verification_identifier_idx').on(table.identifier)],
-);
+).enableRLS();
 
 export const twoFactor = pgTable(
   'two_factor',
@@ -193,7 +194,7 @@ export const twoFactor = pgTable(
     index('twoFactor_secret_idx').on(table.secret),
     index('twoFactor_userId_idx').on(table.userId),
   ],
-);
+).enableRLS();
 
 export const passkey = pgTable(
   'passkey',
@@ -216,7 +217,7 @@ export const passkey = pgTable(
     index('passkey_userId_idx').on(table.userId),
     index('passkey_credentialID_idx').on(table.credentialID),
   ],
-);
+).enableRLS();
 
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),

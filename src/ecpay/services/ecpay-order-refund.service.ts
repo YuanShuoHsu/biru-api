@@ -9,17 +9,23 @@ import {
   lt,
   lte,
   ne,
+  notExists,
   or,
   sql,
 } from 'drizzle-orm';
 
 import type { AllowanceInvoiceEcpayItemDto } from '../dto/allowance-invoice-ecpay.dto.js';
+import {
+  type DoActionEcpayResponseDto,
+  ECPAY_DO_ACTION,
+} from '../dto/do-action-ecpay.dto.js';
 import type {
   CreateOrderRefundDto,
   OrderRefundDto,
   OrderRefundPreviewDto,
   PreviewOrderRefundDto,
 } from '../dto/order-refund.dto.js';
+import type { QueryCreditDetailEcpayValueDto } from '../dto/query-credit-detail-ecpay.dto.js';
 
 import {
   EcpayRejectedError,
@@ -31,6 +37,12 @@ import {
   toInvoiceDateText,
 } from '../utils/ecpay.js';
 import {
+  type EcpayDoAction,
+  isAutoCaptureWindow,
+  isCaptureCancelled,
+  planFullCardRefund,
+} from '../utils/full-card-refund.js';
+import {
   buildRefundPlan,
   earliestVoidableInvoiceDate,
 } from '../utils/refund-plan.js';
@@ -38,11 +50,17 @@ import { conflictError, serviceUnavailableError } from '../refund-errors.js';
 
 import { EcpayAllowanceInvoiceService } from './ecpay-allowance-invoice.service.js';
 import {
+  type DoActionParams,
   EcpayDoActionService,
   EcpayResultUnknownError,
 } from './ecpay-do-action.service.js';
 import { EcpayGetIssueInvoiceService } from './ecpay-get-issue-invoice.service.js';
+import { EcpayInvoiceMerchantService } from './ecpay-invoice-merchant.service.js';
 import { EcpayInvalidInvoiceService } from './ecpay-invalid-invoice.service.js';
+import {
+  type EcpayCredentials,
+  EcpayPaymentMerchantService,
+} from './ecpay-payment-merchant.service.js';
 import { EcpayQueryCreditDetailService } from './ecpay-query-credit-detail.service.js';
 import { EcpayRateLimitedError } from './ecpay-query-trade-info.service.js';
 
@@ -59,8 +77,15 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { I18nContext, I18nService } from 'nestjs-i18n';
 import type { Invoice } from '../../db/schema/invoices.js';
 import { invoice, invoiceAllowance } from '../../db/schema/invoices.js';
-import type { OrderCustomerSnapshot } from '../../db/schema/orders.js';
+import type {
+  OrderCustomerSnapshot,
+  OrderStatus,
+} from '../../db/schema/orders.js';
 import { order } from '../../db/schema/orders.js';
+import {
+  prepaidPurchase,
+  prepaidTicket,
+} from '../../db/schema/prepaid-plans.js';
 import type {
   Refund,
   RefundInvoiceAction,
@@ -76,11 +101,18 @@ import { CRON_ENABLED } from '../../common/constants/cron.js';
 import { toActiveInvoice } from '../../common/utils/invoices.js';
 import { getOrganizationIdBySlug } from '../../common/utils/organizations.js';
 import { CouponsService } from '../../coupons/coupons.service.js';
+import { syncCustomerSerials } from '../../customer-serials/customer-serials.js';
+import {
+  CUSTOMER_MILESTONE_EVENT,
+  type CustomerMilestoneEvent,
+  type CustomerMilestoneNotice,
+} from '../../events/customer-milestone.event.js';
 import { ORDER_STATUS_UPDATED_EVENT } from '../../events/order-status-updated.event.js';
 import {
   ORDER_UPDATED_EVENT,
   type OrderUpdatedEvent,
 } from '../../events/order-updated.event.js';
+import { REFERRAL_REWARD_EVENT } from '../../events/referral-reward.event.js';
 import {
   REFUND_SETTLED_EVENT,
   type RefundSettledEvent,
@@ -92,7 +124,9 @@ import {
   getRefundChannel,
   isRefundable,
 } from '../../orders/order-transitions.js';
+import { releasePrepaidTickets } from '../../prepaid-plans/prepaid-redemptions.js';
 import { PointsService } from '../../points/points.service.js';
+import { syncReferralRewards } from '../../referrals/referral-rewards.js';
 
 const SETTLE_GRACE_MS = 10 * 60 * 1000;
 const SETTLE_LEASE_MS = 15 * 60 * 1000;
@@ -145,6 +179,7 @@ interface SettlementOrder {
   customer: OrderCustomerSnapshot;
   discountCode: string | null;
   invoice: Invoice | null;
+  orderStatus: OrderStatus;
   sellerId: string;
 }
 
@@ -153,7 +188,6 @@ interface RefundSettlement {
   amount: number;
   isFull: boolean;
   items: RefundItemSnapshot[];
-  ratio: number;
 }
 
 @Injectable()
@@ -176,6 +210,8 @@ export class EcpayOrderRefundService {
     private readonly eventEmitter: EventEmitter2,
     private readonly i18n: I18nService<I18nTranslations>,
     private readonly menuStockService: MenuStockService,
+    private readonly ecpayPaymentMerchantService: EcpayPaymentMerchantService,
+    private readonly ecpayInvoiceMerchantService: EcpayInvoiceMerchantService,
   ) {}
 
   async previewRefund(
@@ -238,6 +274,7 @@ export class EcpayOrderRefundService {
     orderId: string,
     dto: CreateOrderRefundDto,
     operatorId?: string,
+    assertLocked?: (tx: Pick<DrizzleDB, 'select'>) => Promise<void>,
   ): Promise<OrderRefundDto> {
     const found = await this.findRefundableOrder(organizationSlug, orderId);
 
@@ -246,16 +283,23 @@ export class EcpayOrderRefundService {
         .select({
           orderStatus: order.orderStatus,
           paymentDate: order.paymentDate,
+          prepaidPlanId: order.prepaidPlanId,
         })
         .from(order)
         .where(eq(order.id, orderId))
         .for('update');
 
       if (!locked) throw notFoundError('orderNotFound');
+      await assertLocked?.(tx);
       if (!locked.paymentDate) throw conflictError('notPaid');
       if (locked.orderStatus === 'OrderReturned')
         throw conflictError('alreadyRefunded');
-      if (!isRefundable(locked)) throw conflictError('notRefundable');
+      const unissued =
+        !!locked.prepaidPlanId &&
+        !dto.items &&
+        (await this.isIssueStopped(tx, orderId));
+      if (!isRefundable(unissued ? { ...locked, prepaidPlanId: null } : locked))
+        throw conflictError('notRefundable');
 
       const previous = await tx
         .select({ amount: refund.amount, items: refund.items })
@@ -266,6 +310,13 @@ export class EcpayOrderRefundService {
 
       const channel =
         plan.amount > 0 ? getRefundChannel(found.paymentMethod) : 'manual';
+      if (
+        channel === 'ecpay' &&
+        this.ecpayDoActionService.isAvailable &&
+        isAutoCaptureWindow(new Date())
+      )
+        throw serviceUnavailableError('autoCaptureInProgress');
+
       const [created] = await tx
         .insert(refund)
         .values({
@@ -282,6 +333,12 @@ export class EcpayOrderRefundService {
         })
         .returning();
 
+      if (unissued)
+        await tx
+          .update(prepaidPurchase)
+          .set({ refundId: created.id })
+          .where(eq(prepaidPurchase.orderId, orderId));
+
       return { created, plan };
     });
 
@@ -295,25 +352,42 @@ export class EcpayOrderRefundService {
       }
 
       try {
-        const result = await this.ecpayDoActionService.refund({
+        const params = {
           amount: plan.amount,
           merchantTradeNo: found.merchantTradeNo,
           tradeNo: found.tradeNo,
-        });
+        };
+        const credentials = await this.ecpayPaymentMerchantService.forTrade(
+          found.merchantTradeNo,
+        );
+        const actions = await this.planCardRefund(
+          found,
+          plan.amount,
+          credentials,
+        );
+        const result = await this.executeCardRefund(
+          actions,
+          params,
+          credentials,
+        );
 
         [refunded] = await this.db
           .update(refund)
           .set({
-            ecpayRtnCode: result.RtnCode,
-            ecpayRtnMsg: result.RtnMsg,
+            ecpayRtnCode: result?.RtnCode,
+            ecpayRtnMsg: result?.RtnMsg,
             status: 'refunded',
           })
           .where(eq(refund.id, created.id))
-          .returning();
+          .returning()
+          // 已經退刷，只是沒記下結果；刪掉紀錄會讓重試再退一次
+          .catch((error: unknown) => {
+            throw new EcpayResultUnknownError(error);
+          });
       } catch (error) {
         if (error instanceof EcpayResultUnknownError) {
           this.logger.error(
-            `退款 ${created.id} 送出後未取得綠界回覆，保留待對帳`,
+            `退款 ${created.id} 送出後未取得綠界回覆或沒有記下結果，保留待對帳`,
             error,
           );
 
@@ -333,6 +407,108 @@ export class EcpayOrderRefundService {
     const [final] = await this.selectRefunds(eq(refund.id, created.id));
 
     return final;
+  }
+
+  // 綠界發行不出券時款項還是一般的信用卡交易，可以直接退刷；發行中的不能退，否則會退了款又拿到券
+  private async isIssueStopped(
+    tx: Pick<DrizzleDB, 'select'>,
+    orderId: string,
+  ): Promise<boolean> {
+    const [purchase] = await tx
+      .select()
+      .from(prepaidPurchase)
+      .where(eq(prepaidPurchase.orderId, orderId))
+      .for('update');
+    if (!purchase || purchase.issuedAt) return false;
+    if (purchase.issueRequestedAt || !purchase.issueError)
+      throw conflictError('prepaidTicketsIssuing');
+
+    return true;
+  }
+
+  private async planCardRefund(
+    found: { authorizationNo: string | null; id: string; total: string },
+    amount: number,
+    credentials: EcpayCredentials,
+  ): Promise<EcpayDoAction[]> {
+    if (
+      !found.authorizationNo ||
+      amount !== Math.round(Number(found.total)) ||
+      !this.ecpayQueryCreditDetailService.isAvailable(credentials) ||
+      Date.now() < this.rateLimitedUntil
+    )
+      return [ECPAY_DO_ACTION.Refund];
+
+    try {
+      const { RtnValue: value } =
+        await this.ecpayQueryCreditDetailService.queryCreditDetail(
+          { amount, authorizationNo: found.authorizationNo },
+          credentials,
+        );
+      const plan = value ? planFullCardRefund(value, amount) : 'unclear';
+      if (plan === 'refunded') {
+        this.logger.warn(`訂單 ${found.id} 在綠界已退刷，直接完成退款`);
+
+        return [];
+      }
+
+      return plan === 'unclear' ? [ECPAY_DO_ACTION.Refund] : plan;
+    } catch (error) {
+      if (error instanceof EcpayRateLimitedError)
+        this.rateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
+
+      this.logger.warn(
+        `訂單 ${found.id} 退款前查不到綠界關帳狀態，改以退刷送出：${error instanceof Error ? error.message : String(error)}`,
+      );
+
+      return [ECPAY_DO_ACTION.Refund];
+    }
+  }
+
+  private async executeCardRefund(
+    actions: EcpayDoAction[],
+    params: DoActionParams,
+    credentials: EcpayCredentials,
+  ): Promise<DoActionEcpayResponseDto | undefined> {
+    let result: DoActionEcpayResponseDto | undefined;
+
+    for (const [index, action] of actions.entries()) {
+      if (index > 0) await sleep(QUERY_INTERVAL_MS);
+
+      try {
+        result = await this.ecpayDoActionService.execute(
+          action,
+          params,
+          credentials,
+        );
+      } catch (error) {
+        // 關帳已取消但還沒放棄授權，保留待對帳，由補正排程接著放棄
+        throw index > 0 ? new EcpayResultUnknownError(error) : error;
+      }
+    }
+
+    return result;
+  }
+
+  // 退券由 PrepaidTicketRefundService 逐張送綠界，款項確定退回後才進到這裡
+  async settleRefund(refundId: string): Promise<void> {
+    const [created] = await this.db
+      .select()
+      .from(refund)
+      .where(eq(refund.id, refundId));
+    const row =
+      created &&
+      (await this.db.query.order.findFirst({
+        where: eq(order.id, created.orderId),
+        with: { invoices: true },
+      }));
+    if (!row) return;
+
+    await this.settle(
+      created,
+      toActiveInvoice(row),
+      this.toSettlement(created),
+    );
   }
 
   private async settle(
@@ -358,9 +534,16 @@ export class EcpayOrderRefundService {
     }
 
     let offerStockChanged = false;
+    let milestoneNotices: CustomerMilestoneNotice[] = [];
+    let referralRewardsChanged = false;
     const settled = await this.db.transaction(async (tx) => {
-      await tx
-        .select({ orderStatus: order.orderStatus })
+      const [{ orderStatus, sellerId, total, userId }] = await tx
+        .select({
+          orderStatus: order.orderStatus,
+          sellerId: order.sellerId,
+          total: order.total,
+          userId: order.userId,
+        })
         .from(order)
         .where(eq(order.id, claimed.orderId))
         .for('update');
@@ -372,10 +555,27 @@ export class EcpayOrderRefundService {
         .for('update');
       if (current?.status !== 'settling') return false;
 
+      const [{ refunded }] = await tx
+        .select({
+          refunded: sql<number>`COALESCE(SUM(${refund.amount}), 0)`.mapWith(
+            Number,
+          ),
+        })
+        .from(refund)
+        .where(
+          and(
+            eq(refund.orderId, claimed.orderId),
+            eq(refund.status, 'settled'),
+          ),
+        );
+      const salesAmount = Math.round(Number(total));
+
       await this.pointsService.revokeForOrder(tx, {
-        orderBecomesTerminal: plan.isFull,
+        orderBecomesTerminal: plan.isFull || orderStatus === 'OrderReturned',
         orderId: claimed.orderId,
-        ratio: plan.ratio,
+        refundedRatio: salesAmount
+          ? Math.min((refunded + plan.amount) / salesAmount, 1)
+          : 0,
       });
 
       if (plan.isFull && found.discountCode)
@@ -384,26 +584,53 @@ export class EcpayOrderRefundService {
           orderId: claimed.orderId,
         });
 
-      if (plan.isFull) {
-        offerStockChanged = await this.inventoryTransactionsService.restoreAll(
-          claimed.orderId,
-          tx,
-        );
+      await releasePrepaidTickets(
+        tx,
+        claimed.orderId,
+        plan.isFull
+          ? null
+          : new Map(
+              plan.items.map(({ orderItemId, quantity }) => [
+                orderItemId,
+                quantity,
+              ]),
+            ),
+      );
 
+      if (plan.isFull)
         await tx
           .update(order)
           .set({ orderStatus: 'OrderReturned' })
           .where(eq(order.id, claimed.orderId));
-      }
+
+      await this.couponsService.revokeUnearnedSpendCoupons(tx, claimed.orderId);
+
+      if (plan.isFull)
+        offerStockChanged = await this.inventoryTransactionsService.restoreAll(
+          claimed.orderId,
+          tx,
+        );
 
       await tx
         .update(refund)
         .set({ status: 'settled' })
         .where(eq(refund.id, claimed.id));
 
+      if (plan.isFull) {
+        const visits = [{ id: claimed.orderId, sellerId, userId }];
+        milestoneNotices = await syncCustomerSerials(tx, visits);
+        referralRewardsChanged = await syncReferralRewards(tx, visits);
+      }
+
       return true;
     });
     if (!settled) return;
+
+    if (milestoneNotices.length)
+      this.eventEmitter.emit(CUSTOMER_MILESTONE_EVENT, {
+        notices: milestoneNotices,
+      } satisfies CustomerMilestoneEvent);
+    if (referralRewardsChanged) this.eventEmitter.emit(REFERRAL_REWARD_EVENT);
 
     if (plan.isFull) {
       this.eventEmitter.emit(ORDER_STATUS_UPDATED_EVENT, {
@@ -452,13 +679,9 @@ export class EcpayOrderRefundService {
     return claimed;
   }
 
-  private toSettlement(
-    created: Refund,
-    found: { total: string },
-  ): RefundSettlement {
+  private toSettlement(created: Refund): RefundSettlement {
     const items = created.items ?? [];
     const amount = Number(created.amount);
-    const salesAmount = Math.round(Number(found.total));
 
     return {
       allocatedDiscount:
@@ -466,7 +689,6 @@ export class EcpayOrderRefundService {
       amount,
       isFull: created.scope === 'full',
       items,
-      ratio: salesAmount ? Math.min(amount / salesAmount, 1) : 0,
     };
   }
 
@@ -542,7 +764,10 @@ export class EcpayOrderRefundService {
     const query = data?.status === 'issued' ? toGetIssueQuery(data) : null;
     if (!data || !query) return { allowance: undefined, data, settled: null };
 
-    const result = await this.ecpayGetIssueInvoiceService.getIssue(query);
+    const result = await this.ecpayGetIssueInvoiceService.getIssue(
+      await this.ecpayInvoiceMerchantService.get(data.merchantId),
+      query,
+    );
 
     if (result.IIS_Invalid_Status === '1') {
       const [voided] = await this.db
@@ -629,7 +854,7 @@ export class EcpayOrderRefundService {
 
     const result = await this.settleInvoiceReconciled(
       found,
-      this.toSettlement(claimed, found),
+      this.toSettlement(claimed),
       {
         operatorId: claimed.operatorId ?? undefined,
         reason: claimed.reason ?? undefined,
@@ -689,6 +914,13 @@ export class EcpayOrderRefundService {
     }
 
     if (reconciled.settled) return reconciled.settled;
+
+    // 訂單轉為已退款前，正在進行的開票仍可能完成，所以不能只看退款是不是全額
+    if (
+      reconciled.data?.status === 'pending' &&
+      found.orderStatus === 'OrderReturned'
+    )
+      return { action: 'none', allowanceNo: null, error: null };
 
     try {
       return await this.settleInvoice(reconciled.data, plan, {
@@ -763,7 +995,7 @@ export class EcpayOrderRefundService {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
       try {
-        await this.settle(created, found, this.toSettlement(created, found));
+        await this.settle(created, found, this.toSettlement(created));
 
         this.logger.warn(`退款 ${created.id} 的後續處理先前中斷，已補正`);
       } catch (error) {
@@ -772,17 +1004,27 @@ export class EcpayOrderRefundService {
     }
 
     const ambiguous = await this.db
-      .select({ id: refund.id, amount: refund.amount, orderId: refund.orderId })
+      .select({
+        id: refund.id,
+        amount: refund.amount,
+        orderId: refund.orderId,
+        reasonCode: refund.reasonCode,
+      })
       .from(refund)
       .where(
         and(
           eq(refund.status, 'pending'),
           eq(refund.channel, 'ecpay'),
           lt(refund.createdAt, new Date(Date.now() - AMBIGUOUS_GRACE_MS)),
+          notExists(
+            this.db
+              .select({ id: prepaidTicket.id })
+              .from(prepaidTicket)
+              .where(eq(prepaidTicket.refundId, refund.id)),
+          ),
         ),
       )
-      .orderBy(asc(refund.createdAt))
-      .limit(QUERY_LIMIT_PER_RUN);
+      .orderBy(asc(refund.createdAt));
     if (!ambiguous.length) return;
 
     const unresolved = await this.reconcilePending(ambiguous);
@@ -796,18 +1038,27 @@ export class EcpayOrderRefundService {
   }
 
   private async reconcilePending(
-    pending: { amount: string; id: string; orderId: string }[],
+    pending: Pick<Refund, 'amount' | 'id' | 'orderId' | 'reasonCode'>[],
   ): Promise<{ id: string; orderId: string }[]> {
-    if (!this.ecpayQueryCreditDetailService.isAvailable) return pending;
     if (Date.now() < this.rateLimitedUntil) return pending;
 
     const unresolved: { id: string; orderId: string }[] = [];
 
-    for (const [index, row] of pending.entries()) {
-      if (index > 0) await sleep(QUERY_INTERVAL_MS);
+    let queried = 0;
 
+    for (const row of pending) {
       try {
-        const resolved = await this.resolvePending(row);
+        // 沒有商家檢查碼的特店查不了，不能佔掉其他退款的查詢額度
+        const queryable = await this.findQueryable(row.orderId);
+        if (!queryable || queried >= QUERY_LIMIT_PER_RUN) {
+          unresolved.push(row);
+          continue;
+        }
+
+        if (queried > 0) await sleep(QUERY_INTERVAL_MS);
+        queried += 1;
+
+        const resolved = await this.resolvePending(row, queryable);
         if (!resolved) unresolved.push(row);
       } catch (error) {
         if (error instanceof EcpayRateLimitedError) {
@@ -831,35 +1082,59 @@ export class EcpayOrderRefundService {
     return unresolved;
   }
 
-  private async resolvePending(row: {
-    amount: string;
-    id: string;
-    orderId: string;
-  }): Promise<boolean> {
+  private async findQueryable(orderId: string) {
     const data = await this.db.query.order.findFirst({
-      where: eq(order.id, row.orderId),
+      where: eq(order.id, orderId),
       with: { invoices: true },
     });
-    if (!data) return false;
+    if (!data?.authorizationNo || !data.merchantTradeNo) return null;
 
-    const found = toActiveInvoice(data);
-    if (!found.authorizationNo) return false;
+    const credentials = await this.ecpayPaymentMerchantService.forTrade(
+      data.merchantTradeNo,
+    );
 
-    const result = await this.ecpayQueryCreditDetailService.queryCreditDetail({
-      amount: Math.round(Number(found.total)),
-      authorizationNo: found.authorizationNo,
-    });
+    return this.ecpayQueryCreditDetailService.isAvailable(credentials)
+      ? {
+          authorizationNo: data.authorizationNo,
+          credentials,
+          found: toActiveInvoice(data),
+        }
+      : null;
+  }
+
+  private async resolvePending(
+    row: Pick<Refund, 'amount' | 'id' | 'orderId' | 'reasonCode'>,
+    {
+      authorizationNo,
+      credentials,
+      found,
+    }: NonNullable<Awaited<ReturnType<typeof this.findQueryable>>>,
+  ): Promise<boolean> {
+    const result = await this.ecpayQueryCreditDetailService.queryCreditDetail(
+      {
+        amount: Math.round(Number(found.total)),
+        authorizationNo,
+      },
+      credentials,
+    );
 
     const value = result.RtnValue;
-    if (!value || !CLOSED_TRADE_STATUSES.includes(value.status)) return false;
+    if (!value) return false;
 
-    const refundedAtEcpay = Number(value.amount) - Number(value.clsamt);
-    if (!Number.isFinite(refundedAtEcpay)) return false;
+    const refunded =
+      Number(row.amount) === Math.round(Number(found.total))
+        ? await this.finishFullRefund(
+            found,
+            value,
+            // 顧客以為已經取消，沒退成就要再退一次，不能當作沒取消而開始製作
+            row.reasonCode === 'customerSelfCancelled' &&
+              found.orderStatus === 'OrderProcessing' &&
+              !found.firedAt,
+            credentials,
+          )
+        : await this.isPartialRefundDone(row, value);
 
-    const confirmed = await this.sumConfirmedRefunds(row.orderId);
-    const amount = Number(row.amount);
-
-    if (refundedAtEcpay >= confirmed + amount) {
+    if (refunded) {
       await this.db
         .update(refund)
         .set({ status: 'refunded' })
@@ -872,12 +1147,12 @@ export class EcpayOrderRefundService {
         .from(refund)
         .where(eq(refund.id, row.id));
 
-      await this.settle(reclaimed, found, this.toSettlement(reclaimed, found));
+      await this.settle(reclaimed, found, this.toSettlement(reclaimed));
 
       return true;
     }
 
-    if (refundedAtEcpay <= confirmed) {
+    if (refunded === false) {
       await this.db
         .delete(refund)
         .where(and(eq(refund.id, row.id), eq(refund.status, 'pending')));
@@ -888,6 +1163,57 @@ export class EcpayOrderRefundService {
     }
 
     return false;
+  }
+
+  private async finishFullRefund(
+    found: {
+      merchantTradeNo: string | null;
+      total: string;
+      tradeNo: string | null;
+    },
+    value: QueryCreditDetailEcpayValueDto,
+    resend: boolean,
+    credentials: EcpayCredentials,
+  ): Promise<boolean | undefined> {
+    const amount = Math.round(Number(found.total));
+    const plan = planFullCardRefund(value, amount);
+    if (plan === 'unclear') return undefined;
+    if (plan === 'refunded') return true;
+    if (!resend && !isCaptureCancelled(value)) return false;
+
+    if (
+      !found.merchantTradeNo ||
+      !found.tradeNo ||
+      isAutoCaptureWindow(new Date())
+    )
+      return undefined;
+
+    await this.executeCardRefund(
+      plan,
+      {
+        amount,
+        merchantTradeNo: found.merchantTradeNo,
+        tradeNo: found.tradeNo,
+      },
+      credentials,
+    );
+
+    return true;
+  }
+
+  private async isPartialRefundDone(
+    row: { amount: string; orderId: string },
+    value: QueryCreditDetailEcpayValueDto,
+  ): Promise<boolean | undefined> {
+    if (!CLOSED_TRADE_STATUSES.includes(value.status)) return undefined;
+
+    const refundedAtEcpay = Number(value.amount) - Number(value.clsamt);
+    if (!Number.isFinite(refundedAtEcpay)) return undefined;
+
+    const confirmed = await this.sumConfirmedRefunds(row.orderId);
+    if (refundedAtEcpay >= confirmed + Number(row.amount)) return true;
+
+    return refundedAtEcpay <= confirmed ? false : undefined;
   }
 
   private async sumConfirmedRefunds(orderId: string): Promise<number> {
@@ -1001,6 +1327,10 @@ export class EcpayOrderRefundService {
       data.invoiceDate >= earliestVoidableInvoiceDate(new Date());
 
     try {
+      const credentials = await this.ecpayInvoiceMerchantService.get(
+        data.merchantId,
+      );
+
       if (voidable) {
         const voidReason = (reason || DEFAULT_INVOICE_REASON).slice(
           0,
@@ -1008,7 +1338,7 @@ export class EcpayOrderRefundService {
         );
 
         try {
-          await this.ecpayInvalidInvoiceService.invalidInvoice({
+          await this.ecpayInvalidInvoiceService.invalidInvoice(credentials, {
             InvoiceDate: invoiceDateText,
             InvoiceNo: data.invoiceNumber,
             Reason: voidReason,
@@ -1051,15 +1381,18 @@ export class EcpayOrderRefundService {
 
       this.assertAllowanceHeadroom(allowance, latest, plan.amount);
 
-      const result = await this.ecpayAllowanceInvoiceService.allowanceInvoice({
-        AllowanceAmount: plan.amount,
-        AllowanceNotify: notifyEmail ? 'E' : 'N',
-        InvoiceDate: invoiceDateText,
-        InvoiceNo: data.invoiceNumber,
-        Items: this.buildAllowanceItems(plan),
-        NotifyMail: notifyEmail,
-        Reason: reason || DEFAULT_INVOICE_REASON,
-      });
+      const result = await this.ecpayAllowanceInvoiceService.allowanceInvoice(
+        credentials,
+        {
+          AllowanceAmount: plan.amount,
+          AllowanceNotify: notifyEmail ? 'E' : 'N',
+          InvoiceDate: invoiceDateText,
+          InvoiceNo: data.invoiceNumber,
+          Items: this.buildAllowanceItems(plan),
+          NotifyMail: notifyEmail,
+          Reason: reason || DEFAULT_INVOICE_REASON,
+        },
+      );
 
       try {
         await this.db.insert(invoiceAllowance).values({
@@ -1154,16 +1487,16 @@ export class EcpayOrderRefundService {
     allocatedDiscount: number;
     items: RefundItemSnapshot[];
   }): AllowanceInvoiceEcpayItemDto[] {
-    const items: AllowanceInvoiceEcpayItemDto[] = plan.items.map(
-      (item, index) => ({
+    const items: AllowanceInvoiceEcpayItemDto[] = plan.items
+      .filter(({ amount }) => Number(amount) > 0)
+      .map((item, index) => ({
         ItemAmount: Number(item.amount),
         ItemCount: item.quantity,
         ItemName: item.menuItemName,
         ItemPrice: Number(item.unitPrice),
         ItemSeq: index + 1,
         ItemWord: ITEM_WORD,
-      }),
-    );
+      }));
 
     if (plan.allocatedDiscount !== 0)
       items.push({

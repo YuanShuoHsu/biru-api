@@ -24,7 +24,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { coupon, userCoupon, type Coupon } from '../db/schema/coupons.js';
+import { coupon, userCoupon } from '../db/schema/coupons.js';
 import {
   ORDER_TERMINAL_STATUSES,
   order,
@@ -53,6 +53,9 @@ import {
   platformMidnight,
 } from '../common/constants/timezone.js';
 import {
+  applicableToOrganization,
+  usableAtOpenStore,
+  usableInCurrency,
   walletCouponUnexpired,
   withinCapacity,
   withinValidity,
@@ -67,12 +70,16 @@ import {
   type NullsAs,
   orderByDirection,
 } from '../common/utils/data-grid-sort.js';
-import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
+import {
+  getOrganizationCurrency,
+  getOrganizationIdBySlug,
+} from '../common/utils/organizations.js';
 
 import {
   badRequestError as couponBadRequestError,
   notFoundError as couponNotFoundError,
 } from '../coupons/coupon-errors.js';
+import { customerCouponMapper } from '../coupons/customer-coupon.js';
 import type { UserCouponResponseDto } from '../coupons/dto/coupon-response.dto.js';
 
 import type { AdjustPointsDto } from './dto/adjust-points.dto.js';
@@ -93,7 +100,6 @@ import type {
   OrganizationPointTransactionDto,
   OrganizationPointTransactionListResponseDto,
   PointAdjustmentLimitDto,
-  PointsCouponDto,
 } from './dto/points-response.dto.js';
 
 const OWNER_ONLY_ADJUSTMENT_AMOUNT = 3000;
@@ -124,6 +130,7 @@ const EXPECTED_AMOUNT_PER_POINT = sql<
   string | null
 >`CASE WHEN ${order.paymentDate} IS NULL THEN ${AMOUNT_PER_POINT.toFixed(2)}::numeric ELSE ${EARN_AMOUNT_PER_POINT} END`;
 
+const IS_REWARD = sql<boolean>`${pointTransaction.type} = 'adjust' AND ${pointTransaction.adjustedBy} IS NULL`;
 const EARN_SUBTOTAL = sql<string>`COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0)`;
 
 const expiringByPlatformDay = (
@@ -178,21 +185,8 @@ const expectedPointsFor = (
     ? Math.max(earnedPoints(subtotal, discount, amountPerPoint), 0)
     : null;
 
-const toPointsCoupon = (found: Coupon): PointsCouponDto => ({
-  id: found.id,
-  code: found.code,
-  discountCurrency: found.discountCurrency,
-  discountType: found.discountType,
-  discountValue: found.discountValue,
-  isActive: found.isActive,
-  minSubtotal: found.minSubtotal,
-  pointsCost: found.pointsCost!,
-  scope: found.scope,
-  validFrom: found.validFrom,
-  validThrough: found.validThrough,
-});
-
 const POINT_TRANSACTION_SORT_NULLS: Partial<Record<string, NullsAs>> = {
+  confirmationNumber: 'last',
   orderNumber: 'last',
   expiresAt: 'last',
   note: 'last',
@@ -284,7 +278,7 @@ export class PointsService {
       kind: 'cancel',
       orderBecomesTerminal: true,
       orderId,
-      ratio: 1,
+      refundedRatio: 1,
     });
   }
 
@@ -300,6 +294,7 @@ export class PointsService {
         organizationId: order.sellerId,
         paymentDate: order.paymentDate,
         recorded: sql<boolean>`bool_or(${pointTransaction.id} IS NOT NULL)`,
+        staffEmployeeId: order.staffEmployeeId,
         subtotal: EARN_SUBTOTAL,
         userId: order.userId,
       })
@@ -332,7 +327,7 @@ export class PointsService {
         row.discount,
         row.amountPerPoint,
       );
-      if (row.recorded || points <= 0) return [];
+      if (row.recorded || row.staffEmployeeId || points <= 0) return [];
 
       return [
         {
@@ -460,7 +455,7 @@ export class PointsService {
           kind: 'cancel',
           orderBecomesTerminal: true,
           orderId,
-          ratio: 1,
+          refundedRatio: 1,
         }),
       );
   }
@@ -617,7 +612,7 @@ export class PointsService {
       kind?: 'cancel' | 'revoke';
       orderBecomesTerminal: boolean;
       orderId: string;
-      ratio: number;
+      refundedRatio: number;
     },
   ): Promise<void> {
     const changes = await this.revokeOrderPoints(tx, options);
@@ -638,12 +633,12 @@ export class PointsService {
       kind = 'revoke',
       orderBecomesTerminal,
       orderId,
-      ratio,
+      refundedRatio,
     }: {
       kind?: 'cancel' | 'revoke';
       orderBecomesTerminal: boolean;
       orderId: string;
-      ratio: number;
+      refundedRatio: number;
     },
   ): Promise<QualifyingPointsChange[]> {
     const [buyer] = await tx
@@ -730,10 +725,9 @@ export class PointsService {
       const pending = await this.calculatePendingEarn(tx, orderId);
       if (!pending || pending.points <= 0) return [];
 
-      const revoking = Math.min(
-        Math.round(pending.points * ratio),
-        pending.points - (await this.revokedForOrder(tx, orderId)),
-      );
+      const revoking =
+        Math.round(pending.points * refundedRatio) -
+        (await this.revokedForOrder(tx, orderId));
       if (revoking <= 0) return [];
 
       await tx.insert(pointTransaction).values({
@@ -758,10 +752,11 @@ export class PointsService {
     )
       changes.push({ expiresAt: earned.expiresAt, points: -earned.points });
 
-    const unrevoked = earned.points - (await this.revokedForOrder(tx, orderId));
-    const revoking = orderBecomesTerminal
-      ? unrevoked
-      : Math.min(Math.round(earned.points * ratio), unrevoked);
+    const revoking =
+      (orderBecomesTerminal
+        ? earned.points
+        : Math.round(earned.points * refundedRatio)) -
+      (await this.revokedForOrder(tx, orderId));
     if (revoking <= 0) return changes;
 
     const deductible = Math.max(earned.remainingPoints, 0);
@@ -808,8 +803,16 @@ export class PointsService {
     tx: Pick<DrizzleDB, 'select'>,
     orderId: string,
   ): Promise<number> {
-    const [{ revoked }] = await tx
+    return (await this.revokedPoints(tx, [orderId])).get(orderId) ?? 0;
+  }
+
+  private async revokedPoints(
+    db: Pick<DrizzleDB, 'select'>,
+    orderIds: string[],
+  ): Promise<Map<string | null, number>> {
+    const rows = await db
       .select({
+        orderId: pointTransaction.orderId,
         revoked:
           sql<number>`-COALESCE(SUM(${pointTransaction.points}), 0)`.mapWith(
             Number,
@@ -818,12 +821,13 @@ export class PointsService {
       .from(pointTransaction)
       .where(
         and(
-          eq(pointTransaction.orderId, orderId),
+          inArray(pointTransaction.orderId, orderIds),
           eq(pointTransaction.type, 'revoke'),
         ),
-      );
+      )
+      .groupBy(pointTransaction.orderId);
 
-    return revoked;
+    return new Map(rows.map(({ orderId, revoked }) => [orderId, revoked]));
   }
 
   /** 尚未 lazy 入點的訂單，依付款當下的快照算出它應得多少點 */
@@ -842,6 +846,7 @@ export class PointsService {
         discount: order.discount,
         organizationId: order.sellerId,
         paymentDate: order.paymentDate,
+        staffEmployeeId: order.staffEmployeeId,
         subtotal: EARN_SUBTOTAL,
         userId: order.userId,
       })
@@ -851,7 +856,7 @@ export class PointsService {
       .where(eq(order.id, orderId))
       .groupBy(order.id, pointSetting.id);
 
-    if (!found?.userId) return null;
+    if (!found?.userId || found.staffEmployeeId) return null;
 
     if (!Number(found.amountPerPoint)) return null;
 
@@ -884,10 +889,13 @@ export class PointsService {
         and(
           inArray(order.id, orderIds),
           isNotNull(order.userId),
+          isNull(order.staffEmployeeId),
           notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
         ),
       )
       .groupBy(order.id, pointSetting.id);
+
+    const revoked = await this.revokedPoints(this.db, orderIds);
 
     return new Map(
       rows.flatMap((row) => {
@@ -897,7 +905,14 @@ export class PointsService {
           row.amountPerPoint,
         );
 
-        return points === null ? [] : [[row.orderId, points] as const];
+        return points === null
+          ? []
+          : [
+              [
+                row.orderId,
+                Math.max(points - (revoked.get(row.orderId) ?? 0), 0),
+              ] as const,
+            ];
       }),
     );
   }
@@ -976,9 +991,14 @@ export class PointsService {
     );
 
     const adjuster = alias(user, 'adjuster');
+    const expiresAt =
+      sql<Date | null>`case when ${pointTransaction.points} > 0 then ${pointTransaction.expiresAt} end`.mapWith(
+        pointTransaction.expiresAt,
+      );
     const fieldMap: Record<string, Column | SQL> = {
       userEmail: user.email,
       userName: user.name,
+      confirmationNumber: order.confirmationNumber,
       orderNumber: order.orderNumber,
       note: pointTransaction.note,
       adjustedByEmail: adjuster.email,
@@ -986,7 +1006,7 @@ export class PointsService {
       points: pointTransaction.points,
       remainingPoints: pointTransaction.remainingPoints,
       createdAt: pointTransaction.createdAt,
-      expiresAt: pointTransaction.expiresAt,
+      expiresAt,
     };
 
     const orderBy = [
@@ -1026,6 +1046,7 @@ export class PointsService {
           ilike(user.email, `%${escapeLike(value)}%`),
           ilike(user.name, `%${escapeLike(value)}%`),
           ilike(order.orderNumber, `%${escapeLike(value)}%`),
+          ilike(order.confirmationNumber, `%${escapeLike(value)}%`),
           ilike(pointTransaction.note, `%${escapeLike(value)}%`),
           ilike(adjuster.email, `%${escapeLike(value)}%`),
           ilike(
@@ -1041,9 +1062,11 @@ export class PointsService {
         .select({
           id: pointTransaction.id,
           createdAt: pointTransaction.createdAt,
-          expiresAt: pointTransaction.expiresAt,
+          expiresAt,
+          isReward: IS_REWARD,
           orderId: pointTransaction.orderId,
           note: pointTransaction.note,
+          confirmationNumber: order.confirmationNumber,
           orderNumber: order.orderNumber,
           points: pointTransaction.points,
           remainingPoints: pointTransaction.remainingPoints,
@@ -1157,6 +1180,7 @@ export class PointsService {
               eq(pointTransaction.organizationId, organizationId),
               eq(pointTransaction.userId, target.id),
               eq(pointTransaction.type, 'adjust'),
+              isNotNull(pointTransaction.adjustedBy),
               gte(
                 pointTransaction.createdAt,
                 new Date(platformMidnight(Date.now())),
@@ -1193,7 +1217,10 @@ export class PointsService {
           (sum, row) => sum + row.remainingPoints,
           0,
         );
-        if (balance < -points) throw badRequestError('insufficient');
+        if (balance < -points)
+          throw badRequestError('adjustInsufficient', {
+            available: Math.max(balance, 0),
+          });
 
         let deficit = -points;
         for (const holding of holdings) {
@@ -1244,8 +1271,10 @@ export class PointsService {
       id: created.id,
       createdAt: created.createdAt,
       expiresAt: created.expiresAt,
+      isReward: false,
       note: created.note,
       orderId: null,
+      confirmationNumber: null,
       orderNumber: null,
       points: created.points,
       remainingPoints: created.remainingPoints,
@@ -1254,6 +1283,137 @@ export class PointsService {
       userName: target.name,
       adjustedByName: adjuster?.name ?? null,
       adjustedByEmail: adjuster?.email ?? null,
+    };
+  }
+
+  async issueReward(
+    tx: Pick<DrizzleDB, 'insert' | 'select' | 'update'>,
+    {
+      note,
+      organizationId,
+      points,
+      userId,
+    }: {
+      note: string;
+      organizationId: string | null;
+      points: number;
+      userId: string;
+    },
+  ): Promise<string> {
+    const id = randomUUID();
+    const createdAt = new Date();
+    await tx.insert(pointTransaction).values({
+      id,
+      createdAt,
+      expiresAt: toExpiresAt(createdAt),
+      note,
+      organizationId,
+      points,
+      remainingPoints: points,
+      type: 'adjust',
+      userId,
+    });
+    await this.settleDebts(tx, userId);
+
+    return id;
+  }
+
+  async withdrawReward(
+    tx: Pick<DrizzleDB, 'insert' | 'select' | 'update'>,
+    rewardId: string,
+    note: string,
+  ): Promise<void> {
+    const [owner] = await tx
+      .select({ userId: pointTransaction.userId })
+      .from(pointTransaction)
+      .where(eq(pointTransaction.id, rewardId));
+    if (!owner) return;
+    const { userId } = owner;
+    await this.lockPoints(tx, userId);
+
+    const [reward] = await tx
+      .select()
+      .from(pointTransaction)
+      .where(eq(pointTransaction.id, rewardId))
+      .for('update');
+    if (!reward) return;
+
+    const { organizationId, points } = reward;
+    const deducted = Math.max(reward.remainingPoints, 0);
+    if (deducted)
+      await tx
+        .update(pointTransaction)
+        .set({ remainingPoints: 0, updatedAt: new Date() })
+        .where(eq(pointTransaction.id, rewardId));
+
+    const withdrawalId = randomUUID();
+    await tx.insert(pointTransaction).values({
+      id: withdrawalId,
+      createdAt: new Date(),
+      note,
+      organizationId,
+      points: -points,
+      // 已被兌換掉而收不回來的部分掛在這裡，餘額因此可能為負
+      remainingPoints: deducted - points,
+      type: 'adjust',
+      userId,
+    });
+    if (deducted)
+      await this.recordAllocations(tx, [
+        {
+          consumerTransactionId: withdrawalId,
+          kind: 'adjust',
+          points: deducted,
+          sourceOrganizationId: organizationId,
+          sourceTransactionId: rewardId,
+          userId,
+        },
+      ]);
+    if (deducted < points) await this.settleDebts(tx, userId);
+  }
+
+  private findRedeemables(userId: string, ...conditions: (SQL | undefined)[]) {
+    return this.db.query.coupon.findMany({
+      where: and(
+        eq(coupon.isActive, true),
+        isNotNull(coupon.pointsCost),
+        usableAtOpenStore(),
+        withinCapacity(),
+        withinValidity(),
+        or(
+          isNull(coupon.perUserLimit),
+          sql`(SELECT COUNT(*) FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."user_id" = ${userId} AND "uc"."source" = 'redeemed') < ${coupon.perUserLimit}`,
+        ),
+        ...conditions,
+      ),
+      orderBy: [asc(coupon.pointsCost)],
+    });
+  }
+
+  async findRedeemableAt(
+    organizationId: string,
+    userId: string,
+  ): Promise<Pick<MyPointsDto, 'balance' | 'redeemableCoupons'>> {
+    const currency = await getOrganizationCurrency(this.db, organizationId);
+    const [[{ balance }], redeemables] = await Promise.all([
+      this.db
+        .select({ balance: this.balance() })
+        .from(pointTransaction)
+        .where(eq(pointTransaction.userId, userId)),
+      this.findRedeemables(
+        userId,
+        applicableToOrganization(organizationId),
+        usableInCurrency(currency),
+      ),
+    ]);
+    const toCustomerCoupon = await customerCouponMapper(this.db, redeemables);
+
+    return {
+      balance,
+      redeemableCoupons: redeemables.map((c) => ({
+        ...toCustomerCoupon(c),
+        pointsCost: c.pointsCost!,
+      })),
     };
   }
 
@@ -1297,19 +1457,7 @@ export class PointsService {
         .from(pointTransaction)
         .where(eq(pointTransaction.userId, userId)),
       this.expiringLots([userId]),
-      this.db.query.coupon.findMany({
-        where: and(
-          eq(coupon.isActive, true),
-          isNotNull(coupon.pointsCost),
-          withinCapacity(),
-          withinValidity(),
-          or(
-            isNull(coupon.perUserLimit),
-            sql`(SELECT COUNT(*) FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."user_id" = ${userId} AND "uc"."source" = 'redeemed') < ${coupon.perUserLimit}`,
-          ),
-        ),
-        orderBy: [asc(coupon.pointsCost)],
-      }),
+      this.findRedeemables(userId),
     ]);
 
     const applicableIds = [
@@ -1324,12 +1472,14 @@ export class PointsService {
       : [];
     const names = new Map(applicableOrgs.map((row) => [row.id, row.name]));
     const orderedOrgIds = [...names.keys()];
+    const toCustomerCoupon = await customerCouponMapper(this.db, redeemables);
 
     return {
       balance,
       expiringSoon: expiringByPlatformDay(expiringLots, balance),
       redeemableCoupons: redeemables.map((c) => ({
-        ...toPointsCoupon(c),
+        ...toCustomerCoupon(c),
+        pointsCost: c.pointsCost!,
         applicableOrganizationNames: c.applicableOrganizationIds
           ? orderedOrgIds
               .filter((id) => c.applicableOrganizationIds?.includes(id))
@@ -1349,6 +1499,8 @@ export class PointsService {
           couponCode,
           createdAt: transaction.createdAt,
           expiresAt: transaction.expiresAt,
+          isReward:
+            transaction.type === 'adjust' && transaction.adjustedBy === null,
           orderNumber,
           organizationName,
           points: transaction.points,
@@ -1453,12 +1605,14 @@ export class PointsService {
   async redeem(
     userId: string,
     couponId: string,
+    confirmedPointsCost?: number,
   ): Promise<UserCouponResponseDto> {
     const found = await this.db.query.coupon.findFirst({
       where: and(
         eq(coupon.id, couponId),
         eq(coupon.isActive, true),
         isNotNull(coupon.pointsCost),
+        usableAtOpenStore(),
         withinValidity(),
       ),
     });
@@ -1490,12 +1644,18 @@ export class PointsService {
             eq(coupon.id, found.id),
             eq(coupon.isActive, true),
             isNotNull(coupon.pointsCost),
+            usableAtOpenStore(),
             withinValidity(),
           ),
         )
         .for('update');
       if (!locked?.pointsCost) throw badRequestError('notRedeemable');
       const pointsCost = locked.pointsCost;
+      if (
+        confirmedPointsCost !== undefined &&
+        confirmedPointsCost !== pointsCost
+      )
+        throw badRequestError('pointsCostChanged', { pointsCost });
 
       if (locked.totalLimit !== null) {
         const [{ value: reserved }] = await tx
@@ -1577,21 +1737,11 @@ export class PointsService {
 
       return { voucher, locked };
     });
+    const toCustomerCoupon = await customerCouponMapper(this.db, [locked]);
 
     return {
       id: voucher.id,
-      coupon: {
-        id: locked.id,
-        code: locked.code,
-        discountCurrency: locked.discountCurrency,
-        discountType: locked.discountType,
-        discountValue: locked.discountValue,
-        isActive: locked.isActive,
-        minSubtotal: locked.minSubtotal,
-        scope: locked.scope,
-        validFrom: locked.validFrom,
-        validThrough: locked.validThrough,
-      },
+      coupon: toCustomerCoupon(locked),
       source: voucher.source,
       usedAt: voucher.usedAt,
       expiresAt: voucher.expiresAt,

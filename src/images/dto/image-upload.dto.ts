@@ -6,6 +6,7 @@ export const CATALOG_UPLOAD_IMAGE_KINDS = [
   'catalogSection',
   'catalogItem',
   'catalogModifier',
+  'catalogMedia',
 ] as const;
 
 export const ADMIN_UPLOAD_IMAGE_KINDS = [
@@ -15,12 +16,7 @@ export const ADMIN_UPLOAD_IMAGE_KINDS = [
   'organization',
 ] as const;
 
-export const MENU_UPLOAD_IMAGE_KINDS = [
-  'menu',
-  'menuSection',
-  'menuItem',
-  'modifier',
-] as const;
+export const MENU_UPLOAD_IMAGE_KINDS = ['menu'] as const;
 
 export class ImageUploadDto {
   @ApiProperty({
@@ -59,8 +55,7 @@ export class CatalogImageUploadParamsDto {
 
 export class ImageUploadResponseDto {
   @ApiProperty({
-    description:
-      '寫入 image／logo 欄位的網址；未設定儲存空間時是圖片的 data URL',
+    description: '寫入 image／logo 欄位的網址',
   })
   url: string;
 }

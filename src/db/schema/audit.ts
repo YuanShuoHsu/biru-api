@@ -53,8 +53,19 @@ export const auditResourceEnum = pgEnum('audit_resource', [
   'purchaseOrder',
   'kitchenStation',
   'tablet',
+  'catalogItemComboGroup',
+  'prepaidPlan',
+  'promotion',
+  'reservation',
+  'customerRewardSetting',
+  'referralSetting',
 ]);
 export type AuditResource = (typeof auditResourceEnum.enumValues)[number];
+
+// 資料表已移除，只剩保存期限內的舊紀錄
+export type RetiredAuditResource =
+  'menuItemAddOn' | 'menuItemModifierGroup' | 'modifierGroup';
+export type AuditedResource = Exclude<AuditResource, RetiredAuditResource>;
 
 export const auditActionEnum = pgEnum('audit_action', [
   'create',
@@ -66,7 +77,7 @@ export type AuditAction = (typeof auditActionEnum.enumValues)[number];
 
 export const AUDIT_LOG_RETENTION_MONTHS = 12;
 
-export type AuditChanges = Record<string, { before: unknown; after: unknown }>;
+export type AuditChanges = Record<string, { before?: unknown; after: unknown }>;
 
 export type AuditResourceLabel = LocalizedText | string;
 
@@ -109,7 +120,7 @@ export const auditLog = pgTable(
     index('auditLog_createdAt_idx').on(table.createdAt),
     index('auditLog_ancestorIds_idx').using('gin', table.ancestorIds),
   ],
-);
+).enableRLS();
 
 export type AuditLog = typeof auditLog.$inferSelect;
 

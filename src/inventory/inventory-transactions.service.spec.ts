@@ -80,9 +80,13 @@ describe('庫存扣除、還原與自動售完', () => {
       remaining?: number | null;
     } = {},
   ) => {
+    await client.query(`insert into catalog_item (id, name) values ($1, $2)`, [
+      id,
+      JSON.stringify({ 'zh-TW': id }),
+    ]);
     await client.query(
-      `insert into menu_item (id, menu_id, name) values ($1, 'menu', $2)`,
-      [id, JSON.stringify({ 'zh-TW': id })],
+      `insert into menu_item (id, menu_id, catalog_item_id) values ($1, 'menu', $1)`,
+      [id],
     );
     await client.query(
       `insert into offer (id, menu_item_id, price, availability, auto_sold_out, inventory_level)
@@ -149,22 +153,29 @@ describe('庫存扣除、還原與自動售完', () => {
       autoSoldOut = false,
       availability = 'InStock',
       remaining,
+      rowId = id,
     }: {
       autoSoldOut?: boolean;
       availability?: 'InStock' | 'SoldOut';
       remaining?: number;
+      // 本店覆寫列的 id；搬移過的選項與目錄 id 相同，PR 5c 起新建的不同
+      rowId?: string;
     } = {},
   ) => {
     await client.query(
-      `insert into modifier_group (id, menu_id, display_name) values ($1, 'menu', '{"zh-TW":"群組"}')
+      `insert into catalog_modifier_group (id, display_name) values ($1, '{"zh-TW":"群組"}')
        on conflict do nothing`,
       ['group'],
     );
     await client.query(
-      `insert into modifier (id, modifier_group_id, display_name, availability, auto_sold_out, inventory_level) values ($1, 'group', $2, $3, $4, $5)`,
+      `insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values ($1, 'group', $2)`,
+      [id, JSON.stringify({ 'zh-TW': id })],
+    );
+    await client.query(
+      `insert into modifier (id, menu_id, catalog_modifier_id, availability, auto_sold_out, inventory_level) values ($1, 'menu', $2, $3, $4, $5)`,
       [
+        rowId,
         id,
-        JSON.stringify({ 'zh-TW': id }),
         availability,
         autoSoldOut,
         remaining === undefined ? null : JSON.stringify({ value: remaining }),
@@ -458,6 +469,45 @@ describe('庫存扣除、還原與自動售完', () => {
       expect(hidden).toMatchObject({ balance: '1000.000', reason: 'count' });
     });
 
+    it('異動列表回傳訂單編號與取餐號碼，兩者都能快速搜尋且總數一致', async () => {
+      await addItem('latte');
+      await addIngredient('milk', '1000.000');
+      await addRecipe('latte', { milk: '200' });
+      for (const [id, orderNumber, confirmationNumber] of [
+        ['o1', '71', 'BIRUAAA'],
+        ['o2', '82', 'BIRUBBB'],
+      ]) {
+        await addOrder(id, [{ menuItemId: 'latte', quantity: 1 }]);
+        await client.query(
+          `update "order" set order_number = $2, confirmation_number = $3 where id = $1`,
+          [id, orderNumber, confirmationNumber],
+        );
+        await consume(id);
+      }
+      await service.create('milk', { inventoryLevel: '500' });
+
+      const all = await service.findAll('milk');
+      expect(all.total).toBe(3);
+      expect(all.data).toContainEqual(
+        expect.objectContaining({
+          reason: 'count',
+          confirmationNumber: null,
+          orderNumber: null,
+        }),
+      );
+      for (const quickFilterValue of ['biruaaa', '71'])
+        expect(await service.findAll('milk', { quickFilterValue })).toEqual({
+          data: [
+            expect.objectContaining({
+              orderId: 'o1',
+              confirmationNumber: 'BIRUAAA',
+              orderNumber: '71',
+            }),
+          ],
+          total: 1,
+        });
+    });
+
     it('只回傳這次從高於門檻跌到門檻以下的食材', async () => {
       await addItem('latte');
       await addIngredient('crossed', '10.200', '10');
@@ -576,6 +626,51 @@ describe('庫存扣除、還原與自動售完', () => {
 
       expect(await levelOf('noodle')).toBe(1000);
       expect(await levelOf('parmesan')).toBe(100);
+    });
+
+    it('快照的目錄選項 id 經本店覆寫列找食譜與剩餘數量，覆寫列 id 與目錄 id 不同也一樣', async () => {
+      await addItem('pasta');
+      await addModifier('cheese', { remaining: 5, rowId: 'cheese-row' });
+      await addIngredient('parmesan', '100');
+      await addModifierRecipe('cheese-row', { parmesan: '10' });
+      await client.exec(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org-b', 'b', 'b', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+         insert into menu (id, organization_id, name) values ('menu-b', 'org-b', '{"zh-TW":"菜單"}');
+         insert into modifier (id, menu_id, catalog_modifier_id, inventory_level) values ('cheese-b', 'menu-b', 'cheese', '{"value":5}');`,
+      );
+      await addOrder('o1', [
+        { menuItemId: 'pasta', quantity: 2, modifiers: ['cheese'] },
+      ]);
+
+      await consume('o1', true);
+
+      expect(await levelOf('parmesan')).toBe(80);
+      expect(await modifierRemainingOf('cheese-row')).toBe(3);
+      expect(await modifierRemainingOf('cheese-b')).toBe(5);
+      const {
+        rows: [held],
+      } = await client.query<{ held_modifier_stock: unknown }>(
+        `select held_modifier_stock from "order" where id = 'o1'`,
+      );
+      expect(held.held_modifier_stock).toEqual({ 'cheese-row': 2 });
+
+      await restore('o1');
+
+      expect(await levelOf('parmesan')).toBe(100);
+      expect(await modifierRemainingOf('cheese-row')).toBe(5);
+    });
+
+    it('覆寫列 id 與目錄 id 不同時，選項剩餘數量不夠仍以目錄 id 指出選項', async () => {
+      await addItem('pasta');
+      await addModifier('cheese', { remaining: 1, rowId: 'cheese-row' });
+      await addOrder('o1', [
+        { menuItemId: 'pasta', quantity: 2, modifiers: ['cheese'] },
+      ]);
+
+      await expect(consume('o1', true)).rejects.toEqual(
+        new InsufficientStockError({ modifierId: 'cheese' }),
+      );
+      expect(await modifierRemainingOf('cheese-row')).toBe(1);
     });
 
     it('沒有食譜的選項不扣庫存', async () => {
@@ -970,7 +1065,8 @@ describe('庫存扣除、還原與自動售完', () => {
       await client.exec(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org-b', 'biru-b', 'biru-b', now(), 'TW', '桃園市', '大園區', '中正東路一段');
          insert into menu (id, organization_id, name) values ('menu-b', 'org-b', '{"zh-TW":"菜單"}');
-         insert into menu_item (id, menu_id, name) values ('pie', 'menu-b', '{"zh-TW":"pie"}');
+         insert into catalog_item (id, name) values ('pie', '{"zh-TW":"pie"}');
+         insert into menu_item (id, menu_id, catalog_item_id) values ('pie', 'menu-b', 'pie');
          insert into offer (id, menu_item_id, price, inventory_level) values ('pie-offer', 'pie', 100, '{"value":0}');`,
       );
       await setDailyLimit('pie', 6, yesterday);

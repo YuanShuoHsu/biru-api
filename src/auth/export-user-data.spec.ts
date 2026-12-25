@@ -84,7 +84,10 @@ describe('POST /export-user-data', () => {
 
   beforeAll(async () => {
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret-test-secret-test-secret');
-    vi.stubEnv('FIELD_ENCRYPTION_KEYS', '');
+    vi.stubEnv(
+      'FIELD_ENCRYPTION_KEYS',
+      `v2:${Buffer.alloc(32, 2).toString('base64')}`,
+    );
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
@@ -164,6 +167,37 @@ describe('POST /export-user-data', () => {
       [ann, bo],
     );
     await client.query(
+      `insert into customer_serial (id, serial, user_id, issued_at) values
+         ('ann-serial', 1, $1, '2026-03-01'),
+         ('bo-serial', 2, $2, '2026-03-02')`,
+      [ann, bo],
+    );
+    await client.query(
+      `insert into customer_milestone (id, serial, user_id, order_id, reached_at) values ('ann-milestone', 1, $1, 'ann-order', '2026-03-01')`,
+      [ann],
+    );
+    await client.exec(
+      `insert into leaderboard_settlement (id, board, period) values ('settled', 'spending', '2026-03')`,
+    );
+    await client.query(
+      `insert into leaderboard_snapshot (id, settlement_id, user_id, rank, value) values
+         ('ann-rank', 'settled', $1, 1, 100),
+         ('bo-rank', 'settled', $2, 2, 50)`,
+      [ann, bo],
+    );
+    await client.query(
+      `insert into customer_reward_grant (id, settlement_id, user_id, points) values
+         ('ann-reward', 'settled', $1, 100),
+         ('bo-reward', 'settled', $2, 50)`,
+      [ann, bo],
+    );
+    await client.query(
+      `insert into game_run (id, user_id, started_at, submitted_at, score) values
+         ('ann-run', $1, '2026-03-01', '2026-03-02', 120),
+         ('bo-run', $2, '2026-03-01', '2026-03-02', 340)`,
+      [ann, bo],
+    );
+    await client.query(
       `insert into account (id, account_id, provider_id, user_id, access_token, refresh_token, id_token, updated_at)
        values ('ann-google', 'google-sub', 'google', $1, 'google-access-token', 'google-refresh-token', 'google-id-token', now())`,
       [ann],
@@ -181,6 +215,12 @@ describe('POST /export-user-data', () => {
       [bo],
     );
     await client.query(
+      `insert into reservation (id, organization_id, user_id, service_date, start_at, end_at, party_size, name, idempotency_key) values
+         ('ann-reservation', 'biru', $1, '2026-12-25', '2026-12-25T04:00:00Z', '2026-12-25T06:00:00Z', 2, 'Ann', 'ann-reservation-key'),
+         ('bo-reservation', 'biru', $2, '2026-12-25', '2026-12-25T04:00:00Z', '2026-12-25T06:00:00Z', 2, 'Bo', null)`,
+      [ann, bo],
+    );
+    await client.query(
       `insert into push_subscription (id, endpoint, p256dh, auth, lang, app, user_id) values
          ('ann-push', 'https://push.example.com/ann-endpoint', 'ann-p256dh', 'ann-push-auth', 'zh-TW', 'storefront', $1),
          ('bo-push', 'https://push.example.com/bo-endpoint', 'bo-p256dh', 'bo-push-auth', 'zh-TW', 'storefront', $2)`,
@@ -196,6 +236,15 @@ describe('POST /export-user-data', () => {
       `insert into shared_cart_participant (id, shared_cart_id, device_key, user_id, session_id, avatar, nickname, member_profile, status) values
          ('ann-participant', 'cart', 'ann-device-key', $1, (select id from session where user_id = $1 limit 1), 'cat', 'Ann', true, 'active'),
          ('bo-participant', 'cart', 'bo-device-key', $2, null, 'dog', 'Bo', true, 'active')`,
+      [ann, bo],
+    );
+    await client.query(
+      `insert into tablet_device (id, organization_id, name, purpose, credential_hash) values ('tablet', 'biru', '點餐平板', 'order', 'hash')`,
+    );
+    await client.query(
+      `insert into member_barcode_redemption (nonce, user_id, tablet_device_id, created_at) values
+         ('ann-nonce', $1, 'tablet', '2026-12-01T04:00:00'),
+         ('bo-nonce', $2, 'tablet', '2026-12-02T04:00:00')`,
       [ann, bo],
     );
     await client.query(
@@ -232,6 +281,16 @@ describe('POST /export-user-data', () => {
          ('ann-draft-payslip', 'biru', 'ann-employee', 'Ann', '2026-10', 'ann-draft-key', 'draft', '{}', 'draft', $1, null),
          ('bo-draft-payslip', 'biru', 'bo-employee', 'Bo', '2026-10', 'bo-draft-key', 'draft', '{}', 'draft', $1, null)`,
       [ann],
+    );
+    await client.query(
+      `insert into attendance_health_check (id, organization_id, employee_id, checked_on) values
+         ('ann-health-check', 'biru', 'ann-employee', '2025-12-30'),
+         ('bo-health-check', 'biru', 'bo-employee', '2025-12-30')`,
+    );
+    await client.query(
+      `insert into attendance_hygiene_training (id, organization_id, employee_id, trained_on, minutes, category, course, provider) values
+         ('ann-training', 'biru', 'ann-employee', '2026-01-01', 180, 'newHire', 'GHP', 'Bo'),
+         ('bo-training', 'biru', 'bo-employee', '2026-01-01', 180, 'newHire', 'GHP', 'Bo')`,
     );
     await client.query(
       `insert into payroll_tax_identity (employee_id, organization_id, encrypted_tax_id, encrypted_address, residence_country_code, encrypted_foreign_tax_id) values
@@ -332,18 +391,50 @@ describe('POST /export-user-data', () => {
       memberTierHistory: [
         { fromTier: 'starter', toTier: 'bronze', reason: 'qualified' },
       ],
+      customerSerials: [{ organizationId: null, serial: 1 }],
+      customerMilestones: [{ orderId: 'ann-order', serial: 1 }],
+      leaderboardResults: [
+        {
+          organizationId: null,
+          period: '2026-03',
+          board: 'spending',
+          rank: 1,
+          value: 100,
+        },
+      ],
+      customerRewards: [
+        {
+          points: 100,
+          issuedAt: null,
+          revokedAt: null,
+          coupon: null,
+          milestone: null,
+          settlement: {
+            organizationId: null,
+            period: '2026-03',
+            board: 'spending',
+          },
+        },
+      ],
+      gameRuns: [{ score: 120 }],
       coupons: [],
       waitlistTickets: [],
+      reservations: [{ id: 'ann-reservation', partySize: 2, name: 'Ann' }],
       pushSubscriptions: [
         { id: 'ann-push', targets: [{ orderId: 'ann-order' }] },
       ],
       sharedCarts: [{ id: 'ann-participant', nickname: 'Ann' }],
+      memberBarcodeRedemptions: [
+        { organizationId: 'biru', usedAt: '2026-12-01T04:00:00.000Z' },
+      ],
       employment: {
         employees: [{ id: 'ann-employee' }],
         shifts: [{ id: 'ann-shift' }],
         events: [],
         requests: [],
         leaveCases: [],
+        healthChecks: [{ id: 'ann-health-check', checkedOn: '2025-12-30' }],
+        hygieneTrainings: [{ id: 'ann-training', minutes: 180 }],
         payslips: [{ id: 'ann-published-payslip' }],
         taxIdentities: [
           {
@@ -369,6 +460,7 @@ describe('POST /export-user-data', () => {
     expect(data.orders).toEqual([
       expect.not.objectContaining({ idempotencyKey: expect.anything() }),
     ]);
+    expect(text).not.toContain('ann-reservation-key');
     expect(data.orders).toEqual([expect.objectContaining({ locale: 'ja' })]);
     expect(data.sessions).toEqual([
       expect.not.objectContaining({ token: expect.anything() }),
@@ -389,6 +481,36 @@ describe('POST /export-user-data', () => {
     expect(text).not.toContain('ann-draft-payslip');
     expect(text).not.toContain('B223456789');
     expect(text).not.toContain('impersonation-agent');
+  });
+
+  it('平板以 email 認列的訂單不含填單的人的資料', async () => {
+    const [{ id: ann }] = (
+      await client.query<{ id: string }>(
+        `select id from "user" where email = 'ann@example.com'`,
+      )
+    ).rows;
+    await client.query(
+      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, user_id, tablet_device_id, created_at) values
+         ('ann-tablet-order', '{"name":"填錯信箱的客人"}', 'counter', 'A002', 'Cash', 'biru', 100, $1, 'tablet', now() + interval '1 minute')`,
+      [ann],
+    );
+    await client.query(
+      `insert into invoice (id, order_id, type, carrier_type, carrier_num)
+       values ('ann-tablet-invoice', 'ann-tablet-order', 'personal', 'mobile', '/OTHER12')`,
+    );
+
+    const response = await exportData('ann', { password: PASSWORD });
+    const text = await response.text();
+    const { orders } = JSON.parse(text) as { orders: { id: string }[] };
+
+    expect(orders.map(({ id }) => id)).toEqual([
+      'ann-order',
+      'ann-tablet-order',
+    ]);
+    expect(text).not.toContain('填錯信箱的客人');
+    expect(text).not.toContain('/OTHER12');
+
+    await client.exec(`delete from "order" where id = 'ann-tablet-order'`);
   });
 
   it('模擬登入的 session 不能下載', async () => {

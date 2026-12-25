@@ -7,11 +7,13 @@ import {
   count,
   eq,
   exists,
+  getTableColumns,
   ilike,
   inArray,
   isNotNull,
   isNull,
   max,
+  notExists,
   sql,
   type Column,
   type SQL,
@@ -19,7 +21,6 @@ import {
 import { I18nContext } from 'nestjs-i18n';
 
 import { startDeletedRecordBatch } from '../deleted-records/request-batch.js';
-import { COMPATIBLE_UNIT_CODES } from '../common/constants/units.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import {
   buildFilterCondition,
@@ -41,25 +42,23 @@ import {
   pgConstraint,
 } from '../common/utils/pg-errors.js';
 import { reorderSortOrders } from '../common/utils/sort-order.js';
-import type { LocalizedText } from '../db/schema/enums.js';
+import { catalogItem } from '../db/schema/catalog.js';
+import type { Language, LocalizedText } from '../db/schema/enums.js';
 import {
   ingredient,
   recipe,
   recipeIngredient,
+  takeawayPackaging,
   type Ingredient,
   type Recipe,
   type RecipeIngredient,
 } from '../db/schema/inventory.js';
-import {
-  menu,
-  menuItem,
-  modifier,
-  modifierGroup,
-  offer,
-} from '../db/schema/menus.js';
+import { menu, menuItem, modifier, offer } from '../db/schema/menus.js';
+import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { notFoundError as menuNotFoundError } from '../menus/menu-errors.js';
 import { localize } from '../menus/menus-public.service.js';
+import { ensureStoreModifier } from '../menus/store-modifier-override.js';
 
 import {
   CreateRecipeDto,
@@ -83,13 +82,19 @@ import {
   RecipeIngredientResponseDto,
   RecipeResponseDto,
 } from './dto/recipe-response.dto.js';
+import { approximatePiecesOf } from './approximate-pieces.js';
 import {
   badRequestError,
   conflictError,
   notFoundError,
 } from './inventory-errors.js';
 import { unitPriceSql } from './pricing.js';
+import { RecipePdfService } from './recipe-pdf.service.js';
 import { bindMenuItemByRecipeName } from './recipe-menu-item-binding.js';
+import {
+  isRecipeYieldUnpaired,
+  sourceRecipeUpdateErrorCode,
+} from './recipe-rules.js';
 
 const totalCostOf = (
   materials: RecipeIngredientResponseDto[],
@@ -100,7 +105,7 @@ const totalCostOf = (
 
 const PURCHASING_FIELDS: string[] = ['unitPrice', 'cost'];
 
-const rethrowBindingConflict = (error: unknown): never => {
+export const rethrowBindingConflict = (error: unknown): never => {
   const constraint = pgConstraint(error);
   if (isUniqueViolation(error) && constraint === 'recipe_menuItemId_uidx')
     throw conflictError('recipeMenuItemTaken');
@@ -114,6 +119,20 @@ const rethrowBindingConflict = (error: unknown): never => {
   throw error;
 };
 
+// 食譜收、回傳的選項 id 是目錄 id，存的是本店覆寫列 id
+export const storeModifierIdOf = async (
+  tx: Pick<DrizzleDB, 'insert' | 'select'>,
+  organizationId: string,
+  catalogModifierId: string | null | undefined,
+): Promise<string | null | undefined> => {
+  if (!catalogModifierId) return catalogModifierId;
+
+  const id = await ensureStoreModifier(tx, organizationId, catalogModifierId);
+  if (!id) throw menuNotFoundError('modifierNotFound');
+
+  return id;
+};
+
 const RECIPE_INGREDIENT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   unitPrice: 'last',
   cost: 'last',
@@ -121,7 +140,10 @@ const RECIPE_INGREDIENT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
 
 @Injectable()
 export class RecipesService {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly recipePdfService: RecipePdfService,
+  ) {}
 
   async findAll(
     organizationId: string,
@@ -240,6 +262,67 @@ export class RecipesService {
     return this.detailOf(found, canReadPurchasing);
   }
 
+  async pdf(
+    recipeId: string,
+    canReadPurchasing: boolean,
+    lang: Language,
+  ): Promise<Buffer> {
+    const found = await this.db.query.recipe.findFirst({
+      where: eq(recipe.id, recipeId),
+    });
+    if (!found) throw notFoundError('recipeNotFound');
+
+    return this.renderPdf(
+      found.organizationId,
+      [found],
+      canReadPurchasing,
+      lang,
+    );
+  }
+
+  async bookPdf(
+    organizationId: string,
+    canReadPurchasing: boolean,
+    lang: Language,
+  ): Promise<Buffer> {
+    const recipes = await this.db
+      .select()
+      .from(recipe)
+      .where(eq(recipe.organizationId, organizationId));
+
+    return this.renderPdf(organizationId, recipes, canReadPurchasing, lang);
+  }
+
+  private async renderPdf(
+    organizationId: string,
+    recipes: Recipe[],
+    canReadPurchasing: boolean,
+    lang: Language,
+  ): Promise<Buffer> {
+    const materials = await this.materialsOf(
+      recipes.map(({ id }) => id),
+      canReadPurchasing,
+    );
+    const [responses, [store]] = await Promise.all([
+      this.toResponse(recipes, canReadPurchasing, materials),
+      this.db
+        .select({ name: organization.name, currency: organization.currency })
+        .from(organization)
+        .where(eq(organization.id, organizationId)),
+    ]);
+
+    return this.recipePdfService.render(
+      store,
+      responses.map((response) =>
+        Object.assign(response, {
+          recipeIngredients: materials.get(response.id) ?? [],
+        }),
+      ),
+      canReadPurchasing,
+      lang,
+    );
+  }
+
   async findOneByMenuItem(
     menuItemId: string,
     canReadPurchasing = true,
@@ -251,13 +334,22 @@ export class RecipesService {
     return found ? this.detailOf(found, canReadPurchasing) : null;
   }
 
-  async findOneByModifier(
-    modifierId: string,
+  async findOneByCatalogModifier(
+    organizationId: string,
+    catalogModifierId: string,
     canReadPurchasing = true,
   ): Promise<RecipeResponseDto | null> {
-    const found = await this.db.query.recipe.findFirst({
-      where: eq(recipe.modifierId, modifierId),
-    });
+    const [found] = await this.db
+      .select(getTableColumns(recipe))
+      .from(recipe)
+      .innerJoin(modifier, eq(modifier.id, recipe.modifierId))
+      .innerJoin(menu, eq(menu.id, modifier.menuId))
+      .where(
+        and(
+          eq(menu.organizationId, organizationId),
+          eq(modifier.catalogModifierId, catalogModifierId),
+        ),
+      );
 
     return found ? this.detailOf(found, canReadPurchasing) : null;
   }
@@ -266,14 +358,13 @@ export class RecipesService {
     organizationId: string,
     { menuItemId, modifierId, ...dto }: CreateRecipeDto,
   ): Promise<RecipeResponseDto> {
-    if ((dto.recipeYieldQuantity == null) !== (dto.recipeYieldUnitCode == null))
+    if (isRecipeYieldUnpaired(dto))
       throw badRequestError('recipeYieldUnpaired');
     if (menuItemId && modifierId)
       throw badRequestError('recipeMenuItemAndModifier');
     if (modifierId && (dto.recipeYield ?? 1) !== 1)
       throw badRequestError('modifierRecipeYieldNotOne');
     await this.assertMenuItemInOrganization(organizationId, menuItemId);
-    await this.assertModifierInOrganization(organizationId, modifierId);
 
     const created = await this.db.transaction(async (tx) => {
       const [row] = await tx
@@ -282,7 +373,7 @@ export class RecipesService {
           ...dto,
           id: randomUUID(),
           menuItemId,
-          modifierId,
+          modifierId: await storeModifierIdOf(tx, organizationId, modifierId),
           organizationId,
         })
         .returning()
@@ -319,7 +410,7 @@ export class RecipesService {
       return response;
     }
 
-    if ((dto.recipeYieldQuantity == null) !== (dto.recipeYieldUnitCode == null))
+    if (isRecipeYieldUnpaired(dto))
       throw badRequestError('recipeYieldUnpaired');
     await this.assertSourceRecipeUpdate(recipeId, dto);
 
@@ -346,21 +437,25 @@ export class RecipesService {
       current.organizationId,
       dto.menuItemId,
     );
-    await this.assertModifierInOrganization(
-      current.organizationId,
-      dto.modifierId,
-    );
 
     const updated = await this.db.transaction(async (tx) => {
       const [row] = await tx
         .update(recipe)
-        .set(dto)
+        .set({
+          ...dto,
+          modifierId: await storeModifierIdOf(
+            tx,
+            current.organizationId,
+            dto.modifierId,
+          ),
+        })
         .where(eq(recipe.id, recipeId))
         .returning()
         .catch(rethrowBindingConflict);
       if (!row) throw notFoundError('recipeNotFound');
 
       if (
+        dto.name === undefined ||
         dto.menuItemId !== undefined ||
         dto.modifierId !== undefined ||
         row.menuItemId ||
@@ -383,16 +478,24 @@ export class RecipesService {
   }
 
   async remove(recipeId: string): Promise<void> {
+    const packaging = this.db
+      .select({ id: takeawayPackaging.id })
+      .from(takeawayPackaging)
+      .where(eq(takeawayPackaging.recipeId, recipeId));
     const deleted = await this.db
       .delete(recipe)
-      .where(eq(recipe.id, recipeId))
+      .where(and(eq(recipe.id, recipeId), notExists(packaging)))
       .returning({ id: recipe.id })
       .catch(async (error: unknown) => {
         if (isForeignKeyViolation(error))
           throw await this.recipeInUseAsSourceError(recipeId);
         throw error;
       });
-    if (!deleted.length) throw notFoundError('recipeNotFound');
+    if (deleted.length) return;
+
+    throw (await packaging.limit(1)).length
+      ? conflictError('recipeInUseAsPackaging')
+      : notFoundError('recipeNotFound');
   }
 
   private async recipeInUseAsSourceError(recipeId: string) {
@@ -545,61 +648,19 @@ export class RecipesService {
     if (!found) throw menuNotFoundError('menuItemNotFound');
   }
 
-  private async assertModifierInOrganization(
-    organizationId: string,
-    modifierId: string | null | undefined,
-  ): Promise<void> {
-    if (!modifierId) return;
-
-    const [found] = await this.db
-      .select({ id: modifier.id })
-      .from(modifier)
-      .innerJoin(modifierGroup, eq(modifierGroup.id, modifier.modifierGroupId))
-      .innerJoin(menu, eq(menu.id, modifierGroup.menuId))
-      .where(
-        and(
-          eq(modifier.id, modifierId),
-          eq(menu.organizationId, organizationId),
-        ),
-      );
-    if (!found) throw menuNotFoundError('modifierNotFound');
-  }
-
   private async assertSourceRecipeUpdate(
     recipeId: string,
-    {
-      menuItemId,
-      modifierId,
-      recipeYieldQuantity,
-      recipeYieldUnitCode,
-    }: UpdateRecipeDto,
+    dto: UpdateRecipeDto,
   ): Promise<void> {
-    if (
-      !menuItemId &&
-      !modifierId &&
-      recipeYieldQuantity === undefined &&
-      recipeYieldUnitCode === undefined
-    )
-      return;
-
     const sourced = await this.db
       .select({ unitCode: ingredient.unitCode })
       .from(ingredient)
       .where(eq(ingredient.recipeId, recipeId));
-    if (!sourced.length) return;
-
-    if (menuItemId) throw badRequestError('sourceRecipeHasMenuItem');
-    if (modifierId) throw badRequestError('sourceRecipeHasModifier');
-    if (recipeYieldQuantity === null || recipeYieldUnitCode === null)
-      throw badRequestError('sourceRecipeYieldMissing');
-    if (
-      recipeYieldUnitCode &&
-      sourced.some(
-        ({ unitCode }) =>
-          !COMPATIBLE_UNIT_CODES[unitCode].includes(recipeYieldUnitCode),
-      )
-    )
-      throw badRequestError('sourceRecipeUnitIncompatible');
+    const code = sourceRecipeUpdateErrorCode(
+      sourced.map(({ unitCode }) => unitCode),
+      dto,
+    );
+    if (code) throw badRequestError(code);
   }
 
   private async assertMaterialNotSourced(
@@ -830,9 +891,15 @@ export class RecipesService {
     const menuItemNames = await this.menuItemNamesOf(
       recipes.flatMap(({ menuItemId }) => menuItemId ?? []),
     );
+    const catalogModifierIds = await this.catalogModifierIdsOf(
+      recipes.flatMap(({ modifierId }) => modifierId ?? []),
+    );
 
     return recipes.map((row) => ({
       ...row,
+      modifierId: row.modifierId
+        ? (catalogModifierIds.get(row.modifierId) ?? row.modifierId)
+        : null,
       ...(canReadPurchasing && {
         cost: totalCostOf(materials.get(row.id) ?? []),
       }),
@@ -843,13 +910,8 @@ export class RecipesService {
     }));
   }
 
-  async costsOf(
-    recipeIds: string[],
-    canReadPurchasing = true,
-  ): Promise<Map<string, number | null>> {
-    if (!canReadPurchasing) return new Map();
-
-    const materials = await this.materialsOf(recipeIds, canReadPurchasing);
+  async costsOf(recipeIds: string[]): Promise<Map<string, number | null>> {
+    const materials = await this.materialsOf(recipeIds, true);
 
     return new Map(
       recipeIds.map((recipeId) => [
@@ -910,6 +972,10 @@ export class RecipesService {
               : Number(material.requiredQuantity) * unitPrice,
           unitPrice,
         }),
+        approximatePieces: approximatePiecesOf(
+          material.requiredQuantity,
+          source,
+        ),
         ingredientName: source.name,
         unitCode: source.unitCode,
       };
@@ -922,8 +988,15 @@ export class RecipesService {
     if (!menuItemIds.length) return new Map();
 
     const offers = await this.db
-      .select()
+      .select({
+        menuItemId: offer.menuItemId,
+        price: sql<
+          string | null
+        >`coalesce(${offer.price}, ${catalogItem.suggestedPrice})`,
+      })
       .from(offer)
+      .innerJoin(menuItem, eq(menuItem.id, offer.menuItemId))
+      .leftJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
       .where(inArray(offer.menuItemId, menuItemIds))
       .orderBy(asc(offer.createdAt), asc(offer.id));
 
@@ -936,14 +1009,33 @@ export class RecipesService {
     return prices;
   }
 
+  private async catalogModifierIdsOf(
+    modifierIds: string[],
+  ): Promise<Map<string, string>> {
+    if (!modifierIds.length) return new Map();
+
+    const rows = await this.db
+      .select({
+        id: modifier.id,
+        catalogModifierId: modifier.catalogModifierId,
+      })
+      .from(modifier)
+      .where(inArray(modifier.id, modifierIds));
+
+    return new Map(
+      rows.map(({ id, catalogModifierId }) => [id, catalogModifierId]),
+    );
+  }
+
   private async menuItemNamesOf(
     menuItemIds: string[],
   ): Promise<Map<string, LocalizedText>> {
     if (!menuItemIds.length) return new Map();
 
     const rows = await this.db
-      .select({ id: menuItem.id, name: menuItem.name })
+      .select({ id: menuItem.id, name: catalogItem.name })
       .from(menuItem)
+      .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
       .where(inArray(menuItem.id, menuItemIds));
 
     return new Map(rows.map(({ id, name }) => [id, name]));

@@ -10,6 +10,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import * as z from 'zod';
 
 import { decryptField } from '../common/utils/field-encryption.js';
+import { withoutInvoiceBuyer } from '../common/utils/invoices.js';
 import * as schema from '../db/schema/index.js';
 
 import { authDb } from './auth-transaction.js';
@@ -62,6 +63,7 @@ const ORDER_COLUMNS = {
   tableNumber: true,
   sharedCartId: true,
   discount: true,
+  ownCupDiscount: true,
   discountCode: true,
   discountCurrency: true,
   subtotal: true,
@@ -76,6 +78,10 @@ const ORDER_ITEM_COLUMNS = {
   menuItemName: true,
   orderQuantity: true,
   unitPrice: true,
+  prepaidUnitPrice: true,
+  staffBenefit: true,
+  staffBenefitUnitPrice: true,
+  promotions: true,
   priceCurrency: true,
   discount: true,
   addOns: true,
@@ -85,6 +91,21 @@ const ORDER_ITEM_COLUMNS = {
   participantNickname: true,
   participantAvatar: true,
   createdAt: true,
+} as const;
+
+const PREPAID_PURCHASE_COLUMNS = {
+  issuedAt: true,
+  escrowExpiresOn: true,
+} as const;
+
+const PREPAID_TICKET_COLUMNS = {
+  id: true,
+  type: true,
+  status: true,
+  ticketNo: true,
+  redeemedAt: true,
+  createdAt: true,
+  updatedAt: true,
 } as const;
 
 const INVOICE_COLUMNS = {
@@ -131,6 +152,8 @@ const POINT_TRANSACTION_COLUMNS = {
 const USER_COUPON_COLUMNS = {
   id: true,
   source: true,
+  memberTier: true,
+  sourceOrderId: true,
   orderId: true,
   usedAt: true,
   expiresAt: true,
@@ -142,6 +165,7 @@ const COUPON_COLUMNS = {
   discountType: true,
   discountValue: true,
   discountCurrency: true,
+  freeDrink: true,
   validFrom: true,
   validThrough: true,
 } as const;
@@ -161,6 +185,25 @@ const WAITLIST_TICKET_COLUMNS = {
   cancelReason: true,
   calledAt: true,
   confirmedAt: true,
+  endedAt: true,
+  rejoinedAt: true,
+  createdAt: true,
+} as const;
+
+const RESERVATION_COLUMNS = {
+  id: true,
+  organizationId: true,
+  serviceDate: true,
+  startAt: true,
+  endAt: true,
+  partySize: true,
+  name: true,
+  phoneNumber: true,
+  note: true,
+  status: true,
+  cancelReason: true,
+  keptAt: true,
+  seatedAt: true,
   endedAt: true,
   createdAt: true,
 } as const;
@@ -233,18 +276,35 @@ const userData = async (userId: string) => {
     pointTransactions,
     coupons,
     waitlistTickets,
+    reservations,
     pushSubscriptions,
     sharedCarts,
+    memberBarcodeRedemptions,
     employees,
     memberTier,
     memberTierHistory,
+    customerSerials,
+    customerMilestones,
+    leaderboardResults,
+    customerRewards,
+    gameRuns,
+    referralCode,
+    referredBy,
+    referrals,
   ] = await Promise.all([
     db.query.order.findMany({
       where: eq(schema.order.userId, userId),
-      columns: ORDER_COLUMNS,
+      columns: { ...ORDER_COLUMNS, tabletDeviceId: true },
       with: {
         items: { columns: ORDER_ITEM_COLUMNS },
-        invoices: { columns: INVOICE_COLUMNS },
+        invoices: {
+          columns: INVOICE_COLUMNS,
+          where: isNull(schema.invoice.deemedSaleAmount),
+        },
+        prepaidPurchase: {
+          columns: PREPAID_PURCHASE_COLUMNS,
+          with: { tickets: { columns: PREPAID_TICKET_COLUMNS } },
+        },
       },
       orderBy: schema.order.createdAt,
     }),
@@ -270,6 +330,11 @@ const userData = async (userId: string) => {
       columns: WAITLIST_TICKET_COLUMNS,
       orderBy: schema.waitlistTicket.createdAt,
     }),
+    db.query.reservation.findMany({
+      where: eq(schema.reservation.userId, userId),
+      columns: RESERVATION_COLUMNS,
+      orderBy: schema.reservation.createdAt,
+    }),
     db.query.pushSubscription.findMany({
       where: eq(schema.pushSubscription.userId, userId),
       columns: PUSH_SUBSCRIPTION_COLUMNS,
@@ -279,6 +344,21 @@ const userData = async (userId: string) => {
       where: eq(schema.sharedCartParticipant.userId, userId),
       columns: SHARED_CART_PARTICIPANT_COLUMNS,
     }),
+    db
+      .select({
+        organizationId: schema.tabletDevice.organizationId,
+        usedAt: schema.memberBarcodeRedemption.createdAt,
+      })
+      .from(schema.memberBarcodeRedemption)
+      .innerJoin(
+        schema.tabletDevice,
+        eq(
+          schema.tabletDevice.id,
+          schema.memberBarcodeRedemption.tabletDeviceId,
+        ),
+      )
+      .where(eq(schema.memberBarcodeRedemption.userId, userId))
+      .orderBy(schema.memberBarcodeRedemption.createdAt),
     db.query.attendanceEmployee.findMany({
       where: eq(schema.attendanceEmployee.userId, userId),
     }),
@@ -291,66 +371,183 @@ const userData = async (userId: string) => {
       columns: { fromTier: true, toTier: true, reason: true, createdAt: true },
       orderBy: schema.memberTierHistory.createdAt,
     }),
+    db.query.customerSerial.findMany({
+      where: eq(schema.customerSerial.userId, userId),
+      columns: { organizationId: true, serial: true, issuedAt: true },
+      orderBy: schema.customerSerial.issuedAt,
+    }),
+    db.query.customerMilestone.findMany({
+      where: eq(schema.customerMilestone.userId, userId),
+      columns: {
+        organizationId: true,
+        serial: true,
+        orderId: true,
+        reachedAt: true,
+        revokedAt: true,
+      },
+      orderBy: schema.customerMilestone.reachedAt,
+    }),
+    db
+      .select({
+        organizationId: schema.leaderboardSettlement.organizationId,
+        period: schema.leaderboardSettlement.period,
+        board: schema.leaderboardSettlement.board,
+        rank: schema.leaderboardSnapshot.rank,
+        value: schema.leaderboardSnapshot.value,
+      })
+      .from(schema.leaderboardSnapshot)
+      .innerJoin(
+        schema.leaderboardSettlement,
+        eq(
+          schema.leaderboardSettlement.id,
+          schema.leaderboardSnapshot.settlementId,
+        ),
+      )
+      .where(eq(schema.leaderboardSnapshot.userId, userId))
+      .orderBy(
+        schema.leaderboardSettlement.period,
+        schema.leaderboardSettlement.board,
+      ),
+    db.query.customerRewardGrant.findMany({
+      where: eq(schema.customerRewardGrant.userId, userId),
+      columns: { points: true, issuedAt: true, revokedAt: true },
+      with: {
+        coupon: { columns: { code: true } },
+        referralReward: { columns: { createdAt: true } },
+        milestone: { columns: { organizationId: true, serial: true } },
+        settlement: {
+          columns: { organizationId: true, period: true, board: true },
+        },
+      },
+      orderBy: schema.customerRewardGrant.createdAt,
+    }),
+    db.query.gameRun.findMany({
+      where: eq(schema.gameRun.userId, userId),
+      columns: { startedAt: true, submittedAt: true, score: true },
+      orderBy: schema.gameRun.startedAt,
+    }),
+    db.query.referralCode.findFirst({
+      where: eq(schema.referralCode.userId, userId),
+      columns: { code: true, createdAt: true },
+    }),
+    db.query.referral.findFirst({
+      where: eq(schema.referral.referredUserId, userId),
+      columns: { createdAt: true },
+    }),
+    db.query.referral.findMany({
+      where: eq(schema.referral.referrerUserId, userId),
+      columns: { createdAt: true },
+      with: { rewards: { columns: { createdAt: true, revokedAt: true } } },
+      orderBy: schema.referral.createdAt,
+    }),
   ]);
 
   const employeeIds = employees.map(({ id }) => id);
-  const [shifts, events, requests, leaveCases, payslips, taxIdentities] =
-    employeeIds.length
-      ? await Promise.all([
-          db.query.attendanceShift.findMany({
-            where: inArray(schema.attendanceShift.employeeId, employeeIds),
-            columns: { missingClockOutRemindedAt: false },
-            orderBy: schema.attendanceShift.startsAt,
-          }),
-          db.query.attendanceEvent.findMany({
-            where: inArray(schema.attendanceEvent.employeeId, employeeIds),
-            columns: { idempotencyKey: false },
-            orderBy: schema.attendanceEvent.occurredAt,
-          }),
-          db.query.attendanceRequest.findMany({
-            where: inArray(schema.attendanceRequest.employeeId, employeeIds),
-            columns: { reviewedBy: false },
-            orderBy: schema.attendanceRequest.startsAt,
-          }),
-          db.query.attendanceLeaveCase.findMany({
-            where: inArray(schema.attendanceLeaveCase.employeeId, employeeIds),
-            columns: { createdBy: false },
-            orderBy: schema.attendanceLeaveCase.startsAt,
-          }),
-          db.query.payrollStatement.findMany({
-            where: and(
-              inArray(schema.payrollStatement.employeeId, employeeIds),
-              eq(schema.payrollStatement.status, 'published'),
-            ),
-            columns: PAYSLIP_COLUMNS,
-            orderBy: schema.payrollStatement.month,
-          }),
-          db.query.payrollTaxIdentity.findMany({
-            where: inArray(schema.payrollTaxIdentity.employeeId, employeeIds),
-          }),
-        ])
-      : [[], [], [], [], [], []];
+  const [
+    shifts,
+    events,
+    requests,
+    leaveCases,
+    payslips,
+    taxIdentities,
+    healthChecks,
+    hygieneTrainings,
+    mealSignatures,
+  ] = employeeIds.length
+    ? await Promise.all([
+        db.query.attendanceShift.findMany({
+          where: inArray(schema.attendanceShift.employeeId, employeeIds),
+          columns: { missingClockOutRemindedAt: false },
+          orderBy: schema.attendanceShift.startsAt,
+        }),
+        db.query.attendanceEvent.findMany({
+          where: inArray(schema.attendanceEvent.employeeId, employeeIds),
+          columns: { idempotencyKey: false },
+          orderBy: schema.attendanceEvent.occurredAt,
+        }),
+        db.query.attendanceRequest.findMany({
+          where: inArray(schema.attendanceRequest.employeeId, employeeIds),
+          columns: {
+            counterpartEmployeeId: false,
+            counterpartShiftId: false,
+            reviewedBy: false,
+            revocationRequestedBy: false,
+          },
+          orderBy: schema.attendanceRequest.startsAt,
+        }),
+        db.query.attendanceLeaveCase.findMany({
+          where: inArray(schema.attendanceLeaveCase.employeeId, employeeIds),
+          columns: { createdBy: false },
+          orderBy: schema.attendanceLeaveCase.startsAt,
+        }),
+        db.query.payrollStatement.findMany({
+          where: and(
+            inArray(schema.payrollStatement.employeeId, employeeIds),
+            eq(schema.payrollStatement.status, 'published'),
+          ),
+          columns: PAYSLIP_COLUMNS,
+          orderBy: schema.payrollStatement.month,
+        }),
+        db.query.payrollTaxIdentity.findMany({
+          where: inArray(schema.payrollTaxIdentity.employeeId, employeeIds),
+        }),
+        db.query.attendanceHealthCheck.findMany({
+          where: inArray(schema.attendanceHealthCheck.employeeId, employeeIds),
+          orderBy: schema.attendanceHealthCheck.checkedOn,
+        }),
+        db.query.attendanceHygieneTraining.findMany({
+          where: inArray(
+            schema.attendanceHygieneTraining.employeeId,
+            employeeIds,
+          ),
+          orderBy: schema.attendanceHygieneTraining.trainedOn,
+        }),
+        db.query.staffMealSignature.findMany({
+          where: inArray(schema.staffMealSignature.employeeId, employeeIds),
+          orderBy: schema.staffMealSignature.signedAt,
+        }),
+      ])
+    : [[], [], [], [], [], [], [], [], []];
 
   return {
     exportedAt: new Date(),
     profile,
     accounts,
     sessions,
-    orders,
+    orders: orders.map(({ customer, invoices, tabletDeviceId, ...row }) =>
+      tabletDeviceId
+        ? { ...row, invoices: invoices.map(withoutInvoiceBuyer) }
+        : { ...row, customer, invoices },
+    ),
     orderReviews,
     pointTransactions,
     memberTier: memberTier ?? { tier: 'starter' },
     memberTierHistory,
+    customerSerials,
+    customerMilestones,
+    leaderboardResults,
+    customerRewards,
+    gameRuns,
+    referral: {
+      code: referralCode?.code ?? null,
+      referredAt: referredBy?.createdAt ?? null,
+      referrals,
+    },
     coupons,
     waitlistTickets,
+    reservations,
     pushSubscriptions,
     sharedCarts,
+    memberBarcodeRedemptions,
     employment: {
       employees,
       shifts,
       events,
       requests,
       leaveCases,
+      healthChecks,
+      hygieneTrainings,
+      mealSignatures,
       payslips,
       taxIdentities: taxIdentities.map((identity) => ({
         employeeId: identity.employeeId,

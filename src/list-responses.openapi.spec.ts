@@ -5,6 +5,7 @@ import { AdminAuditController } from './audit/admin-audit.controller.js';
 import { AuditController } from './audit/audit.controller.js';
 import { AdminBannersController } from './banners/admin-banners.controller.js';
 import { CashDevicesController } from './cash-devices/cash-devices.controller.js';
+import { StoreCatalogController } from './catalog/store-catalog.controller.js';
 import { DeletedRecordsController } from './deleted-records/deleted-records.controller.js';
 import { OrganizationDeletedRecordsController } from './deleted-records/organization-deleted-records.controller.js';
 import { EquipmentController } from './equipment/equipment.controller.js';
@@ -20,6 +21,16 @@ import { AdminStorePhotosController } from './store-photos/admin-store-photos.co
 import { WaitlistController } from './waitlist/waitlist.controller.js';
 
 const LIST_ENDPOINTS: [string, string, string][] = [
+  [
+    '/organizations/{organizationSlug}/catalog/sections',
+    'StoreCatalogSectionListResponseDto',
+    'StoreCatalogSectionResponseDto',
+  ],
+  [
+    '/organizations/{organizationSlug}/catalog/modifiers',
+    'StoreCatalogModifierListResponseDto',
+    'StoreCatalogModifierResponseDto',
+  ],
   ['/audit-logs', 'AuditLogListResponseDto', 'AuditLogResponseDto'],
   [
     '/organizations/{organizationSlug}/audit-logs',
@@ -90,37 +101,7 @@ const LIST_ENDPOINTS: [string, string, string][] = [
   [
     '/organizations/{organizationSlug}/orders',
     'AdminOrderListResponseDto',
-    'AdminOrderResponseDto',
-  ],
-  [
-    '/menus/{menuId}/menu-sections',
-    'MenuSectionListResponseDto',
-    'MenuSectionResponseDto',
-  ],
-  [
-    '/menu-sections/{sectionId}/menu-items',
-    'MenuItemListResponseDto',
-    'MenuItemResponseDto',
-  ],
-  [
-    '/menu-items/{menuItemId}/add-ons',
-    'MenuItemAddOnListResponseDto',
-    'MenuItemAddOnResponseDto',
-  ],
-  [
-    '/menus/{menuId}/modifier-groups',
-    'ModifierGroupListResponseDto',
-    'ModifierGroupResponseDto',
-  ],
-  [
-    '/modifier-groups/{groupId}/modifiers',
-    'ModifierListResponseDto',
-    'ModifierResponseDto',
-  ],
-  [
-    '/menu-items/{menuItemId}/modifier-groups',
-    'MenuItemModifierGroupListResponseDto',
-    'MenuItemModifierGroupResponseDto',
+    'AdminOrderListItemResponseDto',
   ],
   [
     '/organizations/{organizationSlug}/waitlist/tickets/list',
@@ -159,6 +140,7 @@ describe('list endpoints OpenAPI', () => {
         OrganizationInventoryController,
         PurchaseOrdersController,
         RecipesController,
+        StoreCatalogController,
         MenusController,
         OperatingCostsController,
         OrdersController,

@@ -139,16 +139,25 @@ describe('SalesReportService', () => {
          ('cents', 'Cents', 'cents', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('items', 'Items', 'items', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('lines', 'Lines', 'lines', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
-         ('refunds', 'Refunds', 'refunds', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+         ('refunds', 'Refunds', 'refunds', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
+         ('catalog', 'Catalog', 'catalog', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('menu', 'items', '{"zh-TW":"菜單"}');
-       insert into menu_section (id, menu_id, parent_section_id, name) values
-         ('coffee', 'menu', null, '{"zh-TW":"咖啡"}'),
-         ('extras', 'menu', 'coffee', '{"zh-TW":"加料"}');
-       insert into menu_item (id, menu_id, menu_section_id, name) values
-         ('latte', 'menu', 'coffee', '{"zh-TW":"拿鐵","en":"Latte"}'),
-         ('oat', 'menu', 'extras', '{"zh-TW":"燕麥奶"}'),
-         ('cake', 'menu', null, '{"zh-TW":"蛋糕"}');`,
+       insert into catalog_section (id, parent_catalog_section_id, name) values
+         ('coffee', null, '{"zh-TW":"咖啡"}'),
+         ('extras', 'coffee', '{"zh-TW":"加料"}');
+       insert into menu_section (id, menu_id, catalog_section_id) values
+         ('coffee', 'menu', 'coffee'),
+         ('extras', 'menu', 'extras');
+       insert into catalog_item (id, catalog_section_id, name) values
+         ('latte', 'coffee', '{"zh-TW":"拿鐵","en":"Latte"}'),
+         ('oat', 'extras', '{"zh-TW":"燕麥奶"}'),
+         ('cake', null, '{"zh-TW":"蛋糕"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('latte', 'menu', 'latte'),
+         ('oat', 'menu', 'oat'),
+         ('cake', 'menu', 'cake');`,
     );
+    // 名稱與分類讀品牌目錄
 
     await addOrder('before-midnight', {
       discount: 10,
@@ -880,6 +889,94 @@ describe('SalesReportService', () => {
       [UNCATEGORIZED_KEY, UNCATEGORIZED_NAME, 2, 2, 104],
       ['extras', { 'zh-TW': '加料' }, 1, 2, 18],
     ]);
+  });
+
+  it('名稱與分類取目錄：上架列已移除時用訂單記下的目錄品項，加購也一樣', async () => {
+    await client.exec(
+      `insert into catalog_section (id, owner_organization_id, name) values ('tea', 'catalog', '{"zh-TW":"茶"}');
+       insert into catalog_item (id, owner_organization_id, catalog_section_id, name) values
+         ('oolong', 'catalog', 'tea', '{"zh-TW":"烏龍","en":"Oolong"}'),
+         ('jelly', 'catalog', 'tea', '{"zh-TW":"仙草"}');`,
+    );
+    await addOrder('catalog-order', { sellerId: 'catalog', subtotal: 70 });
+    await client.query(
+      `insert into order_item (id, order_id, menu_item_id, catalog_item_id, menu_item_name, order_quantity, unit_price, add_ons)
+       values ('catalog-line', 'catalog-order', 'removed-listing', 'oolong', '烏龍茶', 1, 70, $1)`,
+      [
+        JSON.stringify([
+          {
+            catalogItemId: 'jelly',
+            menuItemId: 'removed-jelly',
+            menuItemName: '仙草凍',
+            unitPrice: '20.00',
+          },
+        ]),
+      ],
+    );
+
+    const { rows: items } = await service.getSalesReport('catalog', {
+      ...range,
+      groupBy: 'menuItem',
+    });
+    expect(items.map(({ key, name, net }) => [key, name, net])).toEqual([
+      ['removed-listing', { 'zh-TW': '烏龍', en: 'Oolong' }, 50],
+      ['removed-jelly', { 'zh-TW': '仙草' }, 20],
+    ]);
+
+    const { rows: categories } = await service.getSalesReport('catalog', {
+      ...range,
+      groupBy: 'category',
+    });
+    expect(categories.map(({ key, name, net }) => [key, name, net])).toEqual([
+      ['tea', { 'zh-TW': '茶' }, 70],
+    ]);
+  });
+
+  it('套餐列只留份數，營收扣掉加購後依單點價加客製的比例分給選到的品項', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('combo', 'Combo', 'combo', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+    );
+    await addOrder('combo-order', { sellerId: 'combo', subtotal: 330 });
+    await addOrderItem('combo-line', 'combo-order', 'set', '套餐', 1, 330, [
+      {
+        comboGroupId: 'main',
+        listPrice: '220.00',
+        menuItemId: 'pasta',
+        menuItemName: '義大利麵',
+        modifiers: [],
+        unitPrice: '0.00',
+      },
+      {
+        comboGroupId: 'drink',
+        listPrice: '120.00',
+        menuItemId: 'mocha',
+        menuItemName: '摩卡',
+        modifiers: [{ priceAdjustment: '20.00' }],
+        unitPrice: '50.00',
+      },
+      {
+        menuItemId: 'cookie',
+        menuItemName: '餅乾',
+        modifiers: [{ priceAdjustment: '5.00' }],
+        unitPrice: '25.00',
+      },
+    ]);
+
+    const { rows, totals } = await service.getSalesReport('combo', {
+      ...range,
+      groupBy: 'menuItem',
+    });
+
+    expect(
+      rows.map(({ key, quantity, revenue }) => [key, quantity, revenue]),
+    ).toEqual([
+      ['pasta', 1, 183.33],
+      ['mocha', 1, 116.67],
+      ['cookie', 1, 30],
+      ['set', 1, 0],
+    ]);
+    expect(totals.revenue).toBe(330);
   });
 
   it('每行都有記錄折扣的訂單依各行折扣歸屬，有任一行沒記錄的訂單仍依小計分攤', async () => {

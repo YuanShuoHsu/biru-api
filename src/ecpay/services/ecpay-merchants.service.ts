@@ -1,10 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 import { eq } from 'drizzle-orm';
 
 import { encryptField } from '../../common/utils/field-encryption.js';
+import { currentI18n } from '../../common/utils/i18n-literal-args.js';
 import { organizationNotFoundError } from '../../common/utils/organizations.js';
 import {
+  ecpayInvoiceMerchant,
+  ecpayPaymentMerchant,
   organizationInvoiceSetting,
   organizationPaymentMerchant,
 } from '../../db/schema/ecpay-merchants.js';
@@ -27,15 +31,34 @@ const merchantStatus = (merchantId: string | null) => ({
   merchantId,
 });
 
+const brandMerchantNotAllowedError = () =>
+  new BadRequestException({
+    error: 'Bad Request',
+    code: 'brandMerchantNotAllowed',
+    message:
+      currentI18n()?.t('common.exceptions.brandMerchantNotAllowed') ??
+      'brandMerchantNotAllowed',
+  });
+
 @Injectable()
 export class EcpayMerchantsService {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  private readonly brandPaymentMerchantId: string;
+
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    configService: ConfigService,
+  ) {
+    this.brandPaymentMerchantId = configService.getOrThrow(
+      'ECPAY_BASE_MERCHANT_ID',
+    );
+  }
 
   async merchants(organizationId: string): Promise<EcpayMerchantsResponseDto> {
     const [found] = await this.db
       .select({
         operatingType: organizationOperatingType.operatingType,
         paymentMerchantId: organizationPaymentMerchant.paymentMerchantId,
+        encryptedCreditCheckCode: ecpayPaymentMerchant.encryptedCreditCheckCode,
         invoiceMerchantId: organizationInvoiceSetting.invoiceMerchantId,
       })
       .from(organization)
@@ -48,6 +71,13 @@ export class EcpayMerchantsService {
         eq(organizationPaymentMerchant.organizationId, organization.id),
       )
       .leftJoin(
+        ecpayPaymentMerchant,
+        eq(
+          ecpayPaymentMerchant.merchantId,
+          organizationPaymentMerchant.paymentMerchantId,
+        ),
+      )
+      .leftJoin(
         organizationInvoiceSetting,
         eq(organizationInvoiceSetting.organizationId, organization.id),
       )
@@ -55,7 +85,10 @@ export class EcpayMerchantsService {
     if (!found) throw organizationNotFoundError();
 
     return {
-      payment: merchantStatus(found.paymentMerchantId),
+      payment: {
+        ...merchantStatus(found.paymentMerchantId),
+        creditCheckCodeConfigured: found.encryptedCreditCheckCode !== null,
+      },
       invoice: merchantStatus(found.invoiceMerchantId),
       paymentResolution: paymentResolution(
         found.operatingType ?? 'unclassified',
@@ -67,13 +100,15 @@ export class EcpayMerchantsService {
   async setMerchant(
     organizationId: string,
     kind: EcpayMerchantKind,
-    { merchantId, hashKey, hashIv }: UpdateEcpayMerchantDto,
+    { creditCheckCode, merchantId, hashKey, hashIv }: UpdateEcpayMerchantDto,
   ): Promise<EcpayMerchantsResponseDto> {
     const found = await this.db.query.organization.findFirst({
       where: eq(organization.id, organizationId),
       columns: { id: true },
     });
     if (!found) throw organizationNotFoundError();
+    if (kind === 'payment' && merchantId === this.brandPaymentMerchantId)
+      throw brandMerchantNotAllowedError();
 
     const credentials = {
       encryptedHashKey: encryptField(hashKey, 'ecpayMerchant'),
@@ -82,30 +117,56 @@ export class EcpayMerchantsService {
     const updatedAt = new Date();
     if (kind === 'payment') {
       const merchant = {
-        paymentMerchantId: merchantId,
         ...credentials,
+        // 沒帶就沿用原本的
+        ...(creditCheckCode && {
+          encryptedCreditCheckCode: encryptField(
+            creditCheckCode,
+            'ecpayMerchant',
+          ),
+        }),
+      };
+      const setting = {
+        paymentMerchantId: merchantId,
         paymentCredentialsUpdatedAt: updatedAt,
       };
-      await this.db
-        .insert(organizationPaymentMerchant)
-        .values({ organizationId, ...merchant })
-        .onConflictDoUpdate({
-          target: organizationPaymentMerchant.organizationId,
-          set: merchant,
-        });
+      await this.db.transaction(async (tx) => {
+        await tx
+          .insert(ecpayPaymentMerchant)
+          .values({ merchantId, ...merchant })
+          .onConflictDoUpdate({
+            target: ecpayPaymentMerchant.merchantId,
+            set: merchant,
+          });
+        await tx
+          .insert(organizationPaymentMerchant)
+          .values({ organizationId, ...setting })
+          .onConflictDoUpdate({
+            target: organizationPaymentMerchant.organizationId,
+            set: setting,
+          });
+      });
     } else {
-      const merchant = {
+      const setting = {
         invoiceMerchantId: merchantId,
-        ...credentials,
         invoiceCredentialsUpdatedAt: updatedAt,
       };
-      await this.db
-        .insert(organizationInvoiceSetting)
-        .values({ organizationId, ...merchant })
-        .onConflictDoUpdate({
-          target: organizationInvoiceSetting.organizationId,
-          set: merchant,
-        });
+      await this.db.transaction(async (tx) => {
+        await tx
+          .insert(ecpayInvoiceMerchant)
+          .values({ merchantId, ...credentials })
+          .onConflictDoUpdate({
+            target: ecpayInvoiceMerchant.merchantId,
+            set: credentials,
+          });
+        await tx
+          .insert(organizationInvoiceSetting)
+          .values({ organizationId, ...setting })
+          .onConflictDoUpdate({
+            target: organizationInvoiceSetting.organizationId,
+            set: setting,
+          });
+      });
     }
 
     return this.merchants(organizationId);
@@ -115,6 +176,7 @@ export class EcpayMerchantsService {
     organizationId: string,
     kind: EcpayMerchantKind,
   ): Promise<EcpayMerchantsResponseDto> {
+    // 金鑰留在 ecpay_payment_merchant 與 ecpay_invoice_merchant，之前收的款才退得了，開過的發票才作廢、折讓得了
     if (kind === 'payment')
       await this.db
         .delete(organizationPaymentMerchant)
@@ -124,8 +186,6 @@ export class EcpayMerchantsService {
         .update(organizationInvoiceSetting)
         .set({
           invoiceMerchantId: null,
-          encryptedHashKey: null,
-          encryptedHashIv: null,
           invoiceCredentialsUpdatedAt: null,
         })
         .where(eq(organizationInvoiceSetting.organizationId, organizationId));

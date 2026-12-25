@@ -13,10 +13,10 @@ import {
 } from './order-reviews.service.js';
 import { OrdersService } from './orders.service.js';
 
-const amy = { id: 'amy', role: 'user' };
-const bob = { id: 'bob', role: 'user' };
-const staff = { id: 'staff', role: 'user' };
-const platformAdmin = { id: 'root', role: 'admin' };
+const amy = { id: 'amy', role: 'user', hasTwoFactorSession: false };
+const bob = { id: 'bob', role: 'user', hasTwoFactorSession: false };
+const staff = { id: 'staff', role: 'user', hasTwoFactorSession: true };
+const platformAdmin = { id: 'root', role: 'admin', hasTwoFactorSession: true };
 
 describe('OrderReviewsService', () => {
   let client: PGlite;

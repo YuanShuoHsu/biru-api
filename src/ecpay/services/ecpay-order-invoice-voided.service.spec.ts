@@ -4,11 +4,16 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import {
+  TEST_INVOICE_CREDENTIALS,
+  testInvoiceMerchants,
+} from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import { invoice } from '../../db/schema/invoices.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 
+import { EcpayAttentionService } from './ecpay-attention.service.js';
 import { EcpayOrderInvoiceService } from './ecpay-order-invoice.service.js';
 
 describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
@@ -28,6 +33,7 @@ describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
       {} as never,
       {} as never,
       new EventEmitter2(),
+      testInvoiceMerchants,
     );
 
     for (const slug of ['biru', 'other'])
@@ -145,5 +151,175 @@ describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
     await expect(
       service.findVoidedForOrder('other', 'order'),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('EcpayOrderInvoiceService.voidForOrder 是否重開（PGlite）', () => {
+  let client: PGlite;
+  let db: DrizzleDB;
+  let service: EcpayOrderInvoiceService;
+  const getIssue = vi.fn();
+  const invalidInvoice = vi.fn();
+
+  beforeAll(async () => {
+    client = createPGlite();
+    const pglite = drizzle(client, { schema });
+    await migrate(pglite, { migrationsFolder: './drizzle' });
+    db = pglite as unknown as DrizzleDB;
+    service = new EcpayOrderInvoiceService(
+      db,
+      {} as never,
+      {} as never,
+      { getIssue } as never,
+      { invalidInvoice } as never,
+      {} as never,
+      new EventEmitter2(),
+      testInvoiceMerchants,
+    );
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('biru', 'biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it.each([
+    ['OrderCancelled', ['voided']],
+    ['OrderReturned', ['voided']],
+    ['OrderPaymentDue', ['pending', 'voided']],
+  ])('%s 作廢後的發票為 %j', async (orderStatus, statuses) => {
+    await client.query(
+      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, order_status)
+       values ($1, '{"name":"客人"}', 'dineIn', $1, 'Cash', 'biru', 100, $2)`,
+      [orderStatus, orderStatus],
+    );
+    await client.query(
+      `insert into invoice (id, order_id, type, status, invoice_number, invoice_date)
+       values ($1, $1, 'personal', 'issued', 'AB12345678', now())`,
+      [orderStatus],
+    );
+
+    const result = await service.voidForOrder('biru', orderStatus, {
+      reason: '訂單取消',
+    });
+
+    expect(invalidInvoice).toHaveBeenCalledWith(
+      TEST_INVOICE_CREDENTIALS,
+      expect.objectContaining({ InvoiceNo: 'AB12345678', Reason: '訂單取消' }),
+    );
+    expect(result.status).toBe(statuses[0]);
+    expect(
+      (
+        await client.query<{ status: string }>(
+          'select status from invoice where order_id = $1',
+          [orderStatus],
+        )
+      ).rows
+        .map(({ status }) => status)
+        .sort(),
+    ).toEqual(statuses);
+  });
+
+  const insertInvoice = async (id: string) => {
+    await client.query(
+      `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, order_status)
+       values ($1, '{"name":"客人"}', 'dineIn', $1, 'Cash', 'biru', 100, 'OrderPaymentDue')`,
+      [id],
+    );
+    await client.query(
+      `insert into invoice (id, order_id, type, status, invoice_number, invoice_date)
+       values ($1, $1, 'personal', 'issued', 'AB12345678', now())`,
+      [id],
+    );
+  };
+
+  const issuedAtEcpay = (fields: object = {}) => ({
+    IIS_Create_Date: '2026-12-24+01:00:00',
+    IIS_Invalid_Status: '0',
+    IIS_Number: 'AB12345678',
+    IIS_Sales_Amount: 100,
+    IIS_Upload_Status: '1',
+    ...fields,
+  });
+
+  it('綠界已作廢但沒收到回覆時，查證後照樣重開', async () => {
+    await insertInvoice('timeout');
+    invalidInvoice.mockRejectedValueOnce(new Error('timeout'));
+    getIssue.mockResolvedValueOnce(issuedAtEcpay({ IIS_Invalid_Status: '1' }));
+
+    const result = await service.voidForOrder('biru', 'timeout', {
+      reason: '統編錯誤',
+    });
+
+    expect(result.status).toBe('pending');
+    expect(
+      (
+        await client.query(
+          `select status, void_reason as reason from invoice where id = 'timeout'`,
+        )
+      ).rows,
+    ).toEqual([{ reason: '統編錯誤', status: 'voided' }]);
+  });
+
+  it.each([
+    [
+      '綠界仍是有效的發票',
+      () => getIssue.mockResolvedValueOnce(issuedAtEcpay()),
+    ],
+    [
+      '也查不到綠界現況',
+      () => getIssue.mockRejectedValueOnce(new Error('timeout')),
+    ],
+  ])('作廢失敗且%s時不更動發票', async (name, arrange) => {
+    await insertInvoice(name);
+    invalidInvoice.mockRejectedValueOnce(new Error('rejected'));
+    arrange();
+
+    await expect(
+      service.voidForOrder('biru', name, { reason: '統編錯誤' }),
+    ).rejects.toThrow('rejected');
+    expect(
+      (
+        await client.query('select status from invoice where order_id = $1', [
+          name,
+        ])
+      ).rows,
+    ).toEqual([{ status: 'issued' }]);
+  });
+
+  it.each([
+    ['號碼、金額、作廢狀態都相同', {}, true],
+    ['金額不同', { IIS_Sales_Amount: 90 }, false],
+    ['號碼不同', { IIS_Number: 'AB00000000' }, false],
+    ['綠界已作廢', { IIS_Invalid_Status: '1' }, false],
+  ])('向綠界查證：%s', async (name, fields, matchesLocal) => {
+    await insertInvoice(name);
+    getIssue.mockResolvedValueOnce(issuedAtEcpay(fields));
+
+    await expect(service.verifyForOrder('biru', name)).resolves.toMatchObject({
+      matchesLocal,
+    });
+  });
+
+  it('全額退款時沒處理成的發票，手動作廢後不再列為待處理', async () => {
+    await client.exec(`
+      insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, payment_date, order_status)
+      values ('refunded', '{"name":"客人"}', 'dineIn', 'refunded', 'Cash', 'biru', 100, now(), 'OrderReturned');
+      insert into invoice (id, order_id, type, status, invoice_number, invoice_date)
+      values ('refunded', 'refunded', 'personal', 'issued', 'AB12345678', now());
+      insert into refund (id, order_id, amount, scope, channel, status, reason_code, invoice_action, invoice_error, created_at)
+      values ('refunded', 'refunded', 100, 'full', 'manual', 'settled', 'other', 'failed', '綠界拒絕', now() - interval '1 day');
+    `);
+    const attention = new EcpayAttentionService(db);
+    const listed = async () =>
+      (await attention.findByOrganization('biru')).map(({ type }) => type);
+
+    expect(await listed()).toEqual(['invoiceSettlementFailed']);
+
+    await service.voidForOrder('biru', 'refunded', { reason: '訂單退款' });
+
+    expect(await listed()).toEqual([]);
   });
 });

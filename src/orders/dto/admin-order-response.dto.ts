@@ -1,14 +1,28 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import type { RefundChannel } from '../../db/schema/refunds.js';
 
-import { OrderTicketJobDto } from './order-ticket.dto.js';
+import { CustomerMilestoneDto } from '../../customer-serials/dto/customer-milestone.dto.js';
+
 import { OrderResponseDto } from './order-response.dto.js';
 import { OrderTransitionDto } from './order-transition.dto.js';
 
 export class AdminOrderResponseDto extends OrderResponseDto {
   @ApiProperty({ isArray: true, type: OrderTransitionDto })
   availableTransitions: OrderTransitionDto[];
+
+  @ApiPropertyOptional({
+    description:
+      '這張訂單取餐完成時達到的顧客里程碑，可以當場頒獎；沒有就是空陣列或不帶',
+    type: [CustomerMilestoneDto],
+  })
+  customerMilestones?: CustomerMilestoneDto[];
+
+  @ApiProperty({
+    description:
+      '是否可列印消費明細；店家有沒有發票印表機要另外看 invoice-printer/status',
+  })
+  detailPrintable: boolean;
 
   @ApiProperty({
     description:
@@ -23,32 +37,17 @@ export class AdminOrderResponseDto extends OrderResponseDto {
     enumName: 'RefundChannel',
   })
   refundChannel: RefundChannel;
+}
 
+export class AdminOrderListItemResponseDto extends AdminOrderResponseDto {
   @ApiProperty({
-    deprecated: true,
-    description: '在途（排隊、列印中、結果不明）的工作單與退品單',
-    isArray: true,
-    type: OrderTicketJobDto,
+    description: '已確認退出的退款總額；不含結果未明的退款',
   })
-  orderTicketJobs: OrderTicketJobDto[];
-
-  @ApiProperty({
-    deprecated: true,
-    description: '這張訂單的正本已送出的工作單印表機，重印只能選這些',
-    isArray: true,
-    type: String,
-  })
-  orderTicketPrinterIds: string[];
-
-  @ApiProperty({
-    deprecated: true,
-    description:
-      '訂單狀態是否允許重印工作單；店家有沒有工作單印表機要另外看印表機清單',
-  })
-  orderTicketReprintable: boolean;
+  refundedAmount: string;
 }
 
 export class AdminOrderListResponseDto {
-  @ApiProperty({ type: [AdminOrderResponseDto] }) data: AdminOrderResponseDto[];
+  @ApiProperty({ type: [AdminOrderListItemResponseDto] })
+  data: AdminOrderListItemResponseDto[];
   @ApiProperty() total: number;
 }

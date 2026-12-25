@@ -1,36 +1,54 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 
-import { lt, sql } from 'drizzle-orm';
+import { and, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import { AttendanceNotificationsService } from '../attendance/attendance-notifications.service.js';
 import { anniversary } from '../attendance/leave-rules.js';
+import { ChecklistRemindersService } from '../checklists/checklist-reminders.service.js';
 import { CRON_ENABLED } from '../common/constants/cron.js';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { CouponsService } from '../coupons/coupons.service.js';
+import { CustomerRewardsService } from '../customer-rewards/customer-rewards.service.js';
 import { AUDIT_LOG_RETENTION_MONTHS } from '../db/schema/audit.js';
 import * as schema from '../db/schema/index.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { EquipmentNotificationsService } from '../equipment/equipment-notifications.service.js';
+import { GAME_RUN_TTL_MS } from '../game-runs/game-rules.js';
 import { ImageOrphansService } from '../images/image-orphans.service.js';
 import { InventoryNotificationsService } from '../inventory/inventory-notifications.service.js';
 import { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
 import { PurchaseOrdersService } from '../inventory/purchase-orders.service.js';
+import { LeaderboardSettlementService } from '../leaderboards/leaderboard-settlement.service.js';
+import { MemberTierNotificationsService } from '../member-tiers/member-tier-notifications.service.js';
 import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { OrderNotificationsService } from '../orders/order-notifications.service.js';
 import { OrdersService } from '../orders/orders.service.js';
-import { PayrollRulesService } from '../payroll/payroll-rules.service.js';
+import {
+  PayrollRulesService,
+  type PayrollDataIssue,
+} from '../payroll/payroll-rules.service.js';
 import { PointsService } from '../points/points.service.js';
 import { PushService } from '../push/push.service.js';
 import { StaffNotificationsService } from '../push/staff-notifications.service.js';
 import { InvoiceNotificationsService } from '../reports/invoice-notifications.service.js';
+import { InvoiceReconciliationService } from '../reports/invoice-reconciliation.service.js';
+import { AdminReservationsService } from '../reservations/admin-reservations.service.js';
+import { ReservationNotificationsService } from '../reservations/reservation-notifications.service.js';
+import { ReservationSlipsService } from '../reservations/reservation-slips.service.js';
+import { ReservationsService } from '../reservations/reservations.service.js';
 import { SharedCartsService } from '../shared-carts/shared-carts.service.js';
 import { NameModerationService } from '../users/name-moderation.service.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
 
 const ECPAY_CALLBACK_LOG_RETENTION_MONTHS = 6;
 const ATTENDANCE_AUDIT_RETENTION_MONTHS = 60;
+// 食品良好衛生規範準則 §11 至少保存五年；健康檢查是特種個資，期滿即刪除（個資法 §11）
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=11
+const HEALTH_CHECK_RETENTION_MONTHS = 60;
+const MEMBER_BARCODE_REDEMPTION_RETENTION_MONTHS = 12;
+const NEW_CUSTOMER_IDENTITY_RETENTION_MONTHS = 12;
 
 @Injectable()
 export class TasksService {
@@ -58,6 +76,15 @@ export class TasksService {
     private readonly invoiceNotificationsService: InvoiceNotificationsService,
     private readonly nameModerationService: NameModerationService,
     private readonly staffNotificationsService: StaffNotificationsService,
+    private readonly memberTierNotificationsService: MemberTierNotificationsService,
+    private readonly checklistRemindersService: ChecklistRemindersService,
+    private readonly invoiceReconciliationService: InvoiceReconciliationService,
+    private readonly adminReservationsService: AdminReservationsService,
+    private readonly reservationsService: ReservationsService,
+    private readonly reservationNotificationsService: ReservationNotificationsService,
+    private readonly reservationSlipsService: ReservationSlipsService,
+    private readonly leaderboardSettlementService: LeaderboardSettlementService,
+    private readonly customerRewardsService: CustomerRewardsService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -71,6 +98,22 @@ export class TasksService {
       this.lastOverdueCheck = checkedAt;
     } catch (error) {
       this.logger.error('處理逾時候位號碼牌失敗', error);
+    }
+  }
+
+  private lastReservationOverdueCheck = new Date();
+
+  @Cron(CronExpression.EVERY_MINUTE)
+  async handleReservationOverdueCron() {
+    const checkedAt = new Date();
+
+    try {
+      await this.adminReservationsService.emitNewlyOverdue(
+        this.lastReservationOverdueCheck,
+      );
+      this.lastReservationOverdueCheck = checkedAt;
+    } catch (error) {
+      this.logger.error('處理逾時訂位失敗', error);
     }
   }
 
@@ -91,6 +134,39 @@ export class TasksService {
       if (notified) this.logger.log(`推播 ${notified} 台離線的發票機`);
     } catch (error) {
       this.logger.error('推播離線的發票機失敗', error);
+    }
+    try {
+      const notified =
+        await this.staffNotificationsService.notifyReservedTablesInUse();
+
+      if (notified) this.logger.log(`推播 ${notified} 筆訂位桌還有其他客人`);
+    } catch (error) {
+      this.logger.error('推播訂位桌還有其他客人失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })
+  async handleReservationSlipsCron() {
+    try {
+      const enqueued = await this.reservationSlipsService.enqueueDue();
+
+      if (enqueued) this.logger.log(`排印 ${enqueued} 張預約小單`);
+    } catch (error) {
+      this.logger.error('排印預約小單失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE, {
+    disabled: !CRON_ENABLED,
+    waitForCompletion: true,
+  })
+  async handleReservationRemindersCron() {
+    try {
+      const reminded = await this.reservationNotificationsService.remindDue();
+
+      if (reminded) this.logger.log(`寄出 ${reminded} 封訂位提醒`);
+    } catch (error) {
+      this.logger.error('寄送訂位提醒失敗', error);
     }
   }
 
@@ -119,6 +195,42 @@ export class TasksService {
     }
   }
 
+  // 每天檢查上個月結算了沒，1 日當天失敗或停機時隔天補上
+  @Cron('10 0 * * *', {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleLeaderboardSettlementCron() {
+    try {
+      const settled =
+        await this.leaderboardSettlementService.settlePreviousMonth();
+
+      if (settled) this.logger.log(`結算 ${settled} 個上個月的排行榜`);
+    } catch (error) {
+      this.logger.error('結算排行榜失敗', error);
+    }
+    try {
+      const issued = await this.customerRewardsService.issuePending();
+
+      if (issued) this.logger.log(`發放 ${issued} 份排行榜或里程碑獎勵`);
+    } catch (error) {
+      this.logger.error('發放獎勵失敗', error);
+    }
+  }
+
+  // 補上里程碑當下沒處理完的，並在白天寄出得獎通知
+  @Cron('5 10-20 * * *', {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleCustomerRewardsCron() {
+    try {
+      await this.customerRewardsService.processPending();
+    } catch (error) {
+      this.logger.error('處理獎勵失敗', error);
+    }
+  }
+
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT, {
     disabled: !CRON_ENABLED,
     timeZone: PLATFORM_TIMEZONE,
@@ -131,6 +243,38 @@ export class TasksService {
       if (failed) this.logger.error(`${failed} 位會員的到期等級評定失敗`);
     } catch (error) {
       this.logger.error('評定到期的會員等級失敗', error);
+    }
+
+    await this.handleMemberTierChangesCron();
+  }
+
+  @Cron(CronExpression.EVERY_HOUR, {
+    disabled: !CRON_ENABLED,
+    waitForCompletion: true,
+  })
+  async handleMemberTierChangesCron() {
+    try {
+      const notified =
+        await this.memberTierNotificationsService.notifyPending();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封會員等級變更通知`);
+    } catch (error) {
+      this.logger.error('寄送會員等級變更通知失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_10AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleMemberTierRetentionReminderCron() {
+    try {
+      const notified =
+        await this.memberTierNotificationsService.remindRetention();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封會員保級提醒`);
+    } catch (error) {
+      this.logger.error('寄送會員保級提醒失敗', error);
     }
   }
 
@@ -253,6 +397,22 @@ export class TasksService {
     disabled: !CRON_ENABLED,
     timeZone: PLATFORM_TIMEZONE,
   })
+  async handleFoodHygieneDigestCron() {
+    try {
+      const notified =
+        await this.attendanceNotificationsService.notifyFoodHygieneDigest();
+
+      if (notified)
+        this.logger.log(`寄出 ${notified} 封健康檢查與衛生訓練提醒`);
+    } catch (error) {
+      this.logger.error('寄送健康檢查與衛生訓練提醒失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
   async handleDailySalesDigestCron() {
     try {
       const notified =
@@ -277,11 +437,19 @@ export class TasksService {
       this.logger.error('清除孤兒圖片失敗', error);
     }
 
+    let payrollDataIssues: PayrollDataIssue[] = [];
+    try {
+      payrollDataIssues = await this.payrollRulesService.dataIssues();
+    } catch (error) {
+      this.logger.error('檢查薪資官方資料失敗', error);
+    }
+
     try {
       const notified =
         await this.orderNotificationsService.notifyPlatformDailyDigest(
           new Date(),
           sweptImages,
+          payrollDataIssues,
         );
 
       if (notified) this.logger.log(`寄出 ${notified} 封全平台每日總覽`);
@@ -290,7 +458,24 @@ export class TasksService {
     }
   }
 
-  @Cron('0 9 1 1,3,5,7,9,11 *', {
+  @Cron('35 5 * * *', {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleInvoiceReconciliationCron() {
+    try {
+      const differences = await this.invoiceReconciliationService.reconcile();
+
+      if (differences)
+        this.logger.warn(
+          `和綠界核對發票發現差異（各門市合計 ${differences} 筆）`,
+        );
+    } catch (error) {
+      this.logger.error('和綠界核對發票失敗', error);
+    }
+  }
+
+  @Cron('0 9 1-15 1,3,5,7,9,11 *', {
     disabled: !CRON_ENABLED,
     timeZone: PLATFORM_TIMEZONE,
   })
@@ -346,6 +531,19 @@ export class TasksService {
     }
   }
 
+  @Cron(CronExpression.EVERY_10_MINUTES, { disabled: !CRON_ENABLED })
+  async handleChecklistRemindersCron() {
+    try {
+      const { recorded, reminded } =
+        await this.checklistRemindersService.checkStores();
+
+      if (recorded) this.logger.log(`留下 ${recorded} 份未填的檢查表紀錄`);
+      if (reminded) this.logger.log(`送出 ${reminded} 則檢查表未填完提醒`);
+    } catch (error) {
+      this.logger.error('檢查未填完的檢查表失敗', error);
+    }
+  }
+
   // https://docs.nestjs.com/techniques/task-scheduling#declarative-cron-jobs
   @Cron(CronExpression.EVERY_HOUR, {
     disabled: !CRON_ENABLED,
@@ -380,6 +578,8 @@ export class TasksService {
       { label: 'Sessions', table: schema.session },
       { label: 'Verifications', table: schema.verification },
       { label: 'Tablet pairings', table: schema.tabletPairing },
+      { label: 'Tablet member grants', table: schema.tabletMemberGrant },
+      { label: 'Tablet member approvals', table: schema.tabletMemberApproval },
     ];
 
     const now = new Date();
@@ -412,6 +612,20 @@ export class TasksService {
       if (erased) this.logger.log(`清除 ${erased} 張已結束候位號碼牌的個資`);
     } catch (error) {
       this.logger.error('清除候位個資失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleReservationPersonalDataCron() {
+    try {
+      const erased = await this.reservationsService.erasePersonalData();
+
+      if (erased) this.logger.log(`清除 ${erased} 筆已結束訂位的個資`);
+    } catch (error) {
+      this.logger.error('清除訂位個資失敗', error);
     }
   }
 
@@ -511,13 +725,67 @@ export class TasksService {
     );
   }
 
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleHealthCheckRetentionCron() {
+    await this.purge(
+      '健康檢查紀錄',
+      schema.attendanceHealthCheck,
+      anniversary(new Date(), -HEALTH_CHECK_RETENTION_MONTHS),
+    );
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleMemberBarcodeRedemptionRetentionCron() {
+    await this.purge(
+      '會員條碼核銷紀錄',
+      schema.memberBarcodeRedemption,
+      anniversary(new Date(), -MEMBER_BARCODE_REDEMPTION_RETENTION_MONTHS),
+    );
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleGameRunRetentionCron() {
+    await this.purge(
+      '沒送出成績的小遊戲紀錄',
+      schema.gameRun,
+      new Date(Date.now() - GAME_RUN_TTL_MS),
+      isNull(schema.gameRun.submittedAt),
+    );
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleNewCustomerIdentityRetentionCron() {
+    await this.purge(
+      '新客資格紀錄',
+      schema.newCustomerIdentity,
+      anniversary(new Date(), -NEW_CUSTOMER_IDENTITY_RETENTION_MONTHS),
+    );
+  }
+
   private async purge(
     label: string,
     table:
       | typeof schema.auditLog
       | typeof schema.ecpayCallbackLog
-      | typeof schema.attendanceAudit,
+      | typeof schema.attendanceAudit
+      | typeof schema.attendanceHealthCheck
+      | typeof schema.gameRun
+      | typeof schema.memberBarcodeRedemption
+      | typeof schema.newCustomerIdentity,
     cutoff: Date,
+    condition?: SQL,
   ): Promise<void> {
     try {
       const { rowCount } = await this.db.transaction(async (tx) => {
@@ -526,7 +794,9 @@ export class TasksService {
           sql`SELECT set_config('app.skip_deleted_record', 'on', true)`,
         );
 
-        return tx.delete(table).where(lt(table.createdAt, cutoff));
+        return tx
+          .delete(table)
+          .where(and(lt(table.createdAt, cutoff), condition));
       });
 
       if (!rowCount) return;

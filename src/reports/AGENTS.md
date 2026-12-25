@@ -1,0 +1,29 @@
+# 報表（Reports）
+
+## 損益兩平（Break-Even）
+
+`GET /api/organizations/:slug/reports/break-even?month=&targetProfit=`（`BreakEvenReportService`，`operatingCost: ['read']`，只限 owner）以台灣的日曆月為單位。
+
+- 固定成本是 `operating_cost` 列：每個類別取 `effective_from` 不晚於該月的最新一列，所以成本輸入一次就會延續；之後的一列設為 `0` 即結束。不要加每月一列的資料或開關。
+- 人事成本是該月已發布的薪資單（`PersonnelCostReportService.monthCosts`），再加上該月每位沒有薪資單的員工，依班表與薪資條件算出的薪資單（`PayrollService.estimateSnapshots`，一個不寫入薪資單的唯讀 transaction）；算不出薪資單的員工計入 `unestimatedEmployees`。只有在沒有任何員工能算出成本時，才用 `personnel` 列這個手動估算。
+- 營收含稅（計入的訂單減去已確認的退款，與銷售報表相同）；營業稅以 `BUSINESS_TAX_RATE`（5%，營業稅法 §10，`src/common/constants/business-tax.ts`）拆出。
+- 成本扣除可扣抵的進項稅額，也就是門市取得統一發票的支出中的 5%：有 `input_tax_deductible` 的固定成本列（人事成本絕不算）、來自有 `uniform_invoice` 供應商的食材（`netUnitPriceSql`，也包括自製食材的原料），以及 ECPay 手續費。一筆成本是否有發票，記錄為該列或供應商上的事實，不從類別推斷。報表的 `businessTaxPayable` 是銷項稅額減去這些進項稅額，是依該月成本的估算；申報以實際的進項發票為準。
+- 銷貨成本是標準成本：售出份數（`orderItemMovements`）× 每個品項、加購與客製選項以目前食材價格計算的配方成本，加上外帶杯的包材配方成本（算在那杯飲品上；開店前用菜單估的成本率不含包材，因為還不知道外帶比例），所以無限庫存的食材也會計入。不要改用批次進價（`inventory_transaction.unit_cost`）：損益兩平是依目前價格預估之後的銷售，批次進價反映的是過去的進貨，也不涵蓋無限庫存的食材。沒有配方的品項，或配方含未定價食材的品項，成本未知，會同時從成本與決定成本率的營收中排除；沒有配方的客製選項成本為 0。購買預購券的訂單沒有成本，用券兌換的份數（`order_item.prepaid_unit_price` 有值，含該列的加購）營收在購買時已計入，所以兩者只列入當月的營收與銷貨成本，成本率與品項獲利報表都排除（`pricedAtSale`）。
+- 金流手續費是 ECPay 回報的 `PaymentTypeChargeFee`（交易手續費 + 交易處理費），由 `recordPaymentResult` 從 ReturnURL 通知與對帳查詢存到已付款的 `ecpay_payment_attempt.charge_fee`；現金訂單成本為 0。沒有記錄手續費的 ECPay 訂單計入 `unknownFeeOrders`，不用猜的。站內付 2.0 的付款結果記錄 `OrderInfo.ChargeFee`：2025/04/01 起它已是交易手續費 + 交易處理費的總額（[9058](https://developers.ecpay.com.tw/9058/)），不再加 `ProcessFee`。
+- 銷貨成本率與手續費率取至今或至月底的 `RATE_WINDOW_DAYS`（90）天銷售，而不是只看當月，讓月初的數字保持穩定；在還沒有可計算成本的銷售前，成本率是該門市菜單品項的配方成本除以售價的平均（`costRateSource: 'menu'`），手續費率維持 null。
+- 損益兩平 = 固定成本 ÷ ((1 − 成本率 − 手續費率) ÷ 1.05)，再除以該月依營業時間與特殊營業時間算出的營業天數（`OpeningCalendar.isOpenOn`）；固定成本為 0 時是 null，不是 0，否則看起來像已達標。`targetProfit` 是營所稅後的數字：加進固定成本前先以 `monthlyPreTaxProfitFor` 換算成稅前，`incomeTax` 把該月年化計算（`src/reports/income-tax.ts`，所得稅法 §5：12 萬免稅、20%、以超過部分的一半為上限），所以兩者都是年度稅額的估算。
+
+## 員工伙食（Staff Meals）
+
+`GET /api/organizations/:slug/reports/staff-meals?month=`（`StaffMealReportService`，`payslip: ['read']`）列出每位員工當月的免費份數與成本；`/pdf` 是就食名單（查核準則 §88 的簽名名單），`/export.csv` 供申報使用。
+
+- 來源是 `staff_meal_signature`（電子簽章）對應訂單中有 `staff_benefit` 的列，依簽章時間歸月，扣掉已確認退款的份數；取消、未付款與全額退款的訂單不列。
+- 成本與損益兩平同樣是目前食材價格的食譜成本，含包材與不加價的客製；加購與加價客製由員工付費，不計入。成本未知的份數列在 `unpricedServings`，不用猜的。
+- 每人每月 3,000 元（`MONTHLY_STAFF_MEAL_LIMIT`）只用來標示 `nonDeductible`，不轉成薪資，也不擋點餐。85 折的員工折扣不計入。
+
+## 發票期別（Invoice Period）
+
+`GET /api/organizations/:slug/reports/invoices?period=`（`InvoicePeriodReportService`，`operatingCost: ['read']`）以雙月期彙總開立、作廢與折讓。
+
+- 營業稅以統一編號申報，所以彙總 `organization_invoice_setting.tax_id` 相同的門市。統編由 owner 自己填，沒有驗證，所以只併入這位使用者也是 owner 的門市（平台管理員不限），否則填別店的統編就能看到別店的發票。沒填統編的門市只算自己。
+- 單數月的申報提醒（`InvoiceNotificationsService`）同樣一位 owner、一個統編寄一封。要不要寄看稅籍日期，不看 `closed_at`：寄到核備停業日所在的那一期，從復業日所在的那一期恢復，註銷稅籍日所在期的下一期起不寄；期內仍有開立、折讓或異常時一律寄（#45）。

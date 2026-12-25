@@ -62,13 +62,15 @@ describe('PrepEstimateService', () => {
          ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('busy', 'Busy', 'busy', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values
-         ('latte', 'menu', '{"zh-TW":"拿鐵"}'),
-         ('cake', 'menu', '{"zh-TW":"蛋糕"}');
+       insert into catalog_item (id, name) values
+         ('latte', '{"zh-TW":"拿鐵"}'),
+         ('cake', '{"zh-TW":"蛋糕"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('latte', 'menu', 'latte'),
+         ('cake', 'menu', 'cake');
        insert into offer (id, menu_item_id, price, delivery_lead_time_minutes, created_at) values
          ('latte-offer', 'latte', 100, 7, now()),
-         ('cake-offer', 'cake', 100, 20, now() - interval '1 day'),
-         ('cake-newer-offer', 'cake', 100, 60, now());`,
+         ('cake-offer', 'cake', 100, 20, now());`,
     );
 
     await addOrder('making-with-cake', 'OrderProcessing', [
@@ -187,17 +189,60 @@ describe('PrepEstimateService', () => {
     await expect(service.prepMinutesWith('busy', 30)).resolves.toBeCloseTo(31);
   });
 
+  it.each([
+    ['從開始製作起算，不含付款後等到開工的時間', 'started', 2, 32],
+    ['還沒到開工時間就做完時從付款起算，不當成沒花時間', 'early', -60, 35],
+  ])(
+    '預約單的出餐速率%s',
+    async (_, sellerId, fireAtMinutesBeforeReady, expected) => {
+      await client.query(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+           ($1, $1, $1, now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+        [sellerId],
+      );
+      await addOrder(`${sellerId}-making`, 'OrderProcessing', [], { sellerId });
+      for (const minutesAgo of [25, 20, 15, 10, 5]) {
+        const readyAt = Date.now() - minutesAgo * 60 * 1000;
+        const fireAt = readyAt - fireAtMinutesBeforeReady * 60 * 1000;
+        await client.query(
+          `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, payment_date, fire_at, fired_at, ready_at)
+           values ($1, '{"name":"客人"}', 'pickup', '1', 'OrderDelivered', 'Credit', $2, 100, $3, $4, $5, $6)`,
+          [
+            `${sellerId}-ready-${minutesAgo}`,
+            sellerId,
+            new Date(readyAt - 3 * 60 * 60 * 1000).toISOString(),
+            new Date(fireAt).toISOString(),
+            new Date(Math.min(fireAt, readyAt)).toISOString(),
+            new Date(readyAt).toISOString(),
+          ],
+        );
+      }
+
+      await expect(service.prepMinutesWith(sellerId, 30)).resolves.toBeCloseTo(
+        expected,
+      );
+    },
+  );
+
   it('各品項回估算採用的備餐時間，與近 14 天本店非預約已出餐訂單的製作時間中位數', async () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('timed', 'Timed', 'timed', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('timed-menu', 'timed', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name, created_at) values
-         ('mocha', 'timed-menu', '{"zh-TW":"摩卡"}', now() - interval '3 minutes'),
-         ('scone', 'timed-menu', '{"zh-TW":"司康"}', now() - interval '2 minutes'),
-         ('tea', 'timed-menu', '{"zh-TW":"紅茶"}', now() - interval '1 minute');
+       insert into catalog_item (id, name, created_at) values
+         ('mocha', '{"zh-TW":"摩卡"}', now() - interval '3 minutes'),
+         ('scone', '{"zh-TW":"司康"}', now() - interval '2 minutes'),
+         ('tea', '{"zh-TW":"紅茶"}', now() - interval '1 minute');
+       insert into menu_item (id, menu_id, catalog_item_id, created_at) values
+         ('mocha', 'timed-menu', 'mocha', now() - interval '3 minutes'),
+         ('scone', 'timed-menu', 'scone', now() - interval '2 minutes'),
+         ('tea', 'timed-menu', 'tea', now() - interval '1 minute');
        insert into offer (id, menu_item_id, price, delivery_lead_time_minutes, created_at) values
          ('mocha-offer', 'mocha', 100, 20, now());`,
+    );
+    // 名稱讀品牌目錄
+    await client.exec(
+      `update catalog_item set name = '{"zh-TW":"錫蘭紅茶"}' where id = 'tea'`,
     );
     const addReady = async (
       id: string,
@@ -266,7 +311,7 @@ describe('PrepEstimateService', () => {
         leadTimeMinutes: 15,
         medianMinutes: null,
         menuItemId: 'tea',
-        name: { 'zh-TW': '紅茶' },
+        name: { 'zh-TW': '錫蘭紅茶' },
         sampleSize: 1,
       },
     ]);
@@ -275,7 +320,7 @@ describe('PrepEstimateService', () => {
     );
   });
 
-  it('還沒收杯的自備杯品項不計入等候時間，整張都在等杯的訂單不排隊', async () => {
+  it('自備杯品項照常計入等候時間，整張都是自備杯的訂單也排隊', async () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('cups', 'Cups', 'cups', now(), 'TW', '桃園市', '大園區', '中正東路一段');
@@ -288,13 +333,7 @@ describe('PrepEstimateService', () => {
          ('mixed-latte', 'cup-mixed', 'latte', 'latte', 1, 100, null);`,
     );
 
-    await expect(service.prepMinutesWith('cups', 30)).resolves.toBe(45);
-
-    await client.query(
-      `update order_item set cup_received_at = now() where id = 'waiting-cake'`,
-    );
-
-    await expect(service.prepMinutesWith('cups', 30)).resolves.toBe(65);
+    await expect(service.prepMinutesWith('cups', 30)).resolves.toBe(70);
   });
 
   it('找不到門市時回 404', async () => {

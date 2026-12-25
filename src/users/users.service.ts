@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import {
   SQL,
@@ -11,6 +11,7 @@ import {
   gte,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   lt,
   ne,
@@ -19,9 +20,12 @@ import {
   sql,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { UAParser } from 'ua-parser-js';
+
 import {
   buildDateFilterCondition,
   buildFilterCondition,
+  buildPhoneFilterCondition,
   buildQuickFilterCondition,
   buildStringFilterCondition,
   escapeLike,
@@ -43,12 +47,6 @@ import type { UserRole } from '../db/schema/users.js';
 import { user, userRoles } from '../db/schema/users.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
-import {
-  imageRefUrl,
-  imageVersion,
-  parseImageDataUrl,
-  withImageRefs,
-} from '../images/image-url.js';
 
 import type {
   BooleanFilterField,
@@ -67,7 +65,6 @@ import {
   ENUM_FILTER_OPERATORS,
   STRING_FILTER_FIELDS,
 } from './dto/list-users-query.dto.js';
-import type { UserImageParamsDto } from './dto/user-image-params.dto.js';
 import type { UserListResponseDto } from './dto/user-response.dto.js';
 import {
   USER_SESSION_DATE_FILTER_FIELDS,
@@ -107,17 +104,16 @@ const isBannedNow = (): SQL =>
     or(isNull(user.banExpires), gt(user.banExpires, new Date())),
   )!;
 
-const booleanEquals = (
-  field: typeof user.banned | typeof user.emailSubscribed,
-  value: boolean,
-): SQL => {
+type UserBooleanColumn = (typeof user)[BooleanFilterField];
+
+const booleanEquals = (field: UserBooleanColumn, value: boolean): SQL => {
   if (field !== user.banned) return eq(field, value);
 
   return value ? isBannedNow() : not(isBannedNow());
 };
 
 const buildBooleanFilterCondition = (
-  field: typeof user.banned | typeof user.emailSubscribed,
+  field: UserBooleanColumn,
   operator: EnumFilterOperator,
   value: string,
 ): SQL | undefined => {
@@ -140,7 +136,7 @@ const buildBooleanFilterCondition = (
 
 // 快速搜尋的布林欄位可同時命中兩個標籤(已停權+使用中),兩者都要納入 OR
 const buildBooleanQuickFilterCondition = (
-  column: typeof user.banned | typeof user.emailSubscribed,
+  column: UserBooleanColumn,
   value: string,
 ): SQL | undefined => {
   const values = value.split(',').filter(Boolean);
@@ -162,7 +158,12 @@ const buildColumnFilterCondition = (
     if (!filterValue && !NO_VALUE_OPERATORS.includes(filterOperator))
       return undefined;
 
-    return buildStringFilterCondition(
+    const buildTextCondition =
+      filterField === 'phoneNumber'
+        ? buildPhoneFilterCondition
+        : buildStringFilterCondition;
+
+    return buildTextCondition(
       user[filterField as StringFilterField],
       filterOperator as TextFilterOperator,
       filterValue ?? '',
@@ -196,6 +197,18 @@ const buildColumnFilterCondition = (
   }
 };
 
+const USER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
+  phoneNumber: 'last',
+  role: 'last',
+};
+
+// 要與 biru-admin 的 formatUserAgent 相同，否則搜尋與畫面對不上
+const deviceNameOf = (userAgent: string) => {
+  const { browser, os } = new UAParser(userAgent).getResult();
+
+  return [browser.name, os.name].filter(Boolean).join(' · ') || null;
+};
+
 const USER_SESSION_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   userAgent: 'last',
   ipAddress: 'last',
@@ -223,6 +236,8 @@ export class UsersService {
         banned: (value) => buildBooleanQuickFilterCondition(user.banned, value),
         emailSubscribed: (value) =>
           buildBooleanQuickFilterCondition(user.emailSubscribed, value),
+        emailVerified: (value) =>
+          buildBooleanQuickFilterCondition(user.emailVerified, value),
         role: (value) => buildEnumFilterCondition(user.role, 'isAnyOf', value),
       },
       fieldMap: {},
@@ -232,6 +247,7 @@ export class UsersService {
         ilike(user.name, `%${escapeLike(value)}%`),
         ilike(user.bio, `%${escapeLike(value)}%`),
         ilike(user.email, `%${escapeLike(value)}%`),
+        buildPhoneFilterCondition(user.phoneNumber, 'contains', value),
         ilike(localTimeText(user.createdAt), `%${escapeLike(value)}%`),
       ],
     });
@@ -247,7 +263,7 @@ export class UsersService {
     const orderBy = orderByDirection(
       sortColumn,
       sortDirection,
-      sortBy === 'role' ? 'last' : undefined,
+      USER_SORT_NULLS[sortBy],
     );
 
     const [data, [{ total }]] = await Promise.all([
@@ -263,9 +279,12 @@ export class UsersService {
           createdAt: user.createdAt,
           email: user.email,
           emailSubscribed: user.emailSubscribed,
+          emailVerified: user.emailVerified,
           firstName: user.firstName,
+          imageUrl: user.image,
           lang: user.lang,
           lastName: user.lastName,
+          phoneNumber: user.phoneNumber,
         })
         .from(user)
         .where(where)
@@ -276,8 +295,7 @@ export class UsersService {
     ]);
 
     const userIds = data.map(({ id }) => id);
-    const [rows, sessions, deletableUserIds] = await Promise.all([
-      withImageRefs(this.db, user, data),
+    const [sessions, deletableUserIds] = await Promise.all([
       userIds.length
         ? this.db
             .selectDistinct({ userId: schema.session.userId })
@@ -289,13 +307,8 @@ export class UsersService {
     const sessionUserIds = new Set(sessions.map(({ userId }) => userId));
 
     return {
-      data: rows.map(({ imageRef, ...row }) => ({
+      data: data.map((row) => ({
         ...row,
-        imageUrl: imageRefUrl(
-          imageRef,
-          (version, extension) =>
-            `/api/users/${row.id}/image/${version}.${extension}`,
-        ),
         deletable: deletableUserIds.has(row.id),
         hasSession: sessionUserIds.has(row.id),
       })),
@@ -322,8 +335,22 @@ export class UsersService {
     const { session } = schema;
     const impersonator = alias(user, 'impersonator');
 
+    const userAgents = await this.db
+      .selectDistinct({ userAgent: session.userAgent })
+      .from(session)
+      .where(and(eq(session.userId, userId), isNotNull(session.userAgent)));
+    const deviceName = userAgents.length
+      ? sql`CASE ${session.userAgent} ${sql.join(
+          userAgents.map(
+            ({ userAgent }) =>
+              sql`WHEN ${userAgent} THEN ${deviceNameOf(userAgent!)}::text`,
+          ),
+          sql` `,
+        )} END`
+      : sql`NULL::text`;
+
     const fieldMap = {
-      userAgent: session.userAgent,
+      userAgent: deviceName,
       ipAddress: session.ipAddress,
       createdAt: session.createdAt,
       expiresAt: session.expiresAt,
@@ -346,7 +373,7 @@ export class UsersService {
         quickFilterEnums,
         quickFilterValue,
         textConditions: (value) => [
-          ilike(session.userAgent, `%${escapeLike(value)}%`),
+          ilike(deviceName, `%${escapeLike(value)}%`),
           ilike(session.ipAddress, `%${escapeLike(value)}%`),
           ilike(localTimeText(session.createdAt), `%${escapeLike(value)}%`),
           ilike(localTimeText(session.expiresAt), `%${escapeLike(value)}%`),
@@ -382,23 +409,6 @@ export class UsersService {
     ]);
 
     return { data, total };
-  }
-
-  async findImage({ id, version, extension }: UserImageParamsDto) {
-    const [row] = await this.db
-      .select({ image: user.image })
-      .from(user)
-      .where(eq(user.id, id));
-
-    const parsed = row?.image ? parseImageDataUrl(row.image) : null;
-    if (!row?.image || !parsed) throw new NotFoundException();
-
-    return {
-      current:
-        imageVersion(row.image) === version && parsed.extension === extension,
-      mimeType: parsed.mimeType,
-      data: Buffer.from(parsed.base64, 'base64'),
-    };
   }
 
   async getStats(query: StatsBucketQueryDto): Promise<UserStatsResponseDto> {

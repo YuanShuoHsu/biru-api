@@ -71,9 +71,12 @@ describe('InventoryReportService', () => {
          ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('other', 'Other', 'other', now(), 'TW', '桃園市', '大園區', '中正東路一段');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-       insert into menu_item (id, menu_id, name) values
-         ('latte', 'menu', '{"zh-TW":"拿鐵"}'),
-         ('oat', 'menu', '{"zh-TW":"燕麥奶"}');
+       insert into catalog_item (id, name) values
+         ('latte', '{"zh-TW":"拿鐵"}'),
+         ('oat', '{"zh-TW":"燕麥奶"}');
+       insert into menu_item (id, menu_id, catalog_item_id) values
+         ('latte', 'menu', 'latte'),
+         ('oat', 'menu', 'oat');
        insert into ingredient (id, organization_id, name, unit_code, inventory_level, sort_order) values
          ('milk', 'org', '{"zh-TW":"milk"}', 'MLT', 950, 0),
          ('beans', 'org', '{"zh-TW":"beans"}', 'GRM', 446, 1),
@@ -533,16 +536,20 @@ describe('InventoryReportService', () => {
     });
   });
 
-  it('理論耗用計入品項與加料上客製選項的食譜', async () => {
+  it('理論耗用計入品項與加料上客製選項的食譜，快照的目錄選項 id 經本店覆寫列對到食譜', async () => {
     await client.exec(
-      `insert into modifier_group (id, menu_id, display_name) values ('flavor', 'menu', '{"zh-TW":"口味"}');
-       insert into modifier (id, modifier_group_id, display_name) values
+      `
+       insert into catalog_modifier_group (id, display_name) values ('flavor', '{"zh-TW":"口味"}');
+       insert into catalog_modifier (id, catalog_modifier_group_id, display_name) values
          ('vanilla', 'flavor', '{"zh-TW":"香草"}'),
          ('plain', 'flavor', '{"zh-TW":"原味"}');
+       insert into modifier (id, menu_id, catalog_modifier_id) values
+         ('vanilla-row', 'menu', 'vanilla'),
+         ('plain', 'menu', 'plain');
        insert into ingredient (id, organization_id, name, unit_code, inventory_level, sort_order) values
          ('syrup', 'org', '{"zh-TW":"syrup"}', 'MLT', 940, 6);
        insert into recipe (id, organization_id, modifier_id, name) values
-         ('vanilla-recipe', 'org', 'vanilla', '{"zh-TW":"香草"}');
+         ('vanilla-recipe', 'org', 'vanilla-row', '{"zh-TW":"香草"}');
        insert into recipe_ingredient (id, recipe_id, ingredient_id, required_quantity) values
          ('vanilla-syrup', 'vanilla-recipe', 'syrup', 10);`,
     );
@@ -583,6 +590,68 @@ describe('InventoryReportService', () => {
         closing: '940.000',
         theoreticalConsumption: '60.000',
         actualConsumption: '60.000',
+      }),
+    );
+  });
+
+  it('理論耗用計入外帶包材，和訂單扣的包材一致，所以賣出的紙杯不會變成差異', async () => {
+    await client.exec(
+      `insert into ingredient (id, organization_id, name, unit_code, inventory_level, sort_order) values
+         ('paper-cup', 'org', '{"zh-TW":"paper-cup"}', 'H87', 995, 7);
+       insert into recipe (id, organization_id, name) values ('iced-film', 'org', '{"zh-TW":"冰飲封膜"}');
+       insert into recipe_ingredient (id, recipe_id, ingredient_id, required_quantity) values
+         ('iced-film-cup', 'iced-film', 'paper-cup', 1);
+       insert into takeaway_packaging (id, organization_id, serving_temperature, cup_size, cup_seal, recipe_id) values
+         ('iced-film', 'org', 'Iced', '12oz', 'film', 'iced-film');`,
+    );
+    await addOrder('takeaway', 'OrderDelivered');
+    await client.query(
+      `insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, add_ons, modifiers, serving_temperature_level, cup_seal) values
+         ('takeaway-latte', 'takeaway', 'latte', '拿鐵', 2, 50, $1, null, 'RegularIce', 'film'),
+         ('own-cup-latte', 'takeaway', 'latte', '拿鐵', 1, 50, null, null, 'RegularIce', null),
+         ('large-latte', 'takeaway', 'latte', '拿鐵', 1, 50, null, '[{"modifierId":"large","cupSize":"16oz"}]', 'RegularIce', 'film'),
+         ('light-ice-latte', 'takeaway', 'latte', '拿鐵', 1, 50, null, '[]', 'LightIce', 'film')`,
+      [
+        JSON.stringify([
+          {
+            menuItemId: 'latte',
+            menuItemName: '拿鐵',
+            unitPrice: 0,
+            modifiers: [],
+            servingTemperatureLevel: 'NoIce',
+            cupSeal: 'film',
+          },
+        ]),
+      ],
+    );
+    await addTransaction(
+      'cup-stock',
+      'paper-cup',
+      1000,
+      '2026-10-27T02:00:00Z',
+    );
+    await addTransaction(
+      'cup-takeaway',
+      'paper-cup',
+      -5,
+      '2026-10-28T02:00:00Z',
+      'takeaway',
+    );
+
+    const { rows } = await service.getInventoryReport('org', {
+      since: '2026-10-28T00:00:00+08:00',
+      until: '2026-10-29T00:00:00+08:00',
+    });
+
+    expect(
+      rows.find(({ ingredientId }) => ingredientId === 'paper-cup'),
+    ).toEqual(
+      row('paper-cup', 'H87', {
+        opening: '1000.000',
+        consumed: '5.000',
+        closing: '995.000',
+        theoreticalConsumption: '5.000',
+        actualConsumption: '5.000',
       }),
     );
   });

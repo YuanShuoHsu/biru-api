@@ -10,7 +10,7 @@ import { forbiddenError } from './attendance-errors.js';
 import { employeeStatus } from './employee-status.js';
 
 export async function findEmployee(
-  actor: AttendanceActor,
+  actor: Pick<AttendanceActor, 'organizationId' | 'userId'>,
   db: DrizzleDB | Transaction,
 ) {
   const [employee] = await db
@@ -25,6 +25,23 @@ export async function findEmployee(
       and(
         eq(attendanceEmployee.organizationId, actor.organizationId),
         eq(attendanceEmployee.userId, actor.userId),
+      ),
+    );
+  return employee;
+}
+
+export async function findEmployeeById(
+  actor: AttendanceActor,
+  db: DrizzleDB | Transaction,
+  employeeId: string,
+) {
+  const [employee] = await db
+    .select()
+    .from(attendanceEmployee)
+    .where(
+      and(
+        eq(attendanceEmployee.id, employeeId),
+        eq(attendanceEmployee.organizationId, actor.organizationId),
       ),
     );
   return employee;

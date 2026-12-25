@@ -67,6 +67,28 @@ describe('Medical leave quota and wage allocation', () => {
       )?.paidFraction,
     ).toBe(0.5);
   });
+  it('raises only the legally paid days to a more generous agreed percentage', () => {
+    const records = Array.from({ length: 31 }, (_, i) => ({
+      ...leave(`s${i}`, `2026-01-${String(i + 1).padStart(2, '0')}`),
+      paidPercent: 100,
+    }));
+    const { segments } = medicalLedger(records, shiftsFor(records));
+    expect(segments[29].paidFraction).toBe(1);
+    expect(segments[30].paidFraction).toBe(0);
+  });
+  it('counts sick leave on a scheduled rest day toward the half-paid allowance', () => {
+    const records = Array.from({ length: 31 }, (_, i) =>
+      leave(`s${i}`, `2026-01-${String(i + 1).padStart(2, '0')}`),
+    );
+    const shifts = shiftsFor(records).map((shift, i) => ({
+      ...shift,
+      dayKind: i % 7 === 6 ? 'restDay' : 'workday',
+    }));
+    const { segments, years } = medicalLedger(records, shifts);
+    expect(years.get(2026)?.shared).toBe(31);
+    expect(segments[6].paidFraction).toBe(0.5);
+    expect(segments[30].paidFraction).toBe(0);
+  });
   it('splits a half-paid limit inside a day without rejecting the remainder', () => {
     const records = Array.from({ length: 30 }, (_, i) =>
       leave(`s${i}`, `2026-01-${String(i + 1).padStart(2, '0')}`),

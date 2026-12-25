@@ -28,13 +28,14 @@ export const organizationHasOpenWorkError = (
   orders: number,
   unreconciledOrders: number,
   tickets: number,
+  reservations: number,
 ) =>
   new ConflictException({
     error: 'Conflict',
     code: 'organizationHasOpenWork',
     message:
       currentI18n()?.t('common.exceptions.organizationHasOpenWork', {
-        args: { orders, unreconciledOrders, tickets },
+        args: { orders, unreconciledOrders, tickets, reservations },
       }) ??
-      'Complete or cancel open orders and waitlist tickets, and wait for unconfirmed payments to be checked, first.',
+      'Complete or cancel open orders, waitlist tickets and reservations, and wait for unconfirmed payments to be checked, first.',
   });

@@ -5,14 +5,15 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
+import type { ImportRowErrorDto } from '../common/dto/csv-import.dto.js';
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const inventoryErrorCodes = [
   'idempotencyConflict',
   'ingredientInUse',
   'ingredientNotFound',
-  'insufficientStock',
   'inventoryTransactionExportTooLarge',
+  'labelsOnSourcedIngredient',
   'modifierRecipeYieldNotOne',
   'noUnopenedLot',
   'openPackageMissing',
@@ -20,6 +21,8 @@ export const inventoryErrorCodes = [
   'openedShelfLifeDaysOnSourcedIngredient',
   'packageRequired',
   'packageUnitIncompatible',
+  'pieceUnitNotGram',
+  'pieceUnpaired',
   'priceHistoryNotFound',
   'purchaseFieldsOnSourcedIngredient',
   'purchaseOrderEmailFailed',
@@ -41,6 +44,7 @@ export const inventoryErrorCodes = [
   'receiptQuantityRequired',
   'receiptSourcedIngredient',
   'receiptSupplierMismatch',
+  'recipeInUseAsPackaging',
   'recipeInUseAsSource',
   'recipeIngredientExists',
   'recipeIngredientNotFound',
@@ -48,6 +52,7 @@ export const inventoryErrorCodes = [
   'recipeMenuItemTaken',
   'recipeModifierTaken',
   'recipeNotFound',
+  'recipePdfUnsupportedCharacter',
   'recipeYieldUnpaired',
   'shelfLifeDaysOnSourcedIngredient',
   'sourceRecipeHasMenuItem',
@@ -57,24 +62,32 @@ export const inventoryErrorCodes = [
   'sourceRecipeUnitIncompatible',
   'sourceRecipeYieldMissing',
   'supplierNotFound',
+  'takeawayPackagingRecipeBound',
   'unlimitedStockOpen',
   'unlimitedStockWaste',
-  'wasteExceedsStock',
   'wasteRecipeMissing',
 ] as const;
 
-type InventoryErrorCode = (typeof inventoryErrorCodes)[number];
+export type InventoryErrorCode = (typeof inventoryErrorCodes)[number];
+
+export const inventoryErrorMessage = (
+  code: InventoryErrorCode,
+  args?: Record<string, unknown>,
+) => currentI18n()?.t(`common.inventory.${code}`, { args }) ?? code;
+
+export const inventoryRowError = (
+  code: InventoryErrorCode,
+  column: string,
+): ImportRowErrorDto => ({
+  column,
+  code,
+  message: inventoryErrorMessage(code),
+});
 
 const errorBody = (
   code: InventoryErrorCode,
   args?: Record<string, unknown>,
-) => ({
-  code,
-  message:
-    currentI18n()?.t(`common.inventory.${code}`, {
-      args,
-    }) ?? code,
-});
+) => ({ code, message: inventoryErrorMessage(code, args) });
 
 export const badRequestError = (
   code: InventoryErrorCode,

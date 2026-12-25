@@ -32,6 +32,17 @@
     "title": "Password changed, {name}!",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "on_two_factor_reset": {
+    "action_button": "Set Up Two-Step Verification",
+    "address": "{productName}",
+    "intro": "An administrator reset two-step verification for your {productName} account. Your authenticator app, backup codes and all passkeys were removed, and you were signed out on every device. Sign in again and set up two-step verification.",
+    "preheader": "Two-step verification for your {productName} account was reset by an administrator.",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "security_notice": "If you did not ask for this reset, please <a href=\"{support_url}\">contact support</a> immediately.",
+    "subject": "Two-step verification for your {productName} account has been reset",
+    "title": "Two-step verification reset, {name}!",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "organization_invitation": {
     "action_button": "Accept Invitation",
     "address": "{organizationName}<br />{organizationAddress}",
@@ -117,8 +128,12 @@
       "correction": "punch correction",
       "overtime": "overtime",
       "cancellation": "leave cancellation",
+      "overtimeCancellation": "overtime cancellation",
       "extraWork": "time outside schedule",
-      "parentalReturn": "early return"
+      "parentalReturn": "early return",
+      "swap": "shift swap",
+      "release": "shift release",
+      "claim": "open shift"
     },
     "results": {
       "approved": "approved",
@@ -136,7 +151,45 @@
       "intro": "{reviewerName} reviewed your {requestName} request at {organizationName} ({period}). Result: {result}.",
       "action": "View my requests"
     },
+    "revocation_requested": {
+      "subject": "{organizationName}: {reviewerName} proposed revoking your overtime",
+      "title": "Revoke this overtime?",
+      "intro": "{reviewerName} proposed revoking your overtime at {organizationName} ({period}). It is only revoked if you agree. If you decline or don't reply, the overtime goes ahead as approved.",
+      "action": "Reply"
+    },
+    "revocation_approved": {
+      "subject": "{organizationName}: {employeeName} agreed to revoke the overtime",
+      "title": "The overtime has been revoked",
+      "intro": "{employeeName} agreed to revoke the overtime at {organizationName} ({period}). It is now cancelled.",
+      "action": "View request"
+    },
+    "revocation_rejected": {
+      "subject": "{organizationName}: {employeeName} declined to revoke the overtime",
+      "title": "The overtime stays in effect",
+      "intro": "{employeeName} declined to revoke the overtime at {organizationName} ({period}). Keep the overtime as approved.",
+      "action": "View request"
+    },
+    "swap_requested": {
+      "subject": "{organizationName}: {employeeName} wants to swap shifts with you",
+      "title": "Swap shifts with {employeeName}?",
+      "intro": "{employeeName} wants to swap their shift ({offeredPeriod}) for your shift at {organizationName} ({period}). If you agree, a manager reviews the swap. If you decline or don't reply, the schedule stays as it is.",
+      "action": "Reply"
+    },
+    "release_approved": {
+      "subject": "{organizationName}: your shift is now open for others to take",
+      "title": "Your shift is open for others to take",
+      "intro": "{reviewerName} approved releasing your shift at {organizationName} ({period}). Your coworkers can now ask to take it. Until someone does, the shift is still yours.",
+      "action": "View my requests"
+    },
+    "release_filled": {
+      "subject": "{organizationName}: {employeeName} is taking your released shift",
+      "title": "Your released shift has been taken",
+      "intro": "{employeeName} is taking the shift you released at {organizationName} ({period}). It is no longer yours.",
+      "action": "View my shifts"
+    },
     "reason": "Review note: {reason}",
+    "revocation_reason": "Reason for revoking: {reason}",
+    "swap_reason": "Reason for the swap: {reason}",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
@@ -147,12 +200,24 @@
     "rules": "Please submit a punch correction with the time you actually finished, so your attendance and pay are calculated correctly.",
     "action": "Submit a punch correction"
   },
+  "shifts_published": {
+    "subject": "{organizationName}: your schedule for {period} is out",
+    "title": "Your new schedule is out",
+    "intro": "{organizationName} published your schedule for {period}. Number of shifts: {shiftCount}.",
+    "action": "View my shifts"
+  },
+  "open_shifts_available": {
+    "subject": "{organizationName}: open shifts for {period}",
+    "title": "Open shifts you can take",
+    "intro": "{organizationName} has open shifts for {period}. Number of shifts: {shiftCount}. A manager approves each request.",
+    "action": "View open shifts"
+  },
   "waitlist_notification": {
     "joined": {
       "subject": "{organizationName}: your waitlist number is {ticketNumber}",
       "title": "You're on the waitlist",
       "intro": "You've joined the waitlist at {organizationName}. Your number is {ticketNumber} (party of {partySize}).",
-      "detail": "We'll email you again when it's your turn. You can check your place in line any time with the button below.",
+      "detail": "We'll let you know when it's your turn. You can check your place in line any time with the button below.",
       "action": "Check your place in line"
     },
     "asked": {
@@ -179,13 +244,111 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "reservation_notification": {
+    "booked": {
+      "subject": "{organizationName}: Your table is reserved",
+      "title": "Your table is reserved",
+      "intro": "Your online reservation at {organizationName} is confirmed.",
+      "action": "View reservation"
+    },
+    "rescheduled": {
+      "subject": "{organizationName}: Your reservation has been updated",
+      "title": "Reservation updated",
+      "intro": "Your reservation at {organizationName} has been changed as shown below. Your table may be different from before.",
+      "action": "View reservation"
+    },
+    "reminded": {
+      "subject": "{organizationName}: Your reservation at {time} is coming up",
+      "title": "Your reservation is coming up",
+      "intro": "This is a reminder of your reservation at {organizationName}. Please use the button below to tell us you are coming, or to cancel.",
+      "action": "Keep or cancel reservation"
+    },
+    "cancelled": {
+      "subject": "{organizationName}: Your reservation has been cancelled",
+      "title": "Reservation cancelled",
+      "intro": {
+        "customer": "You have cancelled your reservation at {organizationName}.",
+        "staff": "{organizationName} has cancelled your reservation. You are welcome to book again or join the waitlist at the store.",
+        "storeClosed": "{organizationName} is closed at that time because of special opening hours, so your reservation has been cancelled. We are sorry for the inconvenience."
+      },
+      "action": "View reservation"
+    },
+    "noShow": {
+      "subject": "{organizationName}: You missed your reservation",
+      "title": "You missed your reservation",
+      "intro": "No one checked in for your reservation at {organizationName}, so the table has been released.",
+      "action": "View reservation"
+    },
+    "details": {
+      "party_size": "Party size",
+      "party_size_value": "{partySize}",
+      "tables": "Table",
+      "time": "Time"
+    },
+    "notes": {
+      "changes": "Reservations can’t be changed within 2 hours of the start time. If you can’t come, please cancel. Cancelling within 60 minutes of the start time counts as 0.5 of a missed reservation.",
+      "check_in": "When you arrive, go straight to your table and scan the QR code on it to be seated. You can be seated from 15 minutes before the start time.",
+      "dining_group": "For parties of 2 or more, there is a 2-hour limit when the store is full.",
+      "dining_single": "There is no time limit for solo guests. When the store is full or your seat is reserved, we may ask you to move to another free seat.",
+      "hold": "If you are late, we will hold your table for 10 minutes, until {heldUntil}.",
+      "store": "Message from the store: {note}"
+    },
+    "penalty": {
+      "counted": "This counts as {points} missed. Your total over the last 12 months is {score}.",
+      "rules": "Online reservations are paused for 1 month when the total reaches 2, and for 3 months each time from 3 onwards. You can still join the waitlist at the store and order.",
+      "suspended": "Online reservations are paused for you until {suspendedUntil}. You can still join the waitlist at the store and order."
+    },
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "order_store_closed": {
     "subject": "{organizationName}: order {orderNumber} has been cancelled and refunded",
     "title": "Your order has been cancelled and refunded",
     "intro": "{organizationName} is closed at your scheduled pickup time, {pickupTime}, so order {orderNumber} has been cancelled and {amount} has been refunded to your original payment method. We're sorry for the inconvenience.",
+    "intro_no_refund": "{organizationName} is closed at your scheduled pickup time, {pickupTime}, so order {orderNumber} has been cancelled. We're sorry for the inconvenience.",
     "note": "Note from the store: {note}",
     "refund_hint": "When the refund appears on your statement depends on your card issuer. If you would still like your order, please place a new one.",
     "action": "Place a new order",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "order_cancelled": {
+    "subject": "{organizationName}: order {orderNumber} has been cancelled",
+    "title": "Your order has been cancelled",
+    "intro": "{organizationName} has cancelled your order {orderNumber}. The store will not prepare it, so there is no need to come in for pickup.",
+    "intro_prepaid": "{organizationName} has cancelled your prepaid voucher order {orderNumber}. No vouchers will be issued.",
+    "payment_hint": "The order had not been paid for when it was cancelled. If you completed an online payment at that moment, it will be refunded in full and we will email you separately.",
+    "reorder_hint": "If you would still like to order, please place a new one.",
+    "reorder_hint_prepaid": "If you would still like them, please buy them again.",
+    "action": "View order",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "order_refund": {
+    "subject": "{organizationName}: {amount} refund for order {orderNumber}",
+    "title": "Your order refund",
+    "intro": "{organizationName} has issued a refund for your order {orderNumber}. The amount of this refund is {amount}.",
+    "scopes": {
+      "full": "Everything on this order has now been refunded and the order is closed. If you have not picked it up yet, there is no need to come in.",
+      "partial": "This refund covers only some of the items. The rest of your order is not affected."
+    },
+    "channels": {
+      "cash": "The store refunds this amount in cash. If you have not received it yet, please contact the store.",
+      "ecpay": "The refund has been sent to the card you paid with ({paymentMethod}). When it shows on your statement depends on your card issuer.",
+      "manual": "The store refunds this amount through {paymentMethod}. When it shows on your account depends on the payment provider."
+    },
+    "prepaid": {
+      "scopes": {
+        "full": "Every prepaid voucher from this purchase has been refunded and the order is closed.",
+        "partial": "All the paid tickets you had not used have been refunded. Tickets you already redeemed are not affected."
+      },
+      "gift_hint": "Any unused bonus tickets are no longer valid.",
+      "channels": {
+        "ecpay": "The bank holding your payment returns this amount to the card you paid with ({paymentMethod}). It usually takes about 14 to 21 business days, depending on your card issuer.",
+        "manual": "The store returns this amount to you directly. If you have not received it yet, please contact the store."
+      }
+    },
+    "action": "View order",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
@@ -248,7 +411,22 @@
     "due_soon": "Due within {days} days: {count}",
     "item": "{equipment}: {task} (due {date})",
     "item_servings": "{equipment}: {task} ({servings} of {interval} servings since last maintenance)",
-    "action": "View dashboard",
+    "action": "View equipment",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "food_hygiene_digest": {
+    "subject": "{organizationName}: health checks or hygiene training need attention for {count} employees",
+    "title": "Health check and hygiene training reminder",
+    "intro": "{organizationName} has {count} employees whose health check or food hygiene training is incomplete or due within {days} days. Once done, record the date on the employees page.",
+    "health_check_invalid": "Health check missing or expired: {count}",
+    "health_check_expiring": "Health check due within {days} days: {count}",
+    "hygiene_training_invalid": "Not enough hygiene training hours: {count}",
+    "hygiene_training_expiring": "Hygiene training year ends within {days} days, hours incomplete: {count}",
+    "missed_years": "Past years with incomplete hours",
+    "item": "{name} ({email})",
+    "missed_year": "{name} ({email}): {period}, {hours} hours",
+    "action": "View employees",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
@@ -291,6 +469,10 @@
     "sales_unavailable": "Sales figures for this store couldn't be loaded; check its dashboard.",
     "image_storage": "Image storage",
     "swept_images": "Images unused by any record for over 7 days deleted: {count}",
+    "payroll_data": "Official payroll data",
+    "payroll_rules_unchecked": "The latest payroll rule set has not been verified against government data. Until it is, payroll drafts for months not yet verified cannot be published.",
+    "minimum_wage_unconfirmed": "The hourly minimum wage effective from {periods} is not confirmed yet. Please enter it from the Ministry of Labor announcement.",
+    "holidays_missing": "National holidays for {years} are missing, so shifts and payroll cannot be prepared for those dates.",
     "action": "View all stores",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
@@ -311,6 +493,69 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "member_tier_changed": {
+    "upgraded": {
+      "subject": "You've been upgraded to {toTier}",
+      "title": "Congratulations on your upgrade!",
+      "intro": "Your member tier has been upgraded from {fromTier} to {toTier}.",
+      "gift": "Your upgrade gift is now in My coupons: free drink (any 12oz drink) × {giftCount}, valid until {giftDate}. Paid extras such as a larger size are charged as usual."
+    },
+    "expired": {
+      "subject": "Your member tier is now {toTier}",
+      "title": "Your member tier has changed",
+      "intro": "Your {fromTier} status has expired. The Cat Treats you earned in the past 12 months didn't reach the amount needed to keep it, so your member tier is now {toTier}."
+    },
+    "refund": {
+      "subject": "Your member tier is now {toTier}",
+      "title": "Your member tier has changed",
+      "intro": "Cat Treats were taken back because an order was refunded or canceled, so your member tier has changed from {fromTier} to {toTier}.",
+      "gift": "If you hadn't used the gift from that upgrade yet, it has been taken back as well."
+    },
+    "valid_until": "Your {toTier} status is valid until {date}.",
+    "action": "View my member tier",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "member_tier_retention": {
+    "subject": "Cat Treats needed to keep your {tier} status: {points}",
+    "title": "Your member tier is about to expire",
+    "intro": "Your {tier} status expires on {date}. Cat Treats you still need to earn by then to keep it: {points} (about {amount} in purchases).",
+    "action": "View my member tier"
+  },
+  "customer_reward": {
+    "issued": {
+      "subject": "Congratulations, you've earned a reward!",
+      "title": "Congratulations!",
+      "intro": "Thanks for coming to {productName}. We've added this to your member account:"
+    },
+    "revoked": {
+      "subject": "Your reward has been withdrawn",
+      "title": "Reward withdrawn",
+      "intro": "The order that earned this reward was canceled or fully refunded, so we've withdrawn it. Coupons you've already used aren't affected. Cat Treats you've already used will be deducted from the ones you earn next:"
+    },
+    "line": {
+      "leaderboard": "No. {rank} on the {scope} {board} leaderboard for {month}: {prize}",
+      "milestone": "Customer No. {serial} of {scope}: {prize}",
+      "referral": "A friend you referred made their first purchase: {prize}"
+    },
+    "board": {
+      "spending": "spending",
+      "visits": "visit days"
+    },
+    "prize": {
+      "points": "{points} Cat Treats",
+      "coupon": "coupon {code}"
+    },
+    "action": "View my reward",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "marketing": {
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser.",
+    "unsubscribe_hint": "You're receiving this email because you subscribed to our emails. To stop receiving them, unsubscribe in your profile settings:",
+    "unsubscribe": "Unsubscribe"
+  },
   "invoice_filing_reminder": {
     "subject": "{organizationName}: invoice filing reminder for {period}, file by {deadline}",
     "title": "Invoice filing reminder",
@@ -321,6 +566,7 @@
     "allowances": "Credit notes: {count}, {amount}",
     "net": "Net: {amount} (tax {tax})",
     "no_sales": "No invoices or credit notes were issued this period, but a zero return must still be filed.",
+    "closed_store": "{organizationName} is closed in the system. If you've registered a suspension or deregistered with the tax office, enter the dates on the store's tax registration page in the admin and these emails will stop.",
     "anomalies": "Outstanding issues: {count}",
     "anomaly_item": "Order {orderNumber}: {kind}",
     "anomaly_kinds": {
@@ -332,9 +578,116 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "checklist_reminder": {
+    "subject": "{organizationName}: checklists not finished",
+    "title": "Checklists not finished",
+    "intro": "Some of today's checklists at {organizationName} aren't finished. Fill them in before {deadline}. After that, they can no longer be filled in.",
+    "checklists": "Checklists not finished",
+    "item": "{name}: {filled}/{total} filled in",
+    "action": "Fill in checklists",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "invoice_issue_failed": {
+    "subject": "{organizationName}: the invoice for order {orderNumber} wasn't issued",
+    "title": "An invoice wasn't issued",
+    "intro": "Order {orderNumber} at {organizationName} has been paid, but its invoice wasn't issued. Until this is resolved, you'll get a reminder each day after 9 AM.",
+    "details": "Current status",
+    "unissued": "Invoices not issued: {unissued}",
+    "rejection": "ECPay message: {rejection}",
+    "merchant_missing": "This store has no ECPay invoice merchant set, so the invoice can't be issued.",
+    "no_response": "ECPay didn't return a result. The system checks every 10 minutes but won't issue this invoice again by itself.",
+    "check": "What to check",
+    "check_merchant": "On the ECPay merchants page in the admin, enter this store's invoice merchant ID, HashKey and HashIV.",
+    "check_words": "In the ECPay merchant dashboard, open the invoice number settings (字軌與配號設定) and make sure this period's numbers have been added, are enabled and haven't run out.",
+    "check_buyer": "If only this order failed, check the customer's business number, carrier or donation code.",
+    "check_ecpay": "In the ECPay merchant dashboard, search by payment time and amount to see whether this invoice was issued.",
+    "keep_hint": "The system tries again every 10 minutes, so don't issue the invoice separately in the ECPay dashboard. That could create a duplicate for the same sale.",
+    "action": "View items needing attention",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "invoice_numbers": {
+    "exhausted": {
+      "title": "{organizationName}: no invoice numbers available",
+      "intro": "ECPay has no invoice numbers in use for {period}, or they have run out. {organizationName} can't issue invoices until more numbers are added."
+    },
+    "low": {
+      "title": "{organizationName}: invoice numbers are running low",
+      "intro": "Only {remaining} invoice numbers are left for {period}. Once they run out, {organizationName} can't issue invoices."
+    },
+    "nextTermMissing": {
+      "title": "{organizationName}: next period's invoice numbers aren't ready",
+      "intro": "No invoice numbers are enabled for {period} yet. If they aren't added before the period starts, {organizationName} can't issue invoices from its first day."
+    },
+    "syncFailed": {
+      "title": "{organizationName}: invoice number sync failed",
+      "intro": "The system failed at least twice in a row to get invoice numbers from ECPay, so it can't confirm that {period} has enough."
+    },
+    "steps": "What to do",
+    "reason": "Error message: {reason}",
+    "step_more": "On the number request page of the Ministry of Finance E-Invoice Platform, request more numbers with \"增加本數\" (additional books).",
+    "step_next": "The Ministry of Finance allocates the next period's numbers on the 18th of each even month. Check on its E-Invoice Platform that you have received them.",
+    "step_authorize": "If the numbers are authorized to ECPay, the system adds and enables them automatically every hour. Otherwise, add and enable them yourself in the invoice number settings (字軌與配號設定) of the ECPay merchant dashboard.",
+    "step_check": "In the invoice number settings (字軌與配號設定) of the ECPay merchant dashboard, make sure this period has numbers in use and enough of them left.",
+    "step_retry": "The system tries again every hour. You won't get this notice twice in one day, and it stops once the sync succeeds.",
+    "action": "Open the admin",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "smtp_test": {
     "subject": "{productName} SMTP test",
     "text": "If you receive this email, your SMTP configuration is correct!"
   },
-  "unknown_device": "Unknown"
+  "unknown_device": "Unknown",
+  "unmatched_payment_refund": {
+    "subject": "{organizationName}: a payment for order {orderNumber} needs to be refunded",
+    "title": "A payment needs to be refunded",
+    "intro_manual": "Order {orderNumber} at {organizationName} received a payment that can't be applied to it, and the money has arrived. {paymentMethod} has no refund API, so please refund the full amount in {where} using the transaction number below, then close it with \"Refunded\" under Needs attention in the admin.",
+    "intro_failed": "Order {orderNumber} at {organizationName} received a payment that can't be applied to it, and ECPay rejected the automatic refund. Please refund the full amount in the ECPay merchant dashboard using the transaction number below, then close it with \"Refunded\" under Needs attention in the admin.",
+    "details": "Payment to refund",
+    "payment_method": "Payment method: {paymentMethod}",
+    "trade_no": "ECPay transaction number: {tradeNo}",
+    "merchant_trade_no": "Merchant transaction number: {merchantTradeNo}",
+    "amount": "Refund amount: {amount}",
+    "reason": "Reason: {reason}",
+    "error": "ECPay message: {error}",
+    "keep_hint": "Refund this payment only. Don't refund the payment the order already uses.",
+    "reasons": {
+      "duplicate": "The order was already paid, so this is a duplicate payment",
+      "cancelled": "The order had been cancelled when this payment arrived and couldn't be restored",
+      "amountMismatch": "The amount paid doesn't match the order total"
+    },
+    "where": {
+      "iPASS": "the iPASS MONEY merchant dashboard",
+      "Jkopay": "the JKOPAY merchant dashboard",
+      "TWQR": "the O'Pay merchant dashboard or app",
+      "WeiXin": "the O'Pay merchant dashboard or app"
+    },
+    "action": "View needs attention",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "order_payment_refund": {
+    "refunding": {
+      "subject": "{organizationName}: a payment for order {orderNumber} is being refunded",
+      "title": "This payment is being refunded",
+      "intro": "We received your payment of {amount} for order {orderNumber} at {organizationName}, but it could not be applied to the order. We are refunding it in full through {paymentMethod}, and you do not need to request it.",
+      "hint": "We will email you again once the refund is done."
+    },
+    "refunded": {
+      "subject": "{organizationName}: a payment for order {orderNumber} has been refunded",
+      "title": "This payment has been refunded",
+      "intro": "Your payment of {amount} for order {orderNumber} at {organizationName} could not be applied to the order. It has been refunded in full through {paymentMethod}.",
+      "hint": "When it shows on your account depends on your card issuer or payment provider."
+    },
+    "reasons": {
+      "duplicate": "Reason: this order had already been paid, so this was a second payment. Your original order is not affected.",
+      "cancelled": "Reason: the order had already been cancelled when the payment went through, so the store will not prepare it. If you would still like to order, please place a new one.",
+      "amountMismatch": "Reason: the amount paid did not match the order total."
+    },
+    "action": "View order",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  }
 }

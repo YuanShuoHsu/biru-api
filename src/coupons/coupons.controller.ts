@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { hours, minutes, Throttle } from '@nestjs/throttler';
 import {
@@ -6,11 +6,19 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import type { Request } from 'express';
 
+import type { Auth } from '../auth/index.js';
+import { canSignAsUser } from '../auth/login-method.js';
 import {
   ANONYMOUS_THROTTLER,
   HOURLY_THROTTLER,
 } from '../common/constants/throttle.js';
+import { TABLET_DEVICE_COOKIE } from '../tablets/tablet-credentials.js';
+import {
+  type PairedTablet,
+  TabletsService,
+} from '../tablets/tablets.service.js';
 
 import { CouponsService } from './coupons.service.js';
 import {
@@ -19,6 +27,10 @@ import {
   UserCouponResponseDto,
 } from './dto/coupon-response.dto.js';
 import {
+  SuggestNewCustomerOfferDto,
+  SuggestNewCustomerOfferResponseDto,
+} from './dto/suggest-new-customer-offer.dto.js';
+import {
   ValidateCouponDto,
   ValidateCouponResponseDto,
 } from './dto/validate-coupon.dto.js';
@@ -26,7 +38,10 @@ import {
 @ApiTags('coupons')
 @Controller('organizations/:organizationSlug/coupons')
 export class CouponsController {
-  constructor(private readonly couponsService: CouponsService) {}
+  constructor(
+    private readonly couponsService: CouponsService,
+    private readonly tabletsService: TabletsService,
+  ) {}
 
   @Post('validate')
   @AllowAnonymous()
@@ -35,15 +50,39 @@ export class CouponsController {
     [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
   })
   @ApiOperation({ summary: '驗證優惠碼' })
-  validate(
+  async validate(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: ValidateCouponDto,
     @Session() session: UserSession | null,
+    @Req() req: Request,
   ): Promise<ValidateCouponResponseDto> {
     return this.couponsService.validate(
       organizationSlug,
       dto,
       session?.user.id || null,
+      await this.findGrantTablet(dto, req),
+    );
+  }
+
+  @Post('new-customer-suggestion')
+  @AllowAnonymous()
+  @Throttle({
+    [ANONYMOUS_THROTTLER]: { limit: 30, ttl: minutes(1) },
+    [HOURLY_THROTTLER]: { limit: 150, ttl: hours(1) },
+  })
+  @ApiOperation({ summary: '結帳頁預設選用的新客優惠' })
+  async suggestNewCustomerOffer(
+    @Param('organizationSlug') organizationSlug: string,
+    @Body() dto: SuggestNewCustomerOfferDto,
+    @Session() session: UserSession<Auth> | null,
+    @Req() req: Request,
+  ): Promise<SuggestNewCustomerOfferResponseDto> {
+    return this.couponsService.suggestNewCustomerOffer(
+      organizationSlug,
+      dto,
+      session?.user.id || null,
+      await this.findGrantTablet(dto, req),
+      canSignAsUser(session),
     );
   }
 
@@ -80,5 +119,16 @@ export class CouponsController {
     @Session() session: UserSession,
   ): Promise<UserCouponResponseDto[]> {
     return this.couponsService.getMine(organizationSlug, session.user.id);
+  }
+
+  private async findGrantTablet(
+    { memberGrantId }: Pick<ValidateCouponDto, 'memberGrantId'>,
+    req: Request,
+  ): Promise<PairedTablet | null> {
+    return memberGrantId
+      ? this.tabletsService.findByCredential(
+          req.cookies?.[TABLET_DEVICE_COOKIE],
+        )
+      : null;
   }
 }

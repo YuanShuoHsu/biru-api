@@ -1,4 +1,5 @@
 import {
+  HttpException,
   Inject,
   Injectable,
   Logger,
@@ -30,6 +31,9 @@ import { AttendanceLeavesService } from '../attendance/attendance-leaves.service
 import { AttendanceParentalService } from '../attendance/attendance-parental.service.js';
 import { AttendanceShiftTypesService } from '../attendance/attendance-shift-types.service.js';
 import { isAuthorized } from '../auth/permissions.js';
+import { isRestoredMediaValid } from '../catalog/catalog-media.js';
+import { organizationIdsListing } from '../catalog/catalog-menu-events.service.js';
+import { assertRestoredOptions } from '../catalog/catalog.service.js';
 import { platformDateString } from '../common/constants/timezone.js';
 import type { AuditSubTable } from '../common/decorators/audit.decorator.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
@@ -53,11 +57,14 @@ import {
   ATTENDANCE_TERMINATION_REASONS,
   attendanceEmployee,
 } from '../db/schema/attendance.js';
-import { auditLog, type AuditResource } from '../db/schema/audit.js';
+import { auditLog, type AuditedResource } from '../db/schema/audit.js';
 import { deletedRecord } from '../db/schema/deleted-records.js';
 import type { LocalizedText } from '../db/schema/enums.js';
+import { ingredient } from '../db/schema/inventory.js';
+import { menu } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import { PAYROLL_EARNING_CATEGORIES } from '../db/schema/payroll.js';
+import type { Promotion } from '../db/schema/promotions.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   MENU_UPDATED_EVENT,
@@ -66,8 +73,10 @@ import {
 import { SWEPT_IMAGE_COLUMNS } from '../images/image-orphans.service.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 import { isStorableImageDataUrl } from '../images/image-url.js';
-import { CLOSED_WRITABLE_RESOURCES } from '../menus/guards/roles.guard.js';
+import { IngredientPriceHistoryService } from '../inventory/ingredient-price-history.service.js';
+import { isClosedWritable } from '../menus/guards/roles.guard.js';
 import { PayrollEarningsService } from '../payroll/payroll-earnings.service.js';
+import { promotionOrganizationIds } from '../promotions/item-promotion.js';
 import {
   asBoolean,
   asNumber,
@@ -98,6 +107,7 @@ import {
   isPreDeletedChild,
   preDeletedChildCondition,
 } from './request-batch.js';
+import { relinkReferences } from './set-null-references.js';
 
 const RETENTION_DAYS = 30;
 
@@ -153,12 +163,7 @@ const restoreBlockedBy = (
 
   if (!isAuthorized(scope.role, action)) return 'forbidden';
 
-  return scope.closed &&
-    !Object.keys(action).every((resource) =>
-      CLOSED_WRITABLE_RESOURCES.has(resource),
-    )
-    ? 'closed'
-    : null;
+  return scope.closed && !isClosedWritable(action) ? 'closed' : null;
 };
 
 const grantsRevokedPlatformAdmin = (row: string) => sql`(
@@ -209,14 +214,16 @@ const restoreState = (
   return { canRestore: !blockedBy, restoreBlockedBy: blockedBy };
 };
 
+type RestoreAuditTarget = {
+  resource: AuditedResource;
+  via?: { scope: AuditSubTable; ownerColumn: string };
+  membership?: { ownerColumn: string; memberColumn: string };
+};
+
 const AUDIT_TARGETS: Partial<
   Record<
     RestorableTable,
-    {
-      resource: AuditResource;
-      via?: { scope: AuditSubTable; ownerColumn: string };
-      membership?: { ownerColumn: string; memberColumn: string };
-    }
+    RestoreAuditTarget | ((data: Record<string, unknown>) => RestoreAuditTarget)
   >
 > = {
   banner: { resource: 'banner' },
@@ -225,9 +232,22 @@ const AUDIT_TARGETS: Partial<
   equipment_maintenance_task: { resource: 'equipmentMaintenanceTask' },
   kitchen_station: { resource: 'kitchenStation' },
   operating_cost: { resource: 'operatingCost' },
+  prepaid_plan: { resource: 'prepaidPlan' },
+  promotion: { resource: 'promotion' },
   catalog_item: { resource: 'catalogItem' },
   catalog_item_add_on: { resource: 'catalogItemAddOn' },
+  catalog_item_combo_group: { resource: 'catalogItemComboGroup' },
   catalog_item_modifier_group: { resource: 'catalogItemModifierGroup' },
+  catalog_media: ({ catalog_item_id }) =>
+    catalog_item_id
+      ? {
+          resource: 'catalogItem',
+          via: { scope: 'catalogMedia', ownerColumn: 'catalog_item_id' },
+        }
+      : {
+          resource: 'catalogModifier',
+          via: { scope: 'catalogMedia', ownerColumn: 'catalog_modifier_id' },
+        },
   catalog_modifier: { resource: 'catalogModifier' },
   catalog_modifier_group: { resource: 'catalogModifierGroup' },
   catalog_section: { resource: 'catalogSection' },
@@ -237,11 +257,8 @@ const AUDIT_TARGETS: Partial<
   invitation: { resource: 'invitation' },
   member: { resource: 'member' },
   menu_item: { resource: 'menuItem' },
-  menu_item_add_on: { resource: 'menuItemAddOn' },
-  menu_item_modifier_group: { resource: 'menuItemModifierGroup' },
   menu_section: { resource: 'menuSection' },
   modifier: { resource: 'modifier' },
-  modifier_group: { resource: 'modifierGroup' },
   offer: {
     resource: 'menuItem',
     via: { scope: 'offer', ownerColumn: 'menu_item_id' },
@@ -265,11 +282,9 @@ const MENU_TABLES = new Set<string>([
   'menu_section',
   'menu_item',
   'offer',
-  'menu_item_add_on',
-  'modifier_group',
   'modifier',
-  'menu_item_modifier_group',
 ]);
+const MENU_LABEL_TABLES = new Set<string>(['recipe', 'recipe_ingredient']);
 
 const isRestorable = (table: string): table is RestorableTable =>
   (RESTORABLE_TABLES as readonly string[]).includes(table);
@@ -280,15 +295,55 @@ const isLocalizedText = (value: unknown): value is LocalizedText =>
   !Array.isArray(value) &&
   Object.values(value).every((text) => typeof text === 'string');
 
+const asLabel = (value: unknown): string | LocalizedText | null =>
+  (typeof value === 'string' && value) || isLocalizedText(value) ? value : null;
+
 const getLabel = (data: Row['data']): string | LocalizedText | null => {
   for (const column of LABEL_COLUMNS) {
-    const value = data[column];
-    if ((typeof value === 'string' && value) || isLocalizedText(value))
-      return value;
+    const label = asLabel(data[column]);
+    if (label) return label;
   }
 
   return null;
 };
+
+const labelContains = (label: SQL, value: string) => sql`CASE
+  WHEN jsonb_typeof(${label}) = 'object'
+    THEN ${buildLocalizedTextFilterCondition(label, 'contains', value)}
+  ELSE ${ilike(sql`(${label} #>> '{}')`, `%${escapeLike(value)}%`)}
+END`;
+
+const linkedValueOf = (table: string, column: string, id: SQL) => sql`
+  COALESCE(
+    (SELECT to_jsonb(${sql.identifier(column)}) FROM ${sql.identifier(table)} WHERE id = ${id}),
+    (
+      SELECT NULLIF(data -> ${column}, 'null'::jsonb) FROM deleted_record
+      WHERE table_name = ${table} AND record_id = ${id}
+        AND ${id} IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM ${sql.identifier(table)} live WHERE live.id = ${id})
+      ORDER BY id DESC LIMIT 1
+    )
+  )`;
+
+// 沒有自己名稱的列（本店的上架列、分類設定列、選項覆寫列與各種連結列）取它們連到的列的名稱（那一列也刪了就取它的刪除紀錄）
+const linkedLabelOf = (tableName: SQL, data: SQL) => sql`
+  CASE ${tableName}
+    WHEN 'banner' THEN
+      CASE WHEN NULLIF(${data} -> 'alt', 'null'::jsonb) IS NULL THEN ${data} -> 'url' END
+    WHEN 'catalog_item_add_on' THEN COALESCE(
+      ${linkedValueOf('catalog_item', 'name', sql`${data} ->> 'add_on_catalog_item_id'`)},
+      ${linkedValueOf('catalog_section', 'name', sql`${data} ->> 'add_on_catalog_section_id'`)}
+    )
+    WHEN 'catalog_item_modifier_group' THEN ${linkedValueOf('catalog_modifier_group', 'display_name', sql`${data} ->> 'catalog_modifier_group_id'`)}
+    WHEN 'catalog_media' THEN COALESCE(
+      ${linkedValueOf('catalog_item', 'name', sql`${data} ->> 'catalog_item_id'`)},
+      ${linkedValueOf('catalog_modifier', 'display_name', sql`${data} ->> 'catalog_modifier_id'`)}
+    )
+    WHEN 'menu_item' THEN ${linkedValueOf('catalog_item', 'name', sql`${data} ->> 'catalog_item_id'`)}
+    WHEN 'menu_section' THEN ${linkedValueOf('catalog_section', 'name', sql`${data} ->> 'catalog_section_id'`)}
+    WHEN 'modifier' THEN ${linkedValueOf('catalog_modifier', 'display_name', sql`${data} ->> 'catalog_modifier_id'`)}
+    WHEN 'recipe_ingredient' THEN ${linkedValueOf('ingredient', 'name', sql`${data} ->> 'ingredient_id'`)}
+  END`;
 
 const organizationIdOf = (tableName: SQL, recordId: SQL, data: SQL) => sql`
   COALESCE(
@@ -302,21 +357,17 @@ const organizationIdOf = (tableName: SQL, recordId: SQL, data: SQL) => sql`
       SELECT m.organization_id FROM menu m
       WHERE m.id = COALESCE(
         ${data} ->> 'menu_id',
-        (SELECT menu_id FROM menu_section WHERE id = ${data} ->> 'menu_section_id'),
-        (
-          SELECT COALESCE(i.menu_id, s.menu_id)
-          FROM menu_item i
-          LEFT JOIN menu_section s ON s.id = i.menu_section_id
-          WHERE i.id = ${data} ->> 'menu_item_id'
-        ),
-        (SELECT menu_id FROM modifier_group WHERE id = ${data} ->> 'modifier_group_id')
+        (SELECT menu_id FROM menu_item WHERE id = ${data} ->> 'menu_item_id')
       )
     ),
     ${data} ->> 'owner_organization_id',
     (SELECT owner_organization_id FROM catalog_item WHERE id = ${data} ->> 'catalog_item_id'),
     (
       SELECT owner_organization_id FROM catalog_modifier_group
-      WHERE id = ${data} ->> 'catalog_modifier_group_id'
+      WHERE id = COALESCE(
+        ${data} ->> 'catalog_modifier_group_id',
+        (SELECT catalog_modifier_group_id FROM catalog_modifier WHERE id = ${data} ->> 'catalog_modifier_id')
+      )
     )
   )
 `;
@@ -334,6 +385,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
     private readonly eventEmitter: EventEmitter2,
     private readonly imageStorage: ImageStorageService,
     private readonly payrollEarnings: PayrollEarningsService,
+    private readonly ingredientPriceHistory: IngredientPriceHistoryService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -436,13 +488,10 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
         quickFilterEnums,
         quickFilterValue,
         textConditions: (value) => [
-          ...LABEL_COLUMNS.map(
-            (column) => sql`CASE
-              WHEN jsonb_typeof(l.data -> ${column}) = 'object'
-                THEN ${buildLocalizedTextFilterCondition(sql`l.data -> ${column}`, 'contains', value)}
-              ELSE ${ilike(sql`l.data ->> ${column}`, `%${escapeLike(value)}%`)}
-            END`,
+          ...LABEL_COLUMNS.map((column) =>
+            labelContains(sql`(l.data -> ${column})`, value),
           ),
+          labelContains(sql`l.linked_label`, value),
           ilike(sql`l.user_name`, `%${escapeLike(value)}%`),
           ilike(sql`l.deleter ->> 'name'`, `%${escapeLike(value)}%`),
           ilike(sql`l.deleter ->> 'email'`, `%${escapeLike(value)}%`),
@@ -483,6 +532,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
             CASE WHEN r.table_name = 'organization' THEN r.data ->> 'name' END
           ) AS organization_name,
           u.name AS user_name,
+          ${linkedLabelOf(sql`r.table_name`, sql`r.data`)} AS linked_label,
           (
             SELECT jsonb_build_object('name', name, 'email', email) FROM (
               (
@@ -492,6 +542,9 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
                     OR a.resource_id IN (
                       r.data ->> 'team_id',
                       r.data ->> 'menu_item_id',
+                      CASE WHEN r.table_name IN ('catalog_item_add_on', 'catalog_item_modifier_group', 'catalog_media')
+                        THEN COALESCE(r.data ->> 'catalog_item_id', r.data ->> 'catalog_modifier_id')
+                      END,
                       r.data ->> 'recipe_id'
                     )
                   )
@@ -536,6 +589,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
         related_count: number;
         organization_name: string | null;
         user_name: string | null;
+        linked_label: unknown;
         deleter: { name: string; email: string } | null;
         tables: string[];
         restores_owner: boolean;
@@ -559,7 +613,10 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
                 deletedAt: row.deleted_at,
                 tableName: row.table_name,
                 recordId: row.record_id,
-                label: getLabel(row.data) ?? row.user_name,
+                label:
+                  getLabel(row.data) ??
+                  asLabel(row.linked_label) ??
+                  row.user_name,
                 organizationName: row.organization_name,
                 relatedCount: row.related_count,
                 deletedBy: row.deleter?.name ?? null,
@@ -614,6 +671,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
           }
 
           await this.insertRows(tx, restored);
+          for (const row of restored) await this.relink(tx, row, actor);
           await tx.delete(deletedRecord).where(
             inArray(
               deletedRecord.id,
@@ -621,6 +679,9 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
             ),
           );
         }
+        const restoredRows = batches.flatMap(({ restored }) => restored);
+        await this.assertCatalogOptions(tx, restoredRows);
+        await this.assertCatalogMedia(tx, restoredRows);
       });
     } catch (error) {
       throw this.toRestoreError(error);
@@ -629,13 +690,17 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
     await Promise.all(
       batches
         .filter(({ root }) => !SERVICE_RESTORED_TABLES.has(root.tableName))
-        .map(async ({ root }) => {
+        .map(async ({ root, restored }) => {
           try {
             const organizationId = await this.resolveOrganizationId(root);
 
-            if (organizationId && MENU_TABLES.has(root.tableName))
+            for (const id of await this.menuOrganizationIds(
+              root,
+              restored,
+              organizationId,
+            ))
               this.eventEmitter.emit(MENU_UPDATED_EVENT, {
-                organizationId,
+                organizationId: id,
               } satisfies MenuUpdatedEvent);
 
             await this.writeRestoreAudit(root, organizationId, actor);
@@ -644,6 +709,106 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
           }
         }),
     );
+  }
+
+  private async assertCatalogOptions(tx: Transaction, rows: Row[]) {
+    const idsOf = (tables: string[], column: string) =>
+      rows.flatMap(({ tableName, data }) =>
+        tables.includes(tableName) ? (asString(data[column]) ?? []) : [],
+      );
+    const itemIds = idsOf(
+      ['catalog_item_add_on', 'catalog_item_combo_group'],
+      'catalog_item_id',
+    );
+    const comboGroupIds = idsOf(
+      ['catalog_item_combo_choice'],
+      'catalog_item_combo_group_id',
+    );
+    if (!itemIds.length && !comboGroupIds.length) return;
+
+    try {
+      await assertRestoredOptions(tx, itemIds, comboGroupIds);
+    } catch (error) {
+      throw error instanceof HttpException
+        ? conflictError('restoreCatalogOptionsInvalid')
+        : error;
+    }
+  }
+
+  private async assertCatalogMedia(tx: Transaction, rows: Row[]) {
+    const media = rows.filter(({ tableName }) => tableName === 'catalog_media');
+    const idsOf = (column: string) =>
+      media.flatMap(({ data }) => asString(data[column]) ?? []);
+
+    if (
+      !(await isRestoredMediaValid(tx, {
+        catalogItemIds: idsOf('catalog_item_id'),
+        catalogModifierIds: idsOf('catalog_modifier_id'),
+      }))
+    )
+      throw conflictError('restoreCatalogMediaInvalid');
+  }
+
+  private async relink(tx: Transaction, parent: Row, actor: Actor) {
+    const { ingredient: ingredientIds = [] } = await relinkReferences(
+      tx,
+      parent,
+    );
+    if (!ingredientIds.length) return;
+
+    const ingredients = await tx
+      .select()
+      .from(ingredient)
+      .where(inArray(ingredient.id, ingredientIds));
+    for (const row of ingredients)
+      await this.ingredientPriceHistory.record(tx, row, actor.id);
+  }
+
+  private async menuOrganizationIds(
+    root: Row,
+    restored: Row[],
+    organizationId: string | null,
+  ): Promise<string[]> {
+    if (
+      MENU_TABLES.has(root.tableName) ||
+      MENU_LABEL_TABLES.has(root.tableName)
+    )
+      return organizationId ? [organizationId] : [];
+    if (root.tableName === 'promotion')
+      return promotionOrganizationIds(this.db, [
+        (root.data.applicable_organization_ids ??
+          null) as Promotion['applicableOrganizationIds'],
+      ]);
+
+    const menuIds = restored.flatMap(({ tableName, data }) =>
+      MENU_TABLES.has(tableName) && typeof data.menu_id === 'string'
+        ? data.menu_id
+        : [],
+    );
+    const catalogIds = (column: string) =>
+      restored.flatMap(({ tableName, data }) =>
+        tableName.startsWith('catalog_') ? (asString(data[column]) ?? []) : [],
+      );
+    const itemIds = catalogIds('catalog_item_id');
+    const modifierGroupIds = catalogIds('catalog_modifier_group_id');
+    const modifierIds = catalogIds('catalog_modifier_id');
+
+    const organizations = menuIds.length
+      ? await this.db
+          .selectDistinct({ id: menu.organizationId })
+          .from(menu)
+          .where(inArray(menu.id, menuIds))
+      : [];
+    const listing =
+      itemIds.length || modifierGroupIds.length || modifierIds.length
+        ? await organizationIdsListing(this.db, {
+            itemIds,
+            modifierGroupIds,
+            modifierIds,
+          })
+        : [];
+
+    return [...new Set([...organizations.map(({ id }) => id), ...listing])];
   }
 
   private async storeDataUrlImages(rows: Row[]): Promise<Row[]> {
@@ -659,7 +824,7 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
               ...row,
               data: {
                 ...row.data,
-                [target.column.name]: await this.imageStorage.store(
+                [target.column.name]: await this.imageStorage.storeDataUrl(
                   target.kind,
                   image,
                 ),
@@ -821,7 +986,8 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
                 batch.filter(
                   ({ tableName }) =>
                     tableName === 'attendance_availability' ||
-                    tableName === 'attendance_availability_exception',
+                    tableName === 'attendance_availability_exception' ||
+                    tableName === 'attendance_shift_draft',
                 ),
               );
               await removeRetained(tx);
@@ -957,7 +1123,8 @@ export class DeletedRecordsService implements OnApplicationBootstrap {
   ) {
     if (!isRestorable(root.tableName)) return;
 
-    const target = AUDIT_TARGETS[root.tableName];
+    const entry = AUDIT_TARGETS[root.tableName];
+    const target = typeof entry === 'function' ? entry(root.data) : entry;
     const ownerColumn =
       target?.via?.ownerColumn ?? target?.membership?.ownerColumn;
     const resourceId = ownerColumn

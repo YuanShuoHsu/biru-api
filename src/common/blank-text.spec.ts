@@ -15,15 +15,14 @@ import { languagesEnum } from '../db/schema/enums.js';
 import { CreateIngredientDto } from '../inventory/dto/create-ingredient.dto.js';
 import { CreateRecipeDto } from '../inventory/dto/create-recipe.dto.js';
 import { CreateSupplierDto } from '../inventory/dto/create-supplier.dto.js';
-import { CreateMenuItemDto } from '../menus/dto/create-menu-item.dto.js';
-import { CreateMenuSectionDto } from '../menus/dto/create-menu-section.dto.js';
+import { CreateCatalogItemDto } from '../catalog/dto/create-catalog-item.dto.js';
+import { CreateCatalogSectionDto } from '../catalog/dto/create-catalog-section.dto.js';
 import { CreateMenuDto } from '../menus/dto/create-menu.dto.js';
-import { CreateModifierGroupDto } from '../menus/dto/create-modifier-group.dto.js';
-import { CreateModifierDto } from '../menus/dto/create-modifier.dto.js';
-import { UpdateModifierGroupDto } from '../menus/dto/update-modifier-group.dto.js';
-import { UpdateModifierDto } from '../menus/dto/update-modifier.dto.js';
+import { CreateCatalogModifierGroupDto } from '../catalog/dto/create-catalog-modifier-group.dto.js';
+import { CreateCatalogModifierDto } from '../catalog/dto/create-catalog-modifier.dto.js';
+import { UpdateCatalogModifierGroupDto } from '../catalog/dto/update-catalog-modifier-group.dto.js';
+import { UpdateCatalogModifierDto } from '../catalog/dto/update-catalog-modifier.dto.js';
 import { CreateOrderCustomerDto } from '../orders/dto/create-order.dto.js';
-import { CreateOrderTicketPrinterDto } from '../orders/dto/order-ticket.dto.js';
 import { CreateSpecialHoursDto } from '../organizations/dto/special-hours.dto.js';
 import { ConfirmRuleSetDto } from '../payroll/dto/confirm-rule-set.dto.js';
 import { RenamePayrollEarningTypeDto } from '../payroll/dto/payroll-earning.dto.js';
@@ -52,7 +51,6 @@ const textFields: [Dto, string][] = [
   [CreateCouponDto, 'code'],
   [CreateSupplierDto, 'name'],
   [CreateOrderCustomerDto, 'name'],
-  [CreateOrderTicketPrinterDto, 'name'],
   [ConfirmRuleSetDto, 'sourceLabel'],
   [RenamePayrollEarningTypeDto, 'name'],
   [PayrollWithholdingUnitDto, 'name'],
@@ -100,12 +98,12 @@ const fullText = (text: string) =>
 
 const completeLocalizedFields: [Dto, string][] = [
   [CreateMenuDto, 'name'],
-  [CreateMenuSectionDto, 'name'],
-  [CreateMenuItemDto, 'name'],
-  [CreateModifierDto, 'displayName'],
-  [UpdateModifierDto, 'displayName'],
-  [CreateModifierGroupDto, 'displayName'],
-  [UpdateModifierGroupDto, 'displayName'],
+  [CreateCatalogSectionDto, 'name'],
+  [CreateCatalogItemDto, 'name'],
+  [CreateCatalogModifierDto, 'displayName'],
+  [UpdateCatalogModifierDto, 'displayName'],
+  [CreateCatalogModifierGroupDto, 'displayName'],
+  [UpdateCatalogModifierGroupDto, 'displayName'],
   [CreateIngredientDto, 'name'],
   [CreateStorePhotoDto, 'alt'],
 ];
@@ -135,7 +133,11 @@ describe('五個語系都必填的多語系欄位', () => {
 });
 
 describe('選填的多語系說明：全部不填或全部填', () => {
-  const dtos: Dto[] = [CreateMenuDto, CreateMenuSectionDto, CreateMenuItemDto];
+  const dtos: Dto[] = [
+    CreateMenuDto,
+    CreateCatalogSectionDto,
+    CreateCatalogItemDto,
+  ];
 
   it.each(dtos)('%o 的 description 全部空白時視為不填', async (dto) => {
     const instance = plainToInstance(dto, {

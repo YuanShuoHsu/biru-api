@@ -1,6 +1,7 @@
 import { relations, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
+  check,
   index,
   integer,
   jsonb,
@@ -12,12 +13,15 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
+import { attendanceEmployee } from './attendance.js';
 import { timestamps } from './columns.helpers.js';
 import { coupon } from './coupons.js';
+import { customerMilestone } from './customer-serials.js';
 import {
   cupSealEnum,
   languagesEnum,
   servingTemperatureLevelEnum,
+  staffBenefitEnum,
   sweetnessLevelEnum,
   type CupSeal,
   type CupSize,
@@ -26,8 +30,9 @@ import {
 } from './enums.js';
 import { invoice } from './invoices.js';
 import { organization } from './organizations.js';
-import { orderTicketJob } from './printers.js';
+import { prepaidPlan, prepaidPurchase } from './prepaid-plans.js';
 import type { SharedCartAvatar } from './shared-carts.js';
+import { tabletDevice } from './tablets.js';
 import { user } from './users.js';
 
 // counter＝現場外帶、pickup＝線上外帶；kiosk 是收現金的機台不是點餐模式，故不在此列
@@ -95,6 +100,8 @@ export interface OrderItemModifierSnapshot {
 
 export interface OrderItemAddOnSnapshot {
   menuItemId: string;
+  // 目錄上的品項 id；改讀目錄前的舊快照沒有此欄
+  catalogItemId?: string;
   menuItemName: string;
   unitPrice: string;
   modifiers: OrderItemModifierSnapshot[];
@@ -102,6 +109,19 @@ export interface OrderItemAddOnSnapshot {
   servingTemperatureLevel?: ServingTemperatureLevel | null;
   sweetnessLevel?: SweetnessLevel | null;
   cupSeal?: CupSeal;
+  // 套餐選項才有以下三欄；unitPrice 是加價加上 modifiers 的實收金額，不能再加一次 modifiers
+  comboGroupId?: string;
+  comboGroupName?: string;
+  listPrice?: string;
+}
+
+export interface OrderItemPromotionSnapshot {
+  promotionId: string;
+  promotionName: string;
+  // 折到的是這行的品項或它的某個加購
+  menuItemId: string;
+  // 每份比沒有這個促銷時少收的金額，已從 unit_price 與加購的 unitPrice 扣掉
+  discount: string;
 }
 
 // https://schema.org/Order
@@ -118,6 +138,8 @@ export const order = pgTable(
       onDelete: 'set null',
     }),
     discountCurrency: text('discount_currency').default('TWD'),
+    // 已含在 discount 內
+    ownCupDiscount: numeric('own_cup_discount', { precision: 10, scale: 2 }),
     mode: orderModeEnum('mode').notNull(),
     orderDate: timestamp('order_date').defaultNow().notNull(),
     orderNumber: text('order_number').notNull(),
@@ -153,10 +175,22 @@ export const order = pgTable(
     tradeNo: text('trade_no'),
     authorizationNo: text('authorization_no'),
     reconciledAt: timestamp('reconciled_at'),
+    paymentExpiredAt: timestamp('payment_expired_at'),
     pointsSettledAt: timestamp('points_settled_at'),
     unattendedNotifiedAt: timestamp('unattended_notified_at'),
     // 不設外鍵：共享單閒置兩小時就刪除，之後仍要靠這個 id 認出同一群組的各輪訂單
     sharedCartId: text('shared_cart_id'),
+    prepaidPlanId: text('prepaid_plan_id').references(
+      (): AnyPgColumn => prepaidPlan.id,
+      { onDelete: 'restrict' },
+    ),
+    tabletDeviceId: text('tablet_device_id').references(() => tabletDevice.id, {
+      onDelete: 'restrict',
+    }),
+    staffEmployeeId: text('staff_employee_id').references(
+      (): AnyPgColumn => attendanceEmployee.id,
+      { onDelete: 'restrict' },
+    ),
     // https://schema.org/customer
     userId: text('user_id').references(() => user.id, {
       onDelete: 'set null',
@@ -179,6 +213,13 @@ export const order = pgTable(
     ),
     index('order_sellerId_readyAt_idx').on(table.sellerId, table.readyAt),
     index('order_sharedCartId_idx').on(table.sharedCartId),
+    index('order_prepaidPlanId_idx')
+      .on(table.prepaidPlanId)
+      .where(sql`${table.prepaidPlanId} is not null`),
+    index('order_tabletDeviceId_idx').on(table.tabletDeviceId),
+    index('order_staffEmployeeId_idx')
+      .on(table.staffEmployeeId)
+      .where(sql`${table.staffEmployeeId} is not null`),
     index('order_sellerId_pointsUnsettled_idx')
       .on(table.sellerId)
       .where(
@@ -207,7 +248,7 @@ export const order = pgTable(
       table.idempotencyKey,
     ),
   ],
-);
+).enableRLS();
 
 export type Order = typeof order.$inferSelect;
 
@@ -235,13 +276,30 @@ export const orderItem = pgTable(
     // https://schema.org/priceCurrency
     priceCurrency: text('price_currency').default('TWD'),
     unitPrice: numeric('unit_price', { precision: 10, scale: 2 }).notNull(),
+    // 用預購券抵掉的品項單價；unit_price 只剩加價的部分
+    prepaidUnitPrice: numeric('prepaid_unit_price', {
+      precision: 10,
+      scale: 2,
+    }),
+    promotions: jsonb('promotions').$type<OrderItemPromotionSnapshot[]>(),
+    staffBenefit: staffBenefitEnum('staff_benefit'),
+    // 用員工免費額度抵掉的每份時價；unit_price 只剩加價的部分
+    staffBenefitUnitPrice: numeric('staff_benefit_unit_price', {
+      precision: 10,
+      scale: 2,
+    }),
     participantAvatar: text('participant_avatar').$type<SharedCartAvatar>(),
     participantNickname: text('participant_nickname'),
-    cupReceivedAt: timestamp('cup_received_at'),
     ...timestamps,
   },
-  (table) => [index('orderItem_orderId_idx').on(table.orderId)],
-);
+  (table) => [
+    index('orderItem_orderId_idx').on(table.orderId),
+    check(
+      'order_item_staff_benefit_complete',
+      sql`(${table.staffBenefit} is null) = (${table.staffBenefitUnitPrice} is null)`,
+    ),
+  ],
+).enableRLS();
 
 export type OrderItem = typeof orderItem.$inferSelect;
 
@@ -254,9 +312,14 @@ export const orderRelations = relations(order, ({ one, many }) => ({
     fields: [order.userId],
     references: [user.id],
   }),
+  prepaidPlan: one(prepaidPlan, {
+    fields: [order.prepaidPlanId],
+    references: [prepaidPlan.id],
+  }),
+  prepaidPurchase: one(prepaidPurchase),
+  customerMilestones: many(customerMilestone),
   invoices: many(invoice),
   items: many(orderItem),
-  orderTicketJobs: many(orderTicketJob),
 }));
 
 export const orderItemRelations = relations(orderItem, ({ one }) => ({

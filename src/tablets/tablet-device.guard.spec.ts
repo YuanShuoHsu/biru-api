@@ -60,20 +60,13 @@ describe('TabletDeviceGuard', () => {
   it('沒有 cookie 或憑證無效時回 401', async () => {
     findByCredential.mockResolvedValue(null);
 
-    for (const cookies of [{}, { [TABLET_DEVICE_COOKIE]: ['x'] }])
+    for (const cookies of [{}, { [TABLET_DEVICE_COOKIE]: 'revoked' }])
       await expect(
         guard.canActivate(contextFor('any', cookies).context),
       ).rejects.toMatchObject({
         status: 401,
         response: { code: 'tabletNotPaired' },
       });
-    expect(findByCredential).not.toHaveBeenCalled();
-
-    await expect(
-      guard.canActivate(
-        contextFor('any', { [TABLET_DEVICE_COOKIE]: 'revoked' }).context,
-      ),
-    ).rejects.toMatchObject({ status: 401 });
   });
 
   it('憑證有效時把平板放到 request 上', async () => {
@@ -111,6 +104,7 @@ describe('CurrentTabletController', () => {
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
     const touch = vi.fn();
     const controller = new CurrentTabletController({
+      findTableNumbers: async () => [1, 2, 8],
       touch,
     } as unknown as TabletsService);
     const res = { cookie: vi.fn() };
@@ -127,6 +121,7 @@ describe('CurrentTabletController', () => {
       organizationSlug: 'biru',
       organizationName: 'Biru',
       dineInTableCount: 8,
+      tableNumbers: [1, 2, 8],
       socketToken: expect.any(String),
     });
     expect(isValidTabletSocketToken('tablet', body.socketToken)).toBe(true);

@@ -79,6 +79,7 @@ import {
   weeklyMinutesOf,
   type EmployeeHours,
 } from '../attendance/employee-hours.js';
+import { findEmployeeById } from '../attendance/employee-lookup.js';
 import {
   loadAgreedHolidays,
   loadHolidaySubstitutes,
@@ -358,14 +359,55 @@ const agreedMonthlyWage = (
     Number(recurringAllowanceCents(terms))) /
   100;
 
-const adjustmentReferenceMonths = (month: string) => {
+const latestAdjustmentMonth = (month: string) => {
   const [year, number] = month.split('-').map(Number);
-  const pad = (value: number) => String(value).padStart(2, '0');
-  if (number >= 3 && number <= 8)
-    return [`${year - 1}-11`, `${year - 1}-12`, `${year}-01`];
-  const summerYear = number >= 9 ? year : year - 1;
+  if (number < 3) return `${year - 1}-09`;
 
-  return [5, 6, 7].map((value) => `${summerYear}-${pad(value)}`);
+  return number < 9 ? `${year}-03` : `${year}-09`;
+};
+
+const insuranceDeclaredMonth = (month: string, termsEffectiveFrom: Date) => {
+  const adjustmentMonth = latestAdjustmentMonth(month);
+  const termsMonth = platformDateString(termsEffectiveFrom).slice(0, 7);
+
+  return termsMonth > adjustmentMonth ? termsMonth : adjustmentMonth;
+};
+
+// 申報自次月 1 日生效，所以是生效月前一個月的前三個月：2 月申報、3 月生效用 11 月至 1 月
+// https://www.mol.gov.tw/1607/1632/1640/78147/post
+// https://www.bli.gov.tw/0108787.html
+const declarationReferenceMonths = (effectiveMonth: string) =>
+  precedingMonths(precedingMonths(effectiveMonth, 1)[0], 3);
+
+// 固定薪資以約定調整後的工資申報，不固定的部分以三個月平均申報
+// https://www.bli.gov.tw/0108787.html
+const declarationReferenceWage = (
+  wages: Awaited<ReturnType<typeof insurableWages>>,
+  terms: Parameters<typeof agreedMonthlyWage>[0],
+  history: Pick<typeof payrollTerms.$inferSelect, 'effectiveFrom' | 'terms'>[],
+) => {
+  if (wages.length !== 3) return null;
+
+  const monthTerms = wages.map(({ month }) => {
+    const { start } = payrollPeriod(month);
+
+    return (
+      history.find(({ effectiveFrom }) => effectiveFrom <= start)?.terms ??
+      terms
+    );
+  });
+  if (monthTerms.some(({ salaryType }) => salaryType !== terms.salaryType))
+    return null;
+  if (terms.salaryType === 'hourly') return averageMonthlyWage(wages);
+
+  const agreedCents = (row: typeof terms) =>
+    BigInt(row.salaryCents) + recurringAllowanceCents(row);
+
+  return averageMonthlyWage(
+    wages.map(({ cents }, index) => ({
+      cents: cents + agreedCents(terms) - agreedCents(monthTerms[index]),
+    })),
+  );
 };
 
 @Injectable()
@@ -386,15 +428,7 @@ export class PayrollService {
   async saveTerms(actor: AttendanceActor, dto: PayrollTermsDto) {
     return this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
-      const [employee] = await tx
-        .select()
-        .from(attendanceEmployee)
-        .where(
-          and(
-            eq(attendanceEmployee.id, dto.employeeId),
-            eq(attendanceEmployee.organizationId, actor.organizationId),
-          ),
-        );
+      const employee = await findEmployeeById(actor, tx, dto.employeeId);
       if (!employee) throw notFoundError();
       const { employeeId, effectiveFrom, ...terms } = dto;
       const date = new Date(`${effectiveFrom}T00:00:00${STORE_UTC_OFFSET}`);
@@ -445,17 +479,36 @@ export class PayrollService {
           ),
         ),
       };
-      const recentWages =
-        terms.salaryType === 'hourly'
-          ? await insurableWages(tx, employeeId, precedingMonths(month, 3))
-          : [];
+      const agreedWage = agreedMonthlyWage(terms, context.weeklyMinutes);
+      const averageWage =
+        declarationReferenceWage(
+          await insurableWages(
+            tx,
+            employeeId,
+            declarationReferenceMonths(month),
+          ),
+          terms,
+          await tx
+            .select()
+            .from(payrollTerms)
+            .where(
+              and(
+                eq(payrollTerms.employeeId, employeeId),
+                lt(payrollTerms.effectiveFrom, date),
+              ),
+            )
+            .orderBy(
+              desc(payrollTerms.effectiveFrom),
+              desc(payrollTerms.version),
+            ),
+        ) ?? agreedWage;
       const insurance = deriveInsurance(ruleSet.rules, terms.insurance, {
         ...context,
         fullTime: knownFullTime(hours, date),
         referenceWage:
-          recentWages.length === 3
-            ? averageMonthlyWage(recentWages)
-            : agreedMonthlyWage(terms, context.weeklyMinutes),
+          terms.salaryType === 'hourly'
+            ? averageWage
+            : Math.max(agreedWage, averageWage),
       });
       const [violation] = insuranceViolations(insurance, context);
       if (violation) throw badRequestError(violation);
@@ -669,9 +722,9 @@ export class PayrollService {
       }),
     );
     const orderBy = [
-      ...(sortBy
-        ? [orderByDirection(fieldMap[sortBy], sortDirection)]
-        : [desc(payrollStatement.month)]),
+      ...(sortBy ? [orderByDirection(fieldMap[sortBy], sortDirection)] : []),
+      desc(payrollStatement.month),
+      asc(payrollStatement.employeeName),
       asc(payrollStatement.id),
     ];
     return { where, orderBy };
@@ -908,22 +961,35 @@ export class PayrollService {
       !!insurance &&
       (await laborInsuranceMandatory(tx, actor.organizationId, month));
     const declaredWages = insurance
-      ? await insurableWages(tx, employeeId, adjustmentReferenceMonths(month))
+      ? await insurableWages(
+          tx,
+          employeeId,
+          declarationReferenceMonths(
+            insuranceDeclaredMonth(month, profile.effectiveFrom),
+          ),
+        )
       : [];
-    if (insurance && declaredWages.length === 3) {
-      const wage = averageMonthlyWage(declaredWages);
+    const declarationWage = declarationReferenceWage(
+      declaredWages,
+      profile.terms,
+      termsHistory,
+    );
+    if (insurance && declarationWage !== null) {
       if (
         (insurance.laborCoverage !== 'none' &&
           insurance.laborBasis <
-            insuranceGrade(wage, laborGradesFor(ruleSet.rules, insurance))) ||
+            insuranceGrade(
+              declarationWage,
+              laborGradesFor(ruleSet.rules, insurance),
+            )) ||
         insurance.occupationalBasis <
-          insuranceGrade(wage, ruleSet.rules.occupationalGrades) ||
+          insuranceGrade(declarationWage, ruleSet.rules.occupationalGrades) ||
         (insurance.healthBasis > 0 &&
           insurance.healthBasis <
-            insuranceGrade(wage, ruleSet.rules.healthGrades)) ||
+            insuranceGrade(declarationWage, ruleSet.rules.healthGrades)) ||
         (insurance.pensionBasis > 0 &&
           insurance.pensionBasis <
-            insuranceGrade(wage, ruleSet.rules.pensionGrades))
+            insuranceGrade(declarationWage, ruleSet.rules.pensionGrades))
       )
         blockers.push('insuranceBasisUnderDeclared');
     }
@@ -1102,6 +1168,10 @@ export class PayrollService {
       }
     >();
     const intervalsByDay = new Map<string, TimeInterval[]>();
+    const dayOffSickByDay = new Map<
+      string,
+      { intervals: TimeInterval[]; paidSeconds: number }
+    >();
     let leaveDeductionSeconds = 0;
     let attendanceDeductibleLeaveSeconds = 0;
     const absenceByDay = new Map<string, number>();
@@ -1224,10 +1294,24 @@ export class PayrollService {
                       0,
                     )
                 : 0;
-            leaveDeductionSeconds += Math.round(
-              seconds - paid - calendarScheduledDeduction,
-            );
-            paidLeaveSeconds += Math.round(paid);
+            // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=39
+            // https://www.mol.gov.tw/1607/28690/2282/2284/2290/7163/post
+            if (shift.dayKind === 'workday')
+              leaveDeductionSeconds += Math.round(
+                seconds - paid - calendarScheduledDeduction,
+              );
+            if (
+              shift.dayKind !== 'workday' &&
+              policy &&
+              isMedicalLeave(policy.statutoryKind)
+            ) {
+              const date = platformDateString(shift.startsAt);
+              const sick = dayOffSickByDay.get(date);
+              dayOffSickByDay.set(date, {
+                intervals: [...(sick?.intervals ?? []), overlap],
+                paidSeconds: (sick?.paidSeconds ?? 0) + paid,
+              });
+            } else paidLeaveSeconds += Math.round(paid);
           }
         }
       }
@@ -1364,6 +1448,16 @@ export class PayrollService {
     }
     for (const [key, intervals] of intervalsByDay)
       Object.assign(days.get(key)!, periodWork(intervals, start, end));
+    for (const [key, { intervals, paidSeconds }] of dayOffSickByDay)
+      Object.assign(days.get(key)!, {
+        dayOffSick: {
+          ...periodWork(intervals, start, end),
+          paidSeconds,
+          shiftSeconds: shifts
+            .filter((shift) => platformDateString(shift.startsAt) === key)
+            .reduce((sum, shift) => sum + scheduledWorkSeconds(shift), 0),
+        },
+      });
     let absenceSeconds = 0;
     let childcareReductionSecondsTotal = 0;
     for (const [key, absence] of absenceByDay) {
@@ -1731,7 +1825,7 @@ export class PayrollService {
               terminationAnnualPay -
               injuryCompensation -
               wages.lines
-                .filter(({ code }) => code === 'bonus')
+                .filter(({ code }) => ['bonus', 'dayOffSickPay'].includes(code))
                 .reduce(
                   (sum, { amountCents }) => sum + BigInt(amountCents),
                   0n,
@@ -1759,6 +1853,15 @@ export class PayrollService {
       }
     }
     const calculated = severance ? payroll(severance).statement : wages;
+    const allViolations = [
+      ...new Set([...violations, ...calculated.violations]),
+    ];
+    const relevantShifts = shifts.filter(({ id }) => relevantShiftIds.has(id));
+    const affectsPeriod = (from: number, to: number) =>
+      [{ startsAt: start, endsAt: end }, ...relevantShifts].some(
+        ({ startsAt, endsAt }) =>
+          from < endsAt.getTime() && to > startsAt.getTime(),
+      );
     return {
       ...calculated,
       ...(severance && {
@@ -1777,12 +1880,12 @@ export class PayrollService {
       terms: profile.terms,
       ruleVersion: ruleSet.ruleVersion,
       blockers: [...new Set([...blockers, ...calculated.blockers])],
-      violations: [...new Set([...violations, ...calculated.violations])],
+      violations: allViolations,
       sourceFingerprint: createHash('sha256')
         .update(
           JSON.stringify({
             // 改到計算結果就要換版號，否則覆核過的舊草稿會以舊算法通過發布
-            calculationVersion: 'statutory-automation-6',
+            calculationVersion: 'statutory-automation-8',
             overtimeAgreedFrom,
             overtimeExtensionPeriods,
             occupationalAccidentRateMicros,
@@ -1790,29 +1893,42 @@ export class PayrollService {
             holidays,
             laborMandatory,
             businessDays: businessDays && [...businessDays],
-            medical: medical
-              ? { records: medical.records, shifts: medical.shifts }
-              : null,
+            medical: medical?.segments.filter((segment) =>
+              affectsPeriod(segment.start, segment.end),
+            ),
             profile,
             ruleSet: rules,
-            shifts,
-            adjacentShifts,
-            events,
-            requests: requests.map((request) =>
-              leaveTypes.some(
-                (type) =>
-                  type.id === request.leaveTypeId &&
-                  type.statutoryKind === 'parental',
-              )
-                ? clipToPeriod(request, start, end)
-                : request,
+            // 前後月的班次、打卡與申請不影響這個月的金額，跨月才看得出的違規由 violations 代表；
+            // 整份放進來，月初試算的草稿一有人打卡或改下個月的班就不能發布
+            shifts: relevantShifts,
+            violations: allViolations,
+            events: events.filter(
+              ({ shiftId }) =>
+                shiftId !== null && relevantShiftIds.has(shiftId),
             ),
+            requests: requests
+              .filter(
+                (request) =>
+                  (request.shiftId !== null &&
+                    relevantShiftIds.has(request.shiftId)) ||
+                  affectsPeriod(
+                    request.startsAt.getTime(),
+                    request.endsAt.getTime(),
+                  ),
+              )
+              .map((request) =>
+                leaveTypes.some(
+                  (type) =>
+                    type.id === request.leaveTypeId &&
+                    type.statutoryKind === 'parental',
+                )
+                  ? clipToPeriod(request, start, end)
+                  : request,
+              ),
             pendingParentalReturns,
             leaveTypes,
             employee,
             calendarCases,
-            annualRequests,
-            annualDeferrals,
             annual,
             termsHistory,
             substitutes,
@@ -1907,7 +2023,11 @@ export class PayrollService {
   async draft(
     actor: AttendanceActor,
     dto: PayrollDraftDto,
-    { skipUnscheduled = false } = {},
+    {
+      keepBlankReason = false,
+      skipReviewed = false,
+      skipUnscheduled = false,
+    } = {},
   ) {
     const reason = dto.reason?.trim() ?? '';
     return this.db.transaction(async (tx) => {
@@ -1939,6 +2059,19 @@ export class PayrollService {
         period.start,
         period.end,
       );
+      if (skipReviewed) {
+        const [reviewed] = await tx
+          .select({ id: payrollStatement.id })
+          .from(payrollStatement)
+          .where(
+            and(
+              eq(payrollStatement.employeeId, dto.employeeId),
+              eq(payrollStatement.month, dto.month),
+              eq(payrollStatement.status, 'reviewed'),
+            ),
+          );
+        if (reviewed) throw conflictError('payrollReviewed');
+      }
       if (dto.earnings)
         await this.earnings.replaceEarnings(
           tx,
@@ -1963,7 +2096,6 @@ export class PayrollService {
         status: 'draft' as const,
         snapshot,
         paidOn: snapshot.paidOn ?? null,
-        reason,
         createdBy: actor.userId,
         reviewedBy: null,
         reviewedAt: null,
@@ -1976,10 +2108,14 @@ export class PayrollService {
           employeeId: dto.employeeId,
           month: dto.month,
           ...calculation,
+          reason,
         })
         .onConflictDoUpdate({
           target: [payrollStatement.employeeId, payrollStatement.month],
-          set: calculation,
+          set:
+            keepBlankReason && !reason
+              ? calculation
+              : { ...calculation, reason },
         })
         .returning();
       await writeAudit(tx, actor, 'payroll.draft', row.id, {
@@ -2007,10 +2143,6 @@ export class PayrollService {
             isNull(attendanceEmployee.terminatedAt),
             gt(attendanceEmployee.terminatedAt, period.start),
           ),
-          sql`NOT EXISTS (SELECT 1 FROM ${payrollStatement}
-            WHERE ${payrollStatement.employeeId} = ${attendanceEmployee.id}
-              AND ${payrollStatement.month} = ${month}
-              AND ${payrollStatement.status} <> 'draft')`,
         ),
       )
       .orderBy(asc(attendanceEmployee.id));
@@ -2020,7 +2152,7 @@ export class PayrollService {
         this.draft(
           actor,
           { employeeId, idempotencyKey: randomUUID(), month, reason },
-          { skipUnscheduled: true },
+          { keepBlankReason: true, skipReviewed: true, skipUnscheduled: true },
         ),
     );
   }

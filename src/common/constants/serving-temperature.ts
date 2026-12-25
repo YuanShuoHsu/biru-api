@@ -1,5 +1,6 @@
 import type {
   CupSeal,
+  CupSize,
   ServingTemperature,
   ServingTemperatureLevel,
 } from '../../db/schema/enums.js';
@@ -29,3 +30,4 @@ export const SERVING_TEMPERATURE_LEVEL_NAMES: Record<
 };
 
 export const DEFAULT_CUP_SEAL: CupSeal = 'film';
+export const DEFAULT_CUP_SIZE: CupSize = '12oz';

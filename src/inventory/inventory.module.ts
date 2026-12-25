@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ImagesModule } from '../images/images.module.js';
 import { MailsModule } from '../mails/mails.module.js';
 
+import { IngredientImportService } from './ingredient-import.service.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
 import { IngredientsController } from './ingredients.controller.js';
 import { IngredientsService } from './ingredients.service.js';
@@ -12,16 +13,20 @@ import { InventoryTransactionCsvService } from './inventory-transaction-csv.serv
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
 import { MenuStockService } from './menu-stock.service.js';
 import { MenuItemInventoryController } from './menu-item-inventory.controller.js';
-import { ModifierInventoryController } from './modifier-inventory.controller.js';
 import { OrganizationInventoryController } from './organization-inventory.controller.js';
 import { PurchaseOrderPdfService } from './purchase-order-pdf.service.js';
 import { PurchaseOrdersController } from './purchase-orders.controller.js';
 import { PurchaseOrdersService } from './purchase-orders.service.js';
+import { RecipeImportService } from './recipe-import.service.js';
+import { RecipePdfService } from './recipe-pdf.service.js';
+import { RecipeRatioTextService } from './recipe-ratio-text.service.js';
 import { RecipesController } from './recipes.controller.js';
 import { RecipesService } from './recipes.service.js';
 import { SupplierImportService } from './supplier-import.service.js';
 import { SuppliersController } from './suppliers.controller.js';
 import { SuppliersService } from './suppliers.service.js';
+import { TakeawayPackagingController } from './takeaway-packaging.controller.js';
+import { TakeawayPackagingService } from './takeaway-packaging.service.js';
 
 @Module({
   imports: [ImagesModule, MailsModule],
@@ -30,12 +35,13 @@ import { SuppliersService } from './suppliers.service.js';
     IngredientsController,
     InventoryImportsController,
     MenuItemInventoryController,
-    ModifierInventoryController,
     PurchaseOrdersController,
     RecipesController,
     SuppliersController,
+    TakeawayPackagingController,
   ],
   providers: [
+    IngredientImportService,
     IngredientPriceHistoryService,
     IngredientsService,
     InventoryNotificationsService,
@@ -44,11 +50,16 @@ import { SuppliersService } from './suppliers.service.js';
     MenuStockService,
     PurchaseOrderPdfService,
     PurchaseOrdersService,
+    RecipeImportService,
+    RecipePdfService,
+    RecipeRatioTextService,
     RecipesService,
     SupplierImportService,
     SuppliersService,
+    TakeawayPackagingService,
   ],
   exports: [
+    IngredientPriceHistoryService,
     InventoryNotificationsService,
     InventoryTransactionsService,
     MenuStockService,

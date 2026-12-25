@@ -37,6 +37,7 @@ export class OrderCsvService {
     return toCsv([
       [
         t('orderNumber'),
+        t('pickupNumber'),
         t('createdAt'),
         t('mode'),
         t('tableNumber'),
@@ -47,14 +48,16 @@ export class OrderCsvService {
         t('subtotal'),
         t('discount'),
         t('total'),
+        t('refunded'),
         t('customerName'),
         t('customerTelephone'),
         t('customerEmail'),
       ],
       ...rows.map((row) => [
+        row.confirmationNumber,
         row.orderNumber,
         platformTime(row.createdAt),
-        this.i18n.t(`common.orderTickets.modes.${row.mode}`, { lang }),
+        this.i18n.t(`common.orderModes.${row.mode}`, { lang }),
         row.tableNumber,
         this.i18n.t(`common.reports.orderStatuses.${row.orderStatus}`, {
           lang,
@@ -67,6 +70,7 @@ export class OrderCsvService {
         row.subtotal,
         row.discount,
         row.total,
+        row.refundedAmount,
         row.customer.name,
         row.customer.telephone,
         row.customer.email,

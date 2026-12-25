@@ -236,6 +236,7 @@ describe('Payroll terms validation', () => {
       [],
       [{ hiredAt: new Date('2020-01-01T00:00:00+08:00'), terminatedAt: null }],
       [],
+      [],
       [{ effectiveFrom: new Date('2026-06-01T00:00:00+08:00') }],
       [{ id: 'statement' }],
     ]);
@@ -267,6 +268,83 @@ describe('Drafting a payslip', () => {
       }),
     ).rejects.toThrow('payrollLocked');
     expect(snapshot).not.toHaveBeenCalled();
+  });
+
+  const recalculate = async (
+    run: (service: PayrollService) => Promise<unknown>,
+    results: unknown[][],
+  ) => {
+    const { service } = setup(results);
+    Object.defineProperty(service, 'payrollSettings', {
+      value: () => Promise.resolve({}),
+    });
+    let updated: Record<string, unknown> = {};
+    const onConflictDoUpdate = ({ set }: { set: Record<string, unknown> }) => {
+      updated = set;
+      return { returning: () => Promise.resolve([row]) };
+    };
+    Object.assign(Reflect.get(service, 'db') as object, {
+      insert: () => ({
+        values: () => Object.assign(Promise.resolve(), { onConflictDoUpdate }),
+      }),
+    });
+    await run(service);
+    return updated;
+  };
+
+  it.each([
+    [undefined, false],
+    ['  ', false],
+    ['overtime fixed', true],
+  ])(
+    'keeps the entered reason when all employees are recalculated with %j',
+    async (reason, replaced) => {
+      const set = await recalculate(
+        (service) =>
+          service
+            .draftBatch(actor, { month: '2026-02', reason })
+            .then((result) => {
+              expect(result.skipped).toEqual([]);
+            }),
+        [[{ id: 'employee' }], [], [employee], [], []],
+      );
+      expect('reason' in set).toBe(replaced);
+    },
+  );
+
+  it.each([
+    ['payrollReviewed', [[], [{ id: row.id }]]],
+    ['payrollLocked', [[{ id: row.id }]]],
+  ])(
+    'reports %s instead of silently leaving the employee out of the batch',
+    async (reason, results) => {
+      const { service, snapshot } = setup([
+        [{ id: 'employee' }],
+        [],
+        [employee],
+        ...results,
+      ]);
+      await expect(
+        service.draftBatch(actor, { month: '2026-02' }),
+      ).resolves.toEqual({
+        succeeded: [],
+        skipped: [{ id: 'employee', message: reason, reason }],
+      });
+      expect(snapshot).not.toHaveBeenCalled();
+    },
+  );
+
+  it('clears the reason when one employee is recalculated without it', async () => {
+    const set = await recalculate(
+      (service) =>
+        service.draft(actor, {
+          idempotencyKey: 'key',
+          employeeId: 'employee',
+          month: '2026-02',
+        }),
+      [[], [employee], []],
+    );
+    expect(set.reason).toBe('');
   });
 });
 

@@ -3,6 +3,17 @@
     "title": "{organizationName}: your order is ready",
     "body": "Order {orderNumber} is ready. Please collect it at the pickup point."
   },
+  "order_cancelled": {
+    "title": "{organizationName}: your order has been cancelled",
+    "body": "The store has cancelled order {orderNumber}, so there is no need to come in for pickup. If you would still like to order, please place a new one.",
+    "body_prepaid": "The store has cancelled prepaid voucher order {orderNumber}, and no vouchers will be issued. If you would still like them, please buy them again."
+  },
+  "order_refunded": {
+    "title": "{organizationName}: order refund",
+    "body_full": "Order {orderNumber} has been fully refunded. This refund: {amount} ({paymentMethod}). If you have not picked it up yet, there is no need to come in.",
+    "body_partial": "Part of order {orderNumber} has been refunded: {amount} ({paymentMethod}). The other items are not affected.",
+    "body_prepaid": "Prepaid vouchers from order {orderNumber} have been refunded: {amount}. Any unused free vouchers are no longer valid."
+  },
   "waitlist_called": {
     "title": "{organizationName}: it's your turn",
     "body": "Now calling {ticketNumber}. Please check in at the counter."
@@ -23,9 +34,41 @@
     "title": "{organizationName}: invoice printer offline",
     "body": "The invoice printer isn't responding. Check its power and network."
   },
+  "staff_invoice_failed": {
+    "title": "{organizationName}: invoice not issued",
+    "body": "ECPay didn't return a result for the invoice of order {orderNumber}. The system checks with ECPay every 10 minutes. Invoices not issued: {unissued}.",
+    "body_merchant_missing": "The invoice for order {orderNumber} wasn't issued because this store has no invoice merchant. {unissued} not issued so far. Set one on the ECPay merchants page.",
+    "body_rejected": "ECPay rejected the invoice for order {orderNumber}: {rejection}. The system tries again every 10 minutes. Invoices not issued: {unissued}."
+  },
+  "staff_invoice_numbers": {
+    "exhausted": {
+      "title": "{organizationName}: no invoice numbers available",
+      "body": "There are no usable invoice numbers for {period}, so invoices can't be issued. Get more numbers on the Ministry of Finance platform."
+    },
+    "low": {
+      "title": "{organizationName}: invoice numbers are running low",
+      "body": "Only {remaining} invoice numbers are left for {period}. Invoices can't be issued once they run out. Get more numbers on the Ministry of Finance platform."
+    },
+    "nextTermMissing": {
+      "title": "{organizationName}: next period's invoice numbers aren't ready",
+      "body": "No invoice numbers are enabled for {period} yet, so invoices can't be issued once that period starts. Check the Ministry of Finance platform."
+    },
+    "syncFailed": {
+      "title": "{organizationName}: invoice number sync failed",
+      "body": "The sync failed repeatedly, so the system can't confirm that {period} has enough invoice numbers. It tries again every hour."
+    }
+  },
+  "staff_checklist_incomplete": {
+    "title": "{organizationName}: checklists not finished",
+    "body": "Not finished yet: {checklists}. Please fill them in soon."
+  },
   "staff_order_problem": {
     "title": "{organizationName}: payment problem",
     "body": "Order {orderNumber} has a payment problem. Please check it."
+  },
+  "staff_ingredient_oversold": {
+    "title": "{organizationName}: ingredient stock below zero",
+    "body": "{ingredients} went below zero on record. A receipt may be missing or portions may be off. Please log the receipt or count the stock."
   },
   "attendance_submitted": {
     "title": "{organizationName}: {requestName} request to review",
@@ -34,5 +77,62 @@
   "attendance_reviewed": {
     "title": "{organizationName}: your {requestName} request was {result}",
     "body": "{reviewerName} reviewed your {requestName} request ({period})."
+  },
+  "overtime_revocation_requested": {
+    "title": "{organizationName}: {reviewerName} proposed revoking your overtime",
+    "body": "{period}. It is only revoked if you agree. Without a reply, the overtime goes ahead."
+  },
+  "overtime_revocation_approved": {
+    "title": "{organizationName}: {employeeName} agreed to revoke the overtime",
+    "body": "{period}. The overtime is now cancelled."
+  },
+  "overtime_revocation_rejected": {
+    "title": "{organizationName}: {employeeName} declined to revoke the overtime",
+    "body": "{period}. The overtime stays in effect."
+  },
+  "attendance_shifts_published": {
+    "title": "{organizationName}: your new schedule is out",
+    "body": "{period}. Number of shifts: {shiftCount}."
+  },
+  "shift_swap_requested": {
+    "title": "{organizationName}: {employeeName} wants to swap shifts with you",
+    "body": "Their shift ({offeredPeriod}) for yours ({period}). If you agree, a manager reviews the swap."
+  },
+  "shift_release_approved": {
+    "title": "{organizationName}: your shift is open for others to take",
+    "body": "{period}. Until someone takes it, the shift is still yours."
+  },
+  "shift_release_filled": {
+    "title": "{organizationName}: {employeeName} is taking your released shift",
+    "body": "{period}. This shift is no longer yours."
+  },
+  "open_shifts_available": {
+    "title": "{organizationName}: open shifts you can take",
+    "body": "{period}. Number of shifts: {shiftCount}."
+  },
+  "staff_unmatched_payment": {
+    "title": "{organizationName}: a payment needs a refund",
+    "body_manual": "Order {orderNumber} received {amount} by {paymentMethod} that can't be applied. Refund it on that platform, then mark it refunded in the admin.",
+    "body_failed": "Order {orderNumber} received {amount} that can't be applied, and ECPay rejected the automatic refund. Refund it in ECPay, then mark it refunded in the admin."
+  },
+  "staff_reservation_table_in_use": {
+    "title": "{organizationName}: A reserved table is still in use",
+    "body": "Table {tableNumbers} is reserved for {time} but other guests are still there. Please help them move. If there are no free seats, solo guests can stay and the reserved party gets the next free table."
+  },
+  "staff_reservation_slip_voided": {
+    "title": "{organizationName}: Remove a reserved sign",
+    "body": "The {time} reservation at table {tableNumbers} has changed. Please take the reserved sign off the table. If a new slip is needed, the invoice printer prints it automatically."
+  },
+  "staff_customer_milestone_reached": {
+    "title": "{organizationName}: customer no. {serial}",
+    "body": "Order {orderNumber} is customer no. {serial} for {scopes}. You can celebrate with them now."
+  },
+  "staff_customer_milestone_approaching": {
+    "title": "{organizationName}: customer no. {serial} is close",
+    "body": "{remaining} more new customers until no. {serial} for {scopes}. Get ready to celebrate."
+  },
+  "customer_reward": {
+    "title": "Congratulations, you've earned a reward!",
+    "body": "{rewards}"
   }
 }

@@ -10,6 +10,7 @@ import {
   buildDateFilterCondition,
   buildFilterCondition,
   buildNumberFilterCondition,
+  buildPhoneFilterCondition,
   buildPlainDateFilterCondition,
   buildStringFilterCondition,
   localTimeText,
@@ -174,8 +175,8 @@ describe('buildStringFilterCondition 的 LIKE 比對', () => {
   const matches = async (operator: string, value: string) => {
     const condition = buildStringFilterCondition(sql`name`, operator, value);
     const { sql: where, params } = new PgDialect().sqlToQuery(condition!);
-    const { rows } = await client.query<{ name: string }>(
-      `select name from (values ('100%'), ('1000'), ('a_b'), ('axb'), ('c:\\d'), ('c:d')) t(name) where ${where} order by name`,
+    const { rows } = await client.query<{ name: string | null }>(
+      `select name from (values ('100%'), ('1000'), ('a_b'), ('axb'), ('c:\\d'), ('c:d'), (null)) t(name) where ${where} order by name`,
       params,
     );
     return rows.map(({ name }) => name);
@@ -195,10 +196,21 @@ describe('buildStringFilterCondition 的 LIKE 比對', () => {
     ['contains', '\\', ['c:\\d']],
     ['startsWith', 'a_', ['a_b']],
     ['endsWith', '0%', ['100%']],
-    ['doesNotContain', '_', ['100%', '1000', 'axb', 'c:\\d', 'c:d']],
+    ['doesNotContain', '_', ['100%', '1000', 'axb', 'c:\\d', 'c:d', null]],
   ])('%s %s 把萬用字元當成一般字元', async (operator, value, expected) => {
     expect(await matches(operator, value)).toEqual(expected);
   });
+
+  it.each([
+    ['doesNotContain', '100', ['a_b', 'axb', 'c:\\d', 'c:d', null]],
+    ['doesNotEqual', '100%', ['1000', 'a_b', 'axb', 'c:\\d', 'c:d', null]],
+    ['contains', '100', ['100%', '1000']],
+  ])(
+    '%s %s 只有否定條件會保留沒有值的列',
+    async (operator, value, expected) => {
+      expect(await matches(operator, value)).toEqual(expected);
+    },
+  );
 });
 
 describe('enum 欄位的篩選', () => {
@@ -215,7 +227,7 @@ describe('enum 欄位的篩選', () => {
       ['status'],
     );
     const { sql: where, params } = new PgDialect().sqlToQuery(condition!);
-    const { rows } = await client.query<{ status: string }>(
+    const { rows } = await client.query<{ status: string | null }>(
       `select status from enum_filter_test where ${where} order by status`,
       params,
     );
@@ -226,8 +238,8 @@ describe('enum 欄位的篩選', () => {
     client = createPGlite();
     await client.exec(`
       create type enum_filter_status as enum ('active', 'inactive');
-      create table enum_filter_test (status enum_filter_status not null);
-      insert into enum_filter_test values ('active'), ('inactive');
+      create table enum_filter_test (status enum_filter_status);
+      insert into enum_filter_test values ('active'), ('inactive'), (null);
     `);
   });
 
@@ -237,10 +249,10 @@ describe('enum 欄位的篩選', () => {
 
   it.each([
     ['is', 'active', ['active']],
-    ['not', 'active', ['inactive']],
+    ['not', 'active', ['inactive', null]],
     ['isAnyOf', 'active,inactive', ['active', 'inactive']],
     ['is', 'unknown', []],
-    ['not', 'unknown', ['active', 'inactive']],
+    ['not', 'unknown', ['active', 'inactive', null]],
     ['isAnyOf', 'active,unknown', ['active']],
     ['isAnyOf', 'unknown,other', []],
   ])('%s %s 不因 enum 沒有的值而失敗', async (operator, value, expected) => {
@@ -260,5 +272,61 @@ describe('LIKE 樣式', () => {
       );
 
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('buildPhoneFilterCondition 以國內或國際寫法比對 E.164', () => {
+  let client: PGlite;
+
+  beforeAll(async () => {
+    client = createPGlite();
+    await client.exec(`
+      create table filter_phones (id text primary key, phone text);
+      insert into filter_phones values
+        ('jp', '+819012345678'),
+        ('none', null),
+        ('tw', '+886912345678'),
+        ('tw2', '+886905091234');
+    `);
+  });
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it.each([
+    ['contains', '0912345678', ['tw']],
+    ['contains', '0912-345', ['tw']],
+    ['contains', '(09)05-091-234', ['tw2']],
+    ['contains', '+886 912', ['tw']],
+    ['contains', '090', ['jp', 'tw2']],
+    ['contains', '5678', ['jp', 'tw']],
+    ['contains', '091-234', ['tw', 'tw2']],
+    ['contains', '06', []],
+    ['contains', '08', []],
+    ['contains', '07', []],
+    ['contains', '06-912-345-678', []],
+    ['contains', '王', []],
+    ['doesNotContain', '0912345678', ['jp', 'none', 'tw2']],
+    ['equals', '0912 345 678', ['tw']],
+    ['equals', '+886912345678', ['tw']],
+    ['equals', '0912345', []],
+    ['doesNotEqual', '0912345678', ['jp', 'none', 'tw2']],
+    ['startsWith', '0912', ['tw']],
+    ['startsWith', '+81', ['jp']],
+    ['endsWith', '5-678', ['jp', 'tw']],
+    ['endsWith', '0912-345-678', ['tw']],
+    ['isAnyOf', '0912345678,090-1234-5678', ['jp', 'tw']],
+    ['isEmpty', '', ['none']],
+  ])('%s %s', async (operator, value, expected) => {
+    const { sql: where, params } = new PgDialect().sqlToQuery(
+      buildPhoneFilterCondition(sql`phone`, operator, value)!,
+    );
+    const { rows } = await client.query<{ id: string }>(
+      `select id from filter_phones where ${where} order by id`,
+      params,
+    );
+
+    expect(rows.map(({ id }) => id)).toEqual(expected);
   });
 });

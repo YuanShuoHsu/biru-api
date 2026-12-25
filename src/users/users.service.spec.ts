@@ -1,12 +1,10 @@
 import { PGlite } from '@electric-sql/pglite';
-import { NotFoundException } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { imageVersion } from '../images/image-url.js';
 
 import { UsersService } from './users.service.js';
 
@@ -31,6 +29,8 @@ describe('UsersService.listUsers filters', () => {
         name: 'Active',
         email: 'active@example.com',
         firstName: 'A',
+        emailVerified: true,
+        phoneNumber: '+886912345678',
         role: 'user',
       },
       {
@@ -107,6 +107,37 @@ describe('UsersService.listUsers filters', () => {
     ).toEqual(expected);
   });
 
+  it.each(['0912345678', '0912-345-678', '0912', '+886 912 345 678', '345678'])(
+    '快速搜尋電話 %s 找得到存成 E.164 的會員，並回傳電話',
+    async (quickFilterValue) => {
+      const { data } = await service.listUsers({
+        limit: 10,
+        quickFilterValue,
+      } as Parameters<UsersService['listUsers']>[0]);
+
+      expect(data.map(({ id, phoneNumber }) => [id, phoneNumber])).toEqual([
+        ['active', '+886912345678'],
+      ]);
+    },
+  );
+
+  it('電話欄位的篩選接受國內寫法，沒填電話的排在最後', async () => {
+    expect(
+      await idsOf({
+        filterField: 'phoneNumber',
+        filterOperator: 'equals',
+        filterValue: '0912-345-678',
+      }),
+    ).toEqual(['active']);
+
+    const { data } = await service.listUsers({
+      limit: 10,
+      sortBy: 'phoneNumber',
+      sortDirection: 'desc',
+    } as Parameters<UsersService['listUsers']>[0]);
+    expect(data[0].id).toBe('active');
+  });
+
   it('角色不是 admin 時包含沒有角色的舊帳號', async () => {
     expect(
       await idsOf({
@@ -130,6 +161,33 @@ describe('UsersService.listUsers filters', () => {
       'active',
       'expired',
       'legacy',
+    ]);
+  });
+
+  it('可依 email 是否已驗證篩選、快速搜尋與排序，並回傳驗證狀態', async () => {
+    const unverified = ['expired', 'forever', 'legacy', 'until'];
+
+    expect(
+      await idsOf({
+        filterField: 'emailVerified',
+        filterOperator: 'is',
+        filterValue: 'false',
+      }),
+    ).toEqual(unverified);
+    expect(
+      await idsOf({
+        quickFilterEnums: ['emailVerified:false'],
+        quickFilterValue: 'zzz-no-text-match',
+      }),
+    ).toEqual(unverified);
+
+    const { data } = await service.listUsers({
+      limit: 1,
+      sortBy: 'emailVerified',
+      sortDirection: 'desc',
+    } as Parameters<UsersService['listUsers']>[0]);
+    expect(data).toEqual([
+      expect.objectContaining({ id: 'active', emailVerified: true }),
     ]);
   });
 
@@ -188,7 +246,7 @@ describe('UsersService 頭像', () => {
     await client.close();
   });
 
-  it('列表不回 image，改回頭像端點或原本的 https 網址', async () => {
+  it('列表不回 image，imageUrl 是欄位的值，漏網的 data URL 不會讓列表失敗', async () => {
     const { data } = await service.listUsers({
       limit: 10,
       sortBy: 'email',
@@ -198,7 +256,7 @@ describe('UsersService 頭像', () => {
     expect(data).toEqual([
       expect.objectContaining({
         id: 'data',
-        imageUrl: `/api/users/data/image/${imageVersion(image)}.webp`,
+        imageUrl: image,
         lang: 'en',
       }),
       expect.objectContaining({ id: 'https', imageUrl: url, lang: 'zh-TW' }),
@@ -213,6 +271,7 @@ describe('UsersService 頭像', () => {
       'deletable',
       'email',
       'emailSubscribed',
+      'emailVerified',
       'firstName',
       'hasSession',
       'id',
@@ -220,39 +279,10 @@ describe('UsersService 頭像', () => {
       'lang',
       'lastName',
       'name',
+      'phoneNumber',
       'role',
     ]);
   });
-
-  it.each([
-    [imageVersion(image), 'webp', true],
-    ['0123456789abcdef', 'webp', false],
-    [imageVersion(image), 'png', false],
-  ])(
-    '版本 %s、副檔名 %s 時回目前的頭像，current 為 %s',
-    async (version, extension, current) => {
-      expect(
-        await service.findImage({ id: 'data', version, extension }),
-      ).toEqual({
-        current,
-        mimeType: 'image/webp',
-        data: Buffer.from('UklGRg==', 'base64'),
-      });
-    },
-  );
-
-  it.each(['https', 'none', 'missing'])(
-    '%s 沒有存在資料庫的頭像時回 404',
-    async (id) => {
-      await expect(
-        service.findImage({
-          id,
-          version: imageVersion(image),
-          extension: 'webp',
-        }),
-      ).rejects.toBeInstanceOf(NotFoundException);
-    },
-  );
 });
 
 describe('UsersService.getStats', () => {
@@ -375,5 +405,53 @@ describe('UsersService.listUserSessions', () => {
       },
       { id: 'own', impersonatorName: null, impersonatorEmail: null },
     ]);
+  });
+
+  it('以畫面顯示的裝置名稱搜尋、篩選與排序', async () => {
+    const userAgents = {
+      own: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+      impersonated:
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
+    };
+    for (const [id, userAgent] of Object.entries(userAgents))
+      await client.query(`update session set user_agent = $1 where id = $2`, [
+        userAgent,
+        id,
+      ]);
+    const idsOf = async (
+      query: Parameters<UsersService['listUserSessions']>[1],
+    ) =>
+      (await service.listUserSessions('member', query)).data.map(
+        ({ id }) => id,
+      );
+
+    expect(await idsOf({ quickFilterValue: 'ios' })).toEqual(['own']);
+    expect(await idsOf({ quickFilterValue: 'Edge · Windows' })).toEqual([
+      'impersonated',
+    ]);
+    expect(await idsOf({ quickFilterValue: 'AppleWebKit' })).toEqual([]);
+    expect(
+      await idsOf({
+        filterField: 'userAgent',
+        filterOperator: 'doesNotContain',
+        filterValue: 'iOS',
+      }),
+    ).toEqual(['deleted-impersonator', 'impersonated']);
+    expect(
+      await idsOf({
+        filterField: 'userAgent',
+        filterOperator: 'equals',
+        filterValue: 'Mobile Safari · iOS',
+      }),
+    ).toEqual(['own']);
+    expect(await idsOf({ sortBy: 'userAgent', sortDirection: 'asc' })).toEqual([
+      'impersonated',
+      'own',
+      'deleted-impersonator',
+    ]);
+    expect(
+      (await service.listUserSessions('member', { quickFilterValue: 'ios' }))
+        .data[0].userAgent,
+    ).toBe(userAgents.own);
   });
 });

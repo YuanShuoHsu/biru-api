@@ -1,3 +1,5 @@
+import type { ConfigService } from '@nestjs/config';
+
 import type { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -7,6 +9,7 @@ import { createPGlite } from '../../../test/pglite.js';
 import { diffAuditRows } from '../../common/utils/audit-diff.js';
 import { AUDIT_IGNORED_COLUMNS } from '../../common/utils/audit-resources.js';
 import { decryptField } from '../../common/utils/field-encryption.js';
+import { ecpayInvoiceMerchant } from '../../db/schema/ecpay-merchants.js';
 import * as schema from '../../db/schema/index.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 
@@ -17,6 +20,8 @@ const credentials = {
   hashKey: 'pwFHCqoQZGmho4w6',
   hashIv: 'EkRm7iFT261dpevs',
 };
+
+const BRAND_MERCHANT_ID = '3085340';
 
 describe('EcpayMerchantsService（PGlite）', () => {
   let client: PGlite;
@@ -33,14 +38,24 @@ describe('EcpayMerchantsService（PGlite）', () => {
       where: eq(schema.organizationPaymentMerchant.organizationId, 'org'),
     });
 
+  const credentialsRow = async (merchantId = '3002607') =>
+    db.query.ecpayPaymentMerchant.findFirst({
+      where: eq(schema.ecpayPaymentMerchant.merchantId, merchantId),
+    });
+
   beforeAll(async () => {
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
-    vi.stubEnv('FIELD_ENCRYPTION_KEYS', '');
+    vi.stubEnv(
+      'FIELD_ENCRYPTION_KEYS',
+      `v2:${Buffer.alloc(32, 2).toString('base64')}`,
+    );
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
-    service = new EcpayMerchantsService(db);
+    service = new EcpayMerchantsService(db, {
+      getOrThrow: () => BRAND_MERCHANT_ID,
+    } as unknown as ConfigService);
   }, 60_000);
 
   afterAll(async () => {
@@ -50,7 +65,7 @@ describe('EcpayMerchantsService（PGlite）', () => {
 
   beforeEach(async () => {
     await client.exec(`
-      truncate organization, deleted_record cascade;
+      truncate organization, deleted_record, ecpay_invoice_merchant, ecpay_payment_merchant cascade;
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
         ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
     `);
@@ -66,14 +81,20 @@ describe('EcpayMerchantsService（PGlite）', () => {
     const merchants = await service.merchants('org');
 
     expect(merchants).toEqual({
-      payment: { configured: true, merchantId: '3002607' },
+      payment: {
+        configured: true,
+        creditCheckCodeConfigured: false,
+        merchantId: '3002607',
+      },
       invoice: { configured: true, merchantId: '3002607' },
       paymentResolution: { source: 'store' },
     });
     const serialized = JSON.stringify(merchants);
     expect(serialized).not.toContain(credentials.hashKey);
     expect(serialized).not.toContain(credentials.hashIv);
-    expect(serialized).not.toContain((await paymentRow())!.encryptedHashKey);
+    expect(serialized).not.toContain(
+      (await credentialsRow())!.encryptedHashKey,
+    );
   });
 
   it.each([
@@ -87,7 +108,11 @@ describe('EcpayMerchantsService（PGlite）', () => {
       );
 
       await expect(service.merchants('org')).resolves.toEqual({
-        payment: { configured: false, merchantId: null },
+        payment: {
+          configured: false,
+          creditCheckCodeConfigured: false,
+          merchantId: null,
+        },
         invoice: { configured: false, merchantId: null },
         paymentResolution: expected,
       });
@@ -110,8 +135,8 @@ describe('EcpayMerchantsService（PGlite）', () => {
     });
     await service.setMerchant('org', 'payment', credentials);
 
-    const row = (await paymentRow())!;
-    expect(row.paymentMerchantId).toBe('3002607');
+    expect((await paymentRow())!.paymentMerchantId).toBe('3002607');
+    const row = (await credentialsRow())!;
     expect(row.encryptedHashKey).not.toBe(credentials.hashKey);
     expect(decryptField(row.encryptedHashKey, 'ecpayMerchant')).toBe(
       credentials.hashKey,
@@ -119,6 +144,34 @@ describe('EcpayMerchantsService（PGlite）', () => {
     expect(decryptField(row.encryptedHashIv, 'ecpayMerchant')).toBe(
       credentials.hashIv,
     );
+  });
+
+  it('商家檢查碼加密存放，只回是否已設定；沒帶就沿用', async () => {
+    await expect(
+      service.setMerchant('org', 'payment', {
+        ...credentials,
+        creditCheckCode: '59997889',
+      }),
+    ).resolves.toMatchObject({ payment: { creditCheckCodeConfigured: true } });
+    const { encryptedCreditCheckCode } = (await credentialsRow())!;
+    expect(encryptedCreditCheckCode).not.toContain('59997889');
+    expect(decryptField(encryptedCreditCheckCode!, 'ecpayMerchant')).toBe(
+      '59997889',
+    );
+
+    await expect(
+      service.setMerchant('org', 'payment', credentials),
+    ).resolves.toMatchObject({ payment: { creditCheckCodeConfigured: true } });
+  });
+
+  it('金流不能填品牌自己的特店編號，否則加盟門市的款項會進品牌帳戶', async () => {
+    await expect(
+      service.setMerchant('org', 'payment', {
+        ...credentials,
+        merchantId: BRAND_MERCHANT_ID,
+      }),
+    ).rejects.toMatchObject({ response: { code: 'brandMerchantNotAllowed' } });
+    expect(await paymentRow()).toBeUndefined();
   });
 
   it('發票特店只更新特店欄位，保留先填的統編與稅籍日期', async () => {
@@ -135,7 +188,8 @@ describe('EcpayMerchantsService（PGlite）', () => {
       invoiceMerchantId: '3002607',
       invoiceCredentialsUpdatedAt: expect.any(Date),
     });
-    expect(decryptField(configured.encryptedHashKey!, 'ecpayMerchant')).toBe(
+    const [keys] = await db.select().from(ecpayInvoiceMerchant);
+    expect(decryptField(keys.encryptedHashKey, 'ecpayMerchant')).toBe(
       credentials.hashKey,
     );
 
@@ -148,8 +202,6 @@ describe('EcpayMerchantsService（PGlite）', () => {
       taxId: '12345678',
       taxSuspendedFrom: '2026-07-01',
       invoiceMerchantId: null,
-      encryptedHashKey: null,
-      encryptedHashIv: null,
       invoiceCredentialsUpdatedAt: null,
     });
   });
@@ -171,7 +223,7 @@ describe('EcpayMerchantsService（PGlite）', () => {
   it('資料庫拒絕只有部分發票特店欄位的列', async () => {
     await expect(
       client.exec(
-        `insert into organization_invoice_setting (organization_id, invoice_merchant_id, encrypted_hash_key, encrypted_hash_iv) values ('org', '3002607', 'k', 'iv')`,
+        `insert into organization_invoice_setting (organization_id, invoice_merchant_id) values ('org', '3002607')`,
       ),
     ).rejects.toThrow(/organization_invoice_setting_merchant_complete/);
   });
@@ -186,9 +238,7 @@ describe('EcpayMerchantsService（PGlite）', () => {
     });
     const after = (await paymentRow())!;
 
-    expect(
-      diffAuditRows(before, after, AUDIT_IGNORED_COLUMNS.paymentMerchant),
-    ).toEqual({
+    expect(diffAuditRows(before, after)).toEqual({
       paymentMerchantId: { before: '3002607', after: '2000132' },
       paymentCredentialsUpdatedAt: {
         before: before.paymentCredentialsUpdatedAt,
@@ -198,9 +248,7 @@ describe('EcpayMerchantsService（PGlite）', () => {
 
     await service.setMerchant('org', 'invoice', credentials);
     const invoice = (await invoiceRow())!;
-    expect(
-      diffAuditRows(undefined, invoice, AUDIT_IGNORED_COLUMNS.invoiceSetting),
-    ).toEqual({
+    expect(diffAuditRows(undefined, invoice)).toEqual({
       invoiceMerchantId: { before: null, after: '3002607' },
       invoiceCredentialsUpdatedAt: {
         before: null,
@@ -276,13 +324,11 @@ describe('EcpayMerchantsService（PGlite）', () => {
     expect(await service.taxRegistration('org')).toEqual(resumed);
     expect(after).toMatchObject({
       invoiceMerchantId: before.invoiceMerchantId,
-      encryptedHashKey: before.encryptedHashKey,
-      encryptedHashIv: before.encryptedHashIv,
       invoiceCredentialsUpdatedAt: before.invoiceCredentialsUpdatedAt,
     });
-    expect(
-      diffAuditRows(before, after, AUDIT_IGNORED_COLUMNS.invoiceSetting),
-    ).toEqual({ taxResumedOn: { before: null, after: '2027-06-01' } });
+    expect(diffAuditRows(before, after)).toEqual({
+      taxResumedOn: { before: null, after: '2027-06-01' },
+    });
   });
 
   it('移除發票特店後保留統編與稅籍日期', async () => {

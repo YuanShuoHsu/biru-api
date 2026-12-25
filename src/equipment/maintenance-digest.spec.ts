@@ -114,8 +114,9 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
       performedAt: new Date('2026-12-08T03:00:00Z'),
     });
     await task('burrs', 'grinder', 7, '2026-12-02T15:00:00Z');
-    await task('filter', 'grinder', 7, '2026-12-02T16:00:00Z');
-    await task('gasket', 'espresso', 7, '2026-12-08T15:59:00Z');
+    await task('filter', 'grinder', 8, '2026-12-01T16:00:00Z');
+    await task('gasket', 'espresso', 30, '2026-11-15T15:59:00Z');
+    await task('weekly', 'espresso', 7, '2026-12-08T03:00:00Z');
 
     expect(await service.notifyMaintenanceDigest(now)).toBe(4);
     expect(
@@ -138,7 +139,7 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
         lang: 'en',
       }),
       organizationName: 'biru',
-      path: '/dashboard?organization=biru',
+      path: '/equipment?organization=biru',
       overdue: [
         {
           equipmentName: '咖啡機',
@@ -186,7 +187,8 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
   it('出餐份數達到使用量週期的項目列在已逾期，排在依日期逾期的項目前面', async () => {
     await client.exec(`
       insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}');
-      insert into menu_item (id, menu_id, name) values ('latte', 'menu', '{"zh-TW":"拿鐵"}');
+      insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+      insert into menu_item (id, menu_id, catalog_item_id) values ('latte', 'menu', 'latte');
       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, ready_at) values
         ('o1', '{"name":"客人"}', 'counter', '1', 'OrderDelivered', 'Cash', 'org', 315, '2026-12-08 01:00:00');
       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price) values
@@ -231,8 +233,22 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
     });
   });
 
+  it('每週以內的項目做完後，到期當天才寄', async () => {
+    await task('weekly', 'espresso', 7, '2026-12-08T03:00:00Z');
+
+    expect(await service.notifyMaintenanceDigest(now)).toBe(0);
+    expect(
+      await service.notifyMaintenanceDigest(new Date('2026-12-15T00:00:00Z')),
+    ).toBe(4);
+    expect(sentTo('owner@example.com')).toMatchObject({
+      overdue: [],
+      dueToday: [{ name: 'weekly' }],
+      dueSoon: [],
+    });
+  });
+
   it('沒有已逾期或 7 天內到期的項目時不寄信，第 8 天以後才到期的不列', async () => {
-    await task('filter', 'grinder', 7, '2026-12-08T16:00:00Z');
+    await task('filter', 'grinder', 30, '2026-11-15T16:00:00Z');
     await task('descale', 'espresso', 30, '2026-11-20T00:00:00Z');
 
     expect(await service.notifyMaintenanceDigest(now)).toBe(0);
@@ -247,7 +263,7 @@ describe('EquipmentNotificationsService.notifyMaintenanceDigest', () => {
     expect(await service.notifyMaintenanceDigest(now)).toBe(4);
     expect(sendMaintenanceDigest).toHaveBeenCalledTimes(5);
     expect(sentTo('otherOwner@example.com')).toMatchObject({
-      path: '/dashboard?organization=other',
+      path: '/equipment?organization=other',
       overdue: [{ equipmentName: '別店咖啡機', name: 'clean' }],
       dueToday: [],
       dueSoon: [],

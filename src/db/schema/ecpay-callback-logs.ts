@@ -33,6 +33,6 @@ export const ecpayCallbackLog = pgTable(
     index('ecpayCallbackLog_merchantTradeNo_idx').on(table.merchantTradeNo),
     index('ecpayCallbackLog_createdAt_idx').on(table.createdAt),
   ],
-);
+).enableRLS();
 
 export type EcpayCallbackLog = typeof ecpayCallbackLog.$inferSelect;
