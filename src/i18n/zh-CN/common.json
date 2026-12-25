@@ -237,6 +237,8 @@
     "grantExpired": "此优惠券已过期，无法发放",
     "grantInactive": "此优惠券已停用，无法发放",
     "grantNotNewCustomer": "这位会员已完成首次消费或已使用新客优惠，无法发放",
+    "grantVerificationRequired": "这位会员还没用 LINE 验证，请会员先到“我的优惠券”验证后再发放",
+    "identityUsed": "这个 LINE 账号已在其他会员账号使用过新客优惠",
     "inUse": "已有顾客领取或使用此优惠券，无法删除，请改为停用。",
     "issueMinSpendRequired": "满额回馈须设定满额门槛",
     "itemScopeExclusiveTarget": "指定单店独家的品项或分类时，只能适用该店家",
@@ -261,6 +263,7 @@
     "systemReserved": "此优惠券由系统发放，不能自行创建、修改或发放",
     "usedAsReward": "这张优惠券是排行榜或里程碑奖励，请先从奖励设置移除",
     "usedUp": "此优惠码已达使用上限",
+    "verificationRequired": "此优惠需先用 LINE 验证，请到“我的优惠券”验证后再使用",
     "walletOnly": "此优惠券只能从“我的优惠券”使用"
   },
   "deletedRecords": {

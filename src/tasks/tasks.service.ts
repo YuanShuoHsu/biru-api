@@ -48,6 +48,7 @@ const ATTENDANCE_AUDIT_RETENTION_MONTHS = 60;
 // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=11
 const HEALTH_CHECK_RETENTION_MONTHS = 60;
 const MEMBER_BARCODE_REDEMPTION_RETENTION_MONTHS = 12;
+const NEW_CUSTOMER_IDENTITY_RETENTION_MONTHS = 12;
 
 @Injectable()
 export class TasksService {
@@ -761,6 +762,18 @@ export class TasksService {
     );
   }
 
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleNewCustomerIdentityRetentionCron() {
+    await this.purge(
+      '新客資格紀錄',
+      schema.newCustomerIdentity,
+      anniversary(new Date(), -NEW_CUSTOMER_IDENTITY_RETENTION_MONTHS),
+    );
+  }
+
   private async purge(
     label: string,
     table:
@@ -769,7 +782,8 @@ export class TasksService {
       | typeof schema.attendanceAudit
       | typeof schema.attendanceHealthCheck
       | typeof schema.gameRun
-      | typeof schema.memberBarcodeRedemption,
+      | typeof schema.memberBarcodeRedemption
+      | typeof schema.newCustomerIdentity,
     cutoff: Date,
     condition?: SQL,
   ): Promise<void> {

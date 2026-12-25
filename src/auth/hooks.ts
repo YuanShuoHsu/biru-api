@@ -1,7 +1,7 @@
 // https://better-auth.com/docs/concepts/hooks
 
 import { Logger } from '@nestjs/common';
-import { BASE_ERROR_CODES } from 'better-auth';
+import { BASE_ERROR_CODES, type GenericEndpointContext } from 'better-auth';
 
 import {
   APIError,
@@ -34,6 +34,7 @@ import {
 } from './closure-guards.js';
 import { assertUserDeletable } from './deletion-guards.js';
 import type { LocalizeAuthError } from './i18n.js';
+import { LINE_PROVIDER_ID } from './line-login.js';
 import { hasTwoFactorSession } from './login-method.js';
 import { assertKeepsOwner, assertMayManageMember } from './owner-guards.js';
 import { removeRevokedPlatformAdminMemberships } from './platform-admin-members.js';
@@ -575,6 +576,24 @@ const countRevokedSessions = async (
   return { userId, count: rows.length };
 };
 
+// LINE 只用來確認新客資格，不能登入，所以不能是最後一個連結的帳號
+const assertKeepsLoginAccount = async (
+  ctx: GenericEndpointContext,
+  accountId: string | undefined,
+) => {
+  const session = await getSessionFromCtx(ctx);
+  if (!session) return;
+
+  const accounts = (
+    await ctx.context.internalAdapter.findAccounts(session.user.id)
+  ).filter(({ providerId }) => providerId !== LINE_PROVIDER_ID);
+  if (accounts.length === 1 && accounts[0].id === accountId)
+    throw APIError.from(
+      'BAD_REQUEST',
+      BASE_ERROR_CODES.FAILED_TO_UNLINK_LAST_ACCOUNT,
+    );
+};
+
 type AuthHookState = {
   snapshot?: AuditRow;
   linkedUser?: AuditRow;
@@ -660,6 +679,12 @@ export const createAuthHooks = (
 
       if (TWO_FACTOR_SETTINGS_PATHS.has(ctx.path))
         await assertTwoFactorSettingsChangeable(ctx);
+
+      if (ctx.path === '/unlink-account')
+        await assertKeepsLoginAccount(
+          ctx,
+          asString(asRow(ctx.body)?.accountId),
+        );
 
       if (PASSKEY_REGISTER_PATHS.has(ctx.path))
         await assertPasskeyRegistrable(ctx);

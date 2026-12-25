@@ -237,6 +237,8 @@
     "grantExpired": "This coupon has expired and can't be granted",
     "grantInactive": "This coupon has been deactivated and can't be granted",
     "grantNotNewCustomer": "This member has already made a first purchase or used a new customer offer, so it can't be granted",
+    "grantVerificationRequired": "This member hasn't verified with LINE yet. Ask them to verify in My coupons before you grant this",
+    "identityUsed": "This LINE account has already been used for a new customer offer on another member account",
     "inUse": "Customers have already claimed or used this coupon, so it can't be deleted. Deactivate it instead.",
     "issueMinSpendRequired": "A minimum spend is required for spend rewards",
     "itemScopeExclusiveTarget": "A coupon for a store-exclusive item or section can only apply to that store",
@@ -261,6 +263,7 @@
     "systemReserved": "This coupon is issued by the system and cannot be created, edited or granted",
     "usedAsReward": "This coupon is a leaderboard or milestone reward. Remove it from the reward settings first",
     "usedUp": "This promo code has reached its usage limit",
+    "verificationRequired": "Verify with LINE in My coupons before using this offer",
     "walletOnly": "This coupon can only be used from My coupons"
   },
   "deletedRecords": {

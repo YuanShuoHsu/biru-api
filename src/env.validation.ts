@@ -19,6 +19,8 @@ const VAPID_VARIABLES = [
   'VAPID_PRIVATE_KEY',
 ] as const;
 
+const LINE_VARIABLES = ['LINE_CLIENT_ID', 'LINE_CLIENT_SECRET'] as const;
+
 const TICKET_VARIABLES = [
   'ECPAY_TICKET_HASH_KEY',
   'ECPAY_TICKET_HASH_IV',
@@ -88,6 +90,8 @@ export const envSchema = z
     GOOGLE_CLIENT_ID: required,
     GOOGLE_CLIENT_SECRET: required,
     GOOGLE_CLOUD_API_KEY: z.string().optional(),
+    LINE_CLIENT_ID: z.string().optional(),
+    LINE_CLIENT_SECRET: z.string().optional(),
     ECPAY_OPERATION_MODE: z.enum(['Test', 'Production'], {
       error: requiredOr('must be Test or Production'),
     }),
@@ -184,6 +188,14 @@ export const envSchema = z
             code: 'custom',
             path: [name],
             message: 'is required when any VAPID variable is set',
+          });
+      const unsetLine = LINE_VARIABLES.filter((name) => !env[name]);
+      if (unsetLine.length && unsetLine.length < LINE_VARIABLES.length)
+        for (const name of unsetLine)
+          ctx.addIssue({
+            code: 'custom',
+            path: [name],
+            message: 'is required when any LINE variable is set',
           });
       const unsetTicket = TICKET_VARIABLES.filter((name) => !env[name]);
       if (unsetTicket.length && unsetTicket.length < TICKET_VARIABLES.length)

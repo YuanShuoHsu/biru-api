@@ -110,6 +110,24 @@ describe('每天凌晨 3 點清除過期資料', () => {
     expect(await deletedRecords()).toBe(0);
   });
 
+  it('拿過新客優惠的 LINE 雜湊保存一年，帳號刪除後也一樣', async () => {
+    await client.exec(`
+      insert into new_customer_identity (identity_hash, user_id, created_at) values
+        ('expired', 'amy', '2025-12-23T15:59:59'),
+        ('kept', 'amy', '2025-12-23T16:00:00');
+      delete from "user" where id = 'amy';
+      delete from deleted_record;
+    `);
+
+    await service.handleNewCustomerIdentityRetentionCron();
+
+    const { rows } = await client.query(
+      'select identity_hash, user_id from new_customer_identity',
+    );
+    expect(rows).toEqual([{ identity_hash: 'kept', user_id: null }]);
+    expect(await deletedRecords()).toBe(0);
+  });
+
   // 期限算到台灣時間當天零點；沒有時區的欄位存 UTC
   it('異動紀錄保存一年', async () => {
     await client.exec(`
