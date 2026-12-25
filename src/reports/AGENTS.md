@@ -13,6 +13,14 @@
 - 銷貨成本率與手續費率取至今或至月底的 `RATE_WINDOW_DAYS`（90）天銷售，而不是只看當月，讓月初的數字保持穩定；在還沒有可計算成本的銷售前，成本率是該門市菜單品項的配方成本除以售價的平均（`costRateSource: 'menu'`），手續費率維持 null。
 - 損益兩平 = 固定成本 ÷ ((1 − 成本率 − 手續費率) ÷ 1.05)，再除以該月依營業時間與特殊營業時間算出的營業天數（`OpeningCalendar.isOpenOn`）；固定成本為 0 時是 null，不是 0，否則看起來像已達標。`targetProfit` 是營所稅後的數字：加進固定成本前先以 `monthlyPreTaxProfitFor` 換算成稅前，`incomeTax` 把該月年化計算（`src/reports/income-tax.ts`，所得稅法 §5：12 萬免稅、20%、以超過部分的一半為上限），所以兩者都是年度稅額的估算。
 
+## 員工伙食（Staff Meals）
+
+`GET /api/organizations/:slug/reports/staff-meals?month=`（`StaffMealReportService`，`payslip: ['read']`）列出每位員工當月的免費份數與成本；`/pdf` 是就食名單（查核準則 §88 的簽名名單），`/export.csv` 供申報使用。
+
+- 來源是 `staff_meal_signature`（電子簽章）對應訂單中有 `staff_benefit` 的列，依簽章時間歸月，扣掉已確認退款的份數；取消、未付款與全額退款的訂單不列。
+- 成本與損益兩平同樣是目前食材價格的食譜成本，含包材與不加價的客製；加購與加價客製由員工付費，不計入。成本未知的份數列在 `unpricedServings`，不用猜的。
+- 每人每月 3,000 元（`MONTHLY_STAFF_MEAL_LIMIT`）只用來標示 `nonDeductible`，不轉成薪資，也不擋點餐。85 折的員工折扣不計入。
+
 ## 發票期別（Invoice Period）
 
 `GET /api/organizations/:slug/reports/invoices?period=`（`InvoicePeriodReportService`，`operatingCost: ['read']`）以雙月期彙總開立、作廢與折讓。

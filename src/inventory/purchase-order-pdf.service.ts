@@ -21,6 +21,7 @@ import {
 } from '../menus/menu-pdf-layout.js';
 
 import type { PurchaseOrderResponseDto } from './dto/purchase-order.dto.js';
+import { badRequestError } from './inventory-errors.js';
 import { createTablePdf } from './table-pdf.js';
 
 type PdfLabel =
@@ -62,7 +63,10 @@ export class PurchaseOrderPdfService {
         lang,
         numberColumnWidths: NUMBER_COLUMN_WIDTHS,
         title: t('title'),
-        unsupportedCharacterError: 'purchaseOrderPdfUnsupportedCharacter',
+        unsupportedCharacterError: (text) =>
+          badRequestError('purchaseOrderPdfUnsupportedCharacter', undefined, {
+            text,
+          }),
       });
 
     paragraph(storeName, BOLD, px(24), BLUE_GREY);

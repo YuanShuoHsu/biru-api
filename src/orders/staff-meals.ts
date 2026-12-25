@@ -65,7 +65,7 @@ const today = () => {
 export const holdsStaffMeals = (): SQL =>
   sql`EXISTS (SELECT 1 FROM ${orderItem} WHERE ${orderItem.orderId} = ${order.id} AND ${orderItem.staffBenefit} IS NOT NULL)`;
 
-const refundedQuantity = (): SQL => sql`COALESCE((
+export const refundedQuantity = (): SQL => sql`COALESCE((
   SELECT SUM((item.value ->> 'quantity')::int)
   FROM ${refund}, jsonb_array_elements(COALESCE(${refund.items}, '[]'::jsonb)) AS item
   WHERE ${and(eq(refund.orderId, orderItem.orderId), isConfirmedRefund)}

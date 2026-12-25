@@ -29,6 +29,7 @@ import {
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { SalesReportService, isItemGroupBy } from './sales-report.service.js';
+import { StaffMealReportService } from './staff-meal-report.service.js';
 
 type CsvCell = string | number | null | undefined;
 export type CsvColumn = keyof I18nTranslations['common']['reports']['csv'];
@@ -73,6 +74,7 @@ export class ReportCsvService {
     private readonly menuEngineeringReportService: MenuEngineeringReportService,
     private readonly personnelCostReportService: PersonnelCostReportService,
     private readonly salesReportService: SalesReportService,
+    private readonly staffMealReportService: StaffMealReportService,
   ) {}
 
   async sales(
@@ -271,6 +273,34 @@ export class ReportCsvService {
       ],
       ...rows.map((row) => [row.jobTitle ?? t('noJobTitle'), ...amounts(row)]),
       [t('total'), ...amounts(totals)],
+    ]);
+  }
+
+  async staffMeals(organizationId: string, month: string): Promise<string> {
+    const { rows, totals } =
+      await this.staffMealReportService.getStaffMealReport(organizationId, {
+        month,
+      });
+    const { t } = csvTranslator(this.i18n);
+    const values = (row: typeof totals) => [
+      row.meals,
+      row.drinks,
+      row.cost,
+      row.unpricedServings,
+      row.nonDeductible,
+    ];
+
+    return toCsv([
+      [
+        t('employee'),
+        t('staffMeals'),
+        t('staffDrinks'),
+        t('staffMealCost'),
+        t('unpricedServings'),
+        t('nonDeductible'),
+      ],
+      ...rows.map((row) => [row.employeeName, ...values(row)]),
+      [t('total'), ...values(totals)],
     ]);
   }
 

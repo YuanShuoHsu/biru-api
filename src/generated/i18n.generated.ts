@@ -994,6 +994,7 @@ export type I18nTranslations = {
                 "net": string;
                 "netPay": string;
                 "noJobTitle": string;
+                "nonDeductible": string;
                 "note": string;
                 "notifiedAt": string;
                 "opening": string;
@@ -1029,6 +1030,9 @@ export type I18nTranslations = {
                 "shiftStartsAt": string;
                 "spending": string;
                 "spendingRank": string;
+                "staffDrinks": string;
+                "staffMealCost": string;
+                "staffMeals": string;
                 "standardCost": string;
                 "status": string;
                 "store": string;
@@ -1043,6 +1047,7 @@ export type I18nTranslations = {
                 "unit": string;
                 "unitCost": string;
                 "unitGrossProfit": string;
+                "unpricedServings": string;
                 "unused": string;
                 "unusedLeavePay": string;
                 "used": string;
@@ -1143,6 +1148,24 @@ export type I18nTranslations = {
                 "scheduled": string;
                 "working": string;
             };
+            "staffMealRoster": {
+                "cost": string;
+                "details": string;
+                "drinks": string;
+                "employee": string;
+                "empty": string;
+                "item": string;
+                "limit": string;
+                "meals": string;
+                "nonDeductible": string;
+                "quantity": string;
+                "signature": string;
+                "signedAt": string;
+                "statement": string;
+                "title": string;
+                "unpriced": string;
+            };
+            "staffMealRosterPdfUnsupportedCharacter": string;
             "statutoryLeaveKinds": {
                 "annual": string;
                 "familyCare": string;

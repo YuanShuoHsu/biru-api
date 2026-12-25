@@ -17,6 +17,8 @@ import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService } from './report-csv.service.js';
 import { ReportsController } from './reports.controller.js';
 import { SalesReportService } from './sales-report.service.js';
+import { StaffMealReportService } from './staff-meal-report.service.js';
+import { StaffMealRosterPdfService } from './staff-meal-roster-pdf.service.js';
 
 @Module({
   imports: [EcpayModule, LeaderboardsModule, MailsModule, PayrollModule],
@@ -32,6 +34,8 @@ import { SalesReportService } from './sales-report.service.js';
     PersonnelCostReportService,
     ReportCsvService,
     SalesReportService,
+    StaffMealReportService,
+    StaffMealRosterPdfService,
   ],
   exports: [InvoiceNotificationsService, InvoiceReconciliationService],
 })

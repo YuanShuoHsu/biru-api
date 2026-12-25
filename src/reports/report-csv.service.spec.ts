@@ -17,6 +17,7 @@ import type { MenuEngineeringReportService } from './menu-engineering-report.ser
 import type { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService, toCsv } from './report-csv.service.js';
 import type { SalesReportService } from './sales-report.service.js';
+import type { StaffMealReportService } from './staff-meal-report.service.js';
 
 const translations = (lang: string) =>
   JSON.parse(
@@ -89,6 +90,7 @@ describe('ReportCsvService', () => {
     getInvoiceDetails: vi.fn(),
     getInvoicePeriodReport: vi.fn(),
   };
+  const staffMealReportService = { getStaffMealReport: vi.fn() };
   const customerReportService = { getCustomerReport: vi.fn() };
   const service = new ReportCsvService(
     breakEvenReportService as unknown as BreakEvenReportService,
@@ -99,6 +101,7 @@ describe('ReportCsvService', () => {
     menuEngineeringReportService as unknown as MenuEngineeringReportService,
     personnelCostReportService as unknown as PersonnelCostReportService,
     salesReportService as unknown as SalesReportService,
+    staffMealReportService as unknown as StaffMealReportService,
   );
   const range = {
     since: '2026-10-01T00:00:00+08:00',
@@ -168,6 +171,26 @@ describe('ReportCsvService', () => {
       'org',
       new Date('2026-09-30T16:00:00.000Z'),
       new Date('2026-10-31T16:00:00.000Z'),
+    );
+  });
+
+  it('lists each employee with the meal cost and the part that is not deductible', async () => {
+    const amounts = {
+      meals: 20,
+      drinks: 22,
+      cost: 3100,
+      unpricedServings: 1,
+      nonDeductible: 100,
+    };
+    staffMealReportService.getStaffMealReport.mockResolvedValue({
+      rows: [{ employeeId: 'emp', employeeName: 'Amy', ...amounts }],
+      totals: amounts,
+    });
+
+    await expect(service.staffMeals('org', '2026-10')).resolves.toBe(
+      '\uFEFF員工,免費員工餐,免費飲料,食譜成本,未計成本的份數,不可列為費用\r\n' +
+        'Amy,20,22,3100,1,100\r\n' +
+        '合計,20,22,3100,1,100\r\n',
     );
   });
 

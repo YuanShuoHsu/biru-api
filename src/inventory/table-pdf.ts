@@ -1,3 +1,5 @@
+import type { HttpException } from '@nestjs/common';
+
 import type { Language } from '../db/schema/enums.js';
 import {
   BOLD,
@@ -11,8 +13,6 @@ import {
   REGULAR,
   type TextStyle,
 } from '../menus/menu-pdf-layout.js';
-
-import { badRequestError } from './inventory-errors.js';
 
 export const MARGIN_X = mm(20);
 const MARGIN_Y = mm(16);
@@ -30,13 +30,15 @@ export const createTablePdf = ({
   lang: Language;
   numberColumnWidths: number[];
   title: string;
-  unsupportedCharacterError: Parameters<typeof badRequestError>[0];
+  unsupportedCharacterError: (text: string) => HttpException;
 }) => {
   const { doc, output } = createPdfDocument('A4', title, lang);
   const { width: pageWidth, height: pageHeight } = doc.page;
   const width = pageWidth - MARGIN_X * 2;
-  const { style, layout, draw } = createFontText(doc, lang, (text) =>
-    badRequestError(unsupportedCharacterError, undefined, { text }),
+  const { style, layout, draw } = createFontText(
+    doc,
+    lang,
+    unsupportedCharacterError,
   );
 
   const cursor = { y: MARGIN_Y };
@@ -64,35 +66,6 @@ export const createTablePdf = ({
     cursor.y += height;
   };
 
-  const widths = [
-    width -
-      numberColumnWidths.reduce((sum, column) => sum + column, 0) -
-      CELL_GAP * numberColumnWidths.length,
-    ...numberColumnWidths,
-  ];
-  const xs = widths.map((_, index) =>
-    widths
-      .slice(0, index)
-      .reduce((x, column) => x + column + CELL_GAP, MARGIN_X),
-  );
-  const row = (cells: string[], weight: string, color: Cmyk) => {
-    style(weight, px(12), color);
-    const laid = cells.map((text, index) =>
-      layout(text, { width: widths[index] }),
-    );
-    const height = Math.max(...laid.map((cell) => cell.height));
-    const drawRow = () => {
-      style(weight, px(12), color);
-      laid.forEach((cell, index) =>
-        draw(cell.lines, xs[index], cursor.y, {
-          width: widths[index],
-          align: index === 0 ? 'left' : 'right',
-        }),
-      );
-      cursor.y += height;
-    };
-    return { height, drawRow };
-  };
   const rule = () => {
     cursor.y += ROW_GAP;
     doc
@@ -103,29 +76,68 @@ export const createTablePdf = ({
       .stroke();
     cursor.y += ROW_GAP;
   };
-  const header = () => {
-    row(headers, BOLD, MUTED).drawRow();
-    rule();
+  const tableOf = (headers: string[], numberColumnWidths: number[]) => {
+    const widths = [
+      width -
+        numberColumnWidths.reduce((sum, column) => sum + column, 0) -
+        CELL_GAP * numberColumnWidths.length,
+      ...numberColumnWidths,
+    ];
+    const xs = widths.map((_, index) =>
+      widths
+        .slice(0, index)
+        .reduce((x, column) => x + column + CELL_GAP, MARGIN_X),
+    );
+    const row = (
+      cells: string[],
+      weight: string,
+      color: Cmyk,
+      minHeight = 0,
+    ) => {
+      style(weight, px(12), color);
+      const laid = cells.map((text, index) =>
+        layout(text, { width: widths[index] }),
+      );
+      const height = Math.max(minHeight, ...laid.map((cell) => cell.height));
+      const drawRow = () => {
+        style(weight, px(12), color);
+        laid.forEach((cell, index) =>
+          draw(cell.lines, xs[index], cursor.y, {
+            width: widths[index],
+            align: index === 0 ? 'left' : 'right',
+          }),
+        );
+        cursor.y += height;
+      };
+      return { height, drawRow };
+    };
+    const header = () => {
+      row(headers, BOLD, MUTED).drawRow();
+      rule();
+    };
+    const tableRow = (cells: string[], minHeight?: number) => {
+      const { height, drawRow } = row(cells, REGULAR, INK, minHeight);
+      ensure(height, header);
+      drawRow();
+      cursor.y += ROW_GAP;
+    };
+
+    return { header, tableRow };
   };
-  const tableRow = (cells: string[]) => {
-    const { height, drawRow } = row(cells, REGULAR, INK);
-    ensure(height, header);
-    drawRow();
-    cursor.y += ROW_GAP;
-  };
+
   return {
     cursor,
     doc,
     draw,
     ensure,
-    header,
     layout,
     newPage,
     output,
     paragraph,
     rule,
     style,
-    tableRow,
+    tableOf,
     width,
+    ...tableOf(headers, numberColumnWidths),
   };
 };
