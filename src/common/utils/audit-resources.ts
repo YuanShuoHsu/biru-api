@@ -204,7 +204,6 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     order: ['heldModifierStock', 'heldOfferStock', 'pointsSettledAt'],
     orderQrSecret: ['previousSecret', 'secret'],
     orderReview: ['replyNotifiedAt'],
-    paymentMerchant: ['encryptedHashIv', 'encryptedHashKey'],
     printer: ['digestHa1', 'lastSeenAt', 'pollGapsMs'],
     refund: [
       'ecpayRtnCode',

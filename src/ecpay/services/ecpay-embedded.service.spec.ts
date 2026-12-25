@@ -1,5 +1,7 @@
 import { of } from 'rxjs';
 
+import { BRAND_CREDENTIALS } from '../../../test/ecpay-merchants.js';
+
 import { EcpayEmbeddedService } from './ecpay-embedded.service.js';
 
 import { decodeUrlEncoded, decryptData, encryptData } from '../utils/ecpay.js';
@@ -7,11 +9,7 @@ import { decodeUrlEncoded, decryptData, encryptData } from '../utils/ecpay.js';
 import type { HttpService } from '@nestjs/axios';
 import type { ConfigService } from '@nestjs/config';
 
-// https://developers.ecpay.com.tw/8981/
 const config: Record<string, string> = {
-  ECPAY_BASE_HASH_IV: 'EkRm7iFT261dpevs',
-  ECPAY_BASE_HASH_KEY: 'pwFHCqoQZGmho4w6',
-  ECPAY_BASE_MERCHANT_ID: '3002607',
   ECPAY_BASE_RETURN_URL: 'https://api.example.com/api/ecpay/return',
   ECPAY_OPERATION_MODE: 'Test',
 };
@@ -19,14 +17,14 @@ const config: Record<string, string> = {
 const encrypt = (value: unknown) =>
   encryptData(
     encodeURIComponent(JSON.stringify(value)),
-    config.ECPAY_BASE_HASH_KEY,
-    config.ECPAY_BASE_HASH_IV,
+    BRAND_CREDENTIALS.hashKey,
+    BRAND_CREDENTIALS.hashIv,
   );
 
 const decrypt = (value: string) =>
   JSON.parse(
     decodeUrlEncoded(
-      decryptData(value, config.ECPAY_BASE_HASH_KEY, config.ECPAY_BASE_HASH_IV),
+      decryptData(value, BRAND_CREDENTIALS.hashKey, BRAND_CREDENTIALS.hashIv),
     ),
   );
 
@@ -86,7 +84,7 @@ describe('EcpayEmbeddedService.getTokenbyTrade', () => {
     respond(token);
 
     await expect(
-      service.getTokenbyTrade(order('Credit'), '碧露訂單'),
+      service.getTokenbyTrade(order('Credit'), '碧露訂單', BRAND_CREDENTIALS),
     ).resolves.toEqual(token);
 
     const { url, body, options, data } = sentRequest();
@@ -147,7 +145,11 @@ describe('EcpayEmbeddedService.getTokenbyTrade', () => {
     async (customer, info) => {
       respond(token);
 
-      await service.getTokenbyTrade(order('Credit', customer), '碧露訂單');
+      await service.getTokenbyTrade(
+        order('Credit', customer),
+        '碧露訂單',
+        BRAND_CREDENTIALS,
+      );
 
       expect(sentRequest().data.ConsumerInfo).toEqual(info);
     },
@@ -155,7 +157,11 @@ describe('EcpayEmbeddedService.getTokenbyTrade', () => {
 
   it('沒有可用的 Email 或 Phone 時不送出', async () => {
     await expect(
-      service.getTokenbyTrade(order('Credit', { name: 'Amy' }), '碧露訂單'),
+      service.getTokenbyTrade(
+        order('Credit', { name: 'Amy' }),
+        '碧露訂單',
+        BRAND_CREDENTIALS,
+      ),
     ).rejects.toThrow();
     expect(post).not.toHaveBeenCalled();
   });
@@ -170,7 +176,7 @@ describe('EcpayEmbeddedService.getTokenbyTrade', () => {
   ])('%s 帶 ChoosePaymentList %s', async (method, list, ePaymentInfo) => {
     respond(token);
 
-    await service.getTokenbyTrade(order(method), '碧露訂單');
+    await service.getTokenbyTrade(order(method), '碧露訂單', BRAND_CREDENTIALS);
 
     const { data } = sentRequest();
     expect(data.ChoosePaymentList).toBe(list);
@@ -182,7 +188,7 @@ describe('EcpayEmbeddedService.getTokenbyTrade', () => {
     '%s 不走站內付',
     async (method) => {
       await expect(
-        service.getTokenbyTrade(order(method), '碧露訂單'),
+        service.getTokenbyTrade(order(method), '碧露訂單', BRAND_CREDENTIALS),
       ).rejects.toThrow();
       expect(post).not.toHaveBeenCalled();
     },
@@ -192,7 +198,7 @@ describe('EcpayEmbeddedService.getTokenbyTrade', () => {
     respond({}, 999, 'Fail');
 
     await expect(
-      service.getTokenbyTrade(order('Credit'), '碧露訂單'),
+      service.getTokenbyTrade(order('Credit'), '碧露訂單', BRAND_CREDENTIALS),
     ).rejects.toMatchObject({ name: 'EcpayRejectedError', message: 'Fail' });
   });
 
@@ -200,7 +206,7 @@ describe('EcpayEmbeddedService.getTokenbyTrade', () => {
     respond({ RtnCode: 10100050, RtnMsg: '參數錯誤' });
 
     await expect(
-      service.getTokenbyTrade(order('Credit'), '碧露訂單'),
+      service.getTokenbyTrade(order('Credit'), '碧露訂單', BRAND_CREDENTIALS),
     ).rejects.toMatchObject({
       name: 'EcpayRejectedError',
       message: '參數錯誤',
@@ -220,6 +226,7 @@ describe('EcpayEmbeddedService.createPayment', () => {
     const result = await service.createPayment(
       'pay-token',
       'PAY20250101ABCD1234',
+      BRAND_CREDENTIALS,
     );
 
     expect(result.ThreeDInfo?.ThreeDURL).toBe(
@@ -249,6 +256,7 @@ describe('EcpayEmbeddedService.createPayment', () => {
     const result = await service.createPayment(
       'pay-token',
       'PAY20250101ABCD1234',
+      BRAND_CREDENTIALS,
     );
 
     expect(result.TWQRlInfo).toEqual(twqr);
@@ -259,7 +267,11 @@ describe('EcpayEmbeddedService.createPayment', () => {
     respond({}, 999, 'Fail');
 
     await expect(
-      service.createPayment('pay-token', 'PAY20250101ABCD1234'),
+      service.createPayment(
+        'pay-token',
+        'PAY20250101ABCD1234',
+        BRAND_CREDENTIALS,
+      ),
     ).rejects.toMatchObject({ name: 'EcpayRejectedError', message: 'Fail' });
   });
 
@@ -273,7 +285,11 @@ describe('EcpayEmbeddedService.createPayment', () => {
     );
     respond({ RtnCode: 1, RtnMsg: '成功', OrderInfo: {} });
 
-    await production.createPayment('pay-token', 'PAY20250101ABCD1234');
+    await production.createPayment(
+      'pay-token',
+      'PAY20250101ABCD1234',
+      BRAND_CREDENTIALS,
+    );
 
     expect(sentRequest().url).toBe(
       'https://ecpg.ecpay.com.tw/Merchant/CreatePayment',
@@ -284,7 +300,11 @@ describe('EcpayEmbeddedService.createPayment', () => {
     respond({ RtnCode: 0, RtnMsg: 'Token 已過期' });
 
     await expect(
-      service.createPayment('pay-token', 'PAY20250101ABCD1234'),
+      service.createPayment(
+        'pay-token',
+        'PAY20250101ABCD1234',
+        BRAND_CREDENTIALS,
+      ),
     ).rejects.toMatchObject({ message: 'Token 已過期' });
   });
 });
@@ -319,7 +339,9 @@ describe('EcpayEmbeddedService.toPaymentResult', () => {
   });
 
   it('解密後轉成全方位金流付款通知的欄位，手續費只取 ChargeFee', () => {
-    expect(service.toPaymentResult(notification(notice))).toEqual({
+    expect(
+      service.toPaymentResult(notification(notice), BRAND_CREDENTIALS),
+    ).toEqual({
       CustomField: 'ORD20250101ABCD1234',
       MerchantTradeNo: 'PAY20250101ABCD1234',
       PaymentDate: '2025/01/01 12:01:02',
@@ -348,6 +370,7 @@ describe('EcpayEmbeddedService.toPaymentResult', () => {
             TradeAmt: 110,
           },
         }),
+        BRAND_CREDENTIALS,
       ),
     ).toEqual({
       MerchantTradeNo: 'PAY20250101ABCD1234',
@@ -380,7 +403,7 @@ describe('EcpayEmbeddedService.toPaymentResult', () => {
     ['沒有特店交易編號', notification({ ...notice, OrderInfo: {} })],
     ['不是物件', undefined],
   ])('%s時視為驗證失敗', (_, body) => {
-    expect(service.toPaymentResult(body)).toBeNull();
+    expect(service.toPaymentResult(body, BRAND_CREDENTIALS)).toBeNull();
   });
 });
 
@@ -404,7 +427,9 @@ describe('EcpayEmbeddedService.queryTrade', () => {
       CardInfo: { Gwsr: 12345, Card4No: '2222' },
     });
 
-    await expect(service.queryTrade('PAY20250101ABCD1234')).resolves.toEqual({
+    await expect(
+      service.queryTrade('PAY20250101ABCD1234', BRAND_CREDENTIALS),
+    ).resolves.toEqual({
       MerchantTradeNo: 'PAY20250101ABCD1234',
       PaymentDate: '2025/01/01 12:01:02',
       PaymentType: 'Credit',
@@ -435,7 +460,9 @@ describe('EcpayEmbeddedService.queryTrade', () => {
       OrderInfo: { MerchantTradeNo: 'PAY20250101ABCD1234', TradeStatus: '0' },
     });
 
-    await expect(service.queryTrade('PAY20250101ABCD1234')).resolves.toEqual({
+    await expect(
+      service.queryTrade('PAY20250101ABCD1234', BRAND_CREDENTIALS),
+    ).resolves.toEqual({
       MerchantTradeNo: 'PAY20250101ABCD1234',
       PaymentDate: '',
       PaymentTypeChargeFee: '',
@@ -451,6 +478,8 @@ describe('EcpayEmbeddedService.queryTrade', () => {
   ])('%s時丟出錯誤，不當成未付款', async (_, data) => {
     respond(data);
 
-    await expect(service.queryTrade('PAY20250101ABCD1234')).rejects.toThrow();
+    await expect(
+      service.queryTrade('PAY20250101ABCD1234', BRAND_CREDENTIALS),
+    ).rejects.toThrow();
   });
 });
