@@ -287,6 +287,7 @@
   },
   "exceptions": {
     "badRequest": "請求格式不正確",
+    "brandMerchantNotAllowed": "這是品牌的特店編號。直營門市不用設定就會用品牌的特店收款，加盟門市請填自己的特店",
     "forbidden": "你沒有權限存取此資料",
     "internalServerError": "內部伺服器錯誤",
     "organizationClosed": "此門市已停止營業",
@@ -603,6 +604,7 @@
     "modifierUnavailableForMode": "「{name}」不適用此點餐方式",
     "notAwaitingPayment": "此訂單已超過付款期限或狀態已變更，無法付款",
     "onlinePaymentNotRequired": "這筆訂單不需要線上付款",
+    "onlinePaymentUnavailableForStore": "門市目前無法線上付款，請改用其他付款方式",
     "orderAlreadyPaid": "這張訂單先前的付款已完成，不需要再付一次",
     "orderDetailNotPrintable": "付款完成的訂單才能列印明細",
     "orderExportTooLarge": "符合條件的訂單超過 {max} 筆，請縮小篩選範圍（例如建立時間）後再匯出",
