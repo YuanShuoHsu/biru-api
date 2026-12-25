@@ -22,7 +22,10 @@ import type { MenuEngineeringRowDto } from './dto/menu-engineering-report.dto.js
 import type { ReportRangeQueryDto } from './dto/report-range-query.dto.js';
 import type { SalesReportQueryDto } from './dto/sales-report.dto.js';
 import { InventoryReportService } from './inventory-report.service.js';
-import { InvoicePeriodReportService } from './invoice-period-report.service.js';
+import {
+  InvoicePeriodReportService,
+  type TaxpayerStore,
+} from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { SalesReportService, isItemGroupBy } from './sales-report.service.js';
@@ -173,15 +176,16 @@ export class ReportCsvService {
     ]);
   }
 
-  async invoices(organizationId: string, period: string): Promise<string> {
+  async invoices(stores: TaxpayerStore[], period: string): Promise<string> {
     const [rows, report] = await Promise.all([
-      this.invoicePeriodReportService.getInvoiceDetails(organizationId, period),
-      this.invoicePeriodReportService.getInvoicePeriodReport(
-        organizationId,
+      this.invoicePeriodReportService.getInvoiceDetails(
+        stores.map(({ id }) => id),
         period,
       ),
+      this.invoicePeriodReportService.getInvoicePeriodReport(stores, period),
     ]);
     const { lang, t } = csvTranslator(this.i18n);
+    const isMultiStore = stores.length > 1;
 
     return toCsv([
       [
@@ -196,6 +200,7 @@ export class ReportCsvService {
         t('tax'),
         t('status'),
         t('voidedAt'),
+        ...(isMultiStore ? [t('store')] : []),
       ],
       ...rows.map((row) => [
         this.i18n.t(`common.reports.invoiceDocuments.${row.kind}`, { lang }),
@@ -210,6 +215,7 @@ export class ReportCsvService {
         row.status &&
           this.i18n.t(`common.invoices.status.${row.status}`, { lang }),
         platformTime(row.voidedAt),
+        ...(isMultiStore ? [row.storeName] : []),
       ]),
       ...(
         [
@@ -230,6 +236,7 @@ export class ReportCsvService {
         tax,
         null,
         null,
+        ...(isMultiStore ? [null] : []),
       ]),
     ]);
   }

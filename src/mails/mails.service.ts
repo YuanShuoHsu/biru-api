@@ -1882,6 +1882,7 @@ export class MailsService {
   }
 
   public async sendInvoiceFilingReminder({
+    closedInSystem,
     recipient: { email, lang },
     organizationName,
     currency,
@@ -1889,6 +1890,7 @@ export class MailsService {
     deadline,
     report,
   }: {
+    closedInSystem: boolean;
     recipient: { email: string; lang: Language };
     organizationName: string;
     currency: string;
@@ -1959,6 +1961,14 @@ export class MailsService {
                       options,
                     ),
                   ]),
+              ...(closedInSystem
+                ? [
+                    this.i18n.t(
+                      'mail.invoice_filing_reminder.closed_store',
+                      translate,
+                    ),
+                  ]
+                : []),
             ],
           },
           ...(anomalies.length

@@ -510,6 +510,7 @@
     "allowances": "Credit notes: {count}, {amount}",
     "net": "Net: {amount} (tax {tax})",
     "no_sales": "No invoices or credit notes were issued this period, but a zero return must still be filed.",
+    "closed_store": "{organizationName} is closed in the system. If you've registered a suspension or deregistered with the tax office, enter the dates on the store's tax registration page in the admin and these emails will stop.",
     "anomalies": "Outstanding issues: {count}",
     "anomaly_item": "Order {orderNumber}: {kind}",
     "anomaly_kinds": {

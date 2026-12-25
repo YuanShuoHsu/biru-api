@@ -510,6 +510,7 @@
     "allowances": "에누리: {count}건, {amount}",
     "net": "순액: {amount} (세액 {tax})",
     "no_sales": "이번 기간에 발행한 세금계산서와 에누리가 없지만 무실적 신고는 해야 합니다.",
+    "closed_store": "{organizationName}은(는) 시스템에서 휴업 상태입니다. 국세국에 휴업을 신고했거나 세적을 말소했다면 관리자의 매장 세적 페이지에 날짜를 입력해 주세요. 그러면 이 메일이 더 이상 발송되지 않습니다.",
     "anomalies": "처리할 이상: {count}건",
     "anomaly_item": "주문 {orderNumber}: {kind}",
     "anomaly_kinds": {
