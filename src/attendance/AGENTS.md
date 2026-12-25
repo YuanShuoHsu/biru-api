@@ -1,5 +1,15 @@
 # 出勤（Attendance）
 
+## 換班、讓班與認領（Shift Changes）
+
+三種申請都存在 `attendance_request`（`kind` 為 `swap`、`release`、`claim`），由 `AttendanceShiftChangesService` 建立，核准走既有的 `review`，規則在 `shift-changes.ts`。
+
+- 換班先等對方同意（`counterpartPending`），再由主管核准（`pending`）；讓班核准後開出一筆 `attendance_open_shift`，有人認領並核准前，那個班仍由原本的員工負責。
+- 改人一律走 `reassignShiftsIn` 或 `createTakenShiftIn`，兩者都經過 `prepareShifts` 的法規檢查與 `assertPayrollUnlocked`，並擋下落在員工例假或休息日的班。
+- 送出申請時只檢查申請人自己的部分（`checkReassignmentIn`），對方的部分等對方同意時才檢查：違規原因（例如妊娠期間不得夜間工作）可能透露對方的個資。
+- 這三種申請不算班次的出勤紀錄（`assertShiftWithoutRecords` 會排除），但還沒處理完時主管不能修改或取消那個班（`assertNoPendingShiftChange`）。
+- 駁回沒有審核說明，只有兩種情況：對方不同意換班，或空班已由別人接手、不再開放。
+
 ## 已發布的薪資單（Published Payslips）
 
 有 `published` 薪資單的月份，對該員工來說就已關帳。任何會改變其 snapshot 讀取內容的操作，例如核准申請或取消請假、建立或取消班表、儲存薪資條件、育嬰復職、調整 `hiredAt`／`terminatedAt`、重新試算該月，都必須先呼叫 `assertPayrollUnlocked`（`src/attendance/attendance-audit.ts`），並以 `payrollLocked` 失敗。請假核准會鎖住從請假開始起的每個月，因為病假與特休的帳會延續到之後的月份。建立、更新、取消或還原工作日班表，以及讓班表在工作日與假日間切換的原住民族歲時祭儀變更或國定假日補休，同樣會鎖住從該班開始起的每個月（更新會依各自的日別檢查新舊兩個班），因為每週工時是工作日班表的滾動平均，假別額度在期初讀取它。其他班表只鎖住自己的月份。
