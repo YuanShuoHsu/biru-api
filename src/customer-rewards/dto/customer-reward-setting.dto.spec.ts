@@ -46,6 +46,16 @@ describe('UpdateCustomerRewardSettingDto', () => {
     ).resolves.toEqual([`milestoneRewards.0.${field}`]);
   });
 
+  it('遊戲榜不能設獎勵', async () => {
+    await expect(
+      errorsOf({
+        leaderboardRewards: [
+          { board: 'game', maxRank: 1, type: 'points', points: 100 },
+        ],
+      }),
+    ).resolves.toEqual(['leaderboardRewards.0.board']);
+  });
+
   it('擋下重複的名次、重複或不是 10 的次方的里程碑', async () => {
     const reward = { type: 'points', points: 1 };
     const top = { ...reward, board: 'spending', maxRank: 3 };

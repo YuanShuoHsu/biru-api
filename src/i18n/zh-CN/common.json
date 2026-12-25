@@ -475,6 +475,7 @@
     "kitchenStationNotFound": "找不到这个工作站，可能已被删除"
   },
   "leaderboards": {
+    "gameRunRejected": "这一局的成绩不能送上排行榜，请再玩一次",
     "leaderboardConsentRequired": "公开名称或昵称前，请先确认并同意公开的内容",
     "leaderboardNicknameRequired": "选择以昵称显示前，请先设置昵称",
     "leaderboardNicknameReserved": "昵称不能包含店家或官方相关的字词，请换一个昵称"

@@ -15,6 +15,7 @@ export * from './ecpay-merchants.js';
 export * from './ecpay-payment-attempts.js';
 export * from './enums.js';
 export * from './equipment.js';
+export * from './game-runs.js';
 export * from './inventory.js';
 export * from './invoices.js';
 export * from './kitchen-stations.js';

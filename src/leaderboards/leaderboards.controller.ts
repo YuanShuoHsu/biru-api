@@ -19,7 +19,9 @@ export class LeaderboardsController {
 
   @Get()
   @AllowAnonymous()
-  @ApiOperation({ summary: '會員排行榜（消費金額或來店天數，品牌或門市）' })
+  @ApiOperation({
+    summary: '會員排行榜（消費金額、來店天數或小遊戲分數，品牌或門市）',
+  })
   list(@Query() query: LeaderboardQueryDto): Promise<LeaderboardDto> {
     return this.leaderboardsService.list(query);
   }

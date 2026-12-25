@@ -192,6 +192,12 @@ describe('POST /export-user-data', () => {
       [ann, bo],
     );
     await client.query(
+      `insert into game_run (id, user_id, started_at, submitted_at, score) values
+         ('ann-run', $1, '2026-03-01', '2026-03-02', 120),
+         ('bo-run', $2, '2026-03-01', '2026-03-02', 340)`,
+      [ann, bo],
+    );
+    await client.query(
       `insert into account (id, account_id, provider_id, user_id, access_token, refresh_token, id_token, updated_at)
        values ('ann-google', 'google-sub', 'google', $1, 'google-access-token', 'google-refresh-token', 'google-id-token', now())`,
       [ann],
@@ -410,6 +416,7 @@ describe('POST /export-user-data', () => {
           },
         },
       ],
+      gameRuns: [{ score: 120 }],
       coupons: [],
       waitlistTickets: [],
       reservations: [{ id: 'ann-reservation', partySize: 2, name: 'Ann' }],

@@ -85,11 +85,11 @@ describe('LeaderboardSettlementService', () => {
     );
   });
 
-  it('結算台北時間的上個月，品牌與每家門市各兩個榜，重跑不重複', async () => {
+  it('結算台北時間的上個月，品牌與每家門市各三個榜，重跑不重複', async () => {
     await addOrder('amy', 300, '2026-12-31T15:59:00Z');
     await addOrder('bob', 100, '2026-12-31T16:01:00Z');
 
-    await expect(settlements.settlePreviousMonth()).resolves.toBe(4);
+    await expect(settlements.settlePreviousMonth()).resolves.toBe(6);
     await expect(settlements.settlePreviousMonth()).resolves.toBe(0);
     const { rows } = await client.query(
       `select board, organization_id, period, user_id, rank, value from leaderboard_settlement

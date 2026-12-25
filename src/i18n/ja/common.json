@@ -475,6 +475,7 @@
     "kitchenStationNotFound": "調理ステーションが見つかりません。削除された可能性があります"
   },
   "leaderboards": {
+    "gameRunRejected": "今回のスコアはランキングに登録できません。もう一度プレイしてください",
     "leaderboardConsentRequired": "名前またはニックネームを公開する前に、公開される内容を確認して同意してください",
     "leaderboardNicknameRequired": "ニックネームで表示する前に、ニックネームを設定してください",
     "leaderboardNicknameReserved": "ニックネームに店舗や公式に関する語句は使えません。別のニックネームにしてください"

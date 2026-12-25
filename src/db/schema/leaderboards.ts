@@ -17,8 +17,16 @@ import { user } from './users.js';
 export const leaderboardBoardEnum = pgEnum('leaderboard_board', [
   'spending',
   'visits',
+  'game',
 ]);
 export type LeaderboardBoard = (typeof leaderboardBoardEnum.enumValues)[number];
+
+// 遊戲分數由瀏覽器回報，無法完全防偽，不發獎勵
+export const REWARD_BOARDS = [
+  'spending',
+  'visits',
+] as const satisfies readonly LeaderboardBoard[];
+export type RewardBoard = (typeof REWARD_BOARDS)[number];
 
 export const leaderboardSettlement = pgTable(
   'leaderboard_settlement',

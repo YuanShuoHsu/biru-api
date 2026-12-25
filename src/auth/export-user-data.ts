@@ -287,6 +287,7 @@ const userData = async (userId: string) => {
     customerMilestones,
     leaderboardResults,
     customerRewards,
+    gameRuns,
   ] = await Promise.all([
     db.query.order.findMany({
       where: eq(schema.order.userId, userId),
@@ -416,6 +417,11 @@ const userData = async (userId: string) => {
       },
       orderBy: schema.customerRewardGrant.createdAt,
     }),
+    db.query.gameRun.findMany({
+      where: eq(schema.gameRun.userId, userId),
+      columns: { startedAt: true, submittedAt: true, score: true },
+      orderBy: schema.gameRun.startedAt,
+    }),
   ]);
 
   const employeeIds = employees.map(({ id }) => id);
@@ -503,6 +509,7 @@ const userData = async (userId: string) => {
     customerMilestones,
     leaderboardResults,
     customerRewards,
+    gameRuns,
     coupons,
     waitlistTickets,
     reservations,

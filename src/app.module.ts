@@ -43,6 +43,7 @@ import { EcpayModule } from './ecpay/ecpay.module.js';
 import { envSchema } from './env.validation.js';
 import { EquipmentModule } from './equipment/equipment.module.js';
 import { EventsModule } from './events/events.module.js';
+import { GameRunsModule } from './game-runs/game-runs.module.js';
 import { GcisModule } from './gcis/gcis.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ImageStorageService } from './images/image-storage.service.js';
@@ -139,6 +140,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     EquipmentModule,
     EventEmitterModule.forRoot(),
     EventsModule,
+    GameRunsModule,
     GcisModule,
     HealthModule,
     ImagesModule,

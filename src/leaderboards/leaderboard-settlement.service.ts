@@ -66,12 +66,13 @@ export class LeaderboardSettlementService {
           })),
         );
 
-      await recordLeaderboardRewards(tx, {
-        board,
-        organizationId,
-        settlementId: settlement.id,
-        userIds: members.map(({ userId }) => userId),
-      });
+      if (board !== 'game')
+        await recordLeaderboardRewards(tx, {
+          board,
+          organizationId,
+          settlementId: settlement.id,
+          userIds: members.map(({ userId }) => userId),
+        });
 
       return true;
     });
