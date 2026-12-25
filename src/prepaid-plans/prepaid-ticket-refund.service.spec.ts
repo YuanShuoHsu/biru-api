@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { createPaymentMerchants } from '../../test/ecpay-merchants.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -139,7 +140,7 @@ describe('預購券退券', () => {
       doAction as never,
       { invalidInvoice } as never,
       { allowanceInvoice } as never,
-      { isAvailable: false } as never,
+      { isAvailable: () => false } as never,
       {} as never,
       { revokeUnearnedSpendCoupons: () => Promise.resolve() } as never,
       { restoreAll: () => Promise.resolve(false) } as never,
@@ -147,6 +148,7 @@ describe('預購券退券', () => {
       events,
       { t: (key: string) => key } as never,
       { refresh: () => Promise.resolve() } as never,
+      createPaymentMerchants(db),
     );
     refunds = new PrepaidTicketRefundService(db, ecpay as never, orderRefunds);
     tickets = new PrepaidTicketIssueService(db, ecpay as never);
