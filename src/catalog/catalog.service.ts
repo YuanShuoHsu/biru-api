@@ -37,6 +37,7 @@ import {
   catalogItemComboGroup,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
+  catalogMedia,
   catalogModifier,
   catalogModifierGroup,
   catalogModifierRule,
@@ -64,7 +65,9 @@ import { organization } from '../db/schema/organizations.js';
 import { prepaidPlan } from '../db/schema/prepaid-plans.js';
 import { deleteRetainingReferences } from '../deleted-records/set-null-references.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { badRequestError as imageError } from '../images/image-errors.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
+import { MediaStorageService } from '../images/media-storage.service.js';
 import {
   assertPromoDateRange,
   assertPromoWithinPrice,
@@ -1239,24 +1242,61 @@ export class CatalogService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly imageStorage: ImageStorageService,
+    private readonly mediaStorage: MediaStorageService,
   ) {}
 
   within(tx: Transaction): CatalogService {
-    return new CatalogService(tx as DrizzleDB, this.imageStorage);
+    return new CatalogService(
+      tx as DrizzleDB,
+      this.imageStorage,
+      this.mediaStorage,
+    );
   }
 
   // 封面和媒體可以互換位置，兩種路徑的圖片都收
-  private requireUploadedImages<T extends string | null | undefined>(
+  private async requireUploadedMedia<T extends string | null | undefined>(
     kind: 'catalogItem' | 'catalogModifier',
     cover: T,
     media: CatalogMediaDto[] | undefined,
-  ): T {
+  ): Promise<T> {
     const kinds = [kind, 'catalogMedia'] as const;
     media?.forEach(({ image }) =>
       this.imageStorage.requireUploaded(kinds, image),
     );
 
-    return this.imageStorage.requireUploaded(kinds, cover);
+    const image = this.imageStorage.requireUploaded(kinds, cover);
+    await this.requireUploadedFiles(media ?? []);
+
+    return image;
+  }
+
+  private async requireUploadedFiles(media: CatalogMediaDto[]) {
+    const files = media.flatMap(({ type = 'image', url }) => {
+      if (!url) return [];
+      if (type === 'image') throw imageError('mediaUrlNotAllowed');
+
+      return [{ type, url }];
+    });
+    if (!files.length) return;
+
+    // 存過的檔案在當時就檢查過，網址的內容也不會變，不必每次儲存都再讀一次
+    const stored = await this.db
+      .select({ type: catalogMedia.type, url: catalogMedia.url })
+      .from(catalogMedia)
+      .where(
+        inArray(
+          catalogMedia.url,
+          files.map(({ url }) => url),
+        ),
+      );
+    await Promise.all(
+      files
+        .filter(
+          ({ type, url }) =>
+            !stored.some((row) => row.type === type && row.url === url),
+        )
+        .map(({ type, url }) => this.mediaStorage.requireUploaded(type, url)),
+    );
   }
 
   private async validateParentSection(
@@ -1511,7 +1551,11 @@ export class CatalogService {
       }),
       ownerOrganizationId,
     );
-    const image = this.requireUploadedImages('catalogItem', data.image, media);
+    const image = await this.requireUploadedMedia(
+      'catalogItem',
+      data.image,
+      media,
+    );
 
     return this.db
       .transaction(async (tx) => {
@@ -1648,7 +1692,11 @@ export class CatalogService {
     const touchesDrinkOptions = DRINK_OPTION_FIELDS.some(
       (field) => data[field] !== undefined,
     );
-    const image = this.requireUploadedImages('catalogItem', data.image, media);
+    const image = await this.requireUploadedMedia(
+      'catalogItem',
+      data.image,
+      media,
+    );
 
     return this.db
       .transaction(async (tx) => {
@@ -2354,7 +2402,7 @@ export class CatalogService {
       found.ownerOrganizationId !== ownerOrganizationId
     )
       throw notFoundError('catalogModifierGroupNotFound');
-    const image = this.requireUploadedImages(
+    const image = await this.requireUploadedMedia(
       'catalogModifier',
       data.image,
       media,
@@ -2458,7 +2506,7 @@ export class CatalogService {
     }: UpdateCatalogModifierDto,
     ownerOrganizationId?: string,
   ): Promise<CatalogModifier & ModifierLinks> {
-    const image = this.requireUploadedImages(
+    const image = await this.requireUploadedMedia(
       'catalogModifier',
       data.image,
       media,

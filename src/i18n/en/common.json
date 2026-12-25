@@ -313,7 +313,9 @@
   "images": {
     "imageFileInvalid": "Please upload a PNG, JPEG or WebP image of up to 1 MB.",
     "imageUrlNotAllowed": "The image URL is invalid. Please upload the image again.",
-    "imageStorageUnavailable": "The image storage is temporarily unavailable. Please try again later."
+    "imageStorageUnavailable": "The file storage is temporarily unavailable. Please try again later.",
+    "mediaFileInvalid": "Please upload an MP4 video of up to 20 MB or a GLB model of up to 10 MB.",
+    "mediaUrlNotAllowed": "The file URL is invalid. Please upload the video or 3D model again."
   },
   "imports": {
     "importCatalogSectionNotFound": "No brand section has this name. Create the section first or check the name.",

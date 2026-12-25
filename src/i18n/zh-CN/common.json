@@ -313,7 +313,9 @@
   "images": {
     "imageFileInvalid": "请上传不超过 1 MB 的 PNG、JPEG 或 WebP 图片",
     "imageUrlNotAllowed": "图片网址无效，请重新上传图片",
-    "imageStorageUnavailable": "图片存储暂时无法使用，请稍后再试"
+    "imageStorageUnavailable": "存储空间暂时无法使用，请稍后再试",
+    "mediaFileInvalid": "请上传不超过 20 MB 的 MP4 视频或不超过 10 MB 的 GLB 模型",
+    "mediaUrlNotAllowed": "文件网址无效，请重新上传视频或 3D 模型"
   },
   "imports": {
     "importCatalogSectionNotFound": "找不到这个名称的品牌分类，请先建立分类或确认名称",
