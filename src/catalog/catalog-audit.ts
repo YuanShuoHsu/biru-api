@@ -12,6 +12,7 @@ const catalogItemAudit = (
       'catalogItemModifierGroup',
       'catalogItemExcludedModifier',
       'catalogItemAddOn',
+      'catalogMedia',
     ] as const
   ).map((table): AuditTarget => ({
     resource: 'catalogItem',
@@ -28,6 +29,11 @@ const catalogModifierAudit = (
     resource: 'catalogModifier',
     idSource: { column: 'catalogModifierId', ...idSource },
     via: { table: 'catalogModifierRule', ownerColumn: 'catalogModifierId' },
+  },
+  {
+    resource: 'catalogModifier',
+    idSource: { column: 'catalogModifierId', ...idSource },
+    via: { table: 'catalogMedia', ownerColumn: 'catalogModifierId' },
   },
 ];
 

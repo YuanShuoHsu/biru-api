@@ -1,4 +1,6 @@
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
+import { toMedia } from '../catalog/catalog-media.js';
+import type { CatalogMediaResponseDto } from '../catalog/dto/catalog-media.dto.js';
 import {
   catalogItem,
   catalogItemAddOn,
@@ -6,6 +8,7 @@ import {
   catalogItemComboGroup,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
+  catalogMedia,
   catalogModifier,
   catalogModifierGroup,
   catalogModifierRule,
@@ -244,6 +247,29 @@ export const loadComboGroups = (db: Db, catalogItemIds: string[]) =>
         },
       })
     : Promise.resolve([]);
+
+export const loadMedia = async (
+  db: Db,
+  catalogItemIds: string[],
+  catalogModifierIds: string[],
+): Promise<Map<string, CatalogMediaResponseDto[]>> => {
+  const rows = await db
+    .select()
+    .from(catalogMedia)
+    .where(
+      or(
+        inArray(catalogMedia.catalogItemId, catalogItemIds),
+        inArray(catalogMedia.catalogModifierId, catalogModifierIds),
+      ),
+    )
+    .orderBy(asc(catalogMedia.sortOrder), asc(catalogMedia.id));
+  const mediaOf = new Map<string, CatalogMediaResponseDto[]>();
+  for (const row of rows) {
+    const ownerId = row.catalogItemId ?? row.catalogModifierId ?? '';
+    mediaOf.set(ownerId, [...(mediaOf.get(ownerId) ?? []), toMedia(row)]);
+  }
+  return mediaOf;
+};
 
 export const loadExcludedModifierIds = async (
   db: Db,

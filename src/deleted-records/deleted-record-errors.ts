@@ -4,6 +4,7 @@ import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const deletedRecordErrorCodes = [
   'batchNotFound',
+  'restoreCatalogMediaInvalid',
   'restoreCatalogOptionsInvalid',
   'restoreConflict',
   'restoreInvalid',
