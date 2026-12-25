@@ -7,6 +7,7 @@ import { getEcpayMode } from '../ecpay.config.js';
 import { EcpayMode } from '../types/ecpay.types.js';
 
 import { EcpayBaseService } from './ecpay-base.service.js';
+import type { EcpayCredentials } from './ecpay-payment-merchant.service.js';
 
 import { HttpService } from '@nestjs/axios';
 import { Injectable } from '@nestjs/common';
@@ -27,7 +28,6 @@ export class EcpayRateLimitedError extends Error {
 
 @Injectable()
 export class EcpayQueryTradeInfoService {
-  private readonly merchantId: string;
   private readonly apiUrl: string;
 
   constructor(
@@ -35,20 +35,22 @@ export class EcpayQueryTradeInfoService {
     private readonly httpService: HttpService,
     private readonly ecpayBaseService: EcpayBaseService,
   ) {
-    this.merchantId = configService.getOrThrow('ECPAY_BASE_MERCHANT_ID');
-
     this.apiUrl = getEcpayQueryTradeInfoApiUrl(getEcpayMode(configService));
   }
 
   async queryTradeInfo(
     merchantTradeNo: string,
+    credentials: EcpayCredentials,
   ): Promise<QueryTradeInfoEcpayResponseDto> {
     const params: Record<string, string> = {
-      MerchantID: this.merchantId,
+      MerchantID: credentials.merchantId,
       MerchantTradeNo: merchantTradeNo,
       TimeStamp: String(Math.floor(Date.now() / 1000)),
     };
-    params.CheckMacValue = this.ecpayBaseService.generateCheckMacValue(params);
+    params.CheckMacValue = this.ecpayBaseService.generateCheckMacValue(
+      params,
+      credentials,
+    );
 
     const { data } = await firstValueFrom(
       this.httpService.post<string>(
@@ -70,7 +72,7 @@ export class EcpayQueryTradeInfoService {
     if (!parsed.TradeStatus)
       throw new Error(`Unexpected query trade info response: ${data}`);
 
-    if (this.ecpayBaseService.isCheckMacValueValid(parsed) !== '1|OK')
+    if (!this.ecpayBaseService.isCheckMacValueValid(parsed, credentials))
       throw new Error(
         `Invalid CheckMacValue on query trade info response for ${merchantTradeNo}`,
       );

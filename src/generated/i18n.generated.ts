@@ -402,6 +402,7 @@ export type I18nTranslations = {
         };
         "exceptions": {
             "badRequest": string;
+            "brandMerchantNotAllowed": string;
             "forbidden": string;
             "internalServerError": string;
             "organizationClosed": string;
@@ -717,6 +718,7 @@ export type I18nTranslations = {
             "modifierUnavailableForMode": string;
             "notAwaitingPayment": string;
             "onlinePaymentNotRequired": string;
+            "onlinePaymentUnavailableForStore": string;
             "orderAlreadyPaid": string;
             "orderDetailNotPrintable": string;
             "orderExportTooLarge": string;

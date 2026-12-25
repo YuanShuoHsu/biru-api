@@ -84,6 +84,7 @@ describe('從下單、付款到取消與退款的食材庫存', () => {
       events,
       { t: (key: string) => key } as never,
       menuStock,
+      {} as never,
     );
   }, 60_000);
 
@@ -96,6 +97,7 @@ describe('從下單、付款到取消與退款的食材庫存', () => {
     await client.exec(
       `truncate "order", recipe, ingredient, menu, catalog_item, catalog_modifier_group, organization cascade;
        insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, opening_hours) values ('${ORG}', 'Biru', '${SLUG}', now(), 'TW', '桃園市', '大園區', '中正東路一段', '24/7');
+       insert into organization_operating_type (organization_id, operating_type) values ('${ORG}', 'direct');
        insert into organization_qr_secret (organization_id, secret) values ('${ORG}', '${QR_SECRET}');
        insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
        insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}'), ('cookie', '{"zh-TW":"餅乾"}');

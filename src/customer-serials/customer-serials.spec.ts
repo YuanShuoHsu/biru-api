@@ -11,7 +11,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { CustomerSerialsService } from './customer-serials.service.js';
 import { syncCustomerSerials } from './customer-serials.js';
 
-const BACKFILL = readFileSync('./drizzle/0409_customer_serial.sql', 'utf8')
+const BACKFILL = readFileSync('./drizzle/0410_customer_serial.sql', 'utf8')
   .split('--> statement-breakpoint')
   .map((statement) => statement.trim())
   .filter((statement) => /^(INSERT|UPDATE)/.test(statement));

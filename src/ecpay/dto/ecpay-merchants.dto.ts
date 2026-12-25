@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-import { Matches } from 'class-validator';
+import { IsOptional, Matches } from 'class-validator';
 
 import {
   PAYMENT_MERCHANT_SOURCES,
@@ -23,6 +23,16 @@ export class UpdateEcpayMerchantDto {
 
   @Matches(/^[A-Za-z0-9]{16}$/)
   hashIv: string;
+
+  // https://developers.ecpay.com.tw/2894/
+  @ApiProperty({
+    required: false,
+    description:
+      '金流特店的商家檢查碼，查信用卡關帳狀態用；沒帶就沿用原本的，都沒有就不查、直接送退刷',
+  })
+  @IsOptional()
+  @Matches(/^\d{1,10}$/)
+  creditCheckCode?: string;
 }
 
 export class EcpayMerchantStatusDto {
@@ -30,6 +40,10 @@ export class EcpayMerchantStatusDto {
 
   @ApiProperty({ type: String, nullable: true })
   merchantId: string | null;
+}
+
+export class EcpayPaymentMerchantStatusDto extends EcpayMerchantStatusDto {
+  creditCheckCodeConfigured: boolean;
 }
 
 export class PaymentResolutionDto {
@@ -50,7 +64,7 @@ export class PaymentResolutionDto {
 }
 
 export class EcpayMerchantsResponseDto {
-  payment: EcpayMerchantStatusDto;
+  payment: EcpayPaymentMerchantStatusDto;
   invoice: EcpayMerchantStatusDto;
   paymentResolution: PaymentResolutionDto;
 }
