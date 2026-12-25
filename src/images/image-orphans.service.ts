@@ -8,6 +8,7 @@ import { auditLog } from '../db/schema/audit.js';
 import { banner } from '../db/schema/banners.js';
 import {
   catalogItem,
+  catalogMedia,
   catalogModifier,
   catalogSection,
 } from '../db/schema/catalog.js';
@@ -38,6 +39,7 @@ export const IMAGE_TABLES = {
   catalogSection,
   catalogItem,
   catalogModifier,
+  catalogMedia,
   ingredient,
 } satisfies Record<ImageKind, unknown>;
 
@@ -49,6 +51,11 @@ export const SWEPT_IMAGE_COLUMNS: {
   { kind: 'user', column: user.image },
   { kind: 'organization', column: organization.logo },
 ];
+
+// 媒體的異動記在品項與客製選項上，欄位同名，由它們的條件涵蓋；audit_resource 沒有 catalogMedia 這個值
+const AUDITED_IMAGE_COLUMNS = SWEPT_IMAGE_COLUMNS.flatMap(({ kind, column }) =>
+  kind === 'catalogMedia' ? [] : [{ kind, column }],
+);
 
 const keyOf = (url: string) =>
   URL.canParse(url)
@@ -123,7 +130,7 @@ export class ImageOrphansService {
       sql` `,
     )} end`;
     const replacedImage = sql<string>`case ${sql.join(
-      SWEPT_IMAGE_COLUMNS.map(
+      AUDITED_IMAGE_COLUMNS.map(
         ({ kind, column }) =>
           sql`when ${auditLog.resource} = ${kind} then ${auditLog.changes}->${column.name}->>'before'`,
       ),
@@ -159,7 +166,7 @@ export class ImageOrphansService {
             gte(auditLog.createdAt, replacedSince),
             inArray(
               auditLog.resource,
-              SWEPT_IMAGE_COLUMNS.map(({ kind }) => kind),
+              AUDITED_IMAGE_COLUMNS.map(({ kind }) => kind),
             ),
             sql`${replacedImage} ~ '^https?://'`,
           ),

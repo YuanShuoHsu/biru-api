@@ -29,6 +29,7 @@
     "correctionSourceChanged": "提交申请后这个班次的打卡有变动，请重新确认后再送审。",
     "dailyHoursExceeded": "当日工时将超过 12 小时，请缩短加班时间。",
     "dayKindRequired": "员工未设置固定例假日与休息日，请选择日期类型。",
+    "dayOffShiftNotAllowed": "这天是该员工的例假或休息日，不能换班或认领，请由主管直接排班。",
     "earningTypeInUse": "这个加项名目已被使用，无法删除。",
     "earningTypeNameTaken": "已有同名的加项名目。",
     "emergencyDetailsRequired": "例假出勤须先批准法定事由、报备及补假资料。",
@@ -89,6 +90,7 @@
     "nonResidentPaymentNotFound": "这一天没有非居住者给付，请刷新后再试。",
     "notFound": "找不到这笔数据，可能已被删除。",
     "occupationalIndustryInvalid": "找不到这个职灾保险行业别，请重新选择。",
+    "openShiftClosed": "这个空班已有人接手，或不再开放认领。",
     "outsideShiftWindow": "当前不在此班次可上班打卡的时间内。",
     "overlappingAttendance": "这段时间已有其他出勤记录。",
     "overlappingAvailability": "同一天的可上班时段不可重叠；整天不可上班的日子不可再填时段。",
@@ -129,12 +131,15 @@
     "restDayDesignationConflict": "班次的日别与员工约定的固定例假日、休息日不一致。",
     "scheduledDailyHoursExceeded": "排班连同加班，当日工时将超过 12 小时。",
     "settingsRequired": "请先由门店 owner 完成定位与 IP 设置。",
+    "shiftChangeOutdated": "申请提交后这个班已被修改，请重新申请。",
+    "shiftChangePending": "这个班有换班、让班申请或空班认领还没处理完，请先处理。",
     "shiftError": "{shift}：{message}",
     "shiftDraftsModified": "有草稿在您打开后已被修改、删除或发布，请刷新后再发布。",
     "shiftHasCorrection": "这个班次已有核准的补卡，不能重复申请。",
     "shiftHasRecords": "班次已有打卡或申请记录，不能直接取消。",
     "shiftRequired": "这类申请必须指定班次。",
     "shiftRestTooShort": "不同日的两个班次之间至少要连续休息 11 小时。",
+    "shiftStarted": "这个班已经开始，不能再换班、让出或认领。",
     "shiftTooLong": "单一班次不能超过 24 小时。",
     "shiftTypeNameTaken": "已有同名的班别。",
     "shiftTypeTooLong": "班别扣除休息后工时超过 12 小时，无法用于排班。",
@@ -142,6 +147,7 @@
     "statutoryBalanceAutomatic": "法定额度按规则计算，不能手动覆盖。",
     "statutoryLeaveTypeLocked": "法定假别不能删除，请改为停用。",
     "studentWeeklyHoursExceeded": "外国学生除寒暑假外，每周（周一至周日）工时不得超过 20 小时。",
+    "swapCounterpartPending": "对方还没同意换班，不能批准。",
     "taxIdentityRequired": "还有员工尚未填写身份证统一编号与户籍地址。",
     "terminationProtected": "产假停止工作期间或职灾医疗期间不得资遣或因事业改组终止契约。",
     "terminationReasonRequired": "有离职日时必须选择离职原因。",
@@ -186,6 +192,7 @@
     "catalogItemSectionOwnerMismatch": "品牌商品只能放在品牌分类",
     "catalogItemSpiceLevelConflict": "推荐辣度与固定辣度只能二选一",
     "catalogLocalItemsDisabled": "这间门店尚未开放门店独家项目，请联系平台管理员",
+    "catalogMediaCoverRequired": "有其他图片时必须有封面图片，请先设置封面",
     "catalogModifierGroupHasFixedSpiceItem": "有固定辣度的商品关联此群组，群组中的选项不能设置辣度",
     "catalogModifierGroupInUse": "以下门店中此群组的选项仍绑定配方：{names}，请先解除配方再删除",
     "catalogModifierGroupLinked": "以下商品仍使用此选项群组：{names}，请先移除关联",
@@ -245,16 +252,17 @@
     "notGrantable": "此优惠券非贵店专属，无法发放",
     "notYetValid": "优惠码尚未生效",
     "organizationClosed": "所选店家已停业，无法设为适用店家",
-    "ownCupReserved": "自带杯优惠券由系统发放，不能自行创建或修改",
     "perUserLimitReached": "您已使用过此优惠码",
     "percentageTooHigh": "百分比折扣不能超过 100",
     "pointsOnly": "此优惠码需以猫罐头兑换后才能使用",
     "requiredSectionMissing": "此优惠码需同时点购指定分类的品项",
     "scheduleInvalid": "开始时间必须早于结束时间",
+    "systemReserved": "此优惠券由系统发放，不能自行创建、修改或发放",
     "usedUp": "此优惠码已达使用上限",
     "walletOnly": "此优惠券只能从“我的优惠券”使用"
   },
   "deletedRecords": {
+    "restoreCatalogMediaInvalid": "无法还原：这个商品或定制选项已经有 10 张图片，或没有封面图片。请先调整它的图片再还原。",
     "restoreCatalogOptionsInvalid": "无法还原：还原后会有套餐成为另一个套餐的选项或加购，或品牌商品引用门店独家项目。请先调整相关商品的加购与套餐群组再还原。",
     "restoreConflict": "无法还原：系统中已有相同的数据（例如店家代称、优惠码、电子邮件重复，或该成员已在店内）。",
     "restoreMissingReference": "无法还原：它所属的上层数据已不存在，请先还原上层数据。",
@@ -285,6 +293,7 @@
   },
   "exceptions": {
     "badRequest": "请求格式不正确",
+    "brandMerchantNotAllowed": "这是品牌的特店编号。直营门店不用设置就会用品牌的特店收款，加盟门店请填自己的特店",
     "forbidden": "你没有权限访问此数据",
     "internalServerError": "内部服务器错误",
     "organizationClosed": "此门店已停止营业",
@@ -415,6 +424,11 @@
       "yieldQuantity": "产量：{quantity} {unit}"
     },
     "recipePdfUnsupportedCharacter": "食谱 PDF 无法印出这些字符：{text}，请修改后重试",
+    "recipeRatio": {
+      "material": "{name} {quantity}{unit}",
+      "materialWithPieces": "{name} {quantity}{unit}（约 {count} {pieceUnit}）",
+      "separator": "："
+    },
     "recipeYieldUnpaired": "食谱的产量与单位必须一起设定",
     "shelfLifeDaysOnSourcedIngredient": "由来源食谱制成的食材以食谱的保存天数为准，请在食谱中设置",
     "sourceRecipeHasMenuItem": "已绑定菜单品项的食谱不能作为食材的来源食谱",
@@ -595,6 +609,7 @@
     "modifierUnavailableForMode": "「{name}」不适用此点餐方式",
     "notAwaitingPayment": "此订单已超过付款期限或状态已变更，无法付款",
     "onlinePaymentNotRequired": "这笔订单不需要在线付款",
+    "onlinePaymentUnavailableForStore": "门店目前无法线上付款，请改用其他付款方式",
     "orderAlreadyPaid": "这张订单先前的付款已完成，不需要再付一次",
     "orderDetailNotPrintable": "付款完成的订单才能打印明细",
     "orderExportTooLarge": "符合条件的订单超过 {max} 笔，请缩小筛选范围（例如创建时间）后再导出",
@@ -626,7 +641,7 @@
     "qrCardPdfUnsupportedCharacter": "二维码卡片无法印出这些字符：{text}，请修改后重试",
     "staffBenefitUsed": "今天的免费员工餐或饮料刚用在另一张订单，请刷新后再提交",
     "statusChanged": "订单状态已变更，请刷新后再试",
-    "tableNumberOutOfRange": "桌号必须介于 1 到门店堂食桌数之间"
+    "tableNumberOutOfRange": "门店没有这个桌号的堂食桌"
   },
   "organizations": {
     "memberNotFound": "找不到这位组织成员。",
@@ -896,6 +911,7 @@
       "staffMeals": "免费员工餐",
       "standardCost": "标准成本",
       "status": "状态",
+      "store": "门店",
       "substituteDate": "补假日",
       "subtotal": "小计",
       "tableNumber": "桌号",
@@ -1115,7 +1131,7 @@
   "storeLayout": {
     "duplicateTableNumber": "桌号 {tableNumber} 重复了。",
     "notFound": "这家门店还没有平面图。",
-    "tableNumberOutOfRange": "桌号 {tableNumber} 超出门店设置的堂食桌数（{dineInTableCount} 桌）。"
+    "tableNumberOutOfRange": "桌号 {tableNumber} 不在门店的桌位里，请先新增这张桌。"
   },
   "storePhotos": {
     "storePhotoNotFound": "找不到这张门店照片，可能已被删除"
@@ -1153,6 +1169,7 @@
       "waitlistPhoneInQueue": "此电话号码已在排队中，请勿重复取号。",
       "waitlistQrRequired": "请扫描门店现场的二维码取号。",
       "waitlistQrSessionNotFound": "请先扫描店内的二维码再取号。",
+      "waitlistReservedToday": "你今天在这间门店已有订位，不用取号。到店后请直接到订位的桌位，扫描桌上的二维码报到。",
       "waitlistTicketNotFound": "找不到这张号码牌，请重新取号。",
       "waitlistTicketOffBoard": "这张号码牌已无法恢复，请重新取号。",
       "waitlistTransitionInvalid": "号码牌状态已变更，请刷新页面。"
@@ -1161,7 +1178,7 @@
       "waitlistClosed": "当前非营业时间，暂不开放取号。",
       "waitlistCutoff": "已接近打烊时间，现场排队已停止取号。",
       "waitlistDisabled": "本店尚未开启现场排队。",
-      "waitlistGroupChanged": "这张号码牌结束后人数分组已变更，无法退回，请改为代客重新登记。",
+      "waitlistGroupChanged": "这张号码牌结束后人数分组已变更，无法退回，请客人重新取号。",
       "waitlistGroupsInUse": "还有排队中或已叫号的号码牌时不能修改人数分组，请先将它们入座、过号或取消。",
       "waitlistGroupsInvalid": "人数分组须从 1 开始连续且不可重叠。",
       "waitlistIdempotencyConflict": "先前那次已用不同内容登记，请在排队列表确认，不要重复登记。",
@@ -1169,8 +1186,9 @@
       "waitlistPhoneInQueue": "此电话号码已在排队中。",
       "waitlistQrRequired": "顾客须扫描门店现场的二维码才能取号。",
       "waitlistQrSessionNotFound": "找不到取号会话或已过期。",
+      "waitlistReservedToday": "这位会员今天已有订位，不用取号。",
       "waitlistTicketNotFound": "找不到这张号码牌，请刷新。",
-      "waitlistTicketOffBoard": "这张号码牌已不在今天的看板上，无法退回，请改为代客重新登记。",
+      "waitlistTicketOffBoard": "这张号码牌已不在今天的看板上，无法退回，请客人重新取号。",
       "waitlistTransitionInvalid": "号码牌状态已变更，请刷新。"
     }
   }

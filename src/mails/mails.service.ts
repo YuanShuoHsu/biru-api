@@ -227,6 +227,14 @@ const isEmailChangeToken = (token: string | null | undefined): boolean => {
   }
 };
 
+const NOTIFICATION_REASONS: Record<
+  string,
+  'revocation_reason' | 'swap_reason' | undefined
+> = {
+  revocation_requested: 'revocation_reason',
+  swap_requested: 'swap_reason',
+};
+
 @Injectable()
 export class MailsService {
   private readonly logger = new Logger(MailsService.name);
@@ -366,11 +374,13 @@ export class MailsService {
     {
       expiresAt,
       fromTier,
+      gifts,
       kind,
       toTier,
     }: {
       expiresAt: Date;
       fromTier: MemberTier;
+      gifts: { count: number; expiresAt: Date } | null;
       kind: 'expired' | 'refund' | 'upgraded';
       toTier: MemberTier;
     },
@@ -379,13 +389,18 @@ export class MailsService {
     const lang = this.languageFor(member.lang);
     const baseUrl = this.configService.get<string>('NEXT_URL');
     const options = { lang };
+    const dateFormat = new Intl.DateTimeFormat(lang, {
+      dateStyle: 'medium',
+      timeZone: PLATFORM_TIMEZONE,
+    });
     const translate = {
       args: {
-        date: new Intl.DateTimeFormat(lang, {
-          dateStyle: 'medium',
-          timeZone: PLATFORM_TIMEZONE,
-        }).format(expiresAt),
+        date: dateFormat.format(expiresAt),
         fromTier: this.i18n.t(`common.memberTiers.${fromTier}`, options),
+        giftCount: gifts?.count,
+        // 到期當下即失效，寫最後可用的那天
+        giftDate:
+          gifts && dateFormat.format(new Date(gifts.expiresAt.getTime() - 1)),
         productName,
         toTier: this.i18n.t(`common.memberTiers.${toTier}`, options),
       },
@@ -401,6 +416,10 @@ export class MailsService {
       template: 'member-tier-changed',
       context: {
         action: this.i18n.t('mail.member_tier_changed.action', options),
+        gift:
+          kind === 'refund' || (kind === 'upgraded' && gifts)
+            ? this.i18n.t(`mail.member_tier_changed.${kind}.gift`, translate)
+            : null,
         home_url: `${baseUrl}/${lang}`,
         i18nLang: lang,
         intro: this.i18n.t(`mail.member_tier_changed.${kind}.intro`, translate),
@@ -820,6 +839,7 @@ export class MailsService {
     reviewerName = '',
     startsAt,
     endsAt,
+    offered,
     status = 'approved',
   }: {
     recipient: { email: string; lang: Language };
@@ -828,7 +848,10 @@ export class MailsService {
       | 'reviewed'
       | 'revocation_requested'
       | 'revocation_approved'
-      | 'revocation_rejected';
+      | 'revocation_rejected'
+      | 'swap_requested'
+      | 'release_approved'
+      | 'release_filled';
     kind: AttendanceNotificationKind;
     employeeName: string;
     organizationName: string;
@@ -837,20 +860,25 @@ export class MailsService {
     reviewerName?: string;
     startsAt: Date;
     endsAt: Date;
+    offered?: { startsAt: Date; endsAt: Date };
     status?: 'approved' | 'rejected';
   }): Promise<void> {
     const productName = PRODUCT_NAME;
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
     const options = { lang };
+    const periodFormat = new Intl.DateTimeFormat(lang, {
+      dateStyle: 'medium',
+      hourCycle: 'h23',
+      timeStyle: 'short',
+      timeZone: PLATFORM_TIMEZONE,
+    });
     const args = {
       employeeName,
       organizationName,
-      period: new Intl.DateTimeFormat(lang, {
-        dateStyle: 'medium',
-        hourCycle: 'h23',
-        timeStyle: 'short',
-        timeZone: PLATFORM_TIMEZONE,
-      }).formatRange(startsAt, endsAt),
+      period: periodFormat.formatRange(startsAt, endsAt),
+      offeredPeriod: offered
+        ? periodFormat.formatRange(offered.startsAt, offered.endsAt)
+        : '',
       productName,
       requestName: this.i18n.t(
         `mail.attendance_notification.kinds.${kind}`,
@@ -886,9 +914,7 @@ export class MailsService {
         reason:
           reason &&
           this.i18n.t(
-            direction === 'revocation_requested'
-              ? 'mail.attendance_notification.revocation_reason'
-              : 'mail.attendance_notification.reason',
+            `mail.attendance_notification.${NOTIFICATION_REASONS[direction] ?? 'reason'}`,
             { args: { reason }, lang },
           ),
         salutation: this.i18n.t(
@@ -1025,12 +1051,14 @@ export class MailsService {
   }
 
   public async sendShiftsPublished({
+    announcement = 'shifts_published',
     recipient: { email, lang },
     organizationName,
     path,
     period,
     shiftCount,
   }: {
+    announcement?: 'open_shifts_available' | 'shifts_published';
     recipient: { email: string; lang: Language };
     organizationName: string;
     path: string;
@@ -1047,19 +1075,19 @@ export class MailsService {
 
     await this.send({
       to: email,
-      subject: this.i18n.t('mail.shifts_published.subject', translate),
+      subject: this.i18n.t(`mail.${announcement}.subject`, translate),
       template: 'attendance-notification',
       context: {
-        action: this.i18n.t('mail.shifts_published.action', options),
+        action: this.i18n.t(`mail.${announcement}.action`, options),
         home_url: url,
         i18nLang: lang,
-        intro: this.i18n.t('mail.shifts_published.intro', translate),
+        intro: this.i18n.t(`mail.${announcement}.intro`, translate),
         productName,
         salutation: this.i18n.t(
           'mail.attendance_notification.salutation',
           translate,
         ),
-        title: this.i18n.t('mail.shifts_published.title', options),
+        title: this.i18n.t(`mail.${announcement}.title`, options),
         trouble_hint: this.i18n.t(
           'mail.attendance_notification.trouble_hint',
           options,
@@ -1871,6 +1899,7 @@ export class MailsService {
   }
 
   public async sendInvoiceFilingReminder({
+    closedInSystem,
     recipient: { email, lang },
     organizationName,
     currency,
@@ -1878,6 +1907,7 @@ export class MailsService {
     deadline,
     report,
   }: {
+    closedInSystem: boolean;
     recipient: { email: string; lang: Language };
     organizationName: string;
     currency: string;
@@ -1948,6 +1978,14 @@ export class MailsService {
                       options,
                     ),
                   ]),
+              ...(closedInSystem
+                ? [
+                    this.i18n.t(
+                      'mail.invoice_filing_reminder.closed_store',
+                      translate,
+                    ),
+                  ]
+                : []),
             ],
           },
           ...(anomalies.length

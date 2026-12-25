@@ -41,6 +41,7 @@ describe('EcpayOrderRefundService 退款開折讓（PGlite）', () => {
       new EventEmitter2(),
       { t: (key: string) => key } as unknown as I18nService<I18nTranslations>,
       { refresh: vi.fn() } as never,
+      {} as never,
     );
   }, 60_000);
 

@@ -32,15 +32,23 @@ export const organizationInvoiceSetting = pgTable(
   ],
 ).enableRLS();
 
+export const ecpayPaymentMerchant = pgTable('ecpay_payment_merchant', {
+  merchantId: text('merchant_id').primaryKey(),
+  encryptedHashKey: text('encrypted_hash_key').notNull(),
+  encryptedHashIv: text('encrypted_hash_iv').notNull(),
+  encryptedCreditCheckCode: text('encrypted_credit_check_code'),
+  ...timestamps,
+}).enableRLS();
+
 export const organizationPaymentMerchant = pgTable(
   'organization_payment_merchant',
   {
     organizationId: text('organization_id')
       .primaryKey()
       .references(() => organization.id, { onDelete: 'cascade' }),
-    paymentMerchantId: text('payment_merchant_id').notNull(),
-    encryptedHashKey: text('encrypted_hash_key').notNull(),
-    encryptedHashIv: text('encrypted_hash_iv').notNull(),
+    paymentMerchantId: text('payment_merchant_id')
+      .notNull()
+      .references(() => ecpayPaymentMerchant.merchantId),
     paymentCredentialsUpdatedAt: timestamp(
       'payment_credentials_updated_at',
     ).notNull(),

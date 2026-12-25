@@ -208,6 +208,11 @@ export const countedRequestStatuses = [
   'cancellationPending',
 ] satisfies (typeof attendanceRequestStatus.enumValues)[number][];
 
+export const pendingShiftChangeStatuses = [
+  'counterpartPending',
+  'pending',
+] satisfies (typeof attendanceRequestStatus.enumValues)[number][];
+
 export const claimedOvertimeStatuses = [
   ...blockingRequestStatuses,
   'rejected',

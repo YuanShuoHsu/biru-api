@@ -15,6 +15,7 @@ import {
   organizationQrSecret,
   organizationWifi,
 } from '../db/schema/organizations.js';
+import { findTableNumbers } from '../dining-tables/table-numbers.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
@@ -24,7 +25,6 @@ import { badRequestError } from './order-errors.js';
 import { ORDER_PAGE_MODES } from './order-page-modes.js';
 import {
   dineInTableToken,
-  isOpenDineInTable,
   orderModeToken,
   type ModeTokenOrderMode,
 } from './order-qr-token.js';
@@ -58,7 +58,6 @@ export class QrCardsService {
   async storeOf(organizationId: string) {
     const [store] = await this.db
       .select({
-        dineInTableCount: organization.dineInTableCount,
         id: organization.id,
         name: organization.name,
         secret: organizationQrSecret.secret,
@@ -77,7 +76,10 @@ export class QrCardsService {
       )
       .where(eq(organization.id, organizationId));
     if (!store) throw organizationNotFoundError();
-    return store;
+    return {
+      ...store,
+      tableNumbers: await findTableNumbers(this.db, organizationId),
+    };
   }
 
   private orderUrl(slug: string, mode: string, search: Record<string, string>) {
@@ -85,18 +87,13 @@ export class QrCardsService {
   }
 
   tableNumbersOf(
-    { dineInTableCount }: QrCardStore,
+    { tableNumbers }: QrCardStore,
     tableNumber: number | undefined,
   ): number[] {
-    const tables =
-      tableNumber !== undefined
-        ? [tableNumber]
-        : Array.from({ length: dineInTableCount ?? 0 }, (_, i) => i + 1);
-    if (
-      tables.length === 0 ||
-      !tables.every((table) => isOpenDineInTable(dineInTableCount, table))
-    )
-      throw badRequestError('tableNumberOutOfRange');
+    const tables = tableNumbers.filter(
+      (table) => tableNumber === undefined || table === tableNumber,
+    );
+    if (!tables.length) throw badRequestError('tableNumberOutOfRange');
 
     return tables;
   }

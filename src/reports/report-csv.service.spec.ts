@@ -244,7 +244,8 @@ describe('ReportCsvService', () => {
     ).toHaveBeenCalledWith('org', range);
   });
 
-  it('writes one row per invoice and credit note in Taiwan time with labelled document, type and status, then the period totals', async () => {
+  it('writes one row per invoice and credit note in Taiwan time with labelled document, type and status, then the period totals, naming the store only when several share a tax ID', async () => {
+    const store = { id: 'org', name: 'Biru', slug: 'biru' };
     invoicePeriodReportService.getInvoiceDetails.mockResolvedValue([
       {
         kind: 'invoice',
@@ -254,6 +255,7 @@ describe('ReportCsvService', () => {
         type: 'personal',
         customerIdentifier: null,
         confirmationNumber: 'ORD2',
+        storeName: 'Biru',
         amount: 210,
         tax: null,
         status: 'voided',
@@ -267,6 +269,7 @@ describe('ReportCsvService', () => {
         type: 'company',
         customerIdentifier: '04595257',
         confirmationNumber: 'ORD3',
+        storeName: 'Biru',
         amount: 300,
         tax: 14,
         status: null,
@@ -280,7 +283,7 @@ describe('ReportCsvService', () => {
       net: { amount: 750, tax: 36 },
     });
 
-    await expect(service.invoices('org', '2026-11')).resolves.toBe(
+    await expect(service.invoices([store], '2026-11')).resolves.toBe(
       '\uFEFF單據,開立時間,發票號碼,折讓單號,發票類型,買方統一編號,訂單編號,含稅金額,稅額,狀態,作廢時間\r\n' +
         '發票,2026-11-10 10:00:00,AB00000001,,個人,,ORD2,210,,已作廢,2026-11-12 10:00:00\r\n' +
         '折讓,2026-12-25 10:00:00,AB00000002,A1,公司（打統編）,"=""04595257""",ORD3,300,14,,\r\n' +
@@ -290,12 +293,21 @@ describe('ReportCsvService', () => {
         '淨額,,,,,,,750,36,,\r\n',
     );
     expect(invoicePeriodReportService.getInvoiceDetails).toHaveBeenCalledWith(
-      'org',
+      ['org'],
       '2026-11',
     );
     expect(
       invoicePeriodReportService.getInvoicePeriodReport,
-    ).toHaveBeenCalledWith('org', '2026-11');
+    ).toHaveBeenCalledWith([store], '2026-11');
+
+    await expect(
+      service.invoices(
+        [store, { id: 'other', name: 'Other', slug: 'other' }],
+        '2026-11',
+      ),
+    ).resolves.toMatch(
+      /作廢時間,門市\r\n發票,.*,2026-11-12 10:00:00,Biru\r\n折讓,.*,,,Biru\r\n開立合計,.*,1260,60,,,\r\n/,
+    );
   });
 
   it('writes hour rows as hh:00 like the reports page', async () => {

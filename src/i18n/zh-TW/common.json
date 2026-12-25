@@ -29,6 +29,7 @@
     "correctionSourceChanged": "送出申請後這個班次的打卡有變動，請重新確認後再送審。",
     "dailyHoursExceeded": "當日工時將超過 12 小時，請縮短加班時間。",
     "dayKindRequired": "員工未設定固定例假日與休息日，請選擇日期類型。",
+    "dayOffShiftNotAllowed": "這天是該員工的例假或休息日，不能換班或認領，請由主管直接排班。",
     "earningTypeInUse": "這個加項名目已被使用，無法刪除。",
     "earningTypeNameTaken": "已有同名的加項名目。",
     "emergencyDetailsRequired": "例假出勤須先核准法定事由、報備及補假資料。",
@@ -89,6 +90,7 @@
     "nonResidentPaymentNotFound": "這一天沒有非居住者給付，請重新整理後再試。",
     "notFound": "找不到這筆資料，可能已被刪除。",
     "occupationalIndustryInvalid": "找不到這個職災保險行業別，請重新選擇。",
+    "openShiftClosed": "這個空班已有人接手，或不再開放認領。",
     "outsideShiftWindow": "目前不在此班次可上班打卡的時間內。",
     "overlappingAttendance": "這段時間已有其他出勤記錄。",
     "overlappingAvailability": "同一天的可上班時段不可重疊；整天不可上班的日子不可再填時段。",
@@ -129,12 +131,15 @@
     "restDayDesignationConflict": "班次的日別與員工約定的固定例假日、休息日不一致。",
     "scheduledDailyHoursExceeded": "排班連同加班，當日工時將超過 12 小時。",
     "settingsRequired": "請先由店家 owner 完成定位與 IP 設定。",
+    "shiftChangeOutdated": "申請送出後這個班已被修改，請重新申請。",
+    "shiftChangePending": "這個班有換班、讓班申請或空班認領還沒處理完，請先處理。",
     "shiftError": "{shift}：{message}",
     "shiftDraftsModified": "有草稿在您開啟後已被修改、刪除或發布，請重新整理後再發布。",
     "shiftHasCorrection": "這個班次已有核准的補卡，不能再次申請。",
     "shiftHasRecords": "班次已有打卡或申請紀錄，不能直接取消。",
     "shiftRequired": "這類申請必須指定班次。",
     "shiftRestTooShort": "不同日的兩個班次之間至少要連續休息 11 小時。",
+    "shiftStarted": "這個班已經開始，不能再換班、讓出或認領。",
     "shiftTooLong": "單一班次不能超過 24 小時。",
     "shiftTypeNameTaken": "已有同名的班別。",
     "shiftTypeTooLong": "班別扣除休息後工時超過 12 小時，無法用於排班。",
@@ -142,6 +147,7 @@
     "statutoryBalanceAutomatic": "法定額度依規則計算，不能手動覆寫。",
     "statutoryLeaveTypeLocked": "法定假別不能刪除，請改為停用。",
     "studentWeeklyHoursExceeded": "外國學生除寒暑假外，每週（週一至週日）工時不得超過 20 小時。",
+    "swapCounterpartPending": "對方還沒同意換班，不能核准。",
     "taxIdentityRequired": "還有員工尚未填寫身分證統一編號與戶籍地址。",
     "terminationProtected": "產假停止工作期間或職災醫療期間不得資遣或因事業改組終止契約。",
     "terminationReasonRequired": "有離職日時必須選擇離職原因。",
@@ -186,6 +192,7 @@
     "catalogItemSectionOwnerMismatch": "品牌商品只能放在品牌分類",
     "catalogItemSpiceLevelConflict": "推薦辣度與固定辣度只能擇一",
     "catalogLocalItemsDisabled": "本店尚未開放門市獨家項目，請聯絡平台管理員",
+    "catalogMediaCoverRequired": "有其他圖片時一定要有封面圖片，請先設定封面",
     "catalogModifierGroupHasFixedSpiceItem": "有固定辣度的商品連結此群組，群組裡的選項不能設定辣度",
     "catalogModifierGroupInUse": "以下門市中此群組的選項仍綁定食譜：{names}，請先解除食譜再刪除",
     "catalogModifierGroupLinked": "以下商品仍使用此選項群組：{names}，請先移除連結",
@@ -245,16 +252,17 @@
     "notGrantable": "此優惠券非貴店專屬，無法發放",
     "notYetValid": "優惠碼尚未生效",
     "organizationClosed": "所選店家已停業，無法設為適用店家",
-    "ownCupReserved": "自備杯優惠券由系統發放，不能自行建立或修改",
     "perUserLimitReached": "您已使用過此優惠碼",
     "percentageTooHigh": "百分比折扣不能超過 100",
     "pointsOnly": "此優惠碼需以貓罐頭兌換後才能使用",
     "requiredSectionMissing": "此優惠碼需同時點購指定分類的品項",
     "scheduleInvalid": "開始時間必須早於結束時間",
+    "systemReserved": "此優惠券由系統發放，不能自行建立、修改或發放",
     "usedUp": "此優惠碼已達使用上限",
     "walletOnly": "此優惠券只能從「我的優惠券」使用"
   },
   "deletedRecords": {
+    "restoreCatalogMediaInvalid": "無法還原：這個商品或客製選項已經有 10 張圖片，或沒有封面圖片。請先調整它的圖片再還原。",
     "restoreCatalogOptionsInvalid": "無法還原：還原後會有套餐成為另一個套餐的選項或加購，或品牌商品引用門市獨家項目。請先調整相關商品的加購與套餐群組再還原。",
     "restoreConflict": "無法還原：系統中已有相同的資料（例如店家代稱、優惠碼、電子郵件重複，或該成員已在店內）。",
     "restoreMissingReference": "無法還原：它所屬的上層資料已不存在，請先還原上層資料。",
@@ -285,6 +293,7 @@
   },
   "exceptions": {
     "badRequest": "請求格式不正確",
+    "brandMerchantNotAllowed": "這是品牌的特店編號。直營門市不用設定就會用品牌的特店收款，加盟門市請填自己的特店",
     "forbidden": "你沒有權限存取此資料",
     "internalServerError": "內部伺服器錯誤",
     "organizationClosed": "此門市已停止營業",
@@ -415,6 +424,11 @@
       "yieldQuantity": "產量：{quantity} {unit}"
     },
     "recipePdfUnsupportedCharacter": "食譜 PDF 無法印出這些字元：{text}，請修改後再試",
+    "recipeRatio": {
+      "material": "{name} {quantity}{unit}",
+      "materialWithPieces": "{name} {quantity}{unit}（約 {count} {pieceUnit}）",
+      "separator": "："
+    },
     "recipeYieldUnpaired": "食譜的產量與單位必須一起設定",
     "shelfLifeDaysOnSourcedIngredient": "由來源食譜製成的食材以食譜的保存天數為準，請在食譜設定",
     "sourceRecipeHasMenuItem": "已綁定菜單品項的食譜不能作為食材的來源食譜",
@@ -595,6 +609,7 @@
     "modifierUnavailableForMode": "「{name}」不適用此點餐方式",
     "notAwaitingPayment": "此訂單已超過付款期限或狀態已變更，無法付款",
     "onlinePaymentNotRequired": "這筆訂單不需要線上付款",
+    "onlinePaymentUnavailableForStore": "門市目前無法線上付款，請改用其他付款方式",
     "orderAlreadyPaid": "這張訂單先前的付款已完成，不需要再付一次",
     "orderDetailNotPrintable": "付款完成的訂單才能列印明細",
     "orderExportTooLarge": "符合條件的訂單超過 {max} 筆，請縮小篩選範圍（例如建立時間）後再匯出",
@@ -626,7 +641,7 @@
     "qrCardPdfUnsupportedCharacter": "QR 卡片無法印出這些字元：{text}，請修改後再試",
     "staffBenefitUsed": "今天的免費員工餐或飲料剛用在另一張訂單，請重新整理後再送出",
     "statusChanged": "訂單狀態已變更，請重新整理後再試",
-    "tableNumberOutOfRange": "桌號必須介於 1 到門市內用桌數之間"
+    "tableNumberOutOfRange": "門市沒有這個桌號的內用桌"
   },
   "organizations": {
     "memberNotFound": "找不到這位組織成員。",
@@ -896,6 +911,7 @@
       "staffMeals": "免費員工餐",
       "standardCost": "標準成本",
       "status": "狀態",
+      "store": "門市",
       "substituteDate": "補假日",
       "subtotal": "小計",
       "tableNumber": "桌號",
@@ -1115,7 +1131,7 @@
   "storeLayout": {
     "duplicateTableNumber": "桌號 {tableNumber} 重複了。",
     "notFound": "這家門市還沒有平面圖。",
-    "tableNumberOutOfRange": "桌號 {tableNumber} 超出門市設定的內用桌數（{dineInTableCount} 桌）。"
+    "tableNumberOutOfRange": "桌號 {tableNumber} 不在門市的桌位裡，請先新增這張桌。"
   },
   "storePhotos": {
     "storePhotoNotFound": "找不到這張門市照片，可能已被刪除"
@@ -1153,6 +1169,7 @@
       "waitlistPhoneInQueue": "此電話號碼已在候位中，請勿重複取號。",
       "waitlistQrRequired": "請掃描門市現場的 QR code 取號。",
       "waitlistQrSessionNotFound": "請先掃描門市現場的 QR code 再取號。",
+      "waitlistReservedToday": "你今天在這間門市已有訂位，不用取號。到店後請直接到訂位的桌位，掃描桌上的 QR code 報到。",
       "waitlistTicketNotFound": "找不到這張號碼牌，請重新取號。",
       "waitlistTicketOffBoard": "這張號碼牌已無法恢復，請重新取號。",
       "waitlistTransitionInvalid": "號碼牌狀態已變更，請重新整理頁面。"
@@ -1161,7 +1178,7 @@
       "waitlistClosed": "目前非營業時間，暫不開放取號。",
       "waitlistCutoff": "已接近打烊時間，現場候位已停止取號。",
       "waitlistDisabled": "本店尚未開啟現場候位。",
-      "waitlistGroupChanged": "這張號碼牌結束後人數分組已變更，無法退回，請改為代客重新登記。",
+      "waitlistGroupChanged": "這張號碼牌結束後人數分組已變更，無法退回，請客人重新取號。",
       "waitlistGroupsInUse": "還有候位中或已叫號的號碼牌時不能修改人數分組，請先將它們入座、過號或取消。",
       "waitlistGroupsInvalid": "人數分組須從 1 開始連續且不可重疊。",
       "waitlistIdempotencyConflict": "先前那次已用不同內容登記，請在候位列表確認，不要重複登記。",
@@ -1169,8 +1186,9 @@
       "waitlistPhoneInQueue": "此電話號碼已在候位中。",
       "waitlistQrRequired": "顧客須掃描門市現場的 QR code 才能取號。",
       "waitlistQrSessionNotFound": "找不到取號連線或已逾時。",
+      "waitlistReservedToday": "這位會員今天已有訂位，不用取號。",
       "waitlistTicketNotFound": "找不到這張號碼牌，請重新整理。",
-      "waitlistTicketOffBoard": "這張號碼牌已不在今天的看板上，無法退回，請改為代客重新登記。",
+      "waitlistTicketOffBoard": "這張號碼牌已不在今天的看板上，無法退回，請客人重新取號。",
       "waitlistTransitionInvalid": "號碼牌狀態已變更，請重新整理。"
     }
   }

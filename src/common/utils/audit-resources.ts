@@ -16,6 +16,7 @@ import {
   catalogItemComboGroup,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
+  catalogMedia,
   catalogModifier,
   catalogModifierGroup,
   catalogModifierRule,
@@ -51,6 +52,7 @@ import {
 } from '../../db/schema/inventory.js';
 import { invoice } from '../../db/schema/invoices.js';
 import { kitchenStation } from '../../db/schema/kitchen-stations.js';
+import { manualPrintJob } from '../../db/schema/manual-prints.js';
 import {
   menu,
   menuItem,
@@ -148,6 +150,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   catalogItemComboChoice,
   catalogItemExcludedModifier,
   catalogItemModifierGroup,
+  catalogMedia,
   catalogModifierRule,
   cashDeviceEvent,
   checklistTemplateItem,
@@ -155,6 +158,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   diningTableCombination,
   equipmentMaintenanceTaskMenuItem,
   invoiceSetting: organizationInvoiceSetting,
+  manualPrintJob,
   offer,
   operatingType: organizationOperatingType,
   orderItem,
@@ -188,12 +192,18 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     equipmentMaintenanceTask: ['equipmentId'],
     equipmentMaintenanceTaskMenuItem: ['taskId'],
     invoiceSetting: ['encryptedHashIv', 'encryptedHashKey'],
+    manualPrintJob: [
+      'createdBy',
+      'errorCode',
+      'finishedAt',
+      'sentAt',
+      'status',
+    ],
     modifier: ['dailyLimitResetOn'],
     offer: ['dailyLimitResetOn'],
     order: ['heldModifierStock', 'heldOfferStock', 'pointsSettledAt'],
     orderQrSecret: ['previousSecret', 'secret'],
     orderReview: ['replyNotifiedAt'],
-    paymentMerchant: ['encryptedHashIv', 'encryptedHashKey'],
     printer: ['digestHa1', 'lastSeenAt', 'pollGapsMs'],
     refund: [
       'ecpayRtnCode',
@@ -216,6 +226,7 @@ export const AUDIT_IDENTITY_COLUMNS: Partial<
   catalogItemAddOn: ['addOnCatalogItemId', 'addOnCatalogSectionId'],
   catalogItemComboChoice: ['choiceCatalogItemId', 'choiceCatalogSectionId'],
   catalogItemModifierGroup: ['catalogModifierGroupId'],
+  catalogMedia: ['image'],
   checklistTemplateItem: ['label'],
   diningTable: ['tableNumber'],
   diningTableCombination: ['tableNumbers'],
@@ -302,6 +313,10 @@ const FK_LABEL_SOURCES: Partial<
   },
   equipmentMaintenanceTaskMenuItem: {
     menuItemId: LISTING_LABEL,
+  },
+  catalogMedia: {
+    catalogItemId: { table: catalogItem, column: 'name' },
+    catalogModifierId: { table: catalogModifier, column: 'displayName' },
   },
   catalogModifierRule: {
     catalogModifierId: { table: catalogModifier, column: 'displayName' },

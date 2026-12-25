@@ -20,3 +20,10 @@
 - 來源是 `staff_meal_signature`（電子簽章）對應訂單中有 `staff_benefit` 的列，依簽章時間歸月，扣掉已確認退款的份數；取消、未付款與全額退款的訂單不列。
 - 成本與損益兩平同樣是目前食材價格的食譜成本，含包材與不加價的客製；加購與加價客製由員工付費，不計入。成本未知的份數列在 `unpricedServings`，不用猜的。
 - 每人每月 3,000 元（`MONTHLY_STAFF_MEAL_LIMIT`）只用來標示 `nonDeductible`，不轉成薪資，也不擋點餐。85 折的員工折扣不計入。
+
+## 發票期別（Invoice Period）
+
+`GET /api/organizations/:slug/reports/invoices?period=`（`InvoicePeriodReportService`，`operatingCost: ['read']`）以雙月期彙總開立、作廢與折讓。
+
+- 營業稅以統一編號申報，所以彙總 `organization_invoice_setting.tax_id` 相同的門市。統編由 owner 自己填，沒有驗證，所以只併入這位使用者也是 owner 的門市（平台管理員不限），否則填別店的統編就能看到別店的發票。沒填統編的門市只算自己。
+- 單數月的申報提醒（`InvoiceNotificationsService`）同樣一位 owner、一個統編寄一封。要不要寄看稅籍日期，不看 `closed_at`：寄到核備停業日所在的那一期，從復業日所在的那一期恢復，註銷稅籍日所在期的下一期起不寄；期內仍有開立、折讓或異常時一律寄（#45）。

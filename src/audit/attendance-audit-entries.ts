@@ -30,6 +30,7 @@ const READ_PERMISSIONS: Record<
   leaveCase: { leaveCase: ['read'] },
   leaveDeferral: { leaveBalance: ['read'] },
   leaveType: null,
+  openShift: { shift: ['read'] },
   parentalChild: { parentalChild: ['read'] },
   parentalReturn: { parentalReturn: ['read'] },
   payrollTerm: { payrollTerm: ['read'] },

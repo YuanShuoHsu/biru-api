@@ -29,6 +29,7 @@
     "correctionSourceChanged": "The shift's punches changed after this request was submitted. Review it again before approving.",
     "dailyHoursExceeded": "This would push the day past 12 working hours. Shorten the overtime.",
     "dayKindRequired": "This employee has no fixed regular leave and rest days, so choose a day type.",
+    "dayOffShiftNotAllowed": "This is the employee's mandatory day off or rest day, so the shift can't be swapped or claimed. A manager has to schedule it directly.",
     "earningTypeInUse": "This pay item is in use and cannot be deleted.",
     "earningTypeNameTaken": "A pay item with this name already exists.",
     "emergencyDetailsRequired": "Approve the emergency cause, report and make-up rest before settlement.",
@@ -89,6 +90,7 @@
     "nonResidentPaymentNotFound": "No non-resident payment was made on this date. Refresh the list and try again.",
     "notFound": "This record was not found. It may have been deleted.",
     "occupationalIndustryInvalid": "This occupational accident insurance industry was not found. Select it again.",
+    "openShiftClosed": "This open shift has been taken or is no longer open.",
     "outsideShiftWindow": "Clock-in is not available for this shift at this time.",
     "overlappingAttendance": "Another attendance record already covers this period.",
     "overlappingAvailability": "Available times on the same day can't overlap, and a day marked unavailable can't also have times.",
@@ -129,12 +131,15 @@
     "restDayDesignationConflict": "The shift's day type does not match the employee's fixed regular leave and rest days.",
     "scheduledDailyHoursExceeded": "Scheduled hours plus overtime would push the day past 12 working hours.",
     "settingsRequired": "The store owner must configure location and IP settings first.",
+    "shiftChangeOutdated": "This shift was changed after the request was sent. Send a new request.",
+    "shiftChangePending": "This shift has an unfinished swap or release request, or is open for others to take. Resolve that first.",
     "shiftError": "{shift}: {message}",
     "shiftDraftsModified": "Some drafts were changed, deleted or published after you opened them. Refresh the page and publish again.",
     "shiftHasCorrection": "This shift already has an approved correction.",
     "shiftHasRecords": "This shift has attendance or request records and cannot be cancelled.",
     "shiftRequired": "This request kind requires a shift.",
     "shiftRestTooShort": "Shifts on different days need at least 11 consecutive hours of rest between them.",
+    "shiftStarted": "This shift has already started and can't be swapped, released or claimed.",
     "shiftTooLong": "A single shift cannot exceed 24 hours.",
     "shiftTypeNameTaken": "A shift type with this name already exists.",
     "shiftTypeTooLong": "This shift type exceeds 12 working hours after breaks and cannot be scheduled.",
@@ -142,6 +147,7 @@
     "statutoryBalanceAutomatic": "Statutory balances are calculated automatically.",
     "statutoryLeaveTypeLocked": "Statutory leave policies cannot be deleted. Disable it instead.",
     "studentWeeklyHoursExceeded": "Outside school vacations, foreign students may work at most 20 hours per week (Monday to Sunday).",
+    "swapCounterpartPending": "The other employee hasn't agreed to the swap yet, so it can't be approved.",
     "taxIdentityRequired": "Some employees are still missing their national ID number and registered address.",
     "terminationProtected": "The contract cannot be ended by layoff or reorganization during maternity leave or occupational injury treatment.",
     "terminationReasonRequired": "Choose a termination reason when a termination date is set.",
@@ -186,6 +192,7 @@
     "catalogItemSectionOwnerMismatch": "Brand items can only be placed in brand sections",
     "catalogItemSpiceLevelConflict": "An item can have a recommended or a fixed spice level, not both",
     "catalogLocalItemsDisabled": "Store-exclusive items are not enabled for this store. Contact a platform admin to enable them",
+    "catalogMediaCoverRequired": "A cover image is required when there are other images. Set a cover first",
     "catalogModifierGroupHasFixedSpiceItem": "An item with a fixed spice level links this group, so its options can't have a spice level",
     "catalogModifierGroupInUse": "In these stores, options in this group still have recipes: {names}. Remove the recipes before deleting it",
     "catalogModifierGroupLinked": "These items still use this option group: {names}. Remove the links first",
@@ -245,16 +252,17 @@
     "notGrantable": "This coupon is not exclusive to your store and cannot be granted",
     "notYetValid": "This promo code is not yet valid",
     "organizationClosed": "The selected store is closed and can't be set as an applicable store",
-    "ownCupReserved": "Own-cup coupons are issued by the system and cannot be created or edited",
     "perUserLimitReached": "You have already used this promo code",
     "percentageTooHigh": "A percentage discount can't exceed 100",
     "pointsOnly": "This promo code must be redeemed with Cat Treats before use",
     "requiredSectionMissing": "This promo code also requires an item from a specific category in the same order",
     "scheduleInvalid": "The start time must be earlier than the end time",
+    "systemReserved": "This coupon is issued by the system and cannot be created, edited or granted",
     "usedUp": "This promo code has reached its usage limit",
     "walletOnly": "This coupon can only be used from My coupons"
   },
   "deletedRecords": {
+    "restoreCatalogMediaInvalid": "Can't restore: this item or modifier already has 10 images, or has no cover image. Change its images first, then restore.",
     "restoreCatalogOptionsInvalid": "Can't restore: a set meal would become an add-on or a choice in another set meal, or a brand item would use a store-exclusive one. Change the add-ons and set meal groups of the related items first, then restore.",
     "restoreConflict": "Can't restore: matching data already exists (for example, a duplicate store slug, coupon code, or email, or the member is already in the store).",
     "restoreMissingReference": "Can't restore: the record it belongs to no longer exists. Restore that record first.",
@@ -285,6 +293,7 @@
   },
   "exceptions": {
     "badRequest": "Invalid request",
+    "brandMerchantNotAllowed": "This is the brand's own merchant ID. Leave a company-owned store unset to use it; a franchise store needs its own merchant.",
     "forbidden": "You do not have permission to access this",
     "internalServerError": "Internal server error",
     "organizationClosed": "This store is closed.",
@@ -415,6 +424,11 @@
       "yieldQuantity": "Yield: {quantity} {unit}"
     },
     "recipePdfUnsupportedCharacter": "These characters can't be printed in the recipe PDF: {text}. Edit the text and try again",
+    "recipeRatio": {
+      "material": "{name} {quantity}{unit}",
+      "materialWithPieces": "{name} {quantity}{unit} (approx. {count} {pieceUnit})",
+      "separator": " : "
+    },
     "recipeYieldUnpaired": "Set the recipe's yield quantity and unit together",
     "shelfLifeDaysOnSourcedIngredient": "An ingredient made from a source recipe takes its shelf life from the recipe; set it on the recipe instead",
     "sourceRecipeHasMenuItem": "A recipe linked to a menu item can't be an ingredient's source recipe",
@@ -595,6 +609,7 @@
     "modifierUnavailableForMode": "\"{name}\" isn't available for this ordering method",
     "notAwaitingPayment": "This order can no longer be paid. The payment deadline may have passed or its status has changed.",
     "onlinePaymentNotRequired": "This order does not need to be paid online.",
+    "onlinePaymentUnavailableForStore": "This store doesn't accept online payments. Please choose another payment method.",
     "orderAlreadyPaid": "An earlier payment for this order has already gone through, so there is no need to pay again.",
     "orderDetailNotPrintable": "Only paid orders can have their details printed",
     "orderExportTooLarge": "More than {max} orders match. Narrow the filters (for example, by created time) and export again.",
@@ -626,7 +641,7 @@
     "qrCardPdfUnsupportedCharacter": "These characters can't be printed on the QR card: {text}. Edit the text and try again",
     "staffBenefitUsed": "Today's free staff meal or drink was just used on another order. Please refresh and try again",
     "statusChanged": "The order status has changed. Refresh and try again.",
-    "tableNumberOutOfRange": "The table number must be between 1 and the number of dine-in tables."
+    "tableNumberOutOfRange": "The store has no dine-in table with this number."
   },
   "organizations": {
     "memberNotFound": "That organization member was not found.",
@@ -896,6 +911,7 @@
       "staffMeals": "Free staff meals",
       "standardCost": "Standard cost",
       "status": "Status",
+      "store": "Store",
       "substituteDate": "Substitute day off",
       "subtotal": "Subtotal",
       "tableNumber": "Table",
@@ -1115,7 +1131,7 @@
   "storeLayout": {
     "duplicateTableNumber": "Table number {tableNumber} is used more than once.",
     "notFound": "This store has no floor plan yet.",
-    "tableNumberOutOfRange": "Table number {tableNumber} exceeds the store's {dineInTableCount} dine-in tables."
+    "tableNumberOutOfRange": "Table {tableNumber} isn't one of the store's tables. Add it first."
   },
   "storePhotos": {
     "storePhotoNotFound": "The store photo wasn't found. It may have been deleted"
@@ -1153,6 +1169,7 @@
       "waitlistPhoneInQueue": "This phone number is already on the waitlist.",
       "waitlistQrRequired": "Please scan the QR code in the store to take a number.",
       "waitlistQrSessionNotFound": "Please scan the QR code in the store to take a number.",
+      "waitlistReservedToday": "You already have a reservation here today, so you don't need a number. When you arrive, go to your reserved table and scan its QR code to check in.",
       "waitlistTicketNotFound": "We couldn't find this ticket. Please take a new number.",
       "waitlistTicketOffBoard": "This ticket can no longer be restored. Please take a new number.",
       "waitlistTransitionInvalid": "This ticket has changed. Please refresh the page."
@@ -1161,7 +1178,7 @@
       "waitlistClosed": "The store is closed, so the waitlist isn't open.",
       "waitlistCutoff": "It's close to closing time, so guests can no longer join the waitlist.",
       "waitlistDisabled": "The walk-in waitlist is off for this store.",
-      "waitlistGroupChanged": "The party size groups changed after this ticket ended, so it can't go back into the queue. Add the party as a new ticket.",
+      "waitlistGroupChanged": "The party size groups changed after this ticket ended, so it can't go back into the queue. Ask the guest to take a new number.",
       "waitlistGroupsInUse": "Party size groups can't change while tickets are waiting or called. Seat, skip or cancel them first.",
       "waitlistGroupsInvalid": "Party size groups must start at 1 and be continuous without overlaps.",
       "waitlistIdempotencyConflict": "The earlier attempt was already registered with different details. Check the waitlist instead of registering again.",
@@ -1169,8 +1186,9 @@
       "waitlistPhoneInQueue": "This phone number is already on the waitlist.",
       "waitlistQrRequired": "Guests must scan the QR code in the store to take a number.",
       "waitlistQrSessionNotFound": "The QR code session wasn't found or has expired.",
+      "waitlistReservedToday": "This member already has a reservation today, so they don't need a number.",
       "waitlistTicketNotFound": "The ticket wasn't found. Please refresh.",
-      "waitlistTicketOffBoard": "This ticket is no longer on today's board, so it can't go back into the queue. Add the party as a new ticket.",
+      "waitlistTicketOffBoard": "This ticket is no longer on today's board, so it can't go back into the queue. Ask the guest to take a new number.",
       "waitlistTransitionInvalid": "This ticket has changed. Please refresh."
     }
   }

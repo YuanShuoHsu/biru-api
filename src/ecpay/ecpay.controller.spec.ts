@@ -1,3 +1,9 @@
+import {
+  BRAND_CREDENTIALS,
+  STORE_CREDENTIALS,
+} from '../../test/ecpay-merchants.js';
+import { badRequestError } from '../orders/order-errors.js';
+
 import { EcpayController } from './ecpay.controller.js';
 import { EcpayEmbeddedService } from './services/ecpay-embedded.service.js';
 import { EcpayRejectedError, encryptData } from './utils/ecpay.js';
@@ -7,9 +13,6 @@ import { ConflictException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 
 const config: Record<string, string> = {
-  ECPAY_BASE_HASH_IV: 'EkRm7iFT261dpevs',
-  ECPAY_BASE_HASH_KEY: 'pwFHCqoQZGmho4w6',
-  ECPAY_BASE_MERCHANT_ID: '3002607',
   ECPAY_BASE_RETURN_URL: 'https://api.example.com/api/ecpay/return',
   ECPAY_OPERATION_MODE: 'Test',
   NEXT_ADMIN_URL: 'https://admin.example.com',
@@ -42,6 +45,13 @@ const previousPayment = {
   recoverPreviousPayment: vi.fn(),
 };
 
+const paymentMerchants = {
+  find: vi.fn(),
+  forNotification: vi.fn(),
+  forOrder: vi.fn(),
+  forTrade: vi.fn(),
+};
+
 const controller = new EcpayController(
   {} as never,
   callbackLog as never,
@@ -50,6 +60,7 @@ const controller = new EcpayController(
   previousPayment as never,
   {} as never,
   ordersService as never,
+  paymentMerchants as never,
   configService,
 );
 
@@ -76,8 +87,8 @@ const notification = (data: unknown = notice, overrides = {}) => ({
   TransMsg: 'Success',
   Data: encryptData(
     encodeURIComponent(JSON.stringify(data)),
-    config.ECPAY_BASE_HASH_KEY,
-    config.ECPAY_BASE_HASH_IV,
+    BRAND_CREDENTIALS.hashKey,
+    BRAND_CREDENTIALS.hashIv,
   ),
   ...overrides,
 });
@@ -88,6 +99,13 @@ beforeEach(() => {
   callbackLog.record.mockResolvedValue('log');
   ordersService.isEmbeddedPaymentAttempt.mockResolvedValue(true);
   previousPayment.recoverPreviousPayment.mockResolvedValue(false);
+  paymentMerchants.find.mockResolvedValue(BRAND_CREDENTIALS);
+  paymentMerchants.forNotification.mockResolvedValue(BRAND_CREDENTIALS);
+  paymentMerchants.forOrder.mockResolvedValue({
+    credentials: STORE_CREDENTIALS,
+    storeMerchantId: STORE_CREDENTIALS.merchantId,
+  });
+  paymentMerchants.forTrade.mockResolvedValue(STORE_CREDENTIALS);
 });
 
 describe('EcpayController 站內付取得 Token', () => {
@@ -132,6 +150,21 @@ describe('EcpayController 站內付取得 Token', () => {
       status: 400,
       response: { code: 'paymentRejected' },
     });
+  });
+
+  it('門市不能線上付款時不建立付款嘗試', async () => {
+    ordersService.canReadOrderById.mockResolvedValue(true);
+    paymentMerchants.forOrder.mockRejectedValue(
+      badRequestError('onlinePaymentUnavailableForStore'),
+    );
+
+    await expect(
+      controller.createEmbeddedToken(dto, null),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'onlinePaymentUnavailableForStore' },
+    });
+    expect(ordersService.createPaymentAttempt).not.toHaveBeenCalled();
   });
 
   it('付款嘗試建立失敗時不向綠界取 Token', async () => {
@@ -196,10 +229,12 @@ describe('EcpayController 站內付取得 Token', () => {
       'o1',
       'embedded',
       'https://shop.example.com/o',
+      STORE_CREDENTIALS.merchantId,
     );
     expect(embeddedService.getTokenbyTrade).toHaveBeenCalledWith(
       order,
       '碧露訂單',
+      STORE_CREDENTIALS,
     );
   });
 });
@@ -259,6 +294,7 @@ describe('EcpayController 站內付建立交易', () => {
     expect(embeddedService.createPayment).toHaveBeenCalledWith(
       'pay',
       MERCHANT_TRADE_NO,
+      STORE_CREDENTIALS,
     );
     expect(
       ordersService.startEmbeddedPayment.mock.invocationCallOrder[0],
@@ -332,7 +368,11 @@ describe('EcpayController 站內付建立交易', () => {
       MERCHANT_TRADE_NO,
       first,
     );
-    expect(createPayment).toHaveBeenLastCalledWith('pay-2', MERCHANT_TRADE_NO);
+    expect(createPayment).toHaveBeenLastCalledWith(
+      'pay-2',
+      MERCHANT_TRADE_NO,
+      STORE_CREDENTIALS,
+    );
   });
 
   it('逾時等不是綠界明確拒絕的錯誤不清送出時間', async () => {

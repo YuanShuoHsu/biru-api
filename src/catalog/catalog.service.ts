@@ -82,6 +82,16 @@ import {
   notFoundError,
   type CatalogErrorCode,
 } from './catalog-errors.js';
+import {
+  mediaQuery,
+  replaceMedia,
+  selectMedia,
+  toMedia,
+} from './catalog-media.js';
+import type {
+  CatalogMediaDto,
+  CatalogMediaResponseDto,
+} from './dto/catalog-media.dto.js';
 import type {
   CatalogItemAddOnDto,
   CreateCatalogItemDto,
@@ -208,6 +218,7 @@ type WithItemLinks<T> = T & {
   modifierGroupIds: string[];
   excludedModifierIds: string[];
   addOns: ItemAddOn[];
+  media: CatalogMediaResponseDto[];
 };
 
 type CatalogItemListRow = WithItemLinks<CatalogItem> & {
@@ -238,6 +249,7 @@ const itemLinksQuery = {
         asc(catalogItemAddOn.id),
       ] as SQL[],
     },
+    media: mediaQuery,
   },
 } as const;
 
@@ -250,14 +262,16 @@ const withItemLinks = <
       addOnCatalogSectionId: string | null;
       price: string | null;
     }[];
+    media: Parameters<typeof toMedia>[0][];
   },
 >({
   modifierGroups,
   excludedModifiers,
   addOns,
+  media,
   ...row
 }: T): WithItemLinks<
-  Omit<T, 'modifierGroups' | 'excludedModifiers' | 'addOns'>
+  Omit<T, 'modifierGroups' | 'excludedModifiers' | 'addOns' | 'media'>
 > => ({
   ...row,
   modifierGroupIds: modifierGroups.map(
@@ -267,6 +281,7 @@ const withItemLinks = <
     ({ catalogModifierId }) => catalogModifierId,
   ),
   addOns: addOns.map(toAddOn),
+  media: media.map(toMedia),
 });
 
 const selectModifierGroupIds = async (tx: Transaction, catalogItemId: string) =>
@@ -884,17 +899,20 @@ type ModifierRuleIds = {
   excludesModifierIds: string[];
 };
 
+type ModifierLinks = ModifierRuleIds & { media: CatalogMediaResponseDto[] };
+
 type ModifierRuleRow = {
   otherCatalogModifierId: string;
   kind: CatalogModifierRuleKind;
 };
 
-const modifierRulesQuery = {
+const modifierLinksQuery = {
   with: {
     rules: {
       columns: { otherCatalogModifierId: true, kind: true },
       orderBy: asc(catalogModifierRule.otherCatalogModifierId),
     },
+    media: mediaQuery,
   },
 } as const;
 
@@ -910,12 +928,19 @@ const toModifierRuleIds = (rules: ModifierRuleRow[]): ModifierRuleIds => {
   };
 };
 
-const withModifierRuleIds = <T extends { rules: ModifierRuleRow[] }>({
+const withModifierLinks = <
+  T extends {
+    rules: ModifierRuleRow[];
+    media: Parameters<typeof toMedia>[0][];
+  },
+>({
   rules,
+  media,
   ...row
-}: T): Omit<T, 'rules'> & ModifierRuleIds => ({
+}: T): Omit<T, 'rules' | 'media'> & ModifierLinks => ({
   ...row,
   ...toModifierRuleIds(rules),
+  media: media.map(toMedia),
 });
 
 const selectModifierRuleIds = async (
@@ -932,6 +957,14 @@ const selectModifierRuleIds = async (
       .where(eq(catalogModifierRule.catalogModifierId, catalogModifierId))
       .orderBy(asc(catalogModifierRule.otherCatalogModifierId)),
   );
+
+const selectModifierLinks = async (
+  tx: Transaction,
+  catalogModifierId: string,
+): Promise<ModifierLinks> => ({
+  ...(await selectModifierRuleIds(tx, catalogModifierId)),
+  media: await selectMedia(tx, { catalogModifierId }),
+});
 
 const lockModifierRules = (tx: Transaction) =>
   tx.execute(
@@ -1212,6 +1245,20 @@ export class CatalogService {
     return new CatalogService(tx as DrizzleDB, this.imageStorage);
   }
 
+  // 封面和媒體可以互換位置，兩種路徑的圖片都收
+  private requireUploadedImages<T extends string | null | undefined>(
+    kind: 'catalogItem' | 'catalogModifier',
+    cover: T,
+    media: CatalogMediaDto[] | undefined,
+  ): T {
+    const kinds = [kind, 'catalogMedia'] as const;
+    media?.forEach(({ image }) =>
+      this.imageStorage.requireUploaded(kinds, image),
+    );
+
+    return this.imageStorage.requireUploaded(kinds, cover);
+  }
+
   private async validateParentSection(
     tx: Transaction,
     ownerOrganizationId: string | null,
@@ -1450,6 +1497,7 @@ export class CatalogService {
       modifierGroupIds,
       excludedModifierIds,
       addOns,
+      media,
       ...data
     }: CreateCatalogItemDto,
     ownerOrganizationId: string | null = null,
@@ -1463,7 +1511,7 @@ export class CatalogService {
       }),
       ownerOrganizationId,
     );
-    const image = this.imageStorage.requireUploaded('catalogItem', data.image);
+    const image = this.requireUploadedImages('catalogItem', data.image, media);
 
     return this.db
       .transaction(async (tx) => {
@@ -1488,6 +1536,12 @@ export class CatalogService {
         await replaceModifierGroups(tx, created, modifierGroupIds);
         await replaceExcludedModifiers(tx, created, excludedModifierIds);
         await replaceAddOns(tx, created, addOns, lockedItems);
+        await replaceMedia(
+          tx,
+          { catalogItemId: created.id },
+          created.image,
+          media,
+        );
         await assertItemSpiceLevel(tx, created.id);
 
         return {
@@ -1495,6 +1549,7 @@ export class CatalogService {
           modifierGroupIds: await selectModifierGroupIds(tx, created.id),
           excludedModifierIds: await selectExcludedModifierIds(tx, created.id),
           addOns: await selectAddOns(tx, created.id),
+          media: await selectMedia(tx, { catalogItemId: created.id }),
         };
       })
       .catch(rethrowSpiceLevelConstraint);
@@ -1583,6 +1638,7 @@ export class CatalogService {
       modifierGroupIds,
       excludedModifierIds,
       addOns,
+      media,
       catalogSectionId,
       ...data
     }: UpdateCatalogItemDto,
@@ -1592,7 +1648,7 @@ export class CatalogService {
     const touchesDrinkOptions = DRINK_OPTION_FIELDS.some(
       (field) => data[field] !== undefined,
     );
-    const image = this.imageStorage.requireUploaded('catalogItem', data.image);
+    const image = this.requireUploadedImages('catalogItem', data.image, media);
 
     return this.db
       .transaction(async (tx) => {
@@ -1662,6 +1718,7 @@ export class CatalogService {
         await replaceModifierGroups(tx, updated, modifierGroupIds);
         await replaceExcludedModifiers(tx, updated, excludedModifierIds);
         await replaceAddOns(tx, updated, addOns, lockedItems);
+        await replaceMedia(tx, { catalogItemId: id }, updated.image, media);
         await assertItemSpiceLevel(tx, id);
 
         return {
@@ -1669,6 +1726,7 @@ export class CatalogService {
           modifierGroupIds: await selectModifierGroupIds(tx, id),
           excludedModifierIds: await selectExcludedModifierIds(tx, id),
           addOns: await selectAddOns(tx, id),
+          media: await selectMedia(tx, { catalogItemId: id }),
         };
       })
       .catch(rethrowSpiceLevelConstraint);
@@ -1702,6 +1760,7 @@ export class CatalogService {
         modifierGroupIds: await selectModifierGroupIds(tx, id),
         excludedModifierIds: await selectExcludedModifierIds(tx, id),
         addOns: await selectAddOns(tx, id),
+        media: await selectMedia(tx, { catalogItemId: id }),
       };
     });
   }
@@ -1837,6 +1896,7 @@ export class CatalogService {
       const modifierGroupIds = await selectModifierGroupIds(tx, id);
       const excludedModifierIds = await selectExcludedModifierIds(tx, id);
       const addOns = await selectAddOns(tx, id);
+      const media = await selectMedia(tx, { catalogItemId: id });
 
       // 剩下的都是已下架的上架列：連同 offer 一起刪（cascade），它們的食譜失去綁定（set null）
       const listings = await tx
@@ -1853,7 +1913,13 @@ export class CatalogService {
         .where(eq(catalogItem.id, id))
         .returning();
 
-      return { ...deleted, modifierGroupIds, excludedModifierIds, addOns };
+      return {
+        ...deleted,
+        modifierGroupIds,
+        excludedModifierIds,
+        addOns,
+        media,
+      };
     });
   }
 
@@ -2277,19 +2343,21 @@ export class CatalogService {
     {
       requiresModifierIds,
       excludesModifierIds,
+      media,
       ...data
     }: CreateCatalogModifierDto,
     ownerOrganizationId?: string,
-  ): Promise<CatalogModifier & ModifierRuleIds> {
+  ): Promise<CatalogModifier & ModifierLinks> {
     const found = await this.modifierGroup(catalogModifierGroupId);
     if (
       ownerOrganizationId !== undefined &&
       found.ownerOrganizationId !== ownerOrganizationId
     )
       throw notFoundError('catalogModifierGroupNotFound');
-    const image = this.imageStorage.requireUploaded(
+    const image = this.requireUploadedImages(
       'catalogModifier',
       data.image,
+      media,
     );
 
     return this.db
@@ -2332,10 +2400,16 @@ export class CatalogService {
           requires: requiresModifierIds,
           excludes: excludesModifierIds,
         });
+        await replaceMedia(
+          tx,
+          { catalogModifierId: created.id },
+          created.image,
+          media,
+        );
 
         return {
           ...created,
-          ...(await selectModifierRuleIds(tx, created.id)),
+          ...(await selectModifierLinks(tx, created.id)),
         };
       })
       .catch(rethrowSpiceLevelConstraint);
@@ -2343,35 +2417,35 @@ export class CatalogService {
 
   async modifiers(
     catalogModifierGroupId: string,
-  ): Promise<(CatalogModifier & ModifierRuleIds)[]> {
+  ): Promise<(CatalogModifier & ModifierLinks)[]> {
     await this.modifierGroup(catalogModifierGroupId);
 
     const rows = await this.db.query.catalogModifier.findMany({
-      ...modifierRulesQuery,
+      ...modifierLinksQuery,
       where: eq(catalogModifier.catalogModifierGroupId, catalogModifierGroupId),
       orderBy: [asc(catalogModifier.sortOrder), asc(catalogModifier.id)],
     });
 
-    return rows.map(withModifierRuleIds);
+    return rows.map(withModifierLinks);
   }
 
-  async allModifiers(): Promise<(CatalogModifier & ModifierRuleIds)[]> {
+  async allModifiers(): Promise<(CatalogModifier & ModifierLinks)[]> {
     const rows = await this.db.query.catalogModifier.findMany({
-      ...modifierRulesQuery,
+      ...modifierLinksQuery,
       orderBy: [asc(catalogModifier.sortOrder), asc(catalogModifier.id)],
     });
 
-    return rows.map(withModifierRuleIds);
+    return rows.map(withModifierLinks);
   }
 
-  async modifier(id: string): Promise<CatalogModifier & ModifierRuleIds> {
+  async modifier(id: string): Promise<CatalogModifier & ModifierLinks> {
     const found = await this.db.query.catalogModifier.findFirst({
-      ...modifierRulesQuery,
+      ...modifierLinksQuery,
       where: eq(catalogModifier.id, id),
     });
     if (!found) throw notFoundError('catalogModifierNotFound');
 
-    return withModifierRuleIds(found);
+    return withModifierLinks(found);
   }
 
   async updateModifier(
@@ -2379,13 +2453,15 @@ export class CatalogService {
     {
       requiresModifierIds,
       excludesModifierIds,
+      media,
       ...data
     }: UpdateCatalogModifierDto,
     ownerOrganizationId?: string,
-  ): Promise<CatalogModifier & ModifierRuleIds> {
-    const image = this.imageStorage.requireUploaded(
+  ): Promise<CatalogModifier & ModifierLinks> {
+    const image = this.requireUploadedImages(
       'catalogModifier',
       data.image,
+      media,
     );
 
     return this.db
@@ -2418,8 +2494,9 @@ export class CatalogService {
           requires: requiresModifierIds,
           excludes: excludesModifierIds,
         });
+        await replaceMedia(tx, { catalogModifierId: id }, updated.image, media);
 
-        return { ...updated, ...(await selectModifierRuleIds(tx, id)) };
+        return { ...updated, ...(await selectModifierLinks(tx, id)) };
       })
       .catch(rethrowSpiceLevelConstraint);
   }
@@ -2439,7 +2516,7 @@ export class CatalogService {
   async deleteModifier(
     id: string,
     ownerOrganizationId?: string,
-  ): Promise<CatalogModifier & ModifierRuleIds> {
+  ): Promise<CatalogModifier & ModifierLinks> {
     return this.db.transaction(async (tx) => {
       // 先鎖群組，同時刪同一群組的兩個選項時才不會各自算到對方還在
       const [group] = await tx
@@ -2480,7 +2557,7 @@ export class CatalogService {
         ),
       );
       await assertSpiceLevelNotRecommended(tx, current);
-      const ruleIds = await selectModifierRuleIds(tx, id);
+      const links = await selectModifierLinks(tx, id);
 
       // 沒有食譜的覆寫列只是門市的價格與供應狀態，隨目錄選項一起刪
       await tx.delete(modifier).where(eq(modifier.catalogModifierId, id));
@@ -2490,7 +2567,7 @@ export class CatalogService {
         .returning();
       await assertEnoughModifiers(tx, group.id, group.minSelectionCount);
 
-      return { ...deleted, ...ruleIds };
+      return { ...deleted, ...links };
     });
   }
 }

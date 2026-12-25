@@ -13,6 +13,8 @@ import {
   lt,
   lte,
   ne,
+  notInArray,
+  or,
   sql,
   type Column,
   type SQL,
@@ -34,10 +36,13 @@ import {
   attendanceEvent,
   attendanceHolidaySubstitute,
   attendanceLeaveType,
+  attendanceOpenShift,
   attendanceRequest,
   attendanceSettings,
   attendanceShift,
   type AttendanceDayKind,
+  type AttendanceScheduledDayKind,
+  SHIFT_CHANGE_KINDS,
   type ShiftBreak,
   statutoryHoliday,
 } from '../db/schema/attendance.js';
@@ -88,6 +93,7 @@ import {
   punchLeewayMs,
   countedIntervals,
   countedRequestStatuses,
+  pendingShiftChangeStatuses,
   claimedOvertimeStatuses,
   maternalNightWork,
   maternalProtectionPeriods,
@@ -244,6 +250,20 @@ type ShiftRecord = Omit<
   'missingClockOutRemindedAt'
 >;
 
+export interface ShiftMove {
+  shiftId: string;
+  employeeId: string;
+  from: Pick<ShiftRecord, 'employeeId' | 'endsAt' | 'startsAt'>;
+}
+
+type TakenShift = Pick<
+  ShiftRecord,
+  'employeeId' | 'endsAt' | 'startsAt' | 'teamId'
+> & { dayKind: AttendanceScheduledDayKind };
+
+const scheduledDayKindOf = ({ dayKind }: Pick<ShiftRecord, 'dayKind'>) =>
+  dayKind === 'holiday' ? 'workday' : dayKind;
+
 const assertShiftWithoutRecords = async (
   tx: Transaction,
   shift: ShiftRecord,
@@ -259,6 +279,7 @@ const assertShiftWithoutRecords = async (
     .where(
       and(
         eq(attendanceRequest.shiftId, shift.id),
+        notInArray(attendanceRequest.kind, [...SHIFT_CHANGE_KINDS]),
         inArray(attendanceRequest.status, blockingRequestStatuses),
       ),
     )
@@ -277,6 +298,68 @@ const assertShiftWithoutRecords = async (
     )
     .limit(1);
   if (event || request || leave) throw conflictError('shiftHasRecords');
+};
+
+export const assertNoPendingShiftChange = async (
+  tx: Transaction,
+  shift: Pick<ShiftRecord, 'id' | 'startsAt'>,
+) => {
+  // 班開始後，沒處理完的換班、讓班都已失效，不擋後續更正
+  if (shift.startsAt <= new Date()) return;
+  const [request] = await tx
+    .select({ id: attendanceRequest.id })
+    .from(attendanceRequest)
+    .where(
+      and(
+        or(
+          eq(attendanceRequest.shiftId, shift.id),
+          eq(attendanceRequest.counterpartShiftId, shift.id),
+        ),
+        inArray(attendanceRequest.kind, [...SHIFT_CHANGE_KINDS]),
+        inArray(attendanceRequest.status, pendingShiftChangeStatuses),
+      ),
+    )
+    .limit(1);
+  const [open] = await tx
+    .select({ id: attendanceOpenShift.id })
+    .from(attendanceOpenShift)
+    .where(
+      and(
+        eq(attendanceOpenShift.shiftId, shift.id),
+        eq(attendanceOpenShift.status, 'open'),
+      ),
+    )
+    .limit(1);
+  if (request || open) throw conflictError('shiftChangePending');
+};
+
+export const findChangeableShift = async (
+  tx: Transaction,
+  actor: AttendanceActor,
+  shiftId: string,
+  from?: Pick<ShiftRecord, 'employeeId' | 'endsAt' | 'startsAt'>,
+) => {
+  const [shift] = await tx
+    .select(shiftRecordColumns)
+    .from(attendanceShift)
+    .where(
+      and(
+        eq(attendanceShift.id, shiftId),
+        eq(attendanceShift.organizationId, actor.organizationId),
+        ne(attendanceShift.status, 'cancelled'),
+      ),
+    );
+  if (!shift) throw notFoundError();
+  if (shift.startsAt <= new Date()) throw conflictError('shiftStarted');
+  // 申請送出後主管改過這個班，當時同意的就不是現在的時段
+  if (
+    from &&
+    (shift.employeeId !== from.employeeId ||
+      shift.startsAt.getTime() !== from.startsAt.getTime() ||
+      shift.endsAt.getTime() !== from.endsAt.getTime())
+  )
+    throw conflictError('shiftChangeOutdated');
+  return shift;
 };
 
 export const groupBy = <T, K>(items: T[], key: (item: T) => K) => {
@@ -932,9 +1015,7 @@ export class AttendanceShiftsService {
               weekdayOfDate(platformDateString(shift.startsAt)),
             )
               ? undefined
-              : shift.dayKind === 'holiday'
-                ? 'workday'
-                : shift.dayKind,
+              : scheduledDayKindOf(shift),
           };
         },
       );
@@ -1023,6 +1104,7 @@ export class AttendanceShiftsService {
         );
       if (!shift) throw notFoundError();
       await assertShiftWithoutRecords(tx, shift);
+      await assertNoPendingShiftChange(tx, shift);
       await assertPayrollUnlocked(
         tx,
         actor.organizationId,
@@ -1041,7 +1123,7 @@ export class AttendanceShiftsService {
             teamId: change.teamId === undefined ? shift.teamId : change.teamId,
           },
         ],
-        shift,
+        [shift],
       );
       const {
         employeeId,
@@ -1063,48 +1145,214 @@ export class AttendanceShiftsService {
           paidBreak,
           dayKind,
         };
-      const [row] = await tx
-        .update(attendanceShift)
-        .set({
-          employeeId,
-          teamId,
-          startsAt,
-          endsAt,
-          breaks,
-          paidBreak,
-          dayKind,
-        })
-        .where(eq(attendanceShift.id, id))
-        .returning(shiftRecordColumns);
-      await writeAudit(tx, actor, 'shift.update', id, {
-        before: {
-          employeeId: shift.employeeId,
-          teamId: shift.teamId,
-          startsAt: shift.startsAt,
-          endsAt: shift.endsAt,
-          breaks: shift.breaks,
-          paidBreak: shift.paidBreak,
-          dayKind: shift.dayKind,
-        },
-        after: {
-          employeeId,
-          teamId,
-          startsAt,
-          endsAt,
-          breaks,
-          paidBreak,
-          dayKind,
-        },
+      return this.writeShiftUpdate(tx, actor, shift, {
+        employeeId,
+        teamId,
+        startsAt,
+        endsAt,
+        breaks,
+        paidBreak,
+        dayKind,
       });
-      return row;
     });
+  }
+
+  private async writeShiftUpdate(
+    tx: Transaction,
+    actor: AttendanceActor,
+    shift: ShiftRecord,
+    after: Pick<
+      ShiftRecord,
+      | 'breaks'
+      | 'dayKind'
+      | 'employeeId'
+      | 'endsAt'
+      | 'paidBreak'
+      | 'startsAt'
+      | 'teamId'
+    >,
+  ) {
+    const [row] = await tx
+      .update(attendanceShift)
+      .set(after)
+      .where(eq(attendanceShift.id, shift.id))
+      .returning(shiftRecordColumns);
+    await writeAudit(tx, actor, 'shift.update', shift.id, {
+      before: {
+        employeeId: shift.employeeId,
+        teamId: shift.teamId,
+        startsAt: shift.startsAt,
+        endsAt: shift.endsAt,
+        breaks: shift.breaks,
+        paidBreak: shift.paidBreak,
+        dayKind: shift.dayKind,
+      },
+      after,
+    });
+    return row;
+  }
+
+  async reassignShiftsIn(
+    tx: Transaction,
+    actor: AttendanceActor,
+    moves: ShiftMove[],
+  ) {
+    const { shifts, values } = await this.prepareReassignment(tx, actor, moves);
+    for (const [index, shift] of shifts.entries()) {
+      const {
+        employeeId,
+        teamId,
+        startsAt,
+        endsAt,
+        breaks,
+        paidBreak,
+        dayKind,
+      } = values[index];
+      await this.writeShiftUpdate(tx, actor, shift, {
+        employeeId,
+        teamId,
+        startsAt,
+        endsAt,
+        breaks,
+        paidBreak,
+        dayKind,
+      });
+    }
+  }
+
+  // 只檢查指定員工接下的班：違規原因可能透露對方的個資，不能讓提出換班的人看到
+  async checkReassignmentIn(
+    tx: Transaction,
+    actor: AttendanceActor,
+    moves: ShiftMove[],
+    employeeId: string,
+  ) {
+    await this.prepareReassignment(tx, actor, moves, employeeId);
+  }
+
+  private async prepareReassignment(
+    tx: Transaction,
+    actor: AttendanceActor,
+    moves: ShiftMove[],
+    onlyEmployeeId?: string,
+  ) {
+    const shifts: ShiftRecord[] = [];
+    for (const { from, shiftId } of moves) {
+      const shift = await findChangeableShift(tx, actor, shiftId, from);
+      if (!onlyEmployeeId || shift.employeeId === onlyEmployeeId)
+        await this.assertShiftReleasable(tx, shift);
+      shifts.push(shift);
+    }
+    const values = await this.prepareTakenShifts(
+      tx,
+      actor,
+      moves
+        .map(({ employeeId }, index) => ({
+          employeeId,
+          teamId: shifts[index].teamId,
+          startsAt: shifts[index].startsAt,
+          endsAt: shifts[index].endsAt,
+          dayKind: scheduledDayKindOf(shifts[index]),
+        }))
+        .filter(
+          ({ employeeId }) => !onlyEmployeeId || employeeId === onlyEmployeeId,
+        ),
+      shifts,
+    );
+    return { shifts, values };
+  }
+
+  async assertShiftReleasable(tx: Transaction, shift: ShiftRecord) {
+    await assertShiftWithoutRecords(tx, shift);
+    await assertPayrollUnlocked(
+      tx,
+      shift.organizationId,
+      shift.employeeId,
+      shift.startsAt,
+      shift.dayKind === 'workday' ? undefined : shift.endsAt,
+    );
+  }
+
+  async createTakenShiftIn(
+    tx: Transaction,
+    actor: AttendanceActor,
+    shift: TakenShift,
+    dryRun: boolean,
+  ) {
+    const values = await this.prepareTakenShifts(tx, actor, [shift]);
+    if (!dryRun)
+      await this.insertShifts(
+        tx,
+        actor,
+        values,
+        values.map(({ employeeId, teamId, startsAt, endsAt, dayKind }) => ({
+          employeeId,
+          teamId,
+          startsAt,
+          endsAt,
+          dayKind,
+        })),
+      );
+  }
+
+  // 員工自己換來或認領的班不能落在他的例假或休息日：那天出勤要另計加班費，
+  // 例假更只限天災、事變或突發事件（勞基法 §24、§40），要由主管自行排定
+  // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=40
+  private async prepareTakenShifts(
+    tx: Transaction,
+    actor: AttendanceActor,
+    taken: TakenShift[],
+    replacing: ShiftRecord[] = [],
+  ) {
+    const employees = await tx
+      .select()
+      .from(attendanceEmployee)
+      .where(
+        and(
+          eq(attendanceEmployee.organizationId, actor.organizationId),
+          inArray(
+            attendanceEmployee.id,
+            taken.map(({ employeeId }) => employeeId),
+          ),
+        ),
+      );
+    const values = await this.prepareShifts(
+      tx,
+      actor,
+      taken.map(({ dayKind, employeeId, endsAt, startsAt, teamId }) => {
+        const date = platformDateString(startsAt);
+        const employee = employees.find(({ id }) => id === employeeId);
+        const keepsOwnKind =
+          (employee && designatedDayKind(employee, weekdayOfDate(date))) ||
+          replacing.some(
+            (shift) =>
+              shift.employeeId === employeeId &&
+              platformDateString(shift.startsAt) === date,
+          );
+        return {
+          employeeId,
+          teamId,
+          startsAt: startsAt.toISOString(),
+          endsAt: endsAt.toISOString(),
+          dayKind: keepsOwnKind ? undefined : dayKind,
+        };
+      }),
+      replacing,
+    );
+    if (
+      values.some(({ dayKind }) =>
+        ['regularLeave', 'restDay'].includes(dayKind),
+      )
+    )
+      throw badRequestError('dayOffShiftNotAllowed');
+    return values;
   }
 
   private async prepareShifts(
     tx: Transaction,
     actor: AttendanceActor,
     dtos: CreateAttendanceShiftDto[],
-    replacing?: ShiftRecord,
+    replacing: ShiftRecord[] = [],
     skip?: (index: number, reason: AttendanceCopySkipReason) => void,
   ) {
     const values: (typeof attendanceShift.$inferInsert & {
@@ -1114,8 +1362,9 @@ export class AttendanceShiftsService {
       paidBreak: boolean;
       breaks: ShiftBreak[];
     })[] = [];
-    const excludeReplaced = replacing
-      ? ne(attendanceShift.id, replacing.id)
+    const replacingIds = replacing.map(({ id }) => id);
+    const excludeReplaced = replacingIds.length
+      ? notInArray(attendanceShift.id, replacingIds)
       : undefined;
     const employeeIds = [...new Set(dtos.map((dto) => dto.employeeId))];
     const employees = await tx
@@ -1164,15 +1413,22 @@ export class AttendanceShiftsService {
     ) =>
       holidays.some((holiday) => holiday.date === date) ||
       employee.indigenousHolidays.includes(date);
-    const [replacedSubstitute] = replacing
+    const replacedSubstitutes = replacingIds.length
       ? (
           await tx
-            .select({ employeeId: attendanceHolidaySubstitute.employeeId })
+            .select({
+              employeeId: attendanceHolidaySubstitute.employeeId,
+              startsAt: attendanceShift.startsAt,
+            })
             .from(attendanceHolidaySubstitute)
-            .where(eq(attendanceHolidaySubstitute.shiftId, replacing.id))
-        ).map(({ employeeId }) => ({
+            .innerJoin(
+              attendanceShift,
+              eq(attendanceShift.id, attendanceHolidaySubstitute.shiftId),
+            )
+            .where(inArray(attendanceHolidaySubstitute.shiftId, replacingIds))
+        ).map(({ employeeId, startsAt }) => ({
           employeeId,
-          date: platformDateString(replacing.startsAt),
+          date: platformDateString(startsAt),
         }))
       : [];
     const weekStart = (date: Date) =>
@@ -1384,24 +1640,25 @@ export class AttendanceShiftsService {
           )
         )
           throw badRequestError('maternalNightWork');
+        const replaced = replacing.find(
+          (shift) =>
+            shift.employeeId === dto.employeeId &&
+            platformDateString(shift.startsAt) === dates[index],
+        );
         const scheduledKind =
           designatedDayKind(employee, weekdayOfDate(dates[index])) ??
           dto.dayKind ??
-          (replacing &&
-          replacing.employeeId === dto.employeeId &&
-          platformDateString(replacing.startsAt) === dates[index]
-            ? replacing.dayKind === 'holiday'
-              ? 'workday'
-              : replacing.dayKind
-            : undefined);
+          (replaced && scheduledDayKindOf(replaced));
         if (!scheduledKind) throw badRequestError('dayKindRequired');
         if (dto.dayKind && dto.dayKind !== scheduledKind)
           throw badRequestError('restDayDesignationConflict');
         if (
-          replacedSubstitute &&
-          (replacedSubstitute.employeeId !== dto.employeeId ||
-            replacedSubstitute.date !== dates[index] ||
-            scheduledKind !== 'workday')
+          replacedSubstitutes.some(
+            ({ employeeId, date }) =>
+              employeeId !== dto.employeeId ||
+              date !== dates[index] ||
+              scheduledKind !== 'workday',
+          )
         )
           throw badRequestError('holidaySubstituteInvalid');
         const sameDayKinds = new Set(
@@ -1417,7 +1674,7 @@ export class AttendanceShiftsService {
           scheduledKind === 'workday' &&
           (isHoliday(employee, dates[index]) ||
             sameDayKinds.has('holiday') ||
-            replacedSubstitute !== undefined)
+            replacedSubstitutes.length > 0)
             ? 'holiday'
             : scheduledKind;
         if (skip && dayKind !== 'workday') {
@@ -1518,7 +1775,7 @@ export class AttendanceShiftsService {
           actor.organizationId,
           employee.id,
           scheduledMonthsOf(scheduled),
-          replacing?.id,
+          replacingIds,
         ),
       });
       if (violation)
@@ -1553,6 +1810,7 @@ export class AttendanceShiftsService {
       if (shift.startsAt <= new Date() && !reason)
         throw badRequestError('cancelReasonRequired');
       await assertShiftWithoutRecords(tx, shift);
+      await assertNoPendingShiftChange(tx, shift);
       await assertPayrollUnlocked(
         tx,
         actor.organizationId,
@@ -1657,7 +1915,7 @@ export class AttendanceShiftsService {
           endsAt: shift.endsAt.toISOString(),
         },
       ],
-      shift,
+      [shift],
     );
   }
 

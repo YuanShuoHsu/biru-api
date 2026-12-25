@@ -25,6 +25,8 @@ import {
 
 import type { OrderResponseDto } from '../../orders/dto/order-response.dto.js';
 
+import type { EcpayCredentials } from './ecpay-payment-merchant.service.js';
+
 import { HttpService } from '@nestjs/axios';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -157,9 +159,6 @@ const toTradeFields = ({ CardInfo, OrderInfo }: EmbeddedPaymentNotice) =>
 @Injectable()
 export class EcpayEmbeddedService {
   readonly serverType: EmbeddedServerType;
-  private readonly merchantId: string;
-  private readonly hashKey: string;
-  private readonly hashIV: string;
   private readonly apiUrl: string;
   private readonly cashierUrl: string;
   private readonly returnUrl: string;
@@ -169,10 +168,6 @@ export class EcpayEmbeddedService {
     private readonly configService: ConfigService,
     private readonly httpService: HttpService,
   ) {
-    this.merchantId = configService.getOrThrow('ECPAY_BASE_MERCHANT_ID');
-    this.hashKey = configService.getOrThrow('ECPAY_BASE_HASH_KEY');
-    this.hashIV = configService.getOrThrow('ECPAY_BASE_HASH_IV');
-
     this.serverType = getEcpayMode(configService) === 'Test' ? 'Stage' : 'Prod';
     this.apiUrl = getEcpayEmbeddedApiUrl(getEcpayMode(configService));
     this.cashierUrl = getEcpayEmbeddedCashierUrl(getEcpayMode(configService));
@@ -190,6 +185,7 @@ export class EcpayEmbeddedService {
   private async post<T extends EmbeddedResult>(
     path: string,
     data: Record<string, unknown>,
+    { hashIv, hashKey, merchantId }: EcpayCredentials,
     baseUrl = this.apiUrl,
   ): Promise<T> {
     const {
@@ -198,14 +194,14 @@ export class EcpayEmbeddedService {
       this.httpService.post<EmbeddedEncryptedResponse>(
         new URL(path, baseUrl).toString(),
         {
-          MerchantID: this.merchantId,
+          MerchantID: merchantId,
           RqHeader: { Timestamp: Math.floor(Date.now() / 1000) },
           Data: encryptData(
             encodeURIComponent(
-              JSON.stringify({ MerchantID: this.merchantId, ...data }),
+              JSON.stringify({ MerchantID: merchantId, ...data }),
             ),
-            this.hashKey,
-            this.hashIV,
+            hashKey,
+            hashIv,
           ),
         },
         // https://developers.ecpay.com.tw/9053/
@@ -216,7 +212,7 @@ export class EcpayEmbeddedService {
     if (TransCode !== 1) throw new EcpayRejectedError(TransMsg);
 
     const parsed = JSON.parse(
-      decodeUrlEncoded(decryptData(Data, this.hashKey, this.hashIV)),
+      decodeUrlEncoded(decryptData(Data, hashKey, hashIv)),
     ) as T;
 
     if (parsed.RtnCode !== 1) throw new EcpayRejectedError(parsed.RtnMsg);
@@ -233,6 +229,7 @@ export class EcpayEmbeddedService {
       merchantTradeNo: string;
     },
     tradeDesc: string,
+    credentials: EcpayCredentials,
   ): Promise<EmbeddedTokenResult> {
     const { paymentMethod } = order;
     if (!isEmbeddedPaymentMethod(paymentMethod))
@@ -244,26 +241,33 @@ export class EcpayEmbeddedService {
     if (!hasConsumerContact(order.customer))
       throw new Error('embedded checkout needs a customer email or phone');
 
-    return this.post<EmbeddedTokenResult>('GetTokenbyTrade', {
-      RememberCard: 0,
-      PaymentUIType: 2,
-      ChoosePaymentList: choosePaymentList,
-      OrderInfo: {
-        MerchantTradeDate: toEcpayTradeDate(),
-        MerchantTradeNo: order.merchantTradeNo,
-        ReturnURL: this.returnUrl,
-        ...toEcpayTradeFields(order, tradeDesc),
+    return this.post<EmbeddedTokenResult>(
+      'GetTokenbyTrade',
+      {
+        RememberCard: 0,
+        PaymentUIType: 2,
+        ChoosePaymentList: choosePaymentList,
+        OrderInfo: {
+          MerchantTradeDate: toEcpayTradeDate(),
+          MerchantTradeNo: order.merchantTradeNo,
+          ReturnURL: this.returnUrl,
+          ...toEcpayTradeFields(order, tradeDesc),
+        },
+        ...(paymentMethod === 'Credit' && { CardInfo: resultUrl }),
+        ...(paymentMethod === 'TWQR' && { EPaymentInfo: resultUrl }),
+        ConsumerInfo: toConsumerInfo(order.customer),
+        CustomField: order.confirmationNumber,
       },
-      ...(paymentMethod === 'Credit' && { CardInfo: resultUrl }),
-      ...(paymentMethod === 'TWQR' && { EPaymentInfo: resultUrl }),
-      ConsumerInfo: toConsumerInfo(order.customer),
-      CustomField: order.confirmationNumber,
-    });
+      credentials,
+    );
   }
 
   // https://developers.ecpay.com.tw/9058/
   // https://developers.ecpay.com.tw/15076/
-  toPaymentResult(notification: unknown): Record<string, string> | null {
+  toPaymentResult(
+    notification: unknown,
+    { hashIv, hashKey, merchantId }: EcpayCredentials,
+  ): Record<string, string> | null {
     if (typeof notification !== 'object' || notification === null) return null;
 
     const { Data, MerchantID, TransCode } = notification as Record<
@@ -271,7 +275,7 @@ export class EcpayEmbeddedService {
       unknown
     >;
     if (
-      MerchantID !== this.merchantId ||
+      MerchantID !== merchantId ||
       Number(TransCode) !== 1 ||
       typeof Data !== 'string'
     )
@@ -280,16 +284,13 @@ export class EcpayEmbeddedService {
     let notice: EmbeddedPaymentNotice;
     try {
       notice = JSON.parse(
-        decodeUrlEncoded(decryptData(Data, this.hashKey, this.hashIV)),
+        decodeUrlEncoded(decryptData(Data, hashKey, hashIv)),
       ) as EmbeddedPaymentNotice;
     } catch {
       return null;
     }
 
-    if (
-      notice.MerchantID !== this.merchantId ||
-      !notice.OrderInfo?.MerchantTradeNo
-    )
+    if (notice.MerchantID !== merchantId || !notice.OrderInfo?.MerchantTradeNo)
       return null;
 
     return {
@@ -304,10 +305,14 @@ export class EcpayEmbeddedService {
   }
 
   // https://developers.ecpay.com.tw/9083/
-  async queryTrade(merchantTradeNo: string): Promise<EmbeddedTradeQueryResult> {
+  async queryTrade(
+    merchantTradeNo: string,
+    credentials: EcpayCredentials,
+  ): Promise<EmbeddedTradeQueryResult> {
     const result = await this.post<EmbeddedPaymentNotice>(
       'QueryTrade',
       { MerchantTradeNo: merchantTradeNo },
+      credentials,
       this.cashierUrl,
     );
 
@@ -331,10 +336,15 @@ export class EcpayEmbeddedService {
   createPayment(
     payToken: string,
     merchantTradeNo: string,
+    credentials: EcpayCredentials,
   ): Promise<EmbeddedPaymentResult> {
-    return this.post<EmbeddedPaymentResult>('CreatePayment', {
-      PayToken: payToken,
-      MerchantTradeNo: merchantTradeNo,
-    });
+    return this.post<EmbeddedPaymentResult>(
+      'CreatePayment',
+      {
+        PayToken: payToken,
+        MerchantTradeNo: merchantTradeNo,
+      },
+      credentials,
+    );
   }
 }

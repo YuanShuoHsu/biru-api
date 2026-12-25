@@ -130,7 +130,10 @@
       "cancellation": "휴가 취소",
       "overtimeCancellation": "초과 근무 취소",
       "extraWork": "근무표 밖 시간",
-      "parentalReturn": "조기 복직"
+      "parentalReturn": "조기 복직",
+      "swap": "근무 교환",
+      "release": "근무 양도",
+      "claim": "빈 근무"
     },
     "results": {
       "approved": "승인됨",
@@ -166,8 +169,27 @@
       "intro": "{employeeName} 님이 {organizationName}의 초과 근무({period}) 철회에 동의하지 않았습니다. 승인된 초과 근무대로 진행하세요.",
       "action": "신청 보기"
     },
+    "swap_requested": {
+      "subject": "{organizationName}: {employeeName} 님이 근무 교환을 원합니다",
+      "title": "{employeeName} 님과 근무를 교환할까요?",
+      "intro": "{employeeName} 님이 자신의 근무({offeredPeriod})와 {organizationName}의 내 근무({period})를 교환하고 싶어 합니다. 동의하면 관리자가 검토합니다. 동의하지 않거나 답변하지 않으면 근무표가 그대로 유지됩니다.",
+      "action": "답변하기"
+    },
+    "release_approved": {
+      "subject": "{organizationName}: 근무 양도가 승인되어 모집을 시작했습니다",
+      "title": "맡을 직원을 모집하고 있습니다",
+      "intro": "{reviewerName} 님이 {organizationName}의 내 근무({period}) 양도를 승인했습니다. 이제 동료가 신청할 수 있습니다. 맡을 직원이 정해질 때까지는 계속 내 담당입니다.",
+      "action": "신청 내역 보기"
+    },
+    "release_filled": {
+      "subject": "{organizationName}: {employeeName} 님이 양도한 근무를 맡았습니다",
+      "title": "양도한 근무의 담당자가 정해졌습니다",
+      "intro": "{employeeName} 님이 {organizationName}에서 양도한 근무({period})를 맡았습니다. 이제 이 근무는 내 담당이 아닙니다.",
+      "action": "내 근무 보기"
+    },
     "reason": "검토 의견: {reason}",
     "revocation_reason": "철회 사유: {reason}",
+    "swap_reason": "교환 사유: {reason}",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우, 아래 URL을 복사하여 브라우저에 붙여넣어 주세요."
   },
@@ -183,6 +205,12 @@
     "title": "새 근무표가 게시되었습니다",
     "intro": "{organizationName}에서 {period} 근무표를 게시했습니다. 근무 횟수: {shiftCount}회.",
     "action": "내 근무 보기"
+  },
+  "open_shifts_available": {
+    "subject": "{organizationName}: {period} 빈 근무를 모집합니다",
+    "title": "신청할 수 있는 빈 근무가 있습니다",
+    "intro": "{organizationName}에서 {period} 빈 근무를 모집합니다. 근무 횟수: {shiftCount}회. 관리자가 승인하면 배정됩니다.",
+    "action": "빈 근무 보기"
   },
   "waitlist_notification": {
     "joined": {
@@ -469,7 +497,8 @@
     "upgraded": {
       "subject": "회원 등급이 {toTier}(으)로 올랐습니다",
       "title": "등급 상승을 축하합니다!",
-      "intro": "회원 등급이 {fromTier}에서 {toTier}(으)로 올랐습니다."
+      "intro": "회원 등급이 {fromTier}에서 {toTier}(으)로 올랐습니다.",
+      "gift": "등급 상승 선물을 '내 쿠폰'에 넣어 드렸습니다: 음료(12oz) 무료 쿠폰 {giftCount}장, {giftDate}까지 사용할 수 있습니다. 사이즈 업, 토핑 등 추가 요금은 별도입니다."
     },
     "expired": {
       "subject": "회원 등급이 {toTier}(으)로 변경되었습니다",
@@ -479,7 +508,8 @@
     "refund": {
       "subject": "회원 등급이 {toTier}(으)로 변경되었습니다",
       "title": "회원 등급이 변경되었습니다",
-      "intro": "주문 환불 또는 취소로 고양이 캔이 회수되어 회원 등급이 {fromTier}에서 {toTier}(으)로 변경되었습니다."
+      "intro": "주문 환불 또는 취소로 고양이 캔이 회수되어 회원 등급이 {fromTier}에서 {toTier}(으)로 변경되었습니다.",
+      "gift": "해당 등급 상승으로 받은 선물을 아직 사용하지 않으셨다면 함께 회수되었습니다."
     },
     "valid_until": "{toTier} 등급은 {date}까지 유효합니다.",
     "action": "내 회원 등급 보기",
@@ -508,6 +538,7 @@
     "allowances": "에누리: {count}건, {amount}",
     "net": "순액: {amount} (세액 {tax})",
     "no_sales": "이번 기간에 발행한 세금계산서와 에누리가 없지만 무실적 신고는 해야 합니다.",
+    "closed_store": "{organizationName}은(는) 시스템에서 휴업 상태입니다. 국세국에 휴업을 신고했거나 세적을 말소했다면 관리자의 매장 세적 페이지에 날짜를 입력해 주세요. 그러면 이 메일이 더 이상 발송되지 않습니다.",
     "anomalies": "처리할 이상: {count}건",
     "anomaly_item": "주문 {orderNumber}: {kind}",
     "anomaly_kinds": {
