@@ -1,6 +1,6 @@
 {
-  "id": "18db175c-79d1-41f4-bafe-33dfe7f4dbf1",
-  "prevId": "803e3912-f29d-474a-b073-f51c109db29e",
+  "id": "803e3912-f29d-474a-b073-f51c109db29e",
+  "prevId": "a41ad18b-0000-4631-987b-e6961deca033",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -21216,6 +21216,145 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
+    "public.catalog_media": {
+      "name": "catalog_media",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "catalog_item_id": {
+          "name": "catalog_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "catalog_modifier_id": {
+          "name": "catalog_modifier_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type": {
+          "name": "type",
+          "type": "catalog_media_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'image'"
+        },
+        "image": {
+          "name": "image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "catalogMedia_catalogItemId_idx": {
+          "name": "catalogMedia_catalogItemId_idx",
+          "columns": [
+            {
+              "expression": "catalog_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "catalogMedia_catalogModifierId_idx": {
+          "name": "catalogMedia_catalogModifierId_idx",
+          "columns": [
+            {
+              "expression": "catalog_modifier_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "catalog_media_catalog_item_id_catalog_item_id_fk": {
+          "name": "catalog_media_catalog_item_id_catalog_item_id_fk",
+          "tableFrom": "catalog_media",
+          "tableTo": "catalog_item",
+          "columnsFrom": [
+            "catalog_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "catalog_media_catalog_modifier_id_catalog_modifier_id_fk": {
+          "name": "catalog_media_catalog_modifier_id_catalog_modifier_id_fk",
+          "tableFrom": "catalog_media",
+          "tableTo": "catalog_modifier",
+          "columnsFrom": [
+            "catalog_modifier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "catalogMedia_one_owner": {
+          "name": "catalogMedia_one_owner",
+          "value": "num_nonnulls(\"catalog_media\".\"catalog_item_id\", \"catalog_media\".\"catalog_modifier_id\") = 1"
+        },
+        "catalogMedia_url": {
+          "name": "catalogMedia_url",
+          "value": "(\"catalog_media\".\"type\" = 'image') = (\"catalog_media\".\"url\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": true
+    },
     "public.customer_serial": {
       "name": "customer_serial",
       "schema": "",
@@ -21734,536 +21873,6 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": true
-    },
-    "public.customer_reward": {
-      "name": "customer_reward",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "setting_id": {
-          "name": "setting_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "board": {
-          "name": "board",
-          "type": "leaderboard_board",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "max_rank": {
-          "name": "max_rank",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "milestone_serial": {
-          "name": "milestone_serial",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "coupon_id": {
-          "name": "coupon_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "points": {
-          "name": "points",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "customerReward_settingId_board_maxRank_idx": {
-          "name": "customerReward_settingId_board_maxRank_idx",
-          "columns": [
-            {
-              "expression": "setting_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "board",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "max_rank",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "customerReward_settingId_milestoneSerial_idx": {
-          "name": "customerReward_settingId_milestoneSerial_idx",
-          "columns": [
-            {
-              "expression": "setting_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "milestone_serial",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "customerReward_couponId_idx": {
-          "name": "customerReward_couponId_idx",
-          "columns": [
-            {
-              "expression": "coupon_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "customer_reward_setting_id_customer_reward_setting_id_fk": {
-          "name": "customer_reward_setting_id_customer_reward_setting_id_fk",
-          "tableFrom": "customer_reward",
-          "tableTo": "customer_reward_setting",
-          "columnsFrom": [
-            "setting_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "customer_reward_coupon_id_coupon_id_fk": {
-          "name": "customer_reward_coupon_id_coupon_id_fk",
-          "tableFrom": "customer_reward",
-          "tableTo": "coupon",
-          "columnsFrom": [
-            "coupon_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "customer_reward_target": {
-          "name": "customer_reward_target",
-          "value": "(\"customer_reward\".\"board\" IS NULL) = (\"customer_reward\".\"max_rank\" IS NULL) AND (\"customer_reward\".\"board\" IS NULL) <> (\"customer_reward\".\"milestone_serial\" IS NULL)"
-        },
-        "customer_reward_prize": {
-          "name": "customer_reward_prize",
-          "value": "(\"customer_reward\".\"coupon_id\" IS NULL) <> (\"customer_reward\".\"points\" IS NULL)"
-        },
-        "customer_reward_positive": {
-          "name": "customer_reward_positive",
-          "value": "\"customer_reward\".\"max_rank\" > 0 AND \"customer_reward\".\"points\" > 0"
-        },
-        "customer_reward_milestone_power_of_ten": {
-          "name": "customer_reward_milestone_power_of_ten",
-          "value": "\"customer_reward\".\"milestone_serial\"::text ~ '^10*$'"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.customer_reward_grant": {
-      "name": "customer_reward_grant",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "milestone_id": {
-          "name": "milestone_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "settlement_id": {
-          "name": "settlement_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "coupon_id": {
-          "name": "coupon_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "points": {
-          "name": "points",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issued_at": {
-          "name": "issued_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "point_transaction_id": {
-          "name": "point_transaction_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "user_coupon_id": {
-          "name": "user_coupon_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "notified_at": {
-          "name": "notified_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revocation_notified_at": {
-          "name": "revocation_notified_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "customerRewardGrant_milestoneId_idx": {
-          "name": "customerRewardGrant_milestoneId_idx",
-          "columns": [
-            {
-              "expression": "milestone_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "customerRewardGrant_settlementId_userId_idx": {
-          "name": "customerRewardGrant_settlementId_userId_idx",
-          "columns": [
-            {
-              "expression": "settlement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "customerRewardGrant_couponId_idx": {
-          "name": "customerRewardGrant_couponId_idx",
-          "columns": [
-            {
-              "expression": "coupon_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "customerRewardGrant_pointTransactionId_idx": {
-          "name": "customerRewardGrant_pointTransactionId_idx",
-          "columns": [
-            {
-              "expression": "point_transaction_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "customerRewardGrant_userCouponId_idx": {
-          "name": "customerRewardGrant_userCouponId_idx",
-          "columns": [
-            {
-              "expression": "user_coupon_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "customerRewardGrant_userId_idx": {
-          "name": "customerRewardGrant_userId_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "customer_reward_grant_user_id_user_id_fk": {
-          "name": "customer_reward_grant_user_id_user_id_fk",
-          "tableFrom": "customer_reward_grant",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "customer_reward_grant_milestone_id_customer_milestone_id_fk": {
-          "name": "customer_reward_grant_milestone_id_customer_milestone_id_fk",
-          "tableFrom": "customer_reward_grant",
-          "tableTo": "customer_milestone",
-          "columnsFrom": [
-            "milestone_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "customer_reward_grant_settlement_id_leaderboard_settlement_id_fk": {
-          "name": "customer_reward_grant_settlement_id_leaderboard_settlement_id_fk",
-          "tableFrom": "customer_reward_grant",
-          "tableTo": "leaderboard_settlement",
-          "columnsFrom": [
-            "settlement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "customer_reward_grant_coupon_id_coupon_id_fk": {
-          "name": "customer_reward_grant_coupon_id_coupon_id_fk",
-          "tableFrom": "customer_reward_grant",
-          "tableTo": "coupon",
-          "columnsFrom": [
-            "coupon_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "customer_reward_grant_point_transaction_id_point_transaction_id_fk": {
-          "name": "customer_reward_grant_point_transaction_id_point_transaction_id_fk",
-          "tableFrom": "customer_reward_grant",
-          "tableTo": "point_transaction",
-          "columnsFrom": [
-            "point_transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "customer_reward_grant_user_coupon_id_user_coupon_id_fk": {
-          "name": "customer_reward_grant_user_coupon_id_user_coupon_id_fk",
-          "tableFrom": "customer_reward_grant",
-          "tableTo": "user_coupon",
-          "columnsFrom": [
-            "user_coupon_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "customer_reward_grant_source": {
-          "name": "customer_reward_grant_source",
-          "value": "(\"customer_reward_grant\".\"milestone_id\" IS NULL) <> (\"customer_reward_grant\".\"settlement_id\" IS NULL)"
-        },
-        "customer_reward_grant_prize": {
-          "name": "customer_reward_grant_prize",
-          "value": "(\"customer_reward_grant\".\"coupon_id\" IS NULL) <> (\"customer_reward_grant\".\"points\" IS NULL)"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.customer_reward_setting": {
-      "name": "customer_reward_setting",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "milestone_notice_remaining": {
-          "name": "milestone_notice_remaining",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "customer_reward_setting_organization_id_organization_id_fk": {
-          "name": "customer_reward_setting_organization_id_organization_id_fk",
-          "tableFrom": "customer_reward_setting",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "customer_reward_setting_id_scope": {
-          "name": "customer_reward_setting_id_scope",
-          "value": "\"customer_reward_setting\".\"id\" = COALESCE(\"customer_reward_setting\".\"organization_id\", 'brand')"
-        },
-        "customer_reward_setting_notice_not_negative": {
-          "name": "customer_reward_setting_notice_not_negative",
-          "value": "\"customer_reward_setting\".\"milestone_notice_remaining\" >= 0"
-        }
-      },
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -22355,8 +21964,7 @@
         "catalogItemComboGroup",
         "prepaidPlan",
         "promotion",
-        "reservation",
-        "customerRewardSetting"
+        "reservation"
       ]
     },
     "public.cash_device_event_type": {
@@ -22443,8 +22051,7 @@
         "spend",
         "redeemed",
         "ownCup",
-        "memberTier",
-        "customerReward"
+        "memberTier"
       ]
     },
     "public.ecpay_callback_endpoint": {
@@ -22697,14 +22304,6 @@
         "PaymentPastDue",
         "PaymentComplete",
         "PaymentDeclined"
-      ]
-    },
-    "public.leaderboard_board": {
-      "name": "leaderboard_board",
-      "schema": "public",
-      "values": [
-        "spending",
-        "visits"
       ]
     },
     "public.member_tier_change_reason": {
@@ -23086,6 +22685,23 @@
         "noShow",
         "cancelled",
         "expired"
+      ]
+    },
+    "public.catalog_media_type": {
+      "name": "catalog_media_type",
+      "schema": "public",
+      "values": [
+        "image",
+        "video",
+        "model"
+      ]
+    },
+    "public.leaderboard_board": {
+      "name": "leaderboard_board",
+      "schema": "public",
+      "values": [
+        "spending",
+        "visits"
       ]
     }
   },

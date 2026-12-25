@@ -185,3 +185,33 @@ describe('UpdateCatalogItemDto catalogSectionId', () => {
       ]);
   });
 });
+
+describe('catalog item media', () => {
+  const image = (index: number) => ({
+    image: `https://images.example.com/catalogMedia/${index}.webp`,
+  });
+  const images = (length: number) =>
+    Array.from({ length }, (_, index) => image(index));
+
+  it.each<new () => object>([CreateCatalogItemDto, UpdateCatalogItemDto])(
+    '%o 收 10 張以內不重複的圖片，拒絕 null、非陣列與空網址',
+    async (cls) => {
+      const invalidProperties = async (media: unknown) =>
+        (await validate(plainToInstance(cls, { name, media }))).map(
+          ({ property }) => property,
+        );
+
+      for (const media of [undefined, [], images(10)])
+        expect(await invalidProperties(media)).toEqual([]);
+      for (const media of [
+        null,
+        'photo',
+        images(11),
+        [image(0), image(0)],
+        [{ image: '' }],
+        [{}],
+      ])
+        expect(await invalidProperties(media)).toEqual(['media']);
+    },
+  );
+});

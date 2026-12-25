@@ -108,6 +108,9 @@
 **`catalog_item_add_on`**：`id`、`catalog_item_id`（cascade）、`add_on_catalog_item_id`（cascade，可空）、`add_on_catalog_section_id`（cascade，可空）、`sort_order`，唯一 `(catalog_item_id, add_on_catalog_item_id)` 與 `(catalog_item_id, add_on_catalog_section_id)`，比照 `menus.ts:236-266`。
 加購的品項在某間門市實際出現，條件是該門市有上架那個品項；同樣不允許品牌品項加購獨家品項或獨家分類。
 
+**`catalog_media`**：`id`、`catalog_item_id`（cascade，可空）、`catalog_modifier_id`（cascade，可空，兩者恰填一個）、`type`（`image`／`video`／`model`）、`image`（圖片本身，或影片與 3D 的預覽圖）、`url`（影片與 3D 的檔案，圖片為 null）、`sort_order`（#346）。
+封面仍是品項與選項自己的 `image`，這張表只放封面之後的輪播內容；有內容時封面必填，每個品項或選項最多 10 個。被加購的品項沿用自己的封面與內容，加購連結上不另設。門市的上架列與覆寫列沒有自己的內容。
+
 ### 套餐（#584）
 
 有套餐群組的目錄品項就是套餐，沒有另外的旗標。群組與選項是品牌內容，放在目錄；套餐的售價、供應時段與上架沿用門市層級的上架列與 `offer`。

@@ -1,6 +1,6 @@
 {
-  "id": "49b2d4c8-80eb-4845-95fe-ca309ef0d75c",
-  "prevId": "18db175c-79d1-41f4-bafe-33dfe7f4dbf1",
+  "id": "18db175c-79d1-41f4-bafe-33dfe7f4dbf1",
+  "prevId": "803e3912-f29d-474a-b073-f51c109db29e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -21216,6 +21216,145 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
+    "public.catalog_media": {
+      "name": "catalog_media",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "catalog_item_id": {
+          "name": "catalog_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "catalog_modifier_id": {
+          "name": "catalog_modifier_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type": {
+          "name": "type",
+          "type": "catalog_media_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'image'"
+        },
+        "image": {
+          "name": "image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "catalogMedia_catalogItemId_idx": {
+          "name": "catalogMedia_catalogItemId_idx",
+          "columns": [
+            {
+              "expression": "catalog_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "catalogMedia_catalogModifierId_idx": {
+          "name": "catalogMedia_catalogModifierId_idx",
+          "columns": [
+            {
+              "expression": "catalog_modifier_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "catalog_media_catalog_item_id_catalog_item_id_fk": {
+          "name": "catalog_media_catalog_item_id_catalog_item_id_fk",
+          "tableFrom": "catalog_media",
+          "tableTo": "catalog_item",
+          "columnsFrom": [
+            "catalog_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "catalog_media_catalog_modifier_id_catalog_modifier_id_fk": {
+          "name": "catalog_media_catalog_modifier_id_catalog_modifier_id_fk",
+          "tableFrom": "catalog_media",
+          "tableTo": "catalog_modifier",
+          "columnsFrom": [
+            "catalog_modifier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "catalogMedia_one_owner": {
+          "name": "catalogMedia_one_owner",
+          "value": "num_nonnulls(\"catalog_media\".\"catalog_item_id\", \"catalog_media\".\"catalog_modifier_id\") = 1"
+        },
+        "catalogMedia_url": {
+          "name": "catalogMedia_url",
+          "value": "(\"catalog_media\".\"type\" = 'image') = (\"catalog_media\".\"url\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": true
+    },
     "public.customer_serial": {
       "name": "customer_serial",
       "schema": "",
@@ -22264,117 +22403,6 @@
         }
       },
       "isRLSEnabled": true
-    },
-    "public.game_run": {
-      "name": "game_run",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "submitted_at": {
-          "name": "submitted_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "score": {
-          "name": "score",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "gameRun_submittedAt_idx": {
-          "name": "gameRun_submittedAt_idx",
-          "columns": [
-            {
-              "expression": "submitted_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "gameRun_userId_idx": {
-          "name": "gameRun_userId_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "game_run_user_id_user_id_fk": {
-          "name": "game_run_user_id_user_id_fk",
-          "tableFrom": "game_run",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "game_run_score_submitted": {
-          "name": "game_run_score_submitted",
-          "value": "(\"game_run\".\"score\" IS NULL) = (\"game_run\".\"submitted_at\" IS NULL)"
-        },
-        "game_run_score_positive": {
-          "name": "game_run_score_positive",
-          "value": "\"game_run\".\"score\" > 0"
-        }
-      },
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -22810,15 +22838,6 @@
         "PaymentDeclined"
       ]
     },
-    "public.leaderboard_board": {
-      "name": "leaderboard_board",
-      "schema": "public",
-      "values": [
-        "spending",
-        "visits",
-        "game"
-      ]
-    },
     "public.member_tier_change_reason": {
       "name": "member_tier_change_reason",
       "schema": "public",
@@ -23198,6 +23217,23 @@
         "noShow",
         "cancelled",
         "expired"
+      ]
+    },
+    "public.catalog_media_type": {
+      "name": "catalog_media_type",
+      "schema": "public",
+      "values": [
+        "image",
+        "video",
+        "model"
+      ]
+    },
+    "public.leaderboard_board": {
+      "name": "leaderboard_board",
+      "schema": "public",
+      "values": [
+        "spending",
+        "visits"
       ]
     }
   },
