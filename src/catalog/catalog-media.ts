@@ -22,6 +22,7 @@ import {
 
 import { badRequestError } from './catalog-errors.js';
 import {
+  catalogMediaKey,
   MAX_CATALOG_MEDIA,
   type CatalogMediaDto,
   type CatalogMediaResponseDto,
@@ -35,17 +36,19 @@ const ownedBy = (owner: MediaOwner) =>
     : eq(catalogMedia.catalogModifierId, owner.catalogModifierId);
 
 export const mediaQuery = {
-  columns: { id: true, image: true },
+  columns: { id: true, image: true, type: true, url: true },
   orderBy: [asc(catalogMedia.sortOrder), asc(catalogMedia.id)] as SQL[],
 } as const;
 
 export const toMedia = ({
   id,
   image,
-}: Pick<CatalogMedia, 'id' | 'image'>): CatalogMediaResponseDto => ({
-  id,
-  imageUrl: image,
-});
+  type,
+  url,
+}: Pick<
+  CatalogMedia,
+  'id' | 'image' | 'type' | 'url'
+>): CatalogMediaResponseDto => ({ id, type, imageUrl: image, url });
 
 export const selectMedia = async (
   tx: Transaction,
@@ -53,7 +56,7 @@ export const selectMedia = async (
 ): Promise<CatalogMediaResponseDto[]> =>
   (
     await tx
-      .select({ id: catalogMedia.id, image: catalogMedia.image })
+      .select()
       .from(catalogMedia)
       .where(ownedBy(owner))
       .orderBy(...mediaQuery.orderBy)
@@ -68,14 +71,17 @@ export const replaceMedia = async (
   const scope = ownedBy(owner);
   if (media) {
     const currentIds = new Map(
-      (await tx.select().from(catalogMedia).where(scope)).map(
-        ({ id, image }) => [image, id],
-      ),
+      (await tx.select().from(catalogMedia).where(scope)).map((row) => [
+        catalogMediaKey(row),
+        row.id,
+      ]),
     );
-    const rows = media.map(({ image }, sortOrder) => ({
-      id: currentIds.get(image) ?? uuidv4(),
+    const rows = media.map(({ image, type, url }, sortOrder) => ({
+      id: currentIds.get(catalogMediaKey({ image, url })) ?? uuidv4(),
       ...owner,
       image,
+      type,
+      url,
       sortOrder,
     }));
     await tx.delete(catalogMedia).where(
@@ -93,8 +99,15 @@ export const replaceMedia = async (
         .values(rows)
         .onConflictDoUpdate({
           target: catalogMedia.id,
-          set: { sortOrder: sql`excluded.sort_order`, updatedAt: new Date() },
-          setWhere: ne(catalogMedia.sortOrder, sql`excluded.sort_order`),
+          set: {
+            image: sql`excluded.image`,
+            sortOrder: sql`excluded.sort_order`,
+            updatedAt: new Date(),
+          },
+          setWhere: or(
+            ne(catalogMedia.image, sql`excluded.image`),
+            ne(catalogMedia.sortOrder, sql`excluded.sort_order`),
+          ),
         });
   }
   if (!cover && (await tx.$count(catalogMedia, scope)))

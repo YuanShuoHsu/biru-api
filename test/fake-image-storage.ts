@@ -1,5 +1,7 @@
 import { imageVersion, type SweptImageKind } from '../src/images/image-url.js';
 import { ImageStorageService } from '../src/images/image-storage.service.js';
+import { MEDIA_FILES, type MediaFileType } from '../src/images/media-file.js';
+import { MediaStorageService } from '../src/images/media-storage.service.js';
 
 export const TEST_S3_ENV: Record<string, string> = {
   S3_ENDPOINT: 'https://s3.invalid/storage/v1/s3',
@@ -30,6 +32,27 @@ export class FakeImageStorageService extends ImageStorageService {
   }
 
   override delete(): ReturnType<ImageStorageService['delete']> {
+    return Promise.resolve([]);
+  }
+}
+
+export const storedMediaUrl = (type: MediaFileType, index = 0) =>
+  `${TEST_S3_ENV.S3_PUBLIC_URL}/${MEDIA_FILES[type].bucket}/00000000-0000-4000-8000-${String(index).padStart(12, '0')}.${MEDIA_FILES[type].extension}`;
+
+export class FakeMediaStorageService extends MediaStorageService {
+  constructor() {
+    super({ getOrThrow: (key: string) => TEST_S3_ENV[key] } as never);
+  }
+
+  override requireUploaded(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  override list(): ReturnType<MediaStorageService['list']> {
+    return Promise.resolve([]);
+  }
+
+  override delete(): ReturnType<MediaStorageService['delete']> {
     return Promise.resolve([]);
   }
 }

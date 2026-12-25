@@ -45,6 +45,7 @@ import { NutritionInformationDto } from '../../menus/dto/nutrition-information.d
 import {
   CATALOG_MEDIA_DESCRIPTION,
   CatalogMediaDto,
+  catalogMediaKey,
   MAX_CATALOG_MEDIA,
 } from './catalog-media.dto.js';
 import { DrinkFactsDto, IngredientOriginsDto } from './drink-facts.dto.js';
@@ -128,7 +129,7 @@ export class CreateCatalogItemDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
   @ArrayMaxSize(MAX_CATALOG_MEDIA)
-  @ArrayUnique(({ image }: CatalogMediaDto) => image)
+  @ArrayUnique(catalogMediaKey)
   @ValidateNested({ each: true })
   @Type(() => CatalogMediaDto)
   media?: CatalogMediaDto[];

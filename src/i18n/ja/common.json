@@ -315,7 +315,9 @@
   "images": {
     "imageFileInvalid": "1 MB 以下の PNG、JPEG、WebP 形式の画像をアップロードしてください",
     "imageUrlNotAllowed": "画像の URL が無効です。画像をもう一度アップロードしてください",
-    "imageStorageUnavailable": "画像の保存先に一時的に接続できません。しばらくしてからもう一度お試しください"
+    "imageStorageUnavailable": "ファイルの保存先に一時的に接続できません。しばらくしてからもう一度お試しください",
+    "mediaFileInvalid": "20 MB 以下の MP4 動画、または 10 MB 以下の GLB モデルをアップロードしてください",
+    "mediaUrlNotAllowed": "ファイルの URL が無効です。動画または 3D モデルをもう一度アップロードしてください"
   },
   "imports": {
     "importCatalogSectionNotFound": "この名前のブランドカテゴリが見つかりません。先にカテゴリを作成するか、名前を確認してください",

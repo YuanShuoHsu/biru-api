@@ -9,7 +9,9 @@ import { from, lastValueFrom } from 'rxjs';
 
 import {
   FakeImageStorageService,
+  FakeMediaStorageService,
   storedImageUrl,
+  storedMediaUrl,
 } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import { AuditInterceptor } from '../common/interceptors/audit.interceptor.js';
@@ -38,10 +40,15 @@ import {
 } from '../db/schema/menus.js';
 import { prepaidPlan } from '../db/schema/prepaid-plans.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { badRequestError as imageError } from '../images/image-errors.js';
 import type { ImageKind } from '../images/image-url.js';
 
 import { AdminCatalogController } from './admin-catalog.controller.js';
 import { CatalogService } from './catalog.service.js';
+import type {
+  CatalogMediaDto,
+  CatalogMediaResponseDto,
+} from './dto/catalog-media.dto.js';
 
 const ORG = 'org';
 const OTHER_ORG = 'other-org';
@@ -60,6 +67,7 @@ describe('CatalogService', () => {
     service = new CatalogService(
       db as unknown as DrizzleDB,
       new FakeImageStorageService(),
+      new FakeMediaStorageService(),
     );
     for (const [id, slug] of [
       [ORG, 'biru'],
@@ -565,6 +573,91 @@ describe('CatalogService', () => {
         ).toBe('imageUrlNotAllowed');
       }
       expect(await db.select().from(catalogMedia)).toEqual([]);
+    });
+
+    it.each<
+      [
+        string,
+        (
+          media?: CatalogMediaDto[],
+        ) => Promise<{ media: CatalogMediaResponseDto[] }>,
+      ]
+    >([
+      ['品項', (media) => service.updateItem('pictured', { media })],
+      ['選項', (media) => service.updateModifier('pictured-pearl', { media })],
+    ])(
+      '%s存影片與 3D 模型，換預覽圖或排序時仍是同一筆，檔案只檢查一次',
+      async (_label, update) => {
+        const checked = vi.spyOn(
+          FakeMediaStorageService.prototype,
+          'requireUploaded',
+        );
+        const video = {
+          type: 'video' as const,
+          image: photo('video'),
+          url: storedMediaUrl('video'),
+        };
+        const model = {
+          type: 'model' as const,
+          image: photo('model'),
+          url: storedMediaUrl('model'),
+        };
+
+        try {
+          const { media: created } = await update([
+            video,
+            { image: photo('a') },
+            model,
+          ]);
+          expect(created).toMatchObject([
+            { type: 'video', imageUrl: video.image, url: video.url },
+            { type: 'image', imageUrl: photo('a'), url: null },
+            { type: 'model', imageUrl: model.image, url: model.url },
+          ]);
+
+          const { media: reordered } = await update([
+            model,
+            { ...video, image: photo('retaken') },
+          ]);
+          expect(reordered).toEqual([
+            created[2],
+            { ...created[0], imageUrl: photo('retaken') },
+          ]);
+          expect(checked.mock.calls).toEqual([
+            ['video', video.url],
+            ['model', model.url],
+          ]);
+        } finally {
+          checked.mockRestore();
+        }
+      },
+    );
+
+    it('檔案沒通過檢查，或圖片帶了檔案網址時不儲存', async () => {
+      const checked = vi
+        .spyOn(FakeMediaStorageService.prototype, 'requireUploaded')
+        .mockRejectedValue(imageError('mediaFileInvalid'));
+      const video = { image: photo('a'), url: storedMediaUrl('video') };
+
+      try {
+        for (const [type, code] of [
+          ['video', 'mediaFileInvalid'],
+          ['image', 'mediaUrlNotAllowed'],
+        ] as const) {
+          const media = [{ ...video, type }];
+          expect(
+            await errorCode(service.updateItem('pictured', { media })),
+          ).toBe(code);
+          expect(
+            await errorCode(
+              service.updateModifier('pictured-pearl', { media }),
+            ),
+          ).toBe(code);
+        }
+        expect(await db.select().from(catalogMedia)).toEqual([]);
+      } finally {
+        checked.mockRestore();
+      }
     });
 
     it('有圖片時不能沒有封面，也不留下任何變更', async () => {
@@ -4081,6 +4174,7 @@ describe('CatalogService.updateSection 鎖定', () => {
     const service = new CatalogService(
       db as unknown as DrizzleDB,
       new FakeImageStorageService(),
+      new FakeMediaStorageService(),
     );
 
     await service.updateSection('drinks', { name: name('飲品') });

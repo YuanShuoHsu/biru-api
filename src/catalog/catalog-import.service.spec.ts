@@ -3,7 +3,10 @@ import { asc } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { FakeImageStorageService } from '../../test/fake-image-storage.js';
+import {
+  FakeImageStorageService,
+  FakeMediaStorageService,
+} from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import { auditLog } from '../db/schema/audit.js';
 import {
@@ -58,6 +61,7 @@ describe('CatalogImportService', () => {
     catalog = new CatalogService(
       db as unknown as DrizzleDB,
       new FakeImageStorageService(),
+      new FakeMediaStorageService(),
     );
     service = new CatalogImportService(db as unknown as DrizzleDB, catalog, {
       push,

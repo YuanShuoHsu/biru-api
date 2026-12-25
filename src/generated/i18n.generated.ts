@@ -433,6 +433,8 @@ export type I18nTranslations = {
             "imageFileInvalid": string;
             "imageUrlNotAllowed": string;
             "imageStorageUnavailable": string;
+            "mediaFileInvalid": string;
+            "mediaUrlNotAllowed": string;
         };
         "imports": {
             "importCatalogSectionNotFound": string;
