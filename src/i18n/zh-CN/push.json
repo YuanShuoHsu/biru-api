@@ -93,6 +93,22 @@
     "title": "{organizationName}：新的班表已发布",
     "body": "{period}，共 {shiftCount} 个班。"
   },
+  "shift_swap_requested": {
+    "title": "{organizationName}：{employeeName} 想和您换班",
+    "body": "用 {offeredPeriod} 的班换您 {period} 的班。您同意后再由主管审核。"
+  },
+  "shift_release_approved": {
+    "title": "{organizationName}：您让出的班已开放认领",
+    "body": "期间 {period}。有人接手前，这个班仍由您负责。"
+  },
+  "shift_release_filled": {
+    "title": "{organizationName}：您让出的班已由 {employeeName} 接手",
+    "body": "期间 {period}，这个班不再由您负责。"
+  },
+  "open_shifts_available": {
+    "title": "{organizationName}：有空班可以认领",
+    "body": "{period}，共 {shiftCount} 个班。"
+  },
   "staff_unmatched_payment": {
     "title": "{organizationName}：有一笔款项要退回",
     "body_manual": "订单 {orderNumber} 收到不能认列的 {amount}（{paymentMethod}），请到该平台退款后在后台按已退款。",

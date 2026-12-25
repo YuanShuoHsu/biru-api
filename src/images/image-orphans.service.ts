@@ -1,7 +1,15 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import type { _Object } from '@aws-sdk/client-s3';
-import { and, getTableName, gte, inArray, sql } from 'drizzle-orm';
+import type { _Error, _Object } from '@aws-sdk/client-s3';
+import {
+  and,
+  eq,
+  getTableName,
+  gte,
+  inArray,
+  isNotNull,
+  sql,
+} from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 import { auditLog } from '../db/schema/audit.js';
@@ -22,6 +30,12 @@ import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import type { ImageOrphanSweepResponseDto } from './dto/image-orphan-sweep.dto.js';
 import { ImageStorageService } from './image-storage.service.js';
+import { MediaStorageService } from './media-storage.service.js';
+import {
+  MEDIA_FILE_TYPES,
+  MEDIA_FILES,
+  type MediaFileType,
+} from './media-file.js';
 import {
   IMAGE_KINDS,
   SWEPT_IMAGE_KINDS,
@@ -57,6 +71,12 @@ const AUDITED_IMAGE_COLUMNS = SWEPT_IMAGE_COLUMNS.flatMap(({ kind, column }) =>
   kind === 'catalogMedia' ? [] : [{ kind, column }],
 );
 
+const isMediaFileType = (
+  kind: SweptImageKind | MediaFileType,
+): kind is MediaFileType =>
+  (MEDIA_FILE_TYPES as readonly string[]).includes(kind);
+
+// 圖片的 key 是 <kind>/<檔名>；影片和模型的 bucket 沒有分層，以 <bucket>/<檔名> 表示，兩者都剛好是網址的最後兩段
 const keyOf = (url: string) =>
   URL.canParse(url)
     ? [new URL(url).pathname.split('/').slice(-2).join('/')]
@@ -69,14 +89,20 @@ export class ImageOrphansService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly imageStorageService: ImageStorageService,
+    private readonly mediaStorageService: MediaStorageService,
   ) {}
 
   async sweep(apply: boolean): Promise<ImageOrphanSweepResponseDto> {
-    const listings: { kind: SweptImageKind; objects: _Object[] }[] = [];
+    const listings: {
+      kind: SweptImageKind | MediaFileType;
+      objects: _Object[];
+    }[] = [];
     for (const kind of SWEPT_IMAGE_KINDS) {
       const objects = await this.imageStorageService.list(`${kind}/`);
       listings.push({ kind, objects });
     }
+    for (const kind of MEDIA_FILE_TYPES)
+      listings.push({ kind, objects: await this.listMediaFiles(kind) });
 
     // 參照必須在列出物件之後才查：同內容重新上傳會覆寫同一個 key，先查參照會把剛寫入的參照漏掉
     const cutoff = new Date(Date.now() - GRACE_PERIOD_MS);
@@ -95,13 +121,18 @@ export class ImageOrphansService {
     }));
 
     const errors = apply
-      ? await this.imageStorageService.delete(
-          orphans.flatMap(({ keys }) => keys),
-        )
+      ? [
+          ...(await this.imageStorageService.delete(
+            orphans.flatMap(({ kind, keys }) =>
+              isMediaFileType(kind) ? [] : keys,
+            ),
+          )),
+          ...(await this.deleteMediaFiles(orphans)),
+        ]
       : [];
     if (errors.length > 0) {
       this.logger.warn(
-        `刪除 ${errors.length} 個孤兒圖片失敗：${errors.map(({ Key, Code }) => `${Key} (${Code})`).join(', ')}`,
+        `刪除 ${errors.length} 個孤兒檔案失敗：${errors.map(({ Key, Code }) => `${Key} (${Code})`).join(', ')}`,
       );
     }
 
@@ -112,13 +143,51 @@ export class ImageOrphansService {
     });
 
     this.logger.log(
-      `${apply ? '已刪除' : '找到'} ${kinds.reduce((sum, { count }) => sum + count, 0)} 個孤兒圖片（${kinds.map(({ kind, count }) => `${kind} ${count}`).join('、')}）`,
+      `${apply ? '已刪除' : '找到'} ${kinds.reduce((sum, { count }) => sum + count, 0)} 個孤兒檔案（${kinds.map(({ kind, count }) => `${kind} ${count}`).join('、')}）`,
     );
     for (const { kind, keys } of kinds) {
       if (keys.length) this.logger.log(`${kind}：${keys.join(', ')}`);
     }
 
     return { applied: apply, kinds };
+  }
+
+  // 影片和模型的 bucket 還沒建或暫時讀不到時，圖片照樣要清
+  private async listMediaFiles(type: MediaFileType): Promise<_Object[]> {
+    const { bucket } = MEDIA_FILES[type];
+    try {
+      return (await this.mediaStorageService.list(type)).map((object) => ({
+        ...object,
+        Key: object.Key && `${bucket}/${object.Key}`,
+      }));
+    } catch (error) {
+      this.logger.warn(`讀取 ${bucket} 失敗，這次不清理`, error);
+
+      return [];
+    }
+  }
+
+  private async deleteMediaFiles(
+    orphans: { kind: SweptImageKind | MediaFileType; keys: string[] }[],
+  ): Promise<_Error[]> {
+    const errors: _Error[] = [];
+    for (const { kind, keys } of orphans) {
+      if (!isMediaFileType(kind)) continue;
+
+      const { bucket } = MEDIA_FILES[kind];
+      const failed = await this.mediaStorageService.delete(
+        kind,
+        keys.map((key) => key.slice(bucket.length + 1)),
+      );
+      errors.push(
+        ...failed.map(({ Key, ...error }) => ({
+          ...error,
+          Key: `${bucket}/${Key}`,
+        })),
+      );
+    }
+
+    return errors;
   }
 
   private async referencedKeys(replacedSince: Date) {
@@ -169,6 +238,25 @@ export class ImageOrphansService {
               AUDITED_IMAGE_COLUMNS.map(({ kind }) => kind),
             ),
             sql`${replacedImage} ~ '^https?://'`,
+          ),
+        ),
+      this.db
+        .select({ image: sql<string>`${catalogMedia.url}` })
+        .from(catalogMedia)
+        .where(isNotNull(catalogMedia.url)),
+      this.db
+        .select({ image: sql<string>`${deletedRecord.data}->>'url'` })
+        .from(deletedRecord)
+        .where(eq(deletedRecord.tableName, getTableName(catalogMedia))),
+      this.db
+        .select({
+          image: sql<string>`${auditLog.changes}->'url'->>'before'`,
+        })
+        .from(auditLog)
+        .where(
+          and(
+            gte(auditLog.createdAt, replacedSince),
+            inArray(auditLog.resource, ['catalogItem', 'catalogModifier']),
           ),
         ),
     ]);

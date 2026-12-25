@@ -1155,6 +1155,7 @@ describe('MailsService 語系', () => {
 
   it('發票申報提醒列出上一期的摘要與最多 10 筆異常（沒有訂單編號時印取餐號碼），主旨帶期別與台灣時間的申報期限', async () => {
     await service.sendInvoiceFilingReminder({
+      closedInSystem: false,
       recipient: { email: 'ann@example.com', lang: 'zh-TW' },
       organizationName: 'Biru',
       currency: 'TWD',
@@ -1164,6 +1165,7 @@ describe('MailsService 語系', () => {
         period: '2026-11',
         since: new Date('2026-10-31T16:00:00Z'),
         until: new Date('2026-12-31T16:00:00Z'),
+        stores: [{ name: 'Biru', slug: 'biru' }],
         issued: { count: 7, amount: 1555, tax: 74 },
         deemedSales: { count: 0, amount: 0, tax: 0 },
         voided: { count: 1, amount: 210, tax: 10 },
@@ -1171,6 +1173,7 @@ describe('MailsService 語系', () => {
         net: { amount: 1045, tax: 50 },
         reconciliation: null,
         anomalies: Array.from({ length: 12 }, (_, index) => ({
+          organizationSlug: 'biru',
           orderId: `order-${index}`,
           confirmationNumber: index === 1 ? null : `BIRU${index + 1}`,
           orderNumber: String(index + 1),
@@ -1219,6 +1222,7 @@ describe('MailsService 語系', () => {
   it('期內沒有開立發票或折讓時，發票申報提醒註明仍須零申報', async () => {
     const zero = { count: 0, amount: 0, tax: 0 };
     await service.sendInvoiceFilingReminder({
+      closedInSystem: true,
       recipient: { email: 'ann@example.com', lang: 'zh-TW' },
       organizationName: 'Biru',
       currency: 'TWD',
@@ -1228,6 +1232,7 @@ describe('MailsService 語系', () => {
         period: '2026-11',
         since: new Date('2026-10-31T16:00:00Z'),
         until: new Date('2026-12-31T16:00:00Z'),
+        stores: [{ name: 'Biru', slug: 'biru' }],
         issued: zero,
         deemedSales: zero,
         voided: zero,
@@ -1248,12 +1253,14 @@ describe('MailsService 語系', () => {
       '折讓：0 張，$0',
       '淨額：$0（稅額 $0）',
       '本期沒有開立發票或折讓，仍須辦理零申報。',
+      'Biru 在系統裡已停業。已向國稅局核備停業或註銷稅籍時，請到後台門市的「稅籍」頁填上日期，之後就不會再寄這封信。',
     ]);
   });
 
   it('期內沒有開立發票但有未開立的已付款訂單時，不寫零申報', async () => {
     const zero = { count: 0, amount: 0, tax: 0 };
     await service.sendInvoiceFilingReminder({
+      closedInSystem: false,
       recipient: { email: 'ann@example.com', lang: 'zh-TW' },
       organizationName: 'Biru',
       currency: 'TWD',
@@ -1263,6 +1270,7 @@ describe('MailsService 語系', () => {
         period: '2026-11',
         since: new Date('2026-10-31T16:00:00Z'),
         until: new Date('2026-12-31T16:00:00Z'),
+        stores: [{ name: 'Biru', slug: 'biru' }],
         issued: zero,
         deemedSales: zero,
         voided: zero,
@@ -1271,6 +1279,7 @@ describe('MailsService 語系', () => {
         reconciliation: null,
         anomalies: [
           {
+            organizationSlug: 'biru',
             orderId: 'order-1',
             confirmationNumber: 'BIRU1',
             orderNumber: '1',

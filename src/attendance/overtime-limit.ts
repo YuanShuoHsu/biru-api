@@ -1,4 +1,15 @@
-import { and, asc, desc, eq, gt, gte, inArray, lt, ne } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  lt,
+  ne,
+  notInArray,
+} from 'drizzle-orm';
 
 import {
   platformDateString,
@@ -331,7 +342,7 @@ export async function loadPlannedOvertimeInputs(
   organizationId: string,
   employeeId: string,
   months: Iterable<string>,
-  excludedShiftId?: string,
+  excludedShiftIds: string[] = [],
 ) {
   const [settings] = await tx
     .select({
@@ -370,7 +381,9 @@ export async function loadPlannedOvertimeInputs(
         eq(attendanceShift.organizationId, organizationId),
         eq(attendanceShift.employeeId, employeeId),
         ne(attendanceShift.status, 'cancelled'),
-        excludedShiftId ? ne(attendanceShift.id, excludedShiftId) : undefined,
+        excludedShiftIds.length
+          ? notInArray(attendanceShift.id, excludedShiftIds)
+          : undefined,
         gte(attendanceShift.startsAt, from),
         lt(attendanceShift.startsAt, to),
       ),

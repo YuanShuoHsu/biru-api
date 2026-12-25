@@ -130,7 +130,10 @@
       "cancellation": "休暇取消",
       "overtimeCancellation": "残業の取消",
       "extraWork": "シフト外の時間",
-      "parentalReturn": "早期復職"
+      "parentalReturn": "早期復職",
+      "swap": "シフト交換",
+      "release": "シフト譲渡",
+      "claim": "空きシフト引き受け"
     },
     "results": {
       "approved": "承認されました",
@@ -166,8 +169,27 @@
       "intro": "{employeeName} さんは {organizationName} での残業（{period}）の取り消しに同意しませんでした。承認済みの残業のとおりに進めてください。",
       "action": "申請を見る"
     },
+    "swap_requested": {
+      "subject": "{organizationName}：{employeeName} さんがシフトの交換を希望しています",
+      "title": "{employeeName} さんとシフトを交換しますか？",
+      "intro": "{employeeName} さんが、自分のシフト（{offeredPeriod}）と {organizationName} でのあなたのシフト（{period}）の交換を希望しています。同意すると責任者が審査します。同意しない場合や回答がない場合、シフトは変わりません。",
+      "action": "回答する"
+    },
+    "release_approved": {
+      "subject": "{organizationName}：譲渡の申請が承認され、募集を開始しました",
+      "title": "引き受ける人を募集しています",
+      "intro": "{reviewerName} さんが {organizationName} でのあなたのシフト（{period}）の譲渡を承認し、募集を開始しました。引き受ける人が決まるまでは、引き続きあなたの担当です。",
+      "action": "申請履歴を見る"
+    },
+    "release_filled": {
+      "subject": "{organizationName}：{employeeName} さんがあなたのシフトを引き受けました",
+      "title": "譲渡したシフトの担当が決まりました",
+      "intro": "{employeeName} さんが {organizationName} であなたが譲渡したシフト（{period}）を引き受けました。このシフトはあなたの担当ではなくなりました。",
+      "action": "自分のシフトを見る"
+    },
     "reason": "審査コメント：{reason}",
     "revocation_reason": "取り消しの理由：{reason}",
+    "swap_reason": "交換の理由：{reason}",
     "salutation": "ありがとうございます。<br>{productName} チーム",
     "trouble_hint": "上記のボタンをクリックできない場合は、以下のURLをコピーしてブラウザに貼り付けてください。"
   },
@@ -183,6 +205,12 @@
     "title": "新しいシフトが公開されました",
     "intro": "{organizationName} が {period} のあなたのシフトを公開しました（全 {shiftCount} 回）。",
     "action": "自分のシフトを見る"
+  },
+  "open_shifts_available": {
+    "subject": "{organizationName}：{period} の空きシフトを募集しています",
+    "title": "引き受けられる空きシフトがあります",
+    "intro": "{organizationName} が {period} の空きシフト（全 {shiftCount} 回）を募集しています。責任者の承認後に担当が決まります。",
+    "action": "空きシフトを見る"
   },
   "waitlist_notification": {
     "joined": {
@@ -537,6 +565,7 @@
     "allowances": "値引伝票：{count} 件、{amount}",
     "net": "純額：{amount}（税額 {tax}）",
     "no_sales": "今期はインボイスも値引伝票も発行されていませんが、ゼロ申告が必要です。",
+    "closed_store": "{organizationName} はシステム上で休業になっています。税務署に休業を届け出たか税籍を抹消した場合は、管理画面の店舗の税籍ページに日付を入力すると、このメールは届かなくなります。",
     "anomalies": "未対応の異常：{count} 件",
     "anomaly_item": "注文 {orderNumber}：{kind}",
     "anomaly_kinds": {

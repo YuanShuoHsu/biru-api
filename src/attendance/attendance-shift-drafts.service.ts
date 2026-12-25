@@ -30,6 +30,8 @@ import {
 import {
   ATTENDANCE_SHIFTS_PUBLISHED_EVENT,
   type AttendanceShiftsPublishedEvent,
+  OPEN_SHIFTS_ADDED_EVENT,
+  type OpenShiftsAddedEvent,
 } from './attendance-notification.events.js';
 import { MAX_SHIFT_MS } from './attendance-rules.js';
 import {
@@ -42,6 +44,7 @@ import type {
 } from './dto/attendance-shift-draft.dto.js';
 import type { AttendanceShiftRangeQueryDto } from './dto/attendance-shift-range-query.dto.js';
 import type { CreateAttendanceShiftDto } from './dto/create-attendance-shifts.dto.js';
+import { createOpenShifts, openShiftFields } from './shift-changes.js';
 import { parseInterval } from './shift-intervals.js';
 
 export const draftFields = ({
@@ -189,36 +192,47 @@ export class AttendanceShiftDraftsService {
     actor: AttendanceActor,
     { ids, dryRun = false }: PublishAttendanceShiftDraftsDto,
   ) {
-    const published = await this.db.transaction(async (tx) => {
+    const { shifts, openShifts } = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       const drafts = await this.lockDrafts(tx, actor, ids);
       if (drafts.length !== ids.length)
         throw conflictError('shiftDraftsModified');
-      const dtos = drafts.map(
+      const dtos = drafts.flatMap(
         ({
           employeeId,
           teamId,
           startsAt,
           endsAt,
           dayKind,
-        }): CreateAttendanceShiftDto => {
-          if (!employeeId) throw badRequestError('employeeNotEnabled');
-          return {
-            employeeId,
-            teamId,
-            startsAt: startsAt.toISOString(),
-            endsAt: endsAt.toISOString(),
-            dayKind: dayKind ?? undefined,
-          };
-        },
+        }): CreateAttendanceShiftDto[] =>
+          employeeId
+            ? [
+                {
+                  employeeId,
+                  teamId,
+                  startsAt: startsAt.toISOString(),
+                  endsAt: endsAt.toISOString(),
+                  dayKind: dayKind ?? undefined,
+                },
+              ]
+            : [],
       );
-      const shifts = await this.attendanceShiftsService.createShiftsIn(
+      const shifts = dtos.length
+        ? await this.attendanceShiftsService.createShiftsIn(
+            tx,
+            actor,
+            dtos,
+            dryRun,
+          )
+        : [];
+      if (dryRun) return { shifts, openShifts: [] };
+      const openShifts = await createOpenShifts(
         tx,
         actor,
-        dtos,
-        dryRun,
+        drafts
+          .filter(({ employeeId }) => !employeeId)
+          .map((draft) => openShiftFields({ ...draft, shiftId: null })),
       );
-      if (dryRun) return shifts;
       await tx
         .delete(attendanceShiftDraft)
         .where(inArray(attendanceShiftDraft.id, ids));
@@ -231,18 +245,24 @@ export class AttendanceShiftDraftsService {
           changes: draftFields(draft),
         })),
       );
-      return shifts;
+      return { shifts, openShifts };
     });
-    if (!dryRun)
+    if (!dryRun && shifts.length)
       this.events.emit(ATTENDANCE_SHIFTS_PUBLISHED_EVENT, {
         organizationId: actor.organizationId,
         publisherUserId: actor.userId,
-        shifts: published.map(({ employeeId, startsAt }) => ({
+        shifts: shifts.map(({ employeeId, startsAt }) => ({
           employeeId,
           startsAt,
         })),
       } satisfies AttendanceShiftsPublishedEvent);
-    return published;
+    if (openShifts.length)
+      this.events.emit(OPEN_SHIFTS_ADDED_EVENT, {
+        organizationId: actor.organizationId,
+        addedByUserId: actor.userId,
+        shifts: openShifts,
+      } satisfies OpenShiftsAddedEvent);
+    return shifts;
   }
 
   private lockDrafts(tx: Transaction, actor: AttendanceActor, ids: string[]) {

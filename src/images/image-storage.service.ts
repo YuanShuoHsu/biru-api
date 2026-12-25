@@ -3,10 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import type {} from 'multer';
 
 import {
-  DeleteObjectsCommand,
-  ListObjectsV2Command,
   PutObjectCommand,
-  S3Client,
+  type S3Client,
   type _Error,
   type _Object,
 } from '@aws-sdk/client-s3';
@@ -20,9 +18,13 @@ import {
   type ImageKind,
   type SweptImageKind,
 } from './image-url.js';
+import {
+  createStorageClient,
+  deleteObjects,
+  listObjects,
+  publicUrlOf,
+} from './storage-objects.js';
 
-// https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObjects.html
-const DELETE_BATCH_SIZE = 1000;
 const IMAGE_EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -47,22 +49,9 @@ export class ImageStorageService {
   private readonly publicUrl: string;
 
   constructor(configService: ConfigService) {
-    // https://supabase.com/docs/guides/storage/s3/authentication
-    this.client = new S3Client({
-      forcePathStyle: true,
-      region: configService.getOrThrow<string>('S3_REGION'),
-      endpoint: configService.getOrThrow<string>('S3_ENDPOINT'),
-      credentials: {
-        accessKeyId: configService.getOrThrow<string>('S3_ACCESS_KEY_ID'),
-        secretAccessKey: configService.getOrThrow<string>(
-          'S3_SECRET_ACCESS_KEY',
-        ),
-      },
-    });
+    this.client = createStorageClient(configService);
     this.bucket = configService.getOrThrow<string>('S3_BUCKET');
-    this.publicUrl = configService
-      .getOrThrow<string>('S3_PUBLIC_URL')
-      .replace(/\/+$/, '');
+    this.publicUrl = publicUrlOf(configService);
   }
 
   requireUploaded<T extends string | null | undefined>(
@@ -128,42 +117,11 @@ export class ImageStorageService {
     );
   }
 
-  async list(prefix: string): Promise<_Object[]> {
-    const objects: _Object[] = [];
-    let continuationToken: string | undefined;
-    do {
-      const page = await this.client.send(
-        new ListObjectsV2Command({
-          Bucket: this.bucket,
-          Prefix: prefix,
-          ContinuationToken: continuationToken,
-        }),
-      );
-      objects.push(...(page.Contents ?? []));
-      continuationToken = page.NextContinuationToken;
-    } while (continuationToken);
-
-    return objects;
+  list(prefix: string): Promise<_Object[]> {
+    return listObjects(this.client, this.bucket, prefix);
   }
 
-  async delete(keys: string[]): Promise<_Error[]> {
-    const errors: _Error[] = [];
-    for (let i = 0; i < keys.length; i += DELETE_BATCH_SIZE) {
-      const batch = keys.slice(i, i + DELETE_BATCH_SIZE);
-      try {
-        const { Errors = [] } = await this.client.send(
-          new DeleteObjectsCommand({
-            Bucket: this.bucket,
-            Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
-          }),
-        );
-        errors.push(...Errors);
-      } catch (error) {
-        const Code = error instanceof Error ? error.name : 'UnknownError';
-        errors.push(...batch.map((Key) => ({ Key, Code })));
-      }
-    }
-
-    return errors;
+  delete(keys: string[]): Promise<_Error[]> {
+    return deleteObjects(this.client, this.bucket, keys);
   }
 }

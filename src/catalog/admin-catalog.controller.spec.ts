@@ -2,7 +2,10 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { FakeImageStorageService } from '../../test/fake-image-storage.js';
+import {
+  FakeImageStorageService,
+  FakeMediaStorageService,
+} from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
   catalogItem,
@@ -37,7 +40,11 @@ describe('AdminCatalogController 的 menuUpdated 推播', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     const drizzleDb = db as unknown as DrizzleDB;
     controller = new AdminCatalogController(
-      new CatalogService(drizzleDb, new FakeImageStorageService()),
+      new CatalogService(
+        drizzleDb,
+        new FakeImageStorageService(),
+        new FakeMediaStorageService(),
+      ),
       new CatalogMenuEventsService(
         drizzleDb,
         new MenuStockService(drizzleDb, { emit } as never),
