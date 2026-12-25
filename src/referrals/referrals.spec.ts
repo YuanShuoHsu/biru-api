@@ -300,8 +300,16 @@ describe('推薦好友', () => {
 
     it('首單券發完時不能綁，也不留下推薦關係', async () => {
       await client.query(`update coupon set total_limit = 1`);
+      const code = await codeOf('ann');
       await bind('ben', 'ann');
 
+      await expect(referrals.findOfferedCoupon()).resolves.toBeNull();
+      await expect(referrals.findPublic(code)).rejects.toMatchObject(
+        refusedWith('codeNotFound', 404),
+      );
+      await expect(referrals.getMine('cat')).resolves.toMatchObject({
+        canBind: false,
+      });
       await expect(bind('cat', 'ann')).rejects.toMatchObject(
         refusedWith('couponUnavailable'),
       );
