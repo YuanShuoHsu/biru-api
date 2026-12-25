@@ -96,7 +96,7 @@ class InvoiceReconciliationDifferenceDto implements InvoiceReconciliationDiffere
 
   @ApiProperty({
     description:
-      '對應的訂單；missingInBiru 對不到訂單時為 null，因為發票特店由各門市共用，這筆會列在每間門市',
+      '對應的訂單；missingInBiru 對不到訂單時為 null，這筆會列在每間使用同一個發票特店的門市',
     nullable: true,
     type: String,
   })
