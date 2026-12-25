@@ -276,6 +276,8 @@ describe('EcpayPaymentMerchantService（PGlite）', () => {
           recordPaymentResult,
         } as never,
         production,
+        {} as never,
+        {} as never,
         configService,
       );
       await setStoreMerchant('org');

@@ -4,6 +4,10 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import {
+  TEST_INVOICE_CREDENTIALS,
+  testInvoiceMerchants,
+} from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import { invoice } from '../../db/schema/invoices.js';
@@ -29,6 +33,7 @@ describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
       {} as never,
       {} as never,
       new EventEmitter2(),
+      testInvoiceMerchants,
     );
 
     for (const slug of ['biru', 'other'])
@@ -169,6 +174,7 @@ describe('EcpayOrderInvoiceService.voidForOrder 是否重開（PGlite）', () =>
       { invalidInvoice } as never,
       {} as never,
       new EventEmitter2(),
+      testInvoiceMerchants,
     );
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('biru', 'biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
@@ -200,6 +206,7 @@ describe('EcpayOrderInvoiceService.voidForOrder 是否重開（PGlite）', () =>
     });
 
     expect(invalidInvoice).toHaveBeenCalledWith(
+      TEST_INVOICE_CREDENTIALS,
       expect.objectContaining({ InvoiceNo: 'AB12345678', Reason: '訂單取消' }),
     );
     expect(result.status).toBe(statuses[0]);

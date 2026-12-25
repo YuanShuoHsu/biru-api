@@ -258,6 +258,24 @@ describe('ConfigModule with envSchema', () => {
       expect(message).not.toContain(value);
   });
 
+  it('requires the shared invoice merchant only in Test mode', () => {
+    const shared = {
+      ECPAY_INVOICE_MERCHANT_ID: '',
+      ECPAY_INVOICE_HASH_KEY: undefined,
+      ECPAY_INVOICE_HASH_IV: undefined,
+    };
+
+    expect(failing({ ...REQUIRED, ...shared })).toEqual(Object.keys(shared));
+    expect(
+      failing({
+        ...REQUIRED,
+        ...shared,
+        ECPAY_CREDIT_CHECK_CODE: '59997889',
+        ECPAY_OPERATION_MODE: 'Production',
+      }),
+    ).toEqual([]);
+  });
+
   it('serves undeclared variables and declared ones as the strings given', async () => {
     vi.stubEnv('JWT_ACCESS_SECRET', 'leftover');
     const moduleRef = await Test.createTestingModule({

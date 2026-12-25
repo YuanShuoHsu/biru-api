@@ -172,7 +172,7 @@ export class EcpayUnmatchedPaymentService {
             orderNumber: confirmationNumber ?? orderNumber,
             refundStatus: alert.refundStatus,
           },
-          await findAlertRecipients(this.db, alert.organizationId, now),
+          await findAlertRecipients(this.db, [alert.organizationId], now),
         );
       } catch (error) {
         this.logger.error(

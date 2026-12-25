@@ -538,8 +538,10 @@
     "details": "Current status",
     "unissued": "Invoices not issued: {unissued}",
     "rejection": "ECPay message: {rejection}",
+    "merchant_missing": "This store has no ECPay invoice merchant set, so the invoice can't be issued.",
     "no_response": "ECPay didn't return a result. The system checks every 10 minutes but won't issue this invoice again by itself.",
     "check": "What to check",
+    "check_merchant": "On the ECPay merchants page in the admin, enter this store's invoice merchant ID, HashKey and HashIV.",
     "check_words": "In the ECPay merchant dashboard, open the invoice number settings (字軌與配號設定) and make sure this period's numbers have been added, are enabled and haven't run out.",
     "check_buyer": "If only this order failed, check the customer's business number, carrier or donation code.",
     "check_ecpay": "In the ECPay merchant dashboard, search by payment time and amount to see whether this invoice was issued.",
@@ -550,19 +552,19 @@
   },
   "invoice_numbers": {
     "exhausted": {
-      "title": "No invoice numbers available",
-      "intro": "ECPay has no invoice numbers in use for {period}, or they have run out. No store can issue invoices until more numbers are added."
+      "title": "{organizationName}: no invoice numbers available",
+      "intro": "ECPay has no invoice numbers in use for {period}, or they have run out. {organizationName} can't issue invoices until more numbers are added."
     },
     "low": {
-      "title": "Invoice numbers are running low",
-      "intro": "Only {remaining} invoice numbers are left for {period}. Once they run out, no store can issue invoices."
+      "title": "{organizationName}: invoice numbers are running low",
+      "intro": "Only {remaining} invoice numbers are left for {period}. Once they run out, {organizationName} can't issue invoices."
     },
     "nextTermMissing": {
-      "title": "Next period's invoice numbers aren't ready",
-      "intro": "No invoice numbers are enabled for {period} yet. If they aren't added before the period starts, no store can issue invoices from its first day."
+      "title": "{organizationName}: next period's invoice numbers aren't ready",
+      "intro": "No invoice numbers are enabled for {period} yet. If they aren't added before the period starts, {organizationName} can't issue invoices from its first day."
     },
     "syncFailed": {
-      "title": "Invoice number sync failed",
+      "title": "{organizationName}: invoice number sync failed",
       "intro": "The system failed at least twice in a row to get invoice numbers from ECPay, so it can't confirm that {period} has enough."
     },
     "steps": "What to do",

@@ -32,6 +32,7 @@ import { QUERY_INTERVAL_MS, sleep, toInvoiceDateText } from '../utils/ecpay.js';
 import { earliestVoidableInvoiceDate } from '../utils/refund-plan.js';
 
 import { EcpayInvalidInvoiceService } from './ecpay-invalid-invoice.service.js';
+import { EcpayInvoiceMerchantService } from './ecpay-invoice-merchant.service.js';
 import { EcpayOrderInvoiceService } from './ecpay-order-invoice.service.js';
 
 const VOID_REASON = '員工餐取消';
@@ -49,6 +50,7 @@ export class EcpayStaffMealInvoiceService {
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly ecpayInvalidInvoiceService: EcpayInvalidInvoiceService,
     private readonly ecpayOrderInvoiceService: EcpayOrderInvoiceService,
+    private readonly ecpayInvoiceMerchantService: EcpayInvoiceMerchantService,
   ) {}
 
   @OnEvent(REFUND_SETTLED_EVENT, { async: true })
@@ -197,11 +199,14 @@ export class EcpayStaffMealInvoiceService {
     data: Invoice & { invoiceDate: Date },
   ): Promise<void> {
     try {
-      await this.ecpayInvalidInvoiceService.invalidInvoice({
-        InvoiceDate: toInvoiceDateText(data.invoiceDate),
-        InvoiceNo: data.invoiceNumber!,
-        Reason: VOID_REASON,
-      });
+      await this.ecpayInvalidInvoiceService.invalidInvoice(
+        await this.ecpayInvoiceMerchantService.get(data.merchantId),
+        {
+          InvoiceDate: toInvoiceDateText(data.invoiceDate),
+          InvoiceNo: data.invoiceNumber!,
+          Reason: VOID_REASON,
+        },
+      );
     } catch (error) {
       // 綠界可能已作廢，只是沒收到回覆
       if (!(await this.ecpayOrderInvoiceService.isInvalidated(data)))

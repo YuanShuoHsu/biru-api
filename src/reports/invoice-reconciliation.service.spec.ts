@@ -3,6 +3,12 @@ import { Logger } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import {
+  createInvoiceMerchants,
+  createMerchantSettings,
+  STORE_CREDENTIALS,
+  TEST_INVOICE_CREDENTIALS,
+} from '../../test/ecpay-merchants.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -15,6 +21,7 @@ import { InvoiceReconciliationService } from './invoice-reconciliation.service.j
 
 describe('InvoiceReconciliationService.reconcile', () => {
   let client: PGlite;
+  let db: DrizzleDB;
   let service: InvoiceReconciliationService;
   let report: InvoicePeriodReportService;
   const listIssued = vi.fn<EcpayGetIssueListService['listIssued']>();
@@ -71,10 +78,14 @@ describe('InvoiceReconciliationService.reconcile', () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
-    const db = pglite as unknown as DrizzleDB;
-    service = new InvoiceReconciliationService(db, {
-      listIssued,
-    } as unknown as EcpayGetIssueListService);
+    db = pglite as unknown as DrizzleDB;
+    service = new InvoiceReconciliationService(
+      db,
+      {
+        listIssued,
+      } as unknown as EcpayGetIssueListService,
+      createInvoiceMerchants(db, 'Test'),
+    );
     report = new InvoicePeriodReportService(db);
 
     await client.exec(
@@ -109,8 +120,8 @@ describe('InvoiceReconciliationService.reconcile', () => {
     expect(await service.reconcile(now)).toBe(0);
 
     expect(listIssued.mock.calls).toEqual([
-      ['2026-10-31', '2026-12-10'],
-      ['2026-08-31', '2026-11-01'],
+      [TEST_INVOICE_CREDENTIALS, '2026-10-31', '2026-12-10'],
+      [TEST_INVOICE_CREDENTIALS, '2026-08-31', '2026-11-01'],
     ]);
     expect(await reconciliationOf()).toEqual({
       checkedThrough: '2026-12-09',
@@ -135,7 +146,9 @@ describe('InvoiceReconciliationService.reconcile', () => {
 
     await service.reconcile(new Date('2026-12-31T21:35:00Z'));
 
-    expect(listIssued.mock.calls).toEqual([['2026-10-31', '2027-01-01']]);
+    expect(listIssued.mock.calls).toEqual([
+      [TEST_INVOICE_CREDENTIALS, '2026-10-31', '2027-01-01'],
+    ]);
     expect(await reconciliationOf()).toMatchObject({
       checkedThrough: '2026-12-31',
       biruCount: 1,
@@ -314,8 +327,99 @@ describe('InvoiceReconciliationService.reconcile', () => {
       differences: [],
     });
     expect(logged.mock.calls).toEqual([
-      ['和綠界核對 2026-11 期發票失敗', error],
+      [
+        `和綠界核對特店 ${TEST_INVOICE_CREDENTIALS.merchantId} 2026-11 期發票失敗`,
+        error,
+      ],
     ]);
+  });
+
+  describe('門市用自己的特店', () => {
+    const NEW_MERCHANT = { ...STORE_CREDENTIALS, merchantId: '3085340' };
+    let production: InvoiceReconciliationService;
+
+    beforeAll(async () => {
+      vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
+      vi.stubEnv(
+        'FIELD_ENCRYPTION_KEYS',
+        `v2:${Buffer.alloc(32, 2).toString('base64')}`,
+      );
+      production = new InvoiceReconciliationService(
+        db,
+        { listIssued } as unknown as EcpayGetIssueListService,
+        createInvoiceMerchants(db),
+      );
+      const settings = createMerchantSettings(db);
+      await settings.setMerchant('org', 'invoice', STORE_CREDENTIALS);
+      await settings.setMerchant('org', 'invoice', NEW_MERCHANT);
+      await settings.setMerchant('other', 'invoice', STORE_CREDENTIALS);
+    });
+
+    afterAll(() => {
+      vi.unstubAllEnvs();
+    });
+
+    beforeEach(async () => {
+      await addInvoice('AB1', '2026-11-05T02:00:00');
+      await addInvoice('AB2', '2026-11-06T02:00:00');
+      await addInvoice('AB3', '2026-11-06T02:00:00', { store: 'other' });
+      await client.query(
+        `update invoice set merchant_id = case id when 'AB2' then $1 else $2 end`,
+        [NEW_MERCHANT.merchantId, STORE_CREDENTIALS.merchantId],
+      );
+    });
+
+    const respond = (
+      lists: Record<string, GetIssueListEcpayInvoice[] | null>,
+    ) =>
+      listIssued.mockImplementation(({ merchantId }, begin) => {
+        const list = begin === '2026-10-31' ? lists[merchantId] : [];
+
+        return list ? Promise.resolve(list) : Promise.reject(new Error('500'));
+      });
+
+    it('各特店分開核對，期中換過特店的門市合併計算，對不到的只列給用那個特店的門市', async () => {
+      respond({
+        [NEW_MERCHANT.merchantId]: [
+          listed('AB2', '2026-11-06 10:00:00'),
+          listed('ZZ9', '2026-11-06 10:00:00'),
+        ],
+        [STORE_CREDENTIALS.merchantId]: [
+          listed('AB1', '2026-11-05 10:00:00'),
+          listed('AB3', '2026-11-06 10:00:00'),
+        ],
+      });
+
+      expect(await production.reconcile(now)).toBe(1);
+
+      expect(await reconciliationOf()).toMatchObject({
+        biruCount: 2,
+        ecpayCount: 2,
+        differences: [{ kind: 'missingInBiru', invoiceNumber: 'ZZ9' }],
+      });
+      expect(await reconciliationOf('other')).toMatchObject({
+        biruCount: 1,
+        ecpayCount: 1,
+        differences: [],
+      });
+      expect(await reconciliationOf('quiet')).toBeNull();
+    });
+
+    it('一個特店查詢失敗時，只存沒用到它的門市', async () => {
+      respond({
+        [NEW_MERCHANT.merchantId]: null,
+        [STORE_CREDENTIALS.merchantId]: [
+          listed('AB1', '2026-11-05 10:00:00'),
+          listed('AB3', '2026-11-06 10:00:00'),
+        ],
+      });
+
+      await production.reconcile(now);
+
+      expect(await reconciliationOf()).toBeNull();
+      expect(await reconciliationOf('other')).toMatchObject({ ecpayCount: 1 });
+      expect(logged).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('綠界拒絕且期內 Biru 沒有發票時視為沒有資料，只記警告', async () => {

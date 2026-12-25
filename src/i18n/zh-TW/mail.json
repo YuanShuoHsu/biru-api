@@ -538,8 +538,10 @@
     "details": "目前狀況",
     "unissued": "未開立的發票：共 {unissued} 張",
     "rejection": "綠界訊息：{rejection}",
+    "merchant_missing": "這間門市還沒有設定綠界發票特店，所以無法開立。",
     "no_response": "綠界沒有回覆開立結果。系統每 10 分鐘會查證，但不會自動重開這張發票。",
     "check": "要檢查的項目",
+    "check_merchant": "到後台的「綠界特店」頁，填入這間門市的發票特店編號、HashKey 和 HashIV。",
     "check_words": "到綠界廠商後台的字軌與配號設定，確認本期字軌已新增、已啟用，而且號碼還沒用完。",
     "check_buyer": "只有這張訂單失敗時，請核對客人的統一編號、載具或捐贈碼。",
     "check_ecpay": "請到綠界廠商後台，用收款時間與金額查詢這張發票有沒有開立。",
@@ -550,19 +552,19 @@
   },
   "invoice_numbers": {
     "exhausted": {
-      "title": "發票字軌沒有可用的號碼",
-      "intro": "{period} 在綠界沒有使用中的字軌，或號碼已經用完。補上號碼前，所有門市的發票都會開不出來。"
+      "title": "{organizationName}：發票字軌沒有可用的號碼",
+      "intro": "{period} 在綠界沒有使用中的字軌，或號碼已經用完。補上號碼前，{organizationName} 的發票都會開不出來。"
     },
     "low": {
-      "title": "發票號碼快用完了",
-      "intro": "{period} 的發票號碼只剩 {remaining} 張。用完後，所有門市的發票都會開不出來。"
+      "title": "{organizationName}：發票號碼快用完了",
+      "intro": "{period} 的發票號碼只剩 {remaining} 張。用完後，{organizationName} 的發票都會開不出來。"
     },
     "nextTermMissing": {
-      "title": "下一期的發票字軌還沒準備好",
-      "intro": "{period} 還沒有啟用的字軌。換期前沒有補上，所有門市的發票從第一天起就會開不出來。"
+      "title": "{organizationName}：下一期的發票字軌還沒準備好",
+      "intro": "{period} 還沒有啟用的字軌。換期前沒有補上，{organizationName} 的發票從第一天起就會開不出來。"
     },
     "syncFailed": {
-      "title": "發票字軌同步失敗",
+      "title": "{organizationName}：發票字軌同步失敗",
       "intro": "系統連續兩次以上無法從綠界取得字軌，不能確認 {period} 的發票號碼是否夠用。"
     },
     "steps": "處理方式",

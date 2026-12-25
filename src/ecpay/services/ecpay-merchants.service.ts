@@ -7,6 +7,7 @@ import { encryptField } from '../../common/utils/field-encryption.js';
 import { currentI18n } from '../../common/utils/i18n-literal-args.js';
 import { organizationNotFoundError } from '../../common/utils/organizations.js';
 import {
+  ecpayInvoiceMerchant,
   ecpayPaymentMerchant,
   organizationInvoiceSetting,
   organizationPaymentMerchant,
@@ -146,18 +147,26 @@ export class EcpayMerchantsService {
           });
       });
     } else {
-      const merchant = {
+      const setting = {
         invoiceMerchantId: merchantId,
-        ...credentials,
         invoiceCredentialsUpdatedAt: updatedAt,
       };
-      await this.db
-        .insert(organizationInvoiceSetting)
-        .values({ organizationId, ...merchant })
-        .onConflictDoUpdate({
-          target: organizationInvoiceSetting.organizationId,
-          set: merchant,
-        });
+      await this.db.transaction(async (tx) => {
+        await tx
+          .insert(ecpayInvoiceMerchant)
+          .values({ merchantId, ...credentials })
+          .onConflictDoUpdate({
+            target: ecpayInvoiceMerchant.merchantId,
+            set: credentials,
+          });
+        await tx
+          .insert(organizationInvoiceSetting)
+          .values({ organizationId, ...setting })
+          .onConflictDoUpdate({
+            target: organizationInvoiceSetting.organizationId,
+            set: setting,
+          });
+      });
     }
 
     return this.merchants(organizationId);
@@ -167,7 +176,7 @@ export class EcpayMerchantsService {
     organizationId: string,
     kind: EcpayMerchantKind,
   ): Promise<EcpayMerchantsResponseDto> {
-    // 金鑰留在 ecpay_payment_merchant，之前用這個特店收的款才驗得了通知、退得了款
+    // 金鑰留在 ecpay_payment_merchant 與 ecpay_invoice_merchant，之前收的款才退得了，開過的發票才作廢、折讓得了
     if (kind === 'payment')
       await this.db
         .delete(organizationPaymentMerchant)
@@ -177,8 +186,6 @@ export class EcpayMerchantsService {
         .update(organizationInvoiceSetting)
         .set({
           invoiceMerchantId: null,
-          encryptedHashKey: null,
-          encryptedHashIv: null,
           invoiceCredentialsUpdatedAt: null,
         })
         .where(eq(organizationInvoiceSetting.organizationId, organizationId));

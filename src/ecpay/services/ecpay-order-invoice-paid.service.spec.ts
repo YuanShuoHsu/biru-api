@@ -5,6 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { testInvoiceMerchants } from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
@@ -34,6 +35,7 @@ describe('EcpayOrderInvoiceService 只替已付款的訂單開發票', () => {
       {} as never,
       { enqueueIssued: () => Promise.resolve() } as never,
       eventEmitter,
+      testInvoiceMerchants,
     );
   }, 60_000);
 
@@ -99,6 +101,7 @@ describe('EcpayOrderInvoiceService 只替已付款的訂單開發票', () => {
   it('第一次開立失敗與之後的重試失敗都發出事件，重試時帶上次嘗試的時間', async () => {
     await service.retryPendingInvoices();
     expect(issueFailed).toHaveBeenLastCalledWith({
+      merchantMissing: false,
       orderId: 'paid',
       previousAttemptAt: null,
       rejection: 'x',
@@ -111,6 +114,7 @@ describe('EcpayOrderInvoiceService 只替已付款的訂單開發票', () => {
     issueInvoice.mockRejectedValue(new Error('timeout'));
     await service.retryPendingInvoices();
     expect(issueFailed).toHaveBeenLastCalledWith({
+      merchantMissing: false,
       orderId: 'paid',
       previousAttemptAt,
       rejection: null,

@@ -31,6 +31,7 @@ import {
 } from '../utils/invoice-receipt.js';
 
 import { EcpayGetIssueInvoiceService } from './ecpay-get-issue-invoice.service.js';
+import { EcpayInvoiceMerchantService } from './ecpay-invoice-merchant.service.js';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
@@ -91,6 +92,7 @@ export class InvoicePrinterService implements PrintJobSource {
     private readonly ecpayGetIssueInvoiceService: EcpayGetIssueInvoiceService,
     private readonly eventEmitter: EventEmitter2,
     private readonly printersService: PrintersService,
+    private readonly ecpayInvoiceMerchantService: EcpayInvoiceMerchantService,
   ) {
     printersService.registerSource('invoice', this);
   }
@@ -649,7 +651,10 @@ export class InvoicePrinterService implements PrintJobSource {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
       try {
-        const issued = await this.ecpayGetIssueInvoiceService.getIssue(query);
+        const issued = await this.ecpayGetIssueInvoiceService.getIssue(
+          await this.ecpayInvoiceMerchantService.get(data.merchantId),
+          query,
+        );
 
         if (issued.IIS_Invalid_Status === '1') {
           this.logger.error(

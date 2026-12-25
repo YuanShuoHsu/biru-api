@@ -439,6 +439,7 @@
     "allowanceIssued": "此發票已開立折讓，無法作廢",
     "alreadyIssuing": "這張發票正在開立中，請稍候再試",
     "customerNameRequiresIdentifier": "個人或捐贈發票須同時填寫統一編號，才能更正買受人抬頭",
+    "invoiceMerchantMissing": "這間門市還沒有設定發票特店，請到後台「綠界特店」頁設定",
     "invoiceNotFound": "此訂單查無發票",
     "notIssued": "此發票尚未開立",
     "notPaid": "訂單尚未付款，無法開立發票",

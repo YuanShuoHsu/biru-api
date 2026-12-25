@@ -1,14 +1,4 @@
-import {
-  and,
-  count,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  ne,
-  or,
-} from 'drizzle-orm';
+import { and, count, eq, inArray, isNotNull, lt, ne, or } from 'drizzle-orm';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -30,6 +20,8 @@ import { MailsService } from '../../mails/mails.service.js';
 import { isCountedOrder } from '../../orders/counted-orders.js';
 import { NotificationsService } from '../../push/notifications.service.js';
 
+import type { InvoiceMerchantInUse } from './ecpay-invoice-merchant.service.js';
+
 import {
   type AlertRecipient,
   findAlertRecipients,
@@ -46,6 +38,7 @@ const reminderDay = (date: Date): number =>
   platformDayNumber(date.getTime() - REMINDER_HOUR * HOUR_MS);
 
 export type InvoiceIssueAlert = {
+  merchantMissing: boolean;
   orderNumber: string;
   organizationName: string;
   rejection: string | null;
@@ -59,6 +52,10 @@ export type InvoiceNumberRangeIssue = {
   remaining: number;
 };
 
+export type InvoiceNumberRangeAlert = InvoiceNumberRangeIssue & {
+  organizationName: string;
+};
+
 const ORGANIZATIONS_PAGE = '/organizations';
 
 @Injectable()
@@ -66,10 +63,7 @@ export class EcpayInvoiceAlertsService {
   private readonly logger = new Logger(EcpayInvoiceAlertsService.name);
 
   private readonly lastAlertedAt = new Map<string, number>();
-  private readonly numberRangeAlertedOn = new Map<
-    InvoiceNumberRangeIssue['kind'],
-    number
-  >();
+  private readonly numberRangeAlertedOn = new Map<string, number>();
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
@@ -87,33 +81,51 @@ export class EcpayInvoiceAlertsService {
   }
 
   async alertNumberRange(
+    {
+      credentials: { merchantId },
+      storeMerchantId,
+      stores,
+    }: InvoiceMerchantInUse,
     issue: InvoiceNumberRangeIssue,
     now: Date,
   ): Promise<void> {
     const today = platformDayNumber(now.getTime());
     if (toPlatformTime(now).getUTCHours() < REMINDER_HOUR) return;
-    if (this.numberRangeAlertedOn.get(issue.kind) === today) return;
+    const key = `${merchantId}:${issue.kind}`;
+    if (this.numberRangeAlertedOn.get(key) === today) return;
 
     try {
-      const [store] = await this.db
-        .select({ id: organization.id })
-        .from(organization)
-        .where(isNull(organization.closedAt))
-        .limit(1);
-      if (!store) return;
-
-      this.numberRangeAlertedOn.set(issue.kind, today);
+      this.numberRangeAlertedOn.set(key, today);
+      const organizationName = stores.map(({ name }) => name).join('、');
       await this.notifyEach(
-        await findPlatformRecipients(this.db, now),
-        (recipient) => this.notifyNumberRange(issue, recipient),
+        storeMerchantId === null
+          ? await findPlatformRecipients(this.db, now)
+          : await findAlertRecipients(
+              this.db,
+              stores.map(({ id }) => id),
+              now,
+            ),
+        (recipient) =>
+          this.notifyNumberRange(
+            { ...issue, merchantId, organizationName },
+            recipient,
+          ),
       );
     } catch (error) {
-      this.logger.error(`通知發票字軌異常（${issue.kind}）失敗`, error);
+      this.logger.error(
+        `通知特店 ${merchantId} 發票字軌異常（${issue.kind}）失敗`,
+        error,
+      );
     }
   }
 
   private async alertIssueFailed(
-    { orderId, previousAttemptAt, rejection }: InvoiceIssueFailedEvent,
+    {
+      merchantMissing,
+      orderId,
+      previousAttemptAt,
+      rejection,
+    }: InvoiceIssueFailedEvent,
     now: Date,
   ): Promise<void> {
     if (previousAttemptAt && reminderDay(previousAttemptAt) >= reminderDay(now))
@@ -149,10 +161,16 @@ export class EcpayInvoiceAlertsService {
       organization: organizationSlug,
       ...(unissued === 1 && { quickFilterValue: orderNumber }),
     })}`;
-    const alert = { orderNumber, organizationName, rejection, unissued };
+    const alert = {
+      merchantMissing,
+      orderNumber,
+      organizationName,
+      rejection,
+      unissued,
+    };
 
     await this.notifyEach(
-      await findAlertRecipients(this.db, organizationId, now),
+      await findAlertRecipients(this.db, [organizationId], now),
       (recipient) =>
         this.notifyIssueFailed(alert, organizationId, path, recipient),
     );
@@ -203,9 +221,11 @@ export class EcpayInvoiceAlertsService {
   ): Promise<void> {
     const pushed = await this.notifications.pushToAdminUsers([recipient.id], {
       title: 'push.staff_invoice_failed.title',
-      body: alert.rejection
-        ? 'push.staff_invoice_failed.body_rejected'
-        : 'push.staff_invoice_failed.body',
+      body: alert.merchantMissing
+        ? 'push.staff_invoice_failed.body_merchant_missing'
+        : alert.rejection
+          ? 'push.staff_invoice_failed.body_rejected'
+          : 'push.staff_invoice_failed.body',
       args: {
         orderNumber: alert.orderNumber,
         organizationName: alert.organizationName,
@@ -222,15 +242,19 @@ export class EcpayInvoiceAlertsService {
   }
 
   private async notifyNumberRange(
-    issue: InvoiceNumberRangeIssue,
+    { merchantId, ...issue }: InvoiceNumberRangeAlert & { merchantId: string },
     recipient: AlertRecipient,
   ): Promise<void> {
     const pushed = await this.notifications.pushToAdminUsers([recipient.id], {
       title: `push.staff_invoice_numbers.${issue.kind}.title`,
       body: `push.staff_invoice_numbers.${issue.kind}.body`,
-      args: { period: issue.period, remaining: String(issue.remaining) },
+      args: {
+        organizationName: issue.organizationName,
+        period: issue.period,
+        remaining: String(issue.remaining),
+      },
       path: ORGANIZATIONS_PAGE,
-      tag: `invoice-numbers:${issue.kind}`,
+      tag: `invoice-numbers:${merchantId}:${issue.kind}`,
       ttlSeconds: ALERT_PUSH_TTL_SECONDS,
     });
     if (pushed) return;

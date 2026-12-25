@@ -55,6 +55,7 @@ import {
   EcpayResultUnknownError,
 } from './ecpay-do-action.service.js';
 import { EcpayGetIssueInvoiceService } from './ecpay-get-issue-invoice.service.js';
+import { EcpayInvoiceMerchantService } from './ecpay-invoice-merchant.service.js';
 import { EcpayInvalidInvoiceService } from './ecpay-invalid-invoice.service.js';
 import {
   type EcpayCredentials,
@@ -202,6 +203,7 @@ export class EcpayOrderRefundService {
     private readonly i18n: I18nService<I18nTranslations>,
     private readonly menuStockService: MenuStockService,
     private readonly ecpayPaymentMerchantService: EcpayPaymentMerchantService,
+    private readonly ecpayInvoiceMerchantService: EcpayInvoiceMerchantService,
   ) {}
 
   async previewRefund(
@@ -735,7 +737,10 @@ export class EcpayOrderRefundService {
     const query = data?.status === 'issued' ? toGetIssueQuery(data) : null;
     if (!data || !query) return { allowance: undefined, data, settled: null };
 
-    const result = await this.ecpayGetIssueInvoiceService.getIssue(query);
+    const result = await this.ecpayGetIssueInvoiceService.getIssue(
+      await this.ecpayInvoiceMerchantService.get(data.merchantId),
+      query,
+    );
 
     if (result.IIS_Invalid_Status === '1') {
       const [voided] = await this.db
@@ -1295,6 +1300,10 @@ export class EcpayOrderRefundService {
       data.invoiceDate >= earliestVoidableInvoiceDate(new Date());
 
     try {
+      const credentials = await this.ecpayInvoiceMerchantService.get(
+        data.merchantId,
+      );
+
       if (voidable) {
         const voidReason = (reason || DEFAULT_INVOICE_REASON).slice(
           0,
@@ -1302,7 +1311,7 @@ export class EcpayOrderRefundService {
         );
 
         try {
-          await this.ecpayInvalidInvoiceService.invalidInvoice({
+          await this.ecpayInvalidInvoiceService.invalidInvoice(credentials, {
             InvoiceDate: invoiceDateText,
             InvoiceNo: data.invoiceNumber,
             Reason: voidReason,
@@ -1345,15 +1354,18 @@ export class EcpayOrderRefundService {
 
       this.assertAllowanceHeadroom(allowance, latest, plan.amount);
 
-      const result = await this.ecpayAllowanceInvoiceService.allowanceInvoice({
-        AllowanceAmount: plan.amount,
-        AllowanceNotify: notifyEmail ? 'E' : 'N',
-        InvoiceDate: invoiceDateText,
-        InvoiceNo: data.invoiceNumber,
-        Items: this.buildAllowanceItems(plan),
-        NotifyMail: notifyEmail,
-        Reason: reason || DEFAULT_INVOICE_REASON,
-      });
+      const result = await this.ecpayAllowanceInvoiceService.allowanceInvoice(
+        credentials,
+        {
+          AllowanceAmount: plan.amount,
+          AllowanceNotify: notifyEmail ? 'E' : 'N',
+          InvoiceDate: invoiceDateText,
+          InvoiceNo: data.invoiceNumber,
+          Items: this.buildAllowanceItems(plan),
+          NotifyMail: notifyEmail,
+          Reason: reason || DEFAULT_INVOICE_REASON,
+        },
+      );
 
       try {
         await this.db.insert(invoiceAllowance).values({

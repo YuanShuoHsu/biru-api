@@ -556,6 +556,7 @@ export type I18nTranslations = {
             "allowanceIssued": string;
             "alreadyIssuing": string;
             "customerNameRequiresIdentifier": string;
+            "invoiceMerchantMissing": string;
             "invoiceNotFound": string;
             "notIssued": string;
             "notPaid": string;
@@ -1818,8 +1819,10 @@ export type I18nTranslations = {
             "details": string;
             "unissued": string;
             "rejection": string;
+            "merchant_missing": string;
             "no_response": string;
             "check": string;
+            "check_merchant": string;
             "check_words": string;
             "check_buyer": string;
             "check_ecpay": string;
@@ -1951,6 +1954,7 @@ export type I18nTranslations = {
         "staff_invoice_failed": {
             "title": string;
             "body": string;
+            "body_merchant_missing": string;
             "body_rejected": string;
         };
         "staff_invoice_numbers": {

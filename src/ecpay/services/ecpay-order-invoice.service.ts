@@ -61,6 +61,10 @@ import {
 
 import { EcpayGetIssueInvoiceService } from './ecpay-get-issue-invoice.service.js';
 import { EcpayInvalidInvoiceService } from './ecpay-invalid-invoice.service.js';
+import {
+  EcpayInvoiceMerchantService,
+  type InvoiceMerchant,
+} from './ecpay-invoice-merchant.service.js';
 import { EcpayInvoicePrintService } from './ecpay-invoice-print.service.js';
 import {
   EcpayInvoiceNotIssuedError,
@@ -70,6 +74,7 @@ import { InvoicePrinterService } from './invoice-printer.service.js';
 
 import {
   BadGatewayException,
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -153,11 +158,14 @@ const toAddressText = (seller: SellerAddress): string | undefined =>
     .filter(Boolean)
     .join('') || undefined;
 
-const isNotIssued = (
+const isRejected = (
   error: unknown,
 ): error is BadGatewayException | EcpayInvoiceNotIssuedError =>
   error instanceof BadGatewayException ||
   error instanceof EcpayInvoiceNotIssuedError;
+
+const isMerchantMissing = (error: unknown) =>
+  error instanceof BadRequestException;
 
 const RETRY_DELAY_MS = 10 * 60 * 1000;
 
@@ -175,6 +183,7 @@ export class EcpayOrderInvoiceService {
     private readonly ecpayInvalidInvoiceService: EcpayInvalidInvoiceService,
     private readonly invoicePrinterService: InvoicePrinterService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly ecpayInvoiceMerchantService: EcpayInvoiceMerchantService,
   ) {}
 
   private emitOrderUpdated(organizationId: string, orderId: string) {
@@ -191,8 +200,9 @@ export class EcpayOrderInvoiceService {
   ) {
     this.eventEmitter.emit(INVOICE_ISSUE_FAILED_EVENT, {
       orderId,
+      merchantMissing: isMerchantMissing(error),
       previousAttemptAt,
-      rejection: isNotIssued(error) ? error.message : null,
+      rejection: isRejected(error) ? error.message : null,
     } satisfies InvoiceIssueFailedEvent);
   }
 
@@ -253,6 +263,7 @@ export class EcpayOrderInvoiceService {
     const stuck = await this.db
       .select({
         id: invoice.id,
+        merchantId: invoice.merchantId,
         orderId: invoice.orderId,
         organizationId: order.sellerId,
         relateNumber: invoice.relateNumber,
@@ -272,14 +283,15 @@ export class EcpayOrderInvoiceService {
 
     for (const [
       index,
-      { id, orderId, organizationId, relateNumber, updatedAt },
+      { id, merchantId, orderId, organizationId, relateNumber, updatedAt },
     ] of stuck.entries()) {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
       try {
-        const result = await this.ecpayGetIssueInvoiceService.getIssue({
-          RelateNumber: relateNumber!,
-        });
+        const result = await this.ecpayGetIssueInvoiceService.getIssue(
+          await this.ecpayInvoiceMerchantService.get(merchantId),
+          { RelateNumber: relateNumber! },
+        );
 
         const [updated] = await this.db
           .update(invoice)
@@ -398,10 +410,14 @@ export class EcpayOrderInvoiceService {
 
     // 綠界以 RelateNumber 唯一性防重複開立，所以要在呼叫前落地、重試時沿用同一組
     const relateNumber = data.relateNumber ?? randomUUID().replace(/-/g, '');
+    const merchant = await this.ecpayInvoiceMerchantService.forStore(
+      found.sellerId,
+    );
 
     const [claimed] = await this.db
       .update(invoice)
       .set({
+        merchantId: merchant?.storeMerchantId ?? null,
         relateNumber,
         status: 'issuing',
         ...(isDeemedSale && { deemedSaleAmount: found.total }),
@@ -411,7 +427,12 @@ export class EcpayOrderInvoiceService {
 
     if (!claimed) throw conflictError('alreadyIssuing');
 
-    const result = await this.issueOrRelease(claimed, found, relateNumber);
+    const result = await this.issueOrRelease(
+      claimed,
+      found,
+      relateNumber,
+      merchant,
+    );
 
     const [updated] = await this.db
       .update(invoice)
@@ -478,19 +499,25 @@ export class EcpayOrderInvoiceService {
     claimed: Invoice,
     found: Omit<Parameters<typeof this.buildPayload>[0], 'invoice'>,
     relateNumber: string,
+    merchant: InvoiceMerchant | null,
   ) {
     try {
-      const result = await this.ecpayIssueInvoiceService.issueInvoice({
-        ...this.buildPayload({ ...found, invoice: claimed }),
-        RelateNumber: relateNumber,
-      });
+      if (!merchant) throw badRequestError('invoiceMerchantMissing');
+
+      const result = await this.ecpayIssueInvoiceService.issueInvoice(
+        merchant.credentials,
+        {
+          ...this.buildPayload({ ...found, invoice: claimed }),
+          RelateNumber: relateNumber,
+        },
+      );
 
       if (result.RtnCode !== 1)
         throw new BadGatewayException(`${result.RtnCode} ${result.RtnMsg}`);
 
       return result;
     } catch (error) {
-      if (isNotIssued(error))
+      if (isRejected(error) || isMerchantMissing(error))
         await this.db
           .update(invoice)
           .set({ status: 'pending' })
@@ -659,11 +686,14 @@ export class EcpayOrderInvoiceService {
       throw badRequestError('customerNameRequiresIdentifier');
 
     try {
-      await this.ecpayInvalidInvoiceService.invalidInvoice({
-        InvoiceDate: toInvoiceDateText(data.invoiceDate),
-        InvoiceNo: data.invoiceNumber,
-        Reason: reason,
-      });
+      await this.ecpayInvalidInvoiceService.invalidInvoice(
+        await this.ecpayInvoiceMerchantService.get(data.merchantId),
+        {
+          InvoiceDate: toInvoiceDateText(data.invoiceDate),
+          InvoiceNo: data.invoiceNumber,
+          Reason: reason,
+        },
+      );
     } catch (error) {
       // 綠界可能已作廢，只是沒收到回覆；不查證的話再按一次會被拒絕，更正後的發票就開不出來
       if (!(await this.isInvalidated(data))) throw error;
@@ -748,7 +778,10 @@ export class EcpayOrderInvoiceService {
     if (!query) return false;
 
     try {
-      const result = await this.ecpayGetIssueInvoiceService.getIssue(query);
+      const result = await this.ecpayGetIssueInvoiceService.getIssue(
+        await this.ecpayInvoiceMerchantService.get(data.merchantId),
+        query,
+      );
 
       return result.IIS_Invalid_Status === '1';
     } catch (error) {
@@ -789,7 +822,10 @@ export class EcpayOrderInvoiceService {
     const query = toGetIssueQuery(data);
     if (!query) throw conflictError('notIssued');
 
-    const result = await this.ecpayGetIssueInvoiceService.getIssue(query);
+    const result = await this.ecpayGetIssueInvoiceService.getIssue(
+      await this.ecpayInvoiceMerchantService.get(data.merchantId),
+      query,
+    );
 
     const invalidated = result.IIS_Invalid_Status === '1';
 
@@ -882,6 +918,7 @@ export class EcpayOrderInvoiceService {
 
     try {
       const printUrl = await this.ecpayInvoicePrintService.getPrintUrl(
+        await this.ecpayInvoiceMerchantService.get(data.merchantId),
         data.invoiceNumber,
         data.invoiceDate,
         copy === 'reprint',
