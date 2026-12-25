@@ -56,6 +56,10 @@ import {
 } from './ecpay-do-action.service.js';
 import { EcpayGetIssueInvoiceService } from './ecpay-get-issue-invoice.service.js';
 import { EcpayInvalidInvoiceService } from './ecpay-invalid-invoice.service.js';
+import {
+  type EcpayCredentials,
+  EcpayPaymentMerchantService,
+} from './ecpay-payment-merchant.service.js';
 import { EcpayQueryCreditDetailService } from './ecpay-query-credit-detail.service.js';
 import { EcpayRateLimitedError } from './ecpay-query-trade-info.service.js';
 
@@ -197,6 +201,7 @@ export class EcpayOrderRefundService {
     private readonly eventEmitter: EventEmitter2,
     private readonly i18n: I18nService<I18nTranslations>,
     private readonly menuStockService: MenuStockService,
+    private readonly ecpayPaymentMerchantService: EcpayPaymentMerchantService,
   ) {}
 
   async previewRefund(
@@ -342,8 +347,19 @@ export class EcpayOrderRefundService {
           merchantTradeNo: found.merchantTradeNo,
           tradeNo: found.tradeNo,
         };
-        const actions = await this.planCardRefund(found, plan.amount);
-        const result = await this.executeCardRefund(actions, params);
+        const credentials = await this.ecpayPaymentMerchantService.forTrade(
+          found.merchantTradeNo,
+        );
+        const actions = await this.planCardRefund(
+          found,
+          plan.amount,
+          credentials,
+        );
+        const result = await this.executeCardRefund(
+          actions,
+          params,
+          credentials,
+        );
 
         [refunded] = await this.db
           .update(refund)
@@ -403,21 +419,22 @@ export class EcpayOrderRefundService {
   private async planCardRefund(
     found: { authorizationNo: string | null; id: string; total: string },
     amount: number,
+    credentials: EcpayCredentials,
   ): Promise<EcpayDoAction[]> {
     if (
       !found.authorizationNo ||
       amount !== Math.round(Number(found.total)) ||
-      !this.ecpayQueryCreditDetailService.isAvailable ||
+      !this.ecpayQueryCreditDetailService.isAvailable(credentials) ||
       Date.now() < this.rateLimitedUntil
     )
       return [ECPAY_DO_ACTION.Refund];
 
     try {
       const { RtnValue: value } =
-        await this.ecpayQueryCreditDetailService.queryCreditDetail({
-          amount,
-          authorizationNo: found.authorizationNo,
-        });
+        await this.ecpayQueryCreditDetailService.queryCreditDetail(
+          { amount, authorizationNo: found.authorizationNo },
+          credentials,
+        );
       const plan = value ? planFullCardRefund(value, amount) : 'unclear';
       if (plan === 'refunded') {
         this.logger.warn(`訂單 ${found.id} 在綠界已退刷，直接完成退款`);
@@ -441,6 +458,7 @@ export class EcpayOrderRefundService {
   private async executeCardRefund(
     actions: EcpayDoAction[],
     params: DoActionParams,
+    credentials: EcpayCredentials,
   ): Promise<DoActionEcpayResponseDto | undefined> {
     let result: DoActionEcpayResponseDto | undefined;
 
@@ -448,7 +466,11 @@ export class EcpayOrderRefundService {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
       try {
-        result = await this.ecpayDoActionService.execute(action, params);
+        result = await this.ecpayDoActionService.execute(
+          action,
+          params,
+          credentials,
+        );
       } catch (error) {
         // 關帳已取消但還沒放棄授權，保留待對帳，由補正排程接著放棄
         throw index > 0 ? new EcpayResultUnknownError(error) : error;
@@ -970,8 +992,7 @@ export class EcpayOrderRefundService {
           ),
         ),
       )
-      .orderBy(asc(refund.createdAt))
-      .limit(QUERY_LIMIT_PER_RUN);
+      .orderBy(asc(refund.createdAt));
     if (!ambiguous.length) return;
 
     const unresolved = await this.reconcilePending(ambiguous);
@@ -987,16 +1008,25 @@ export class EcpayOrderRefundService {
   private async reconcilePending(
     pending: Pick<Refund, 'amount' | 'id' | 'orderId' | 'reasonCode'>[],
   ): Promise<{ id: string; orderId: string }[]> {
-    if (!this.ecpayQueryCreditDetailService.isAvailable) return pending;
     if (Date.now() < this.rateLimitedUntil) return pending;
 
     const unresolved: { id: string; orderId: string }[] = [];
 
-    for (const [index, row] of pending.entries()) {
-      if (index > 0) await sleep(QUERY_INTERVAL_MS);
+    let queried = 0;
 
+    for (const row of pending) {
       try {
-        const resolved = await this.resolvePending(row);
+        // 沒有商家檢查碼的特店查不了，不能佔掉其他退款的查詢額度
+        const queryable = await this.findQueryable(row.orderId);
+        if (!queryable || queried >= QUERY_LIMIT_PER_RUN) {
+          unresolved.push(row);
+          continue;
+        }
+
+        if (queried > 0) await sleep(QUERY_INTERVAL_MS);
+        queried += 1;
+
+        const resolved = await this.resolvePending(row, queryable);
         if (!resolved) unresolved.push(row);
       } catch (error) {
         if (error instanceof EcpayRateLimitedError) {
@@ -1020,22 +1050,41 @@ export class EcpayOrderRefundService {
     return unresolved;
   }
 
-  private async resolvePending(
-    row: Pick<Refund, 'amount' | 'id' | 'orderId' | 'reasonCode'>,
-  ): Promise<boolean> {
+  private async findQueryable(orderId: string) {
     const data = await this.db.query.order.findFirst({
-      where: eq(order.id, row.orderId),
+      where: eq(order.id, orderId),
       with: { invoices: true },
     });
-    if (!data) return false;
+    if (!data?.authorizationNo || !data.merchantTradeNo) return null;
 
-    const found = toActiveInvoice(data);
-    if (!found.authorizationNo) return false;
+    const credentials = await this.ecpayPaymentMerchantService.forTrade(
+      data.merchantTradeNo,
+    );
 
-    const result = await this.ecpayQueryCreditDetailService.queryCreditDetail({
-      amount: Math.round(Number(found.total)),
-      authorizationNo: found.authorizationNo,
-    });
+    return this.ecpayQueryCreditDetailService.isAvailable(credentials)
+      ? {
+          authorizationNo: data.authorizationNo,
+          credentials,
+          found: toActiveInvoice(data),
+        }
+      : null;
+  }
+
+  private async resolvePending(
+    row: Pick<Refund, 'amount' | 'id' | 'orderId' | 'reasonCode'>,
+    {
+      authorizationNo,
+      credentials,
+      found,
+    }: NonNullable<Awaited<ReturnType<typeof this.findQueryable>>>,
+  ): Promise<boolean> {
+    const result = await this.ecpayQueryCreditDetailService.queryCreditDetail(
+      {
+        amount: Math.round(Number(found.total)),
+        authorizationNo,
+      },
+      credentials,
+    );
 
     const value = result.RtnValue;
     if (!value) return false;
@@ -1049,6 +1098,7 @@ export class EcpayOrderRefundService {
             row.reasonCode === 'customerSelfCancelled' &&
               found.orderStatus === 'OrderProcessing' &&
               !found.firedAt,
+            credentials,
           )
         : await this.isPartialRefundDone(row, value);
 
@@ -1091,6 +1141,7 @@ export class EcpayOrderRefundService {
     },
     value: QueryCreditDetailEcpayValueDto,
     resend: boolean,
+    credentials: EcpayCredentials,
   ): Promise<boolean | undefined> {
     const amount = Math.round(Number(found.total));
     const plan = planFullCardRefund(value, amount);
@@ -1105,11 +1156,15 @@ export class EcpayOrderRefundService {
     )
       return undefined;
 
-    await this.executeCardRefund(plan, {
-      amount,
-      merchantTradeNo: found.merchantTradeNo,
-      tradeNo: found.tradeNo,
-    });
+    await this.executeCardRefund(
+      plan,
+      {
+        amount,
+        merchantTradeNo: found.merchantTradeNo,
+        tradeNo: found.tradeNo,
+      },
+      credentials,
+    );
 
     return true;
   }

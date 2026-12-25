@@ -8,6 +8,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { timestamps } from './columns.helpers.js';
+import { ecpayPaymentMerchant } from './ecpay-merchants.js';
 import { order } from './orders.js';
 
 export const ecpayIntegrationEnum = pgEnum('ecpay_integration', [
@@ -38,6 +39,9 @@ export const ecpayPaymentAttempt = pgTable(
       .notNull()
       .references(() => order.id, { onDelete: 'cascade' }),
     integration: ecpayIntegrationEnum('integration').notNull(),
+    merchantId: text('merchant_id').references(
+      () => ecpayPaymentMerchant.merchantId,
+    ),
     returnUrl: text('return_url'),
     chargeFee: numeric('charge_fee', { precision: 10, scale: 2 }),
     paymentRequestedAt: timestamp('payment_requested_at'),

@@ -2,6 +2,10 @@ import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import {
+  BRAND_CREDENTIALS,
+  createPaymentMerchants,
+} from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
@@ -24,13 +28,14 @@ describe('EcpayUnmatchedPaymentRefundService', () => {
   const execute = vi.fn();
   const queryCreditDetail = vi.fn();
   const doAction = { isAvailable: true, execute };
-  const creditDetail = { isAvailable: true, queryCreditDetail };
+  const creditDetail = { isAvailable: vi.fn(() => true), queryCreditDetail };
 
   const service = () =>
     new EcpayUnmatchedPaymentRefundService(
       db,
       doAction as unknown as EcpayDoActionService,
       creditDetail as unknown as EcpayQueryCreditDetailService,
+      createPaymentMerchants(db),
     );
 
   const stateOf = async (merchantTradeNo: string) =>
@@ -103,7 +108,7 @@ describe('EcpayUnmatchedPaymentRefundService', () => {
     await client.exec('truncate "order" cascade');
     execute.mockReset().mockResolvedValue({ RtnCode: '1', RtnMsg: '成功' });
     queryCreditDetail.mockReset().mockResolvedValue(captured);
-    creditDetail.isAvailable = true;
+    creditDetail.isAvailable.mockReturnValue(true);
     doAction.isAvailable = true;
   });
 
@@ -116,15 +121,15 @@ describe('EcpayUnmatchedPaymentRefundService', () => {
 
     await service().refundPending();
 
-    expect(queryCreditDetail).toHaveBeenCalledWith({
-      amount: 100,
-      authorizationNo: 'g1',
-    });
-    expect(execute).toHaveBeenCalledExactlyOnceWith('R', {
-      amount: 100,
-      merchantTradeNo: 'card',
-      tradeNo: 't-card',
-    });
+    expect(queryCreditDetail).toHaveBeenCalledWith(
+      { amount: 100, authorizationNo: 'g1' },
+      BRAND_CREDENTIALS,
+    );
+    expect(execute).toHaveBeenCalledExactlyOnceWith(
+      'R',
+      { amount: 100, merchantTradeNo: 'card', tradeNo: 't-card' },
+      BRAND_CREDENTIALS,
+    );
     expect(await stateOf('card')).toEqual({
       refund_error: null,
       refund_status: 'refunded',
@@ -289,7 +294,7 @@ describe('EcpayUnmatchedPaymentRefundService', () => {
     });
   });
 
-  it('無法查證（沒有授權碼）時保持原狀，不重送', async () => {
+  it('無法查證（沒有授權碼）時不重送，改成失敗請店長到綠界後台確認', async () => {
     await insertPending('no-gwsr', 'Credit', {
       authorizationNo: null,
       refundError: '退刷已送出，等待綠界回覆',
@@ -300,12 +305,13 @@ describe('EcpayUnmatchedPaymentRefundService', () => {
     expect(execute).not.toHaveBeenCalled();
     expect(queryCreditDetail).not.toHaveBeenCalled();
     expect(await stateOf('no-gwsr')).toMatchObject({
-      refund_status: 'pending',
+      refund_error: '退刷已送出，但查不到結果，請到綠界後台確認有沒有退',
+      refund_status: 'failed',
     });
   });
 
   it('查不到交易狀態時等付款隔日 06:00 關帳後才退刷', async () => {
-    creditDetail.isAvailable = false;
+    creditDetail.isAvailable.mockReturnValue(false);
     await insertPending('blind', 'Credit', { paidAt: '2026-12-21T10:00:00Z' });
 
     vi.setSystemTime(new Date('2026-12-21T21:59:00Z'));

@@ -6,6 +6,7 @@ import { OrdersService } from '../../orders/orders.service.js';
 
 import { EcpayCallbackLogService } from './ecpay-callback-log.service.js';
 import { EcpayEmbeddedService } from './ecpay-embedded.service.js';
+import { EcpayPaymentMerchantService } from './ecpay-payment-merchant.service.js';
 import { EcpayQueryTradeInfoService } from './ecpay-query-trade-info.service.js';
 
 import { Injectable, Logger } from '@nestjs/common';
@@ -19,21 +20,31 @@ export class EcpayPreviousPaymentService {
     private readonly ecpayQueryTradeInfoService: EcpayQueryTradeInfoService,
     private readonly ecpayEmbeddedService: EcpayEmbeddedService,
     private readonly ecpayCallbackLogService: EcpayCallbackLogService,
+    private readonly ecpayPaymentMerchantService: EcpayPaymentMerchantService,
   ) {}
 
   async recoverPreviousPayment(orderId: string): Promise<boolean> {
     const attempts =
       await this.ordersService.findPaymentAttemptsToRecheck(orderId);
 
-    for (const [index, { integration, merchantTradeNo }] of attempts.entries())
+    for (const [
+      index,
+      { integration, merchantId, merchantTradeNo },
+    ] of attempts.entries())
       try {
         if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
+        const credentials =
+          await this.ecpayPaymentMerchantService.get(merchantId);
         const result =
           integration === 'embedded'
-            ? await this.ecpayEmbeddedService.queryTrade(merchantTradeNo)
+            ? await this.ecpayEmbeddedService.queryTrade(
+                merchantTradeNo,
+                credentials,
+              )
             : await this.ecpayQueryTradeInfoService.queryTradeInfo(
                 merchantTradeNo,
+                credentials,
               );
 
         if (result.TradeStatus !== ECPAY_TRADE_STATUS.Paid) continue;

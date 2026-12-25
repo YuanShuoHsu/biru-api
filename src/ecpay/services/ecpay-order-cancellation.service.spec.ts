@@ -3,6 +3,10 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import {
+  BRAND_CREDENTIALS,
+  createPaymentMerchants,
+} from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import { CouponsService } from '../../coupons/coupons.service.js';
 import * as schema from '../../db/schema/index.js';
@@ -96,7 +100,7 @@ describe('EcpayOrderCancellationService', () => {
       { execute, isAvailable: true } as never,
       {} as never,
       {} as never,
-      { isAvailable: true, queryCreditDetail } as never,
+      { isAvailable: () => true, queryCreditDetail } as never,
       {} as never,
       coupons,
       inventory,
@@ -104,6 +108,7 @@ describe('EcpayOrderCancellationService', () => {
       events,
       { t: (key: string) => key } as never,
       menuStock,
+      createPaymentMerchants(db),
     );
     cancellations = new EcpayOrderCancellationService(db, refunds, orders);
   }, 60_000);
@@ -123,6 +128,7 @@ describe('EcpayOrderCancellationService', () => {
          ('me', '客人', '人', '客', 'me@example.com'),
          ('other', '別人', '人', '別', 'other@example.com');
        insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, opening_hours) values ('${ORG}', 'Biru', '${SLUG}', now(), 'TW', '桃園市', '大園區', '中正東路一段', '24/7');
+       insert into organization_operating_type (organization_id, operating_type) values ('${ORG}', 'direct');
        insert into organization_qr_secret (organization_id, secret) values ('${ORG}', 'qr-secret');
        insert into menu (id, organization_id, name) values ('menu', '${ORG}', '{"zh-TW":"菜單"}');
        insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
@@ -217,11 +223,11 @@ describe('EcpayOrderCancellationService', () => {
       refundedAmount: '100.00',
     });
 
-    expect(execute).toHaveBeenCalledExactlyOnceWith('N', {
-      amount: 100,
-      merchantTradeNo: 'm1',
-      tradeNo: 't1',
-    });
+    expect(execute).toHaveBeenCalledExactlyOnceWith(
+      'N',
+      { amount: 100, merchantTradeNo: 'm1', tradeNo: 't1' },
+      BRAND_CREDENTIALS,
+    );
     expect(await refundRows()).toEqual([
       {
         operator_id: 'me',
