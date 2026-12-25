@@ -1,5 +1,6 @@
 import { of } from 'rxjs';
 
+import { TEST_INVOICE_CREDENTIALS } from '../../../test/ecpay-merchants.js';
 import type { GetIssueListEcpayInvoice } from '../dto/get-issue-list-ecpay.dto.js';
 import {
   decodeUrlEncoded,
@@ -21,9 +22,6 @@ vi.mock('../utils/ecpay.js', async (importOriginal) => ({
 }));
 
 const config: Record<string, string> = {
-  ECPAY_INVOICE_HASH_IV: 'q9jcZX8Ib9LM8wYk',
-  ECPAY_INVOICE_HASH_KEY: 'ejCk326UnaZWKisg',
-  ECPAY_INVOICE_MERCHANT_ID: '2000132',
   ECPAY_OPERATION_MODE: 'Test',
 };
 
@@ -55,8 +53,8 @@ describe('EcpayGetIssueListService.listIssued', () => {
             encodeURIComponent(
               JSON.stringify({ RtnCode: 1, RtnMsg: '', ...data }),
             ),
-            config.ECPAY_INVOICE_HASH_KEY,
-            config.ECPAY_INVOICE_HASH_IV,
+            TEST_INVOICE_CREDENTIALS.hashKey,
+            TEST_INVOICE_CREDENTIALS.hashIv,
           ),
           TransCode: transCode,
           TransMsg: '傳輸失敗',
@@ -70,14 +68,15 @@ describe('EcpayGetIssueListService.listIssued', () => {
         decodeUrlEncoded(
           decryptData(
             body.Data,
-            config.ECPAY_INVOICE_HASH_KEY,
-            config.ECPAY_INVOICE_HASH_IV,
+            TEST_INVOICE_CREDENTIALS.hashKey,
+            TEST_INVOICE_CREDENTIALS.hashIv,
           ),
         ),
       ),
     );
 
-  const list = () => service.listIssued('2026-10-31', '2026-12-10');
+  const list = () =>
+    service.listIssued(TEST_INVOICE_CREDENTIALS, '2026-10-31', '2026-12-10');
 
   beforeEach(() => {
     post.mockReset();

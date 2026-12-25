@@ -256,8 +256,10 @@
     "percentageTooHigh": "パーセント割引は100を超えられません",
     "pointsOnly": "このクーポンコードはねこ缶と交換してからご利用いただけます",
     "requiredSectionMissing": "このクーポンコードは、指定カテゴリーの商品も一緒にご注文の場合にご利用いただけます",
+    "rewardNewCustomerOnly": "新規のお客様限定クーポンは賞品にできません。受賞者はすでに購入済みです",
     "scheduleInvalid": "開始日時は終了日時より前にしてください",
     "systemReserved": "このクーポンはシステムが発行するため、作成・編集・配布はできません",
+    "usedAsReward": "このクーポンはランキングまたは節目の賞品に使われています。先に賞品の設定から外してください",
     "usedUp": "このクーポンコードは利用上限に達しました",
     "walletOnly": "このクーポンは「マイクーポン」からのみ利用できます"
   },
@@ -313,7 +315,9 @@
   "images": {
     "imageFileInvalid": "1 MB 以下の PNG、JPEG、WebP 形式の画像をアップロードしてください",
     "imageUrlNotAllowed": "画像の URL が無効です。画像をもう一度アップロードしてください",
-    "imageStorageUnavailable": "画像の保存先に一時的に接続できません。しばらくしてからもう一度お試しください"
+    "imageStorageUnavailable": "ファイルの保存先に一時的に接続できません。しばらくしてからもう一度お試しください",
+    "mediaFileInvalid": "20 MB 以下の MP4 動画、または 10 MB 以下の GLB モデルをアップロードしてください",
+    "mediaUrlNotAllowed": "ファイルの URL が無効です。動画または 3D モデルをもう一度アップロードしてください"
   },
   "imports": {
     "importCatalogSectionNotFound": "この名前のブランドカテゴリが見つかりません。先にカテゴリを作成するか、名前を確認してください",
@@ -447,6 +451,7 @@
     "allowanceIssued": "このインボイスは値引伝票を発行済みのため、無効化できません",
     "alreadyIssuing": "このインボイスは発行処理中です。しばらくしてからお試しください",
     "customerNameRequiresIdentifier": "個人・寄付のインボイスでは、買い手の名称は統一編号と一緒に入力した場合のみ訂正できます",
+    "invoiceMerchantMissing": "この店舗にはインボイス用の加盟店が設定されていません。管理画面の ECPay 加盟店ページで設定してください",
     "invoiceNotFound": "この注文のインボイスが見つかりません",
     "notIssued": "このインボイスはまだ発行されていません",
     "notPaid": "注文が未払いのため、インボイスを発行できません",
@@ -471,6 +476,7 @@
     "kitchenStationNotFound": "調理ステーションが見つかりません。削除された可能性があります"
   },
   "leaderboards": {
+    "gameRunRejected": "今回のスコアはランキングに登録できません。もう一度プレイしてください",
     "leaderboardConsentRequired": "名前またはニックネームを公開する前に、公開される内容を確認して同意してください",
     "leaderboardNicknameRequired": "ニックネームで表示する前に、ニックネームを設定してください",
     "leaderboardNicknameReserved": "ニックネームに店舗や公式に関する語句は使えません。別のニックネームにしてください"
@@ -901,6 +907,7 @@
       "revenue": "売上",
       "revenueExcludingTax": "税抜売上",
       "reviewReason": "審査理由",
+      "serial": "来店順の番号",
       "settlement": "未消化分の扱い",
       "shiftEndsAt": "シフト終了",
       "shiftStartsAt": "シフト開始",

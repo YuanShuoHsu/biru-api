@@ -597,6 +597,48 @@ describe('MailsService 語系', () => {
     });
   });
 
+  describe('sendCustomerReward', () => {
+    const prize = { couponCode: null, organizationName: null, points: 1200 };
+
+    it('每份獎勵一行，用會員的 lang 寫範圍、名次與獎勵', async () => {
+      await service.sendCustomerReward(
+        { email: 'invitee@example.com', lang: 'zh-TW' },
+        'issued',
+        [
+          { ...prize, board: 'visits', period: '2026-12', rank: 2 },
+          {
+            couponCode: 'THANKS',
+            organizationName: 'A 店',
+            points: null,
+            serial: 1000,
+          },
+        ],
+      );
+
+      expect(sent[0].subject).toBe('恭喜，您獲得獎勵！');
+      expect(sent[0].html).toContain(
+        '全品牌 2026年12月 來店天數排行榜第 2 名：1,200 個貓罐頭',
+      );
+      expect(sent[0].html).toContain('A 店第 1,000 位顧客：優惠券 THANKS');
+      expect(sent[0].html).toContain(
+        'href="http://localhost:3000/zh-TW/auth/coupons"',
+      );
+    });
+
+    it('收回時說明是全額退款造成', async () => {
+      await service.sendCustomerReward(
+        { email: 'invitee@example.com', lang: 'en' },
+        'revoked',
+        [{ ...prize, serial: 10 }],
+      );
+
+      expect(sent[0].html).toContain('fully refunded');
+      expect(sent[0].html).toContain(
+        'Customer No. 10 of All stores: 1,200 Cat Treats',
+      );
+    });
+  });
+
   describe('sendMemberTierRetentionReminder', () => {
     const remind = (userId: string) =>
       service.sendMemberTierRetentionReminder({
@@ -1578,6 +1620,7 @@ describe('MailsService 語系', () => {
 
   it('發票未開立的店長通知附上綠界訊息與張數，沒有回覆時改請店長到綠界查詢', async () => {
     const alert = {
+      merchantMissing: false,
       orderNumber: 'A-001',
       organizationName: 'Biru',
       unissued: 3,
@@ -1594,12 +1637,21 @@ describe('MailsService 語系', () => {
       recipient: { email: 'owner@example.com', lang: 'en' },
     });
 
+    await service.sendInvoiceIssueFailed({
+      alert: { ...alert, merchantMissing: true, rejection: null },
+      path: '/orders/list?organization=biru',
+      recipient: { email: 'owner@example.com', lang: 'zh-TW' },
+    });
+
     expect(sent[0].subject).toBe('Biru：訂單 A-001 的發票沒有開出來');
     expect(sent[0].html).toContain('未開立的發票：共 3 張');
     expect(sent[0].html).toContain('綠界訊息：5070350 &lt;b&gt;字軌&lt;/b&gt;');
     expect(sent[0].html).toContain('請先不要到綠界後台另外開立');
     expect(sent[1].html).not.toContain('ECPay message');
     expect(sent[1].html).toContain('search by payment time and amount');
+    expect(sent[2].html).toContain('還沒有設定綠界發票特店');
+    expect(sent[2].html).toContain('到後台的「綠界特店」頁');
+    expect(sent[2].html).not.toContain('字軌與配號設定');
   });
 
   it('檢查表提醒列出每張表的進度與補填期限', async () => {
@@ -1633,7 +1685,12 @@ describe('MailsService 語系', () => {
 
   it('字軌通知依情況寫明期別、剩餘張數與處理方式', async () => {
     const recipient = { email: 'platform@example.com', lang: 'zh-TW' as const };
-    const issue = { period: '2026/11-12', reason: null, remaining: 0 };
+    const issue = {
+      organizationName: 'Biru',
+      period: '2026/11-12',
+      reason: null,
+      remaining: 0,
+    };
 
     await service.sendInvoiceNumberRangeAlert({
       issue: { ...issue, kind: 'low', remaining: 120 },
@@ -1651,7 +1708,7 @@ describe('MailsService 語系', () => {
       recipient,
     });
 
-    expect(sent[0].subject).toBe('發票號碼快用完了');
+    expect(sent[0].subject).toBe('Biru：發票號碼快用完了');
     expect(sent[0].html).toContain('2026/11-12 的發票號碼只剩 120 張');
     expect(sent[0].html).toContain('增加本數');
     expect(sent[1].html).toContain('2027/01-02 還沒有啟用的字軌');

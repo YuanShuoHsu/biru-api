@@ -19,6 +19,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { ImageOrphansService } from './image-orphans.service.js';
 import { ImageStorageService } from './image-storage.service.js';
+import { MediaStorageService } from './media-storage.service.js';
 
 const S3_ENV: Record<string, string> = {
   S3_ENDPOINT: 'https://project.storage.supabase.co/storage/v1/s3',
@@ -36,6 +37,11 @@ const RECENT = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000);
 
 const storageWith = (env: Record<string, string>) =>
   new ImageStorageService({
+    getOrThrow: (key: string) => env[key],
+  } as unknown as ConfigService);
+
+const mediaStorageWith = (env: Record<string, string>) =>
+  new MediaStorageService({
     getOrThrow: (key: string) => env[key],
   } as unknown as ConfigService);
 
@@ -121,7 +127,11 @@ describe('ImageOrphansService', () => {
       .spyOn(S3Client.prototype, 'send')
       .mockImplementation(async (command: unknown) => {
         if (command instanceof ListObjectsV2Command) {
-          const { Prefix = '', ContinuationToken } = command.input;
+          const {
+            Bucket,
+            Prefix = `${Bucket}:`,
+            ContinuationToken,
+          } = command.input;
           await beforeList(Prefix);
           const start = Number(ContinuationToken ?? 0);
           const all = objects[Prefix] ?? [];
@@ -147,7 +157,7 @@ describe('ImageOrphansService', () => {
   });
 
   const createService = (env: Record<string, string> = S3_ENV) =>
-    new ImageOrphansService(db, storageWith(env));
+    new ImageOrphansService(db, storageWith(env), mediaStorageWith(env));
 
   const kindOf = (
     result: Awaited<ReturnType<ImageOrphansService['sweep']>>,
@@ -282,7 +292,9 @@ describe('ImageOrphansService', () => {
   it('只列出各圖片種類的 prefix，並依 continuation token 讀完每一頁', async () => {
     await createService().sweep(false);
 
-    expect(listCalls().map(({ input }) => input.Prefix)).toEqual([
+    expect(
+      listCalls().map(({ input }) => input.Prefix ?? input.Bucket),
+    ).toEqual([
       'menu/',
       'banner/',
       'banner/',
@@ -298,6 +310,8 @@ describe('ImageOrphansService', () => {
       'modifier/',
       'user/',
       'organization/',
+      'biru-videos',
+      'biru-models',
     ]);
     expect(
       listCalls()
@@ -547,7 +561,7 @@ describe('ImageOrphansService', () => {
     await createService().sweep(true);
 
     expect(logged.mock.calls.map(([message]) => message)).toEqual([
-      expect.stringContaining('已刪除 2 個孤兒圖片'),
+      expect.stringContaining('已刪除 2 個孤兒檔案'),
       'menuItem：menuItem/not-image-table.png, menuItem/orphan.png',
     ]);
     logged.mockRestore();
@@ -587,6 +601,96 @@ describe('ImageOrphansService', () => {
     expect(kindOf(result, 'banner')?.keys).toEqual(['banner/orphan.png']);
   });
 
+  it('影片和 3D 模型以欄位、已刪除的列與 7 天內換下的檔案為參照，從各自的 bucket 刪除', async () => {
+    const urlOf = (id: string) =>
+      PUBLIC_URL.replace(/[^/]+$/, `biru-videos/${id}.mp4`);
+    await db.insert(schema.catalogItem).values({
+      id: 'video-item',
+      name: { 'zh-TW': '拿鐵' },
+      image: `${PUBLIC_URL}/catalogItem/cover.webp`,
+    });
+    await db.insert(schema.catalogMedia).values(
+      ['current', 'deleted'].map((id) => ({
+        id: `video-${id}`,
+        catalogItemId: 'video-item',
+        type: 'video' as const,
+        image: `${PUBLIC_URL}/catalogMedia/${id}.webp`,
+        url: urlOf(id),
+      })),
+    );
+    await db
+      .delete(schema.catalogMedia)
+      .where(sql`${schema.catalogMedia.id} = 'video-deleted'`);
+    await db.insert(schema.auditLog).values(
+      [6, 8].map((days) => ({
+        id: `audit-video-${days}`,
+        actorName: 'Admin',
+        actorEmail: 'admin@example.com',
+        resource: 'catalogItem' as const,
+        resourceId: 'video-item',
+        action: 'update' as const,
+        changes: { url: { before: urlOf(`replaced-${days}`), after: null } },
+        createdAt: sql`now() - make_interval(days => ${days})`,
+      })),
+    );
+    objects['biru-videos:'] = [
+      'current',
+      'deleted',
+      'replaced-6',
+      'replaced-8',
+      'orphan',
+    ].map((id) => ({ Key: `${id}.mp4`, LastModified: OLD }));
+    objects['biru-models:'] = [
+      { Key: 'orphan.glb', LastModified: OLD },
+      { Key: 'recent.glb', LastModified: RECENT },
+    ];
+
+    try {
+      const result = await createService().sweep(true);
+
+      expect(kindOf(result, 'video')).toEqual({
+        kind: 'video',
+        scanned: 5,
+        count: 2,
+        keys: ['biru-videos/replaced-8.mp4', 'biru-videos/orphan.mp4'],
+      });
+      expect(kindOf(result, 'model')?.keys).toEqual(['biru-models/orphan.glb']);
+      expect(
+        deleteCalls()
+          .filter(({ input }) => input.Bucket !== S3_ENV.S3_BUCKET)
+          .map(({ input }) => [
+            input.Bucket,
+            input.Delete?.Objects?.map(({ Key }) => Key),
+          ]),
+      ).toEqual([
+        ['biru-videos', ['replaced-8.mp4', 'orphan.mp4']],
+        ['biru-models', ['orphan.glb']],
+      ]);
+    } finally {
+      await db.delete(schema.auditLog);
+      await db
+        .delete(schema.catalogItem)
+        .where(sql`${schema.catalogItem.id} = 'video-item'`);
+    }
+  });
+
+  it('影片的 bucket 讀不到時照樣清理圖片', async () => {
+    const warned = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    beforeList = (prefix) =>
+      prefix.startsWith('biru-')
+        ? Promise.reject(new Error('NoSuchBucket'))
+        : Promise.resolve();
+
+    const result = await createService().sweep(true);
+
+    expect(kindOf(result, 'banner')?.count).toBe(1);
+    expect(kindOf(result, 'video')).toMatchObject({ scanned: 0, count: 0 });
+    expect(warned).toHaveBeenCalledTimes(2);
+    warned.mockRestore();
+  });
+
   it('某一批刪除時拋出例外，之前刪掉的批次仍回報，該批計為刪除失敗', async () => {
     objects['storePhoto/'] = Array.from({ length: 1500 }, (_, i) => ({
       Key: `storePhoto/${i}.png`,
@@ -617,6 +721,7 @@ describe('ImageOrphansService', () => {
     const httpService = new ImageOrphansService(
       db,
       storageWith({ ...S3_ENV, S3_PUBLIC_URL: httpUrl }),
+      mediaStorageWith(S3_ENV),
     );
     await db.insert(schema.storePhoto).values({
       id: 'http-photo',

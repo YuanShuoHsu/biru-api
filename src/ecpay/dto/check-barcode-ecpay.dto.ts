@@ -25,6 +25,12 @@ export class CheckBarcodeEcpayDto {
   @Length(8, 8)
   @Matches(/^\/[0-9A-Z+\-.]{7}$/)
   barCode: string;
+
+  @ApiProperty({ description: '開立發票的門市代稱' })
+  @IsDefined()
+  @IsNotEmpty()
+  @IsString()
+  organizationSlug: string;
 }
 
 export class CheckBarcodeEcpayResponseDto {

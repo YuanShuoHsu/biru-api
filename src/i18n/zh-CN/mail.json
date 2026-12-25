@@ -522,6 +522,33 @@
     "intro": "您的{tier}资格将于 {date} 到期。在那之前再获得 {points} 个猫罐头（约消费 {amount}），即可保留{tier}资格。",
     "action": "查看我的会员等级"
   },
+  "customer_reward": {
+    "issued": {
+      "subject": "恭喜，您获得奖励！",
+      "title": "恭喜得奖！",
+      "intro": "谢谢您常来 {productName}，奖励已经放进您的会员账号："
+    },
+    "revoked": {
+      "subject": "您的里程碑奖励已收回",
+      "title": "里程碑奖励已收回",
+      "intro": "得奖的那笔消费已全额退款，下列奖励一并收回；已经用掉的优惠券不受影响，已经用掉的猫罐头会从之后获得的猫罐头扣除："
+    },
+    "line": {
+      "leaderboard": "{scope} {month} {board}排行榜第 {rank} 名：{prize}",
+      "milestone": "{scope}第 {serial} 位顾客：{prize}"
+    },
+    "board": {
+      "spending": "消费金额",
+      "visits": "来店天数"
+    },
+    "prize": {
+      "points": "{points} 个猫罐头",
+      "coupon": "优惠券 {code}"
+    },
+    "action": "查看我的奖励",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "marketing": {
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。",
@@ -567,8 +594,10 @@
     "details": "目前状况",
     "unissued": "未开立的发票：共 {unissued} 张",
     "rejection": "绿界信息：{rejection}",
+    "merchant_missing": "这家门店还没有设置绿界发票特店，所以无法开立。",
     "no_response": "绿界没有回复开立结果。系统每 10 分钟会查证，但不会自动重开这张发票。",
     "check": "要检查的项目",
+    "check_merchant": "到后台的「绿界特店」页，填入这家门店的发票特店编号、HashKey 和 HashIV。",
     "check_words": "到绿界厂商后台的字轨与配号设定，确认本期字轨已新增、已启用，而且号码还没用完。",
     "check_buyer": "只有这张订单失败时，请核对客人的统一编号、载具或捐赠码。",
     "check_ecpay": "请到绿界厂商后台，用收款时间与金额查询这张发票有没有开立。",
@@ -579,19 +608,19 @@
   },
   "invoice_numbers": {
     "exhausted": {
-      "title": "发票字轨没有可用的号码",
-      "intro": "{period} 在绿界没有使用中的字轨，或号码已经用完。补上号码前，所有门店的发票都会开不出来。"
+      "title": "{organizationName}：发票字轨没有可用的号码",
+      "intro": "{period} 在绿界没有使用中的字轨，或号码已经用完。补上号码前，{organizationName} 的发票都会开不出来。"
     },
     "low": {
-      "title": "发票号码快用完了",
-      "intro": "{period} 的发票号码只剩 {remaining} 张。用完后，所有门店的发票都会开不出来。"
+      "title": "{organizationName}：发票号码快用完了",
+      "intro": "{period} 的发票号码只剩 {remaining} 张。用完后，{organizationName} 的发票都会开不出来。"
     },
     "nextTermMissing": {
-      "title": "下一期的发票字轨还没准备好",
-      "intro": "{period} 还没有启用的字轨。换期前没有补上，所有门店的发票从第一天起就会开不出来。"
+      "title": "{organizationName}：下一期的发票字轨还没准备好",
+      "intro": "{period} 还没有启用的字轨。换期前没有补上，{organizationName} 的发票从第一天起就会开不出来。"
     },
     "syncFailed": {
-      "title": "发票字轨同步失败",
+      "title": "{organizationName}：发票字轨同步失败",
       "intro": "系统连续两次以上无法从绿界取得字轨，不能确认 {period} 的发票号码是否够用。"
     },
     "steps": "处理方式",

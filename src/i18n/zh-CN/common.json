@@ -256,8 +256,10 @@
     "percentageTooHigh": "百分比折扣不能超过 100",
     "pointsOnly": "此优惠码需以猫罐头兑换后才能使用",
     "requiredSectionMissing": "此优惠码需同时点购指定分类的品项",
+    "rewardNewCustomerOnly": "新客优惠不能当奖励，得奖的会员都已经消费过",
     "scheduleInvalid": "开始时间必须早于结束时间",
     "systemReserved": "此优惠券由系统发放，不能自行创建、修改或发放",
+    "usedAsReward": "这张优惠券是排行榜或里程碑奖励，请先从奖励设置移除",
     "usedUp": "此优惠码已达使用上限",
     "walletOnly": "此优惠券只能从“我的优惠券”使用"
   },
@@ -313,7 +315,9 @@
   "images": {
     "imageFileInvalid": "请上传不超过 1 MB 的 PNG、JPEG 或 WebP 图片",
     "imageUrlNotAllowed": "图片网址无效，请重新上传图片",
-    "imageStorageUnavailable": "图片存储暂时无法使用，请稍后再试"
+    "imageStorageUnavailable": "存储空间暂时无法使用，请稍后再试",
+    "mediaFileInvalid": "请上传不超过 20 MB 的 MP4 视频或不超过 10 MB 的 GLB 模型",
+    "mediaUrlNotAllowed": "文件网址无效，请重新上传视频或 3D 模型"
   },
   "imports": {
     "importCatalogSectionNotFound": "找不到这个名称的品牌分类，请先建立分类或确认名称",
@@ -447,6 +451,7 @@
     "allowanceIssued": "此发票已开立折让，无法作废",
     "alreadyIssuing": "这张发票正在开立中，请稍后再试",
     "customerNameRequiresIdentifier": "个人或捐赠发票须同时填写统一编号，才能更正买受人抬头",
+    "invoiceMerchantMissing": "这家门店还没有设置发票特店，请到后台「绿界特店」页设置",
     "invoiceNotFound": "此订单查无发票",
     "notIssued": "此发票尚未开立",
     "notPaid": "订单尚未付款，无法开立发票",
@@ -471,6 +476,7 @@
     "kitchenStationNotFound": "找不到这个工作站，可能已被删除"
   },
   "leaderboards": {
+    "gameRunRejected": "这一局的成绩不能送上排行榜，请再玩一次",
     "leaderboardConsentRequired": "公开名称或昵称前，请先确认并同意公开的内容",
     "leaderboardNicknameRequired": "选择以昵称显示前，请先设置昵称",
     "leaderboardNicknameReserved": "昵称不能包含店家或官方相关的字词，请换一个昵称"
@@ -901,6 +907,7 @@
       "revenue": "营收",
       "revenueExcludingTax": "未税营收",
       "reviewReason": "审核说明",
+      "serial": "顾客序号",
       "settlement": "未休处理",
       "shiftEndsAt": "班次结束",
       "shiftStartsAt": "班次开始",

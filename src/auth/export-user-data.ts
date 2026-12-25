@@ -283,6 +283,11 @@ const userData = async (userId: string) => {
     employees,
     memberTier,
     memberTierHistory,
+    customerSerials,
+    customerMilestones,
+    leaderboardResults,
+    customerRewards,
+    gameRuns,
   ] = await Promise.all([
     db.query.order.findMany({
       where: eq(schema.order.userId, userId),
@@ -362,6 +367,60 @@ const userData = async (userId: string) => {
       where: eq(schema.memberTierHistory.userId, userId),
       columns: { fromTier: true, toTier: true, reason: true, createdAt: true },
       orderBy: schema.memberTierHistory.createdAt,
+    }),
+    db.query.customerSerial.findMany({
+      where: eq(schema.customerSerial.userId, userId),
+      columns: { organizationId: true, serial: true, issuedAt: true },
+      orderBy: schema.customerSerial.issuedAt,
+    }),
+    db.query.customerMilestone.findMany({
+      where: eq(schema.customerMilestone.userId, userId),
+      columns: {
+        organizationId: true,
+        serial: true,
+        orderId: true,
+        reachedAt: true,
+        revokedAt: true,
+      },
+      orderBy: schema.customerMilestone.reachedAt,
+    }),
+    db
+      .select({
+        organizationId: schema.leaderboardSettlement.organizationId,
+        period: schema.leaderboardSettlement.period,
+        board: schema.leaderboardSettlement.board,
+        rank: schema.leaderboardSnapshot.rank,
+        value: schema.leaderboardSnapshot.value,
+      })
+      .from(schema.leaderboardSnapshot)
+      .innerJoin(
+        schema.leaderboardSettlement,
+        eq(
+          schema.leaderboardSettlement.id,
+          schema.leaderboardSnapshot.settlementId,
+        ),
+      )
+      .where(eq(schema.leaderboardSnapshot.userId, userId))
+      .orderBy(
+        schema.leaderboardSettlement.period,
+        schema.leaderboardSettlement.board,
+      ),
+    db.query.customerRewardGrant.findMany({
+      where: eq(schema.customerRewardGrant.userId, userId),
+      columns: { points: true, issuedAt: true, revokedAt: true },
+      with: {
+        coupon: { columns: { code: true } },
+        milestone: { columns: { organizationId: true, serial: true } },
+        settlement: {
+          columns: { organizationId: true, period: true, board: true },
+        },
+      },
+      orderBy: schema.customerRewardGrant.createdAt,
+    }),
+    db.query.gameRun.findMany({
+      where: eq(schema.gameRun.userId, userId),
+      columns: { startedAt: true, submittedAt: true, score: true },
+      orderBy: schema.gameRun.startedAt,
     }),
   ]);
 
@@ -446,6 +505,11 @@ const userData = async (userId: string) => {
     pointTransactions,
     memberTier: memberTier ?? { tier: 'starter' },
     memberTierHistory,
+    customerSerials,
+    customerMilestones,
+    leaderboardResults,
+    customerRewards,
+    gameRuns,
     coupons,
     waitlistTickets,
     reservations,

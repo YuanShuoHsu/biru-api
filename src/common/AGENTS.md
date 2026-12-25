@@ -31,7 +31,7 @@
 - `MAIL_HOST`／`MAIL_USER`／`MAIL_PASS` — SMTP，除非 `MAIL_PREVIEW=true`（改用 jsonTransport + 本機預覽），否則必填
 - `MAIL_FROM` — 選填；寄件信箱，也是信裡聯絡客服與推播聯絡方式的信箱（`src/common/utils/mail-sender.ts`）。未設定時用 `MAIL_USER`；SMTP 帳號不是 email 的寄信服務（例如 Resend 的 `resend`）必須設定
 - `ECPAY_BASE_MERCHANT_ID`／`ECPAY_BASE_HASH_KEY`／`ECPAY_BASE_HASH_IV`／`ECPAY_BASE_RETURN_URL` — 品牌的金流特店（全方位金流與站內付）；直營門市沒有自己的特店時用它，加盟門市不退回它，測試環境一律用它（`EcpayPaymentMerchantService`，#45）；`ECPAY_BASE_RETURN_URL` 是付款結果通知端點 `/api/ecpay/return` 的完整網址，`OrderResultURL`、`ClientBackURL`（與站內付的對應網址）都以相對路徑從它推導（`src/ecpay/services/`）
-- `ECPAY_INVOICE_MERCHANT_ID`／`ECPAY_INVOICE_HASH_KEY`／`ECPAY_INVOICE_HASH_IV` — 發票
+- `ECPAY_INVOICE_MERCHANT_ID`／`ECPAY_INVOICE_HASH_KEY`／`ECPAY_INVOICE_HASH_IV` — 綠界的發票測試特店，只在 `ECPAY_OPERATION_MODE` 為 `Test` 時必填、使用；正式環境一律用各門市在後台設定的發票特店，沒有設定就開不出發票（`EcpayInvoiceMerchantService`，#45）
 - `ECPAY_TICKET_HASH_KEY`／`ECPAY_TICKET_HASH_IV` — 選填；ECTicket 票券（寄杯與餐券，#459）自己的金鑰，和金流不同組，特店編號沿用 `ECPAY_BASE_MERCHANT_ID`：票券只能以同一特店已付款的訂單發行。兩個要全設或全不設，全不設時不能販售預購券
 - `ECPAY_OPERATION_MODE` — 選擇 ECPay 測試或正式端點。也控制寫入共用資料庫或外部服務的 `@Cron`：local 與 stage 共用一個資料庫，所以它們只在它為 `Production` 時執行（必須傳 `disabled: !CRON_ENABLED`），除非設定了 `CRON_ENABLED`。每個行程都要跑、寫入內容各環境相同的 `@Cron`（例如捐贈碼清單：更新本行程記憶體，並把最後一次成功的清單存進 `donate_code`）與已經依環境區分的 `@Interval` 不受控制
 - `CRON_ENABLED` — `true`／`false`；覆寫上面 `ECPAY_OPERATION_MODE` 的規則。不要在 local 與 stage 同時設成 `true`，否則 cron 會在共用的資料庫上跑兩次（#573）
@@ -43,7 +43,7 @@
 - `CLIENT_IP_HEADER` — 存放 client IP 的 header，例如 `CF-Connecting-IP`；優先於 `req.ip`。只有在每個請求都經過 Cloudflare 到達 API 時（onrender.com 已停用）才設定，否則這個 header 可以被偽造
 - `CLIENT_IP_FORWARD_SECRET` — 與 biru 前台的伺服器共用（那邊同名，絕不加 `NEXT_PUBLIC_`）；至少 32 bytes 的隨機值。未設定代表忽略轉送的 client IP
 - `FIELD_ENCRYPTION_KEYS` — 必填；`src/common/utils/field-encryption.ts` 用的 `v3:<base64 32 bytes>,v2:<...>` 金鑰（`openssl rand -base64 32`），第一把用來加密，其餘只用來解密，與 `BETTER_AUTH_SECRET` 無關。密文是 `v3.iv.tag.ciphertext`，前綴就是金鑰版本。local 與 stage 共用一個資料庫，所以兩邊的值要相同。輪替：(1) 每個環境都把新金鑰加在第二位；(2) 全部部署完後，移到第一位；(3) 用該環境的 `FIELD_ENCRYPTION_KEYS` 與 `BETTER_AUTH_URL` 執行 `pnpm tsx scripts/reencrypt-fields.ts`，它會依金鑰版本計算每個加密欄位的值，以及解密失敗的列數（exit 1），`--apply` 會用第一把金鑰重新加密，略過期間被改動的列，可以安全地重跑；(4) 每個環境都回報沒有需要重新加密的資料後（量化交易的列依環境分開，所以每個環境都要跑），才拿掉舊金鑰。不帶前綴的 `iv.tag.ciphertext` 是 #117 之前的格式，已不能解密：還原到含有它的備份時，先用 #117 最後一支 PR 之前的 commit 跑該腳本的 `--apply`，再部署
-- `S3_ENDPOINT`／`S3_REGION`／`S3_ACCESS_KEY_ID`／`S3_SECRET_ACCESS_KEY`／`S3_BUCKET` — 必填；S3 相容 bucket（Supabase Storage，path-style），存放所有圖片（`src/images/AGENTS.md`）。不碰圖片時填符合格式的假值就能開機
+- `S3_ENDPOINT`／`S3_REGION`／`S3_ACCESS_KEY_ID`／`S3_SECRET_ACCESS_KEY`／`S3_BUCKET` — 必填；S3 相容 bucket（Supabase Storage，path-style），存放所有圖片；同一組金鑰也用在同專案的 `biru-videos` 與 `biru-models`（`src/images/AGENTS.md`）。不碰圖片時填符合格式的假值就能開機
 - `S3_PUBLIC_URL` — 必填；該 bucket 的公開 URL 前綴（`https://<project_ref>.supabase.co/storage/v1/object/public/<bucket>`）；上傳後的圖片 URL 是它加上 key，也是判斷「是不是自家圖片」的唯一依據。`NODE_ENV=production` 時它與 `S3_ENDPOINT` 必須是 https，其他環境允許 http（本機 Supabase CLI 的 Storage）
 - `SENTRY_DSN` — Sentry 專案 DSN，由 `src/instrument.ts` 在 Nest 開機前直接讀取；未設定代表 Sentry 關閉。照[官方 NestJS 設定](https://docs.sentry.io/platforms/javascript/guides/nestjs/)：`AppModule` 先載入 `SentryModule.forRoot()`，`AllExceptionsFilter`／`AllWsExceptionsFilter` 的 `catch` 掛 `@SentryExceptionCaptured()` 送出非 `HttpException` 的錯誤，5xx 的 `HttpException` 由 filter 自己 `captureException`；絕不送 4xx，資料庫拒收的使用者輸入（filter 回 400 的那些）由 `beforeSend`（`src/common/utils/sentry-events.ts`）丟掉。不含 cookie、body、IP、URL query string 或 SQL 參數，只含 `SentryUserInterceptor` 設的 user id
 - `SENTRY_ENVIRONMENT` — 事件的 Sentry `environment`（例如 `production`、`stage`）

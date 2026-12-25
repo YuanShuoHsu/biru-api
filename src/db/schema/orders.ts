@@ -16,6 +16,7 @@ import {
 import { attendanceEmployee } from './attendance.js';
 import { timestamps } from './columns.helpers.js';
 import { coupon } from './coupons.js';
+import { customerMilestone } from './customer-serials.js';
 import {
   cupSealEnum,
   languagesEnum,
@@ -316,6 +317,7 @@ export const orderRelations = relations(order, ({ one, many }) => ({
     references: [prepaidPlan.id],
   }),
   prepaidPurchase: one(prepaidPurchase),
+  customerMilestones: many(customerMilestone),
   invoices: many(invoice),
   items: many(orderItem),
 }));

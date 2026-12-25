@@ -35,6 +35,10 @@ import { startDeletedRecordBatch } from '../deleted-records/request-batch.js';
 import { AUDIT_LOG_RETENTION_MONTHS, auditLog } from '../db/schema/audit.js';
 import { catalogItem, catalogSection } from '../db/schema/catalog.js';
 import {
+  customerReward,
+  customerRewardGrant,
+} from '../db/schema/customer-rewards.js';
+import {
   coupon,
   couponIssueTriggerEnum,
   userCoupon,
@@ -159,6 +163,11 @@ import {
   notFoundError,
 } from './coupon-errors.js';
 import {
+  countUnusedWalletCoupons,
+  grantRefusal,
+  isUsedUp,
+} from './coupon-grants.js';
+import {
   customerCouponMapper,
   findCouponTargetNames,
 } from './customer-coupon.js';
@@ -195,19 +204,6 @@ const COUPON_SCOPE_COLUMNS = [
   'scope',
 ] satisfies (keyof Coupon)[];
 
-const grantRefusal = (row: Coupon, organizationId?: string) => {
-  if (
-    organizationId &&
-    (row.applicableOrganizationIds?.length !== 1 ||
-      row.applicableOrganizationIds[0] !== organizationId)
-  )
-    return 'notGrantable';
-  if (isSystemIssued(row.issueTrigger)) return 'systemReserved';
-  if (!row.isActive) return 'grantInactive';
-  if (row.validThrough && row.validThrough < new Date()) return 'grantExpired';
-  return null;
-};
-
 // 消費過才拿得到的券限首次消費的話，拿到時就不能用了
 const isIssuedAfterPurchase = ({
   issueTrigger,
@@ -216,11 +212,6 @@ const isIssuedAfterPurchase = ({
   issueTrigger: Coupon['issueTrigger'];
   pointsRedeem: boolean;
 }) => pointsRedeem || issueTrigger === 'spend';
-
-const isUsedUp = (
-  { totalLimit, usedCount }: Pick<Coupon, 'totalLimit' | 'usedCount'>,
-  reserved: number,
-) => totalLimit !== null && usedCount + reserved >= totalLimit;
 
 type CouponAmountTerms = {
   discountType: Coupon['discountType'];
@@ -231,23 +222,6 @@ const hasNoCurrencyAmount = ({
   discountType,
   minSubtotal,
 }: CouponAmountTerms) => discountType === 'percentage' && !Number(minSubtotal);
-
-const countUnusedWalletCoupons = async (
-  db: Pick<DrizzleDB, 'select'>,
-  couponId: string,
-) => {
-  const [{ value }] = await db
-    .select({ value: count() })
-    .from(userCoupon)
-    .where(
-      and(
-        eq(userCoupon.couponId, couponId),
-        isNull(userCoupon.usedAt),
-        walletCouponUnexpired(),
-      ),
-    );
-  return value;
-};
 
 const assertNotUsedUp = async (
   db: Pick<DrizzleDB, 'select'>,
@@ -1224,6 +1198,20 @@ export class CouponsService {
           .where(eq(userCoupon.couponId, id))
           .limit(1);
         if (claimed) throw conflictError('inUse');
+
+        const [reward] = await tx
+          .select({ id: customerReward.id })
+          .from(customerReward)
+          .where(eq(customerReward.couponId, id))
+          .limit(1);
+        if (reward) throw conflictError('usedAsReward');
+
+        const [rewardGrant] = await tx
+          .select({ id: customerRewardGrant.id })
+          .from(customerRewardGrant)
+          .where(eq(customerRewardGrant.couponId, id))
+          .limit(1);
+        if (rewardGrant) throw conflictError('inUse');
 
         const [usedByOrder] = await tx
           .select({ id: order.id })

@@ -1,6 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 
 import type { DrizzleDB } from '../src/drizzle/drizzle.module.js';
+import { EcpayInvoiceMerchantService } from '../src/ecpay/services/ecpay-invoice-merchant.service.js';
 import { EcpayMerchantsService } from '../src/ecpay/services/ecpay-merchants.service.js';
 import {
   type EcpayCredentials,
@@ -21,12 +22,21 @@ export const STORE_CREDENTIALS: EcpayCredentials = {
   hashIv: 'v77hoKGq4kWxNNIS',
 };
 
+export const TEST_INVOICE_CREDENTIALS: EcpayCredentials = {
+  merchantId: '2000132',
+  hashKey: 'ejCk326UnaZWKisg',
+  hashIv: 'q9jcZX8Ib9LM8wYk',
+};
+
 const configOf = (mode: 'Production' | 'Test') => {
   const config: Record<string, string | undefined> = {
     ECPAY_BASE_HASH_IV: BRAND_CREDENTIALS.hashIv,
     ECPAY_BASE_HASH_KEY: BRAND_CREDENTIALS.hashKey,
     ECPAY_BASE_MERCHANT_ID: BRAND_CREDENTIALS.merchantId,
     ECPAY_CREDIT_CHECK_CODE: BRAND_CREDENTIALS.creditCheckCode,
+    ECPAY_INVOICE_HASH_IV: TEST_INVOICE_CREDENTIALS.hashIv,
+    ECPAY_INVOICE_HASH_KEY: TEST_INVOICE_CREDENTIALS.hashKey,
+    ECPAY_INVOICE_MERCHANT_ID: TEST_INVOICE_CREDENTIALS.merchantId,
     ECPAY_OPERATION_MODE: mode,
   };
   const get = (key: string) => config[key];
@@ -38,6 +48,17 @@ export const createPaymentMerchants = (
   db: DrizzleDB,
   mode: 'Production' | 'Test' = 'Production',
 ) => new EcpayPaymentMerchantService(configOf(mode), db);
+
+export const createInvoiceMerchants = (
+  db: DrizzleDB,
+  mode: 'Production' | 'Test' = 'Production',
+) => new EcpayInvoiceMerchantService(configOf(mode), db);
+
+// 測試環境一律用綠界測試特店，不查資料庫
+export const testInvoiceMerchants = createInvoiceMerchants(
+  {} as DrizzleDB,
+  'Test',
+);
 
 export const createMerchantSettings = (db: DrizzleDB) =>
   new EcpayMerchantsService(db, configOf('Production'));

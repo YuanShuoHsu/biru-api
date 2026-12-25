@@ -5,6 +5,10 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import type { I18nService } from 'nestjs-i18n';
 
+import {
+  TEST_INVOICE_CREDENTIALS,
+  testInvoiceMerchants,
+} from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
@@ -42,6 +46,7 @@ describe('EcpayOrderRefundService 退款開折讓（PGlite）', () => {
       { t: (key: string) => key } as unknown as I18nService<I18nTranslations>,
       { refresh: vi.fn() } as never,
       {} as never,
+      testInvoiceMerchants,
     );
   }, 60_000);
 
@@ -51,7 +56,7 @@ describe('EcpayOrderRefundService 退款開折讓（PGlite）', () => {
 
   beforeEach(async () => {
     invalidInvoice.mockReset();
-    allowanceInvoice.mockReset().mockImplementation(({ AllowanceAmount }) =>
+    allowanceInvoice.mockReset().mockImplementation((_, { AllowanceAmount }) =>
       Promise.resolve({
         IA_Allow_No: `allow-${allowanceInvoice.mock.calls.length}`,
         IA_Date: '2026-12-23 10:00:00',
@@ -84,6 +89,7 @@ describe('EcpayOrderRefundService 退款開折讓（PGlite）', () => {
     const result = await refundOneLatte();
 
     expect(allowanceInvoice).toHaveBeenCalledExactlyOnceWith(
+      TEST_INVOICE_CREDENTIALS,
       expect.objectContaining({
         AllowanceAmount: 100,
         InvoiceNo: 'AB12345678',
@@ -139,6 +145,7 @@ describe('EcpayOrderRefundService 退款開折讓（PGlite）', () => {
 
     expect(invalidInvoice).not.toHaveBeenCalled();
     expect(allowanceInvoice).toHaveBeenCalledExactlyOnceWith(
+      TEST_INVOICE_CREDENTIALS,
       expect.objectContaining({ AllowanceAmount: 200 }),
     );
   });

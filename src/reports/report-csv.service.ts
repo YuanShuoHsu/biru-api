@@ -408,6 +408,7 @@ export class ReportCsvService {
       'spendingRank',
       'visits',
       'visitsRank',
+      'serial',
     ] as const;
 
     return toCsv([

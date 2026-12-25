@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { testInvoiceMerchants } from '../../test/ecpay-merchants.js';
 import { createPGlite } from '../../test/pglite.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import * as schema from '../db/schema/index.js';
@@ -85,6 +86,7 @@ describe('從下單、付款到取消與退款的食材庫存', () => {
       { t: (key: string) => key } as never,
       menuStock,
       {} as never,
+      testInvoiceMerchants,
     );
   }, 60_000);
 

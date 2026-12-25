@@ -7,6 +7,10 @@ import type { EcpayInvalidInvoiceService } from './ecpay-invalid-invoice.service
 import type { EcpayIssueInvoiceService } from './ecpay-issue-invoice.service.js';
 import { EcpayOrderInvoiceService } from './ecpay-order-invoice.service.js';
 import type { InvoicePrinterService } from './invoice-printer.service.js';
+import {
+  TEST_INVOICE_CREDENTIALS,
+  testInvoiceMerchants,
+} from '../../../test/ecpay-merchants.js';
 
 const stored = {
   carrierNum: null,
@@ -69,9 +73,10 @@ const issuedPayloadOf = async (data: Partial<Invoice>) => {
       enqueueIssued: vi.fn().mockResolvedValue(undefined),
     } as unknown as InvoicePrinterService,
     new EventEmitter2(),
+    testInvoiceMerchants,
   ).issueForOrder('biru', 'order');
 
-  return issueInvoice.mock.calls[0][0] as Record<string, unknown>;
+  return issueInvoice.mock.calls[0][1] as Record<string, unknown>;
 };
 
 describe('EcpayOrderInvoiceService 開立的買受人', () => {
@@ -172,6 +177,7 @@ describe('EcpayOrderInvoiceService.voidForOrder 更正買受人抬頭', () => {
       { invalidInvoice } as unknown as EcpayInvalidInvoiceService,
       {} as never,
       new EventEmitter2(),
+      testInvoiceMerchants,
     ).voidForOrder('biru', 'order', { ...dto, reason: '抬頭錯誤' });
 
     return { invalidInvoice, result };
@@ -247,10 +253,12 @@ describe('EcpayOrderInvoiceService.voidForOrder 作廢紀錄', () => {
         { invalidInvoice } as unknown as EcpayInvalidInvoiceService,
         {} as never,
         new EventEmitter2(),
+        testInvoiceMerchants,
       ).voidForOrder('biru', 'order', { reason: '抬頭錯誤' }, 'staff'),
     ).rejects.toThrow();
 
     expect(invalidInvoice).toHaveBeenCalledWith(
+      TEST_INVOICE_CREDENTIALS,
       expect.objectContaining({ Reason: '抬頭錯誤' }),
     );
     expect(set).toHaveBeenCalledWith(

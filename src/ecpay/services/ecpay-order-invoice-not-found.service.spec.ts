@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 
 import { EcpayOrderInvoiceService } from './ecpay-order-invoice.service.js';
+import { testInvoiceMerchants } from '../../../test/ecpay-merchants.js';
 
 describe('EcpayOrderInvoiceService 訂單沒有發票', () => {
   const service = new EcpayOrderInvoiceService(
@@ -25,6 +26,7 @@ describe('EcpayOrderInvoiceService 訂單沒有發票', () => {
     {} as never,
     {} as never,
     new EventEmitter2(),
+    testInvoiceMerchants,
   );
 
   const missing = {

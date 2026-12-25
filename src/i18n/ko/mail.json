@@ -522,6 +522,33 @@
     "intro": "{tier} 등급이 {date}에 만료됩니다. 그때까지 고양이 캔 {points}개(약 {amount} 구매)를 더 받으면 {tier} 등급을 유지할 수 있습니다.",
     "action": "내 회원 등급 보기"
   },
+  "customer_reward": {
+    "issued": {
+      "subject": "축하합니다! 보상을 받으셨습니다",
+      "title": "축하합니다!",
+      "intro": "{productName}을(를) 찾아 주셔서 감사합니다. 회원 계정에 보상을 넣어 드렸습니다."
+    },
+    "revoked": {
+      "subject": "기념 고객 보상이 회수되었습니다",
+      "title": "기념 고객 보상 회수",
+      "intro": "보상 대상 주문이 전액 환불되어 다음 보상을 회수했습니다. 이미 사용한 쿠폰에는 영향이 없으며, 이미 사용한 고양이 캔은 앞으로 받는 고양이 캔에서 차감됩니다."
+    },
+    "line": {
+      "leaderboard": "{scope} {month} {board} 순위표 {rank}위: {prize}",
+      "milestone": "{scope} {serial}번째 고객: {prize}"
+    },
+    "board": {
+      "spending": "이용 금액",
+      "visits": "방문 일수"
+    },
+    "prize": {
+      "points": "고양이 캔 {points}개",
+      "coupon": "쿠폰 {code}"
+    },
+    "action": "내 보상 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "marketing": {
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요.",
@@ -567,8 +594,10 @@
     "details": "현재 상황",
     "unissued": "미발행 세금계산서: {unissued}건",
     "rejection": "ECPay 메시지: {rejection}",
+    "merchant_missing": "이 매장에는 ECPay 세금계산서용 상점이 설정되지 않아 발행할 수 없습니다.",
     "no_response": "ECPay에서 발행 결과를 받지 못했습니다. 시스템이 10분마다 확인하지만 이 세금계산서를 자동으로 다시 발행하지는 않습니다.",
     "check": "확인할 항목",
+    "check_merchant": "관리자의 ECPay 상점 페이지에서 이 매장의 세금계산서용 상점 ID, HashKey, HashIV를 입력해 주세요.",
     "check_words": "ECPay 가맹점 관리자의 번호 설정(字軌與配號設定)에서 이번 기간의 번호가 추가되고 활성화되어 있으며 남아 있는지 확인해 주세요.",
     "check_buyer": "이 주문만 실패했다면 고객의 사업자 번호, 캐리어 또는 기부 코드를 확인해 주세요.",
     "check_ecpay": "ECPay 가맹점 관리자에서 결제 시각과 금액으로 이 세금계산서가 발행되었는지 조회해 주세요.",
@@ -579,19 +608,19 @@
   },
   "invoice_numbers": {
     "exhausted": {
-      "title": "사용할 수 있는 세금계산서 번호가 없습니다",
-      "intro": "ECPay에 {period}의 사용 중인 세금계산서 번호가 없거나 번호를 모두 사용했습니다. 번호를 추가하기 전까지 모든 매장에서 세금계산서를 발행할 수 없습니다."
+      "title": "{organizationName}: 사용할 수 있는 세금계산서 번호가 없습니다",
+      "intro": "ECPay에 {period}의 사용 중인 세금계산서 번호가 없거나 번호를 모두 사용했습니다. 번호를 추가하기 전까지 {organizationName}에서 세금계산서를 발행할 수 없습니다."
     },
     "low": {
-      "title": "세금계산서 번호가 얼마 남지 않았습니다",
-      "intro": "{period}의 세금계산서 번호가 {remaining}개 남았습니다. 모두 사용하면 모든 매장에서 세금계산서를 발행할 수 없습니다."
+      "title": "{organizationName}: 세금계산서 번호가 얼마 남지 않았습니다",
+      "intro": "{period}의 세금계산서 번호가 {remaining}개 남았습니다. 모두 사용하면 {organizationName}에서 세금계산서를 발행할 수 없습니다."
     },
     "nextTermMissing": {
-      "title": "다음 기간의 세금계산서 번호가 준비되지 않았습니다",
-      "intro": "{period}에 활성화된 세금계산서 번호가 아직 없습니다. 기간이 바뀌기 전에 추가하지 않으면 첫날부터 모든 매장에서 세금계산서를 발행할 수 없습니다."
+      "title": "{organizationName}: 다음 기간의 세금계산서 번호가 준비되지 않았습니다",
+      "intro": "{period}에 활성화된 세금계산서 번호가 아직 없습니다. 기간이 바뀌기 전에 추가하지 않으면 첫날부터 {organizationName}에서 세금계산서를 발행할 수 없습니다."
     },
     "syncFailed": {
-      "title": "세금계산서 번호 동기화 실패",
+      "title": "{organizationName}: 세금계산서 번호 동기화 실패",
       "intro": "ECPay에서 세금계산서 번호를 가져오는 데 두 번 이상 연속으로 실패해 {period}의 번호가 충분한지 확인할 수 없습니다."
     },
     "steps": "처리 방법",

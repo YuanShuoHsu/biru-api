@@ -256,8 +256,10 @@
     "percentageTooHigh": "A percentage discount can't exceed 100",
     "pointsOnly": "This promo code must be redeemed with Cat Treats before use",
     "requiredSectionMissing": "This promo code also requires an item from a specific category in the same order",
+    "rewardNewCustomerOnly": "New-customer offers can't be used as rewards, because winners have already bought something",
     "scheduleInvalid": "The start time must be earlier than the end time",
     "systemReserved": "This coupon is issued by the system and cannot be created, edited or granted",
+    "usedAsReward": "This coupon is a leaderboard or milestone reward. Remove it from the reward settings first",
     "usedUp": "This promo code has reached its usage limit",
     "walletOnly": "This coupon can only be used from My coupons"
   },
@@ -313,7 +315,9 @@
   "images": {
     "imageFileInvalid": "Please upload a PNG, JPEG or WebP image of up to 1 MB.",
     "imageUrlNotAllowed": "The image URL is invalid. Please upload the image again.",
-    "imageStorageUnavailable": "The image storage is temporarily unavailable. Please try again later."
+    "imageStorageUnavailable": "The file storage is temporarily unavailable. Please try again later.",
+    "mediaFileInvalid": "Please upload an MP4 video of up to 20 MB or a GLB model of up to 10 MB.",
+    "mediaUrlNotAllowed": "The file URL is invalid. Please upload the video or 3D model again."
   },
   "imports": {
     "importCatalogSectionNotFound": "No brand section has this name. Create the section first or check the name.",
@@ -447,6 +451,7 @@
     "allowanceIssued": "This invoice already has a credit note and cannot be voided",
     "alreadyIssuing": "This invoice is currently being issued. Please try again shortly",
     "customerNameRequiresIdentifier": "A buyer name can only be corrected together with a tax ID number on a personal or donated invoice",
+    "invoiceMerchantMissing": "This store has no invoice merchant yet. Set one on the ECPay merchants page in the admin.",
     "invoiceNotFound": "No invoice was found for this order",
     "notIssued": "This invoice has not been issued yet",
     "notPaid": "The order has not been paid, so no invoice can be issued",
@@ -471,6 +476,7 @@
     "kitchenStationNotFound": "The kitchen station wasn't found. It may have been deleted"
   },
   "leaderboards": {
+    "gameRunRejected": "This run's score can't be added to the leaderboard. Please play again",
     "leaderboardConsentRequired": "Please review and agree to what will be shown before showing your name or nickname",
     "leaderboardNicknameRequired": "Please set a nickname before choosing to show it",
     "leaderboardNicknameReserved": "Nicknames can't contain words related to the store or staff. Please choose another nickname"
@@ -901,6 +907,7 @@
       "revenue": "Revenue",
       "revenueExcludingTax": "Revenue excl. tax",
       "reviewReason": "Review reason",
+      "serial": "Customer number",
       "settlement": "Unused leave",
       "shiftEndsAt": "Shift end",
       "shiftStartsAt": "Shift start",

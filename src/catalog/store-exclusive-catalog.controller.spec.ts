@@ -4,7 +4,10 @@ import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import { FakeImageStorageService } from '../../test/fake-image-storage.js';
+import {
+  FakeImageStorageService,
+  FakeMediaStorageService,
+} from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import {
   catalogItem,
@@ -46,6 +49,7 @@ describe('StoreExclusiveCatalogController', () => {
     catalogService = new CatalogService(
       db as unknown as DrizzleDB,
       new FakeImageStorageService(),
+      new FakeMediaStorageService(),
     );
     controller = new StoreExclusiveCatalogController(catalogService);
     for (const [id, slug] of [
@@ -836,6 +840,7 @@ describe('CatalogService 門市獨家品項與選項群組的擁有者比對', (
         transaction: (run: (t: typeof tx) => unknown) => run(tx),
       } as unknown as DrizzleDB,
       new FakeImageStorageService(),
+      new FakeMediaStorageService(),
     );
 
     return { calls, service };

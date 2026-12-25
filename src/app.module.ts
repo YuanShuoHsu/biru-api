@@ -31,6 +31,8 @@ import { SentryUserInterceptor } from './common/interceptors/sentry-user.interce
 import { LanguageResolver } from './common/resolvers/language.resolver.js';
 import { setAuthClientIpHeader } from './common/trusted-proxy.js';
 import { CouponsModule } from './coupons/coupons.module.js';
+import { CustomerRewardsModule } from './customer-rewards/customer-rewards.module.js';
+import { CustomerSerialsModule } from './customer-serials/customer-serials.module.js';
 import { CouponsService } from './coupons/coupons.service.js';
 import { DiningTablesModule } from './dining-tables/dining-tables.module.js';
 import { DonateCodesModule } from './donate-codes/donate-codes.module.js';
@@ -41,6 +43,7 @@ import { EcpayModule } from './ecpay/ecpay.module.js';
 import { envSchema } from './env.validation.js';
 import { EquipmentModule } from './equipment/equipment.module.js';
 import { EventsModule } from './events/events.module.js';
+import { GameRunsModule } from './game-runs/game-runs.module.js';
 import { GcisModule } from './gcis/gcis.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ImageStorageService } from './images/image-storage.service.js';
@@ -127,6 +130,8 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     ChecklistsModule,
     ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
     CouponsModule,
+    CustomerRewardsModule,
+    CustomerSerialsModule,
     DeletedRecordsModule,
     DiningTablesModule,
     DonateCodesModule,
@@ -135,6 +140,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     EquipmentModule,
     EventEmitterModule.forRoot(),
     EventsModule,
+    GameRunsModule,
     GcisModule,
     HealthModule,
     ImagesModule,

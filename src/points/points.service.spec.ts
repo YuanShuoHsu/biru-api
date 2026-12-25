@@ -89,6 +89,22 @@ describe('PointsService.getAllMine', () => {
     expect(result.balance).toBe(16);
   });
 
+  it('沒有操作者的調整是排行榜或里程碑獎勵', async () => {
+    await addTransactions([
+      { type: 'adjust' },
+      { adjustedBy: 'staff', type: 'adjust' },
+      {},
+    ]);
+
+    const { transactions } = await service.getAllMine(USER);
+
+    expect(transactions.map(({ isReward }) => isReward)).toEqual([
+      false,
+      false,
+      true,
+    ]);
+  });
+
   it('同一時間建立的明細依 id 排序，翻頁不重複也不遺漏', async () => {
     const createdAt = new Date('2026-01-01T00:00:00Z');
     await addTransactions([{ createdAt }, { createdAt }, { createdAt }]);
@@ -2241,6 +2257,7 @@ describe('PointsService.findAllForOrganization', () => {
           adjustedByEmail: 'bob@example.com',
           adjustedByName: 'Bob 店長',
           id: created.id,
+          isReward: false,
           type: 'adjust',
           userEmail: 'amy@example.com',
         }),
@@ -2252,6 +2269,17 @@ describe('PointsService.findAllForOrganization', () => {
       ]),
     );
     expect(data).toHaveLength(2);
+    await db
+      .update(pointTransaction)
+      .set({ adjustedBy: null })
+      .where(eq(pointTransaction.id, created.id));
+    expect((await service.findAllForOrganization('biru')).data).toContainEqual(
+      expect.objectContaining({
+        adjustedByName: null,
+        id: created.id,
+        isReward: true,
+      }),
+    );
   });
 
   it('扣點只從本店剩餘點數扣', async () => {

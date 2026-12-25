@@ -2,7 +2,17 @@ import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { and, eq, gte, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import {
   DAY_MS,
@@ -17,9 +27,10 @@ import {
   type InvoiceReconciliationDifference,
 } from '../db/schema/invoices.js';
 import { order } from '../db/schema/orders.js';
-import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { GetIssueListEcpayInvoice } from '../ecpay/dto/get-issue-list-ecpay.dto.js';
+import type { EcpayCredentials } from '../ecpay/services/ecpay-payment-merchant.service.js';
+import { EcpayInvoiceMerchantService } from '../ecpay/services/ecpay-invoice-merchant.service.js';
 import { EcpayGetIssueListService } from '../ecpay/services/ecpay-get-issue-list.service.js';
 import {
   EcpayRejectedError,
@@ -56,6 +67,12 @@ const emptyResult = () => ({
   differences: [] as InvoiceReconciliationDifference[],
 });
 
+interface MerchantStores {
+  credentials: EcpayCredentials;
+  merchantId: string | null;
+  organizationIds: string[];
+}
+
 type StoreResult = ReturnType<typeof emptyResult>;
 
 const addEcpay = (result: StoreResult, row: GetIssueListEcpayInvoice) => {
@@ -72,6 +89,7 @@ export class InvoiceReconciliationService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly issueList: EcpayGetIssueListService,
+    private readonly invoiceMerchants: EcpayInvoiceMerchantService,
   ) {}
 
   async reconcile(now = new Date()): Promise<number> {
@@ -104,30 +122,57 @@ export class InvoiceReconciliationService {
       lt(invoice.invoiceDate, utcTimestampParam(checkedUntil)),
     );
 
-    let listed: GetIssueListEcpayInvoice[];
-    try {
-      // 兩邊記錄的開立時間可能跨日：前後各多查一天來配對，再以 Biru 的開立日決定歸哪一期
-      listed = await this.issueList.listIssued(
-        platformDateString(new Date(since.getTime() - DAY_MS)),
-        platformDateString(checkedUntil),
+    const results = new Map<string, StoreResult>();
+    const failed = new Set<string>();
+    for (const [index, merchant] of (
+      await this.listMerchants(issuedInRange)
+    ).entries()) {
+      if (index > 0) await sleep(QUERY_INTERVAL_MS);
+
+      const issuedByMerchant = and(
+        merchant.merchantId === null
+          ? isNull(invoice.merchantId)
+          : eq(invoice.merchantId, merchant.merchantId),
+        issuedInRange,
       );
-    } catch (error) {
-      if (
-        !(error instanceof EcpayRejectedError) ||
-        (await this.db.$count(invoice, issuedInRange))
-      )
-        throw error;
+      try {
+        // 兩邊記錄的開立時間可能跨日：前後各多查一天來配對，再以 Biru 的開立日決定歸哪一期
+        const listed = await this.issueList.listIssued(
+          merchant.credentials,
+          platformDateString(new Date(since.getTime() - DAY_MS)),
+          platformDateString(checkedUntil),
+        );
+        await this.compare(
+          results,
+          merchant.organizationIds,
+          listed,
+          issuedByMerchant,
+          (at) => Boolean(at && at >= since && at < checkedUntil),
+        );
+      } catch (error) {
+        if (
+          error instanceof EcpayRejectedError &&
+          !(await this.db.$count(invoice, issuedByMerchant))
+        ) {
+          this.logger.warn(
+            `綠界沒有特店 ${merchant.credentials.merchantId} ${period} 期的發票清單：${error.message}`,
+          );
+          continue;
+        }
 
-      this.logger.warn(`綠界沒有 ${period} 期的發票清單：${error.message}`);
-      return 0;
+        this.logger.error(
+          `和綠界核對特店 ${merchant.credentials.merchantId} ${period} 期發票失敗`,
+          error,
+        );
+        // 期中換過特店的門市要兩個特店都查到才算數，缺一個就保留上次的結果
+        for (const id of merchant.organizationIds) failed.add(id);
+      }
     }
-
-    const results = await this.compare(listed, issuedInRange, (at) =>
-      Boolean(at && at >= since && at < checkedUntil),
-    );
 
     let differences = 0;
     for (const [organizationId, result] of results) {
+      if (failed.has(organizationId)) continue;
+
       result.differences.sort((a, b) =>
         a.invoiceNumber.localeCompare(b.invoiceNumber),
       );
@@ -155,11 +200,51 @@ export class InvoiceReconciliationService {
     return differences;
   }
 
-  private async compare(
-    listed: GetIssueListEcpayInvoice[],
+  private async listMerchants(
     issuedInRange: ReturnType<typeof and>,
+  ): Promise<MerchantStores[]> {
+    const merchants = new Map<string | null, MerchantStores>(
+      (await this.invoiceMerchants.listInUse()).map(
+        ({ credentials, storeMerchantId, stores }) => [
+          storeMerchantId,
+          {
+            credentials,
+            merchantId: storeMerchantId,
+            organizationIds: stores.map(({ id }) => id),
+          },
+        ],
+      ),
+    );
+
+    const issuers = await this.db
+      .selectDistinct({
+        merchantId: invoice.merchantId,
+        organizationId: order.sellerId,
+      })
+      .from(invoice)
+      .innerJoin(order, eq(order.id, invoice.orderId))
+      .where(issuedInRange);
+    for (const { merchantId, organizationId } of issuers) {
+      const merchant = merchants.get(merchantId) ?? {
+        credentials: await this.invoiceMerchants.get(merchantId),
+        merchantId,
+        organizationIds: [],
+      };
+      merchants.set(merchantId, merchant);
+      if (!merchant.organizationIds.includes(organizationId))
+        merchant.organizationIds.push(organizationId);
+    }
+
+    return [...merchants.values()];
+  }
+
+  private async compare(
+    results: Map<string, StoreResult>,
+    organizationIds: string[],
+    listed: GetIssueListEcpayInvoice[],
+    issuedByMerchant: ReturnType<typeof and>,
     isInRange: (at: Date | null) => boolean,
-  ): Promise<Map<string, StoreResult>> {
+  ): Promise<void> {
     // 綠界註銷重開會沿用同一個號碼，要以沒註銷的那張為準
     const ecpayByNumber = new Map(
       [
@@ -182,7 +267,7 @@ export class InvoiceReconciliationService {
       .innerJoin(order, eq(order.id, invoice.orderId))
       .where(
         or(
-          issuedInRange,
+          issuedByMerchant,
           // 用單一陣列參數：inArray 每個值一個參數，張數多時會超過 Postgres 的 65535 上限
           sql`${invoice.invoiceNumber} = any(${sql.param([...ecpayByNumber.keys()])}::text[])`,
           sql`${invoice.relateNumber} = any(${sql.param(listed.map((row) => row.IIS_Relate_Number))}::text[])`,
@@ -195,17 +280,13 @@ export class InvoiceReconciliationService {
       ),
     );
 
-    const stores = await this.db
-      .select({ id: organization.id })
-      .from(organization);
-    const results = new Map<string, StoreResult>(
-      stores.map(({ id }) => [id, emptyResult()]),
-    );
     const resultOf = (organizationId: string) => {
       const result = results.get(organizationId) ?? emptyResult();
       results.set(organizationId, result);
       return result;
     };
+
+    for (const id of organizationIds) resultOf(id);
 
     for (const row of recorded) {
       if (!row.invoiceNumber || !isInRange(row.invoiceDate)) continue;
@@ -268,9 +349,7 @@ export class InvoiceReconciliationService {
       result.differences.push(difference);
     }
 
-    for (const { differences } of results.values())
-      differences.push(...unmatched);
-
-    return results;
+    for (const id of organizationIds)
+      resultOf(id).differences.push(...unmatched);
   }
 }

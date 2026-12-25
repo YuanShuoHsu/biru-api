@@ -22,6 +22,11 @@ import { isLanguage, pickLanguage } from '../common/utils/language.js';
 import { mailSender } from '../common/utils/mail-sender.js';
 import { currencyFormat } from '../common/utils/money.js';
 import { notBanned } from '../common/utils/users.js';
+import {
+  customerRewardLines,
+  customerRewardPath,
+  type CustomerRewardNotice,
+} from '../customer-rewards/customer-reward-text.js';
 import type { HygieneTrainingMissedYear } from '../db/schema/attendance.js';
 import { type Language } from '../db/schema/enums.js';
 import type { EcpayAttemptRefundReason } from '../db/schema/ecpay-payment-attempts.js';
@@ -438,6 +443,36 @@ export class MailsService {
           toTier === 'starter'
             ? null
             : this.i18n.t('mail.member_tier_changed.valid_until', translate),
+      },
+    });
+  }
+
+  public async sendCustomerReward(
+    member: Pick<User, 'email' | 'lang'>,
+    kind: 'issued' | 'revoked',
+    rewards: CustomerRewardNotice[],
+  ): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const lang = this.languageFor(member.lang);
+    const home_url = `${this.configService.get<string>('NEXT_URL')}/${lang}`;
+    const options = { lang };
+    const translate = { args: { productName }, lang };
+
+    await this.sendOrThrow({
+      to: member.email,
+      subject: this.i18n.t(`mail.customer_reward.${kind}.subject`, options),
+      template: 'customer-reward',
+      context: {
+        action: this.i18n.t('mail.customer_reward.action', options),
+        home_url,
+        i18nLang: lang,
+        intro: this.i18n.t(`mail.customer_reward.${kind}.intro`, translate),
+        productName,
+        rewards: customerRewardLines(this.i18n, rewards, lang),
+        salutation: this.i18n.t('mail.customer_reward.salutation', translate),
+        title: this.i18n.t(`mail.customer_reward.${kind}.title`, options),
+        trouble_hint: this.i18n.t('mail.customer_reward.trouble_hint', options),
+        url: `${home_url}${customerRewardPath(rewards)}`,
       },
     });
   }
@@ -1234,6 +1269,7 @@ export class MailsService {
     recipient: { email, lang: recipientLang },
   }: {
     alert: {
+      merchantMissing: boolean;
       orderNumber: string;
       organizationName: string;
       rejection: string | null;
@@ -1270,14 +1306,22 @@ export class MailsService {
             heading: text('details'),
             items: [
               text('unissued'),
-              text(alert.rejection ? 'rejection' : 'no_response'),
+              text(
+                alert.merchantMissing
+                  ? 'merchant_missing'
+                  : alert.rejection
+                    ? 'rejection'
+                    : 'no_response',
+              ),
             ],
           },
           {
             heading: text('check'),
-            items: alert.rejection
-              ? [text('check_words'), text('check_buyer'), text('keep_hint')]
-              : [text('check_ecpay')],
+            items: alert.merchantMissing
+              ? [text('check_merchant')]
+              : alert.rejection
+                ? [text('check_words'), text('check_buyer'), text('keep_hint')]
+                : [text('check_ecpay')],
           },
         ],
         home_url: url,
@@ -1299,6 +1343,7 @@ export class MailsService {
   }: {
     issue: {
       kind: 'exhausted' | 'low' | 'nextTermMissing' | 'syncFailed';
+      organizationName: string;
       period: string;
       reason: string | null;
       remaining: number;
@@ -1311,6 +1356,7 @@ export class MailsService {
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
     const translate = {
       args: {
+        organizationName: issue.organizationName,
         period: issue.period,
         productName,
         reason: issue.reason ?? '',

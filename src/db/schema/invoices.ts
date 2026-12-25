@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { timestamps } from './columns.helpers.js';
+import { ecpayInvoiceMerchant } from './ecpay-merchants.js';
 import { order } from './orders.js';
 import { organization } from './organizations.js';
 import { printCopyEnum, printJobStatusEnum } from './printers.js';
@@ -80,6 +81,9 @@ export const invoice = pgTable(
     invoiceDate: timestamp('invoice_date'),
     randomNumber: text('random_number'),
     relateNumber: text('relate_number'),
+    merchantId: text('merchant_id').references(
+      () => ecpayInvoiceMerchant.merchantId,
+    ),
     voidedAt: timestamp('voided_at'),
     voidedBy: text('voided_by'),
     voidReason: text('void_reason'),

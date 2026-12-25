@@ -11,6 +11,8 @@ import {
   createMerchantSettings,
   createPaymentMerchants,
   STORE_CREDENTIALS,
+  TEST_INVOICE_CREDENTIALS,
+  testInvoiceMerchants,
 } from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
@@ -67,6 +69,7 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
       { t: (key: string) => key } as unknown as I18nService<I18nTranslations>,
       { refresh: vi.fn() } as never,
       createPaymentMerchants(db as unknown as DrizzleDB),
+      testInvoiceMerchants,
     );
   }, 60_000);
 
@@ -128,6 +131,28 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
     await refundOf('cash');
 
     expect(statuses).toEqual([{ orderStatus: 'OrderReturned' }]);
+  });
+
+  it('全額退款收回沒有其他來店的顧客序號', async () => {
+    await client.exec(
+      `insert into "user" (id, name, first_name, email) values ('amy', 'amy', 'amy', 'amy@example.com') on conflict do nothing;
+       update "order" set user_id = 'amy';
+       insert into customer_serial (id, organization_id, serial, user_id, issued_at) values
+         ('brand', null, 1, 'amy', now()), ('store', '${ORG}', 1, 'amy', now());`,
+    );
+    const holders = async () =>
+      (
+        await client.query<{ user_id: string | null }>(
+          'select user_id from customer_serial',
+        )
+      ).rows.map(({ user_id }) => user_id);
+
+    await refundOf('cash');
+    await expect(holders()).resolves.toEqual(['amy', 'amy']);
+
+    await refundOf('twqr');
+    await expect(holders()).resolves.toEqual([null, null]);
+    await client.query('delete from customer_serial');
   });
 
   it('門市或訂單不存在時回 404 並帶錯誤代碼', async () => {
@@ -200,6 +225,7 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
     );
 
     expect(invalidInvoice).toHaveBeenCalledWith(
+      TEST_INVOICE_CREDENTIALS,
       expect.objectContaining({ Reason: '客人取消' }),
     );
     expect(
@@ -681,6 +707,7 @@ describe('EcpayOrderRefundService 綠界退款', () => {
       { t: (key: string) => key } as unknown as I18nService<I18nTranslations>,
       { refresh: vi.fn() } as never,
       createPaymentMerchants(db as unknown as DrizzleDB),
+      testInvoiceMerchants,
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,

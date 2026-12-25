@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { testInvoiceMerchants } from '../../test/ecpay-merchants.js';
 import { createPGlite } from '../../test/pglite.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import * as schema from '../db/schema/index.js';
@@ -217,6 +218,7 @@ describe('預購券的兌換與取消', () => {
       { t: (key: string) => key } as never,
       menuStock as never,
       {} as never,
+      testInvoiceMerchants,
     );
 
     await client.exec(
