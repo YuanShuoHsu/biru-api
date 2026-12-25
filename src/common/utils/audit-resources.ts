@@ -28,6 +28,10 @@ import {
 } from '../../db/schema/checklists.js';
 import { coupon, userCoupon } from '../../db/schema/coupons.js';
 import {
+  customerReward,
+  customerRewardSetting,
+} from '../../db/schema/customer-rewards.js';
+import {
   diningTable,
   diningTableCombination,
 } from '../../db/schema/dining-tables.js';
@@ -143,6 +147,7 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   prepaidPlan,
   promotion,
   reservation,
+  customerRewardSetting,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -154,6 +159,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   catalogModifierRule,
   cashDeviceEvent,
   checklistTemplateItem,
+  customerReward,
   diningTable,
   diningTableCombination,
   equipmentMaintenanceTaskMenuItem,
@@ -227,6 +233,7 @@ export const AUDIT_IDENTITY_COLUMNS: Partial<
   catalogItemModifierGroup: ['catalogModifierGroupId'],
   catalogMedia: ['image'],
   checklistTemplateItem: ['label'],
+  customerReward: ['board', 'maxRank', 'milestoneSerial'],
   diningTable: ['tableNumber'],
   diningTableCombination: ['tableNumbers'],
   purchaseOrderItem: ['ingredientId'],
@@ -345,6 +352,9 @@ const FK_LABEL_SOURCES: Partial<
     menuItemIds: { table: catalogItem, column: 'name' },
     menuSectionIds: { table: catalogSection, column: 'name' },
     requiredMenuSectionIds: { table: catalogSection, column: 'name' },
+  },
+  customerReward: {
+    couponId: { table: coupon, column: 'code' },
   },
   userCoupon: {
     couponId: { table: coupon, column: 'code' },

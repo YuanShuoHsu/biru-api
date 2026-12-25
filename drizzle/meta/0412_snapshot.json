@@ -1,5 +1,5 @@
 {
-  "id": "3a21b1c7-d21b-41c3-9663-f0d1c18f2a7f",
+  "id": "d20419b0-77d3-46c4-8791-85621d4e279b",
   "prevId": "f3c26684-5f43-4963-9b76-091d5009c179",
   "version": "7",
   "dialect": "postgresql",
@@ -6389,6 +6389,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "encrypted_hash_key": {
+          "name": "encrypted_hash_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "encrypted_hash_iv": {
+          "name": "encrypted_hash_iv",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "invoice_credentials_updated_at": {
           "name": "invoice_credentials_updated_at",
           "type": "timestamp",
@@ -6424,19 +6436,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "organization_invoice_setting_invoice_merchant_id_ecpay_invoice_merchant_merchant_id_fk": {
-          "name": "organization_invoice_setting_invoice_merchant_id_ecpay_invoice_merchant_merchant_id_fk",
-          "tableFrom": "organization_invoice_setting",
-          "tableTo": "ecpay_invoice_merchant",
-          "columnsFrom": [
-            "invoice_merchant_id"
-          ],
-          "columnsTo": [
-            "merchant_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6449,7 +6448,7 @@
         },
         "organization_invoice_setting_merchant_complete": {
           "name": "organization_invoice_setting_merchant_complete",
-          "value": "(\"organization_invoice_setting\".\"invoice_merchant_id\" is null) = (\"organization_invoice_setting\".\"invoice_credentials_updated_at\" is null)"
+          "value": "(\"organization_invoice_setting\".\"invoice_merchant_id\" is null) = (\"organization_invoice_setting\".\"encrypted_hash_key\" is null) and (\"organization_invoice_setting\".\"invoice_merchant_id\" is null) = (\"organization_invoice_setting\".\"encrypted_hash_iv\" is null) and (\"organization_invoice_setting\".\"invoice_merchant_id\" is null) = (\"organization_invoice_setting\".\"invoice_credentials_updated_at\" is null)"
         }
       },
       "isRLSEnabled": true
@@ -9430,12 +9429,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "merchant_id": {
-          "name": "merchant_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "voided_at": {
           "name": "voided_at",
           "type": "timestamp",
@@ -9565,19 +9558,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "invoice_merchant_id_ecpay_invoice_merchant_merchant_id_fk": {
-          "name": "invoice_merchant_id_ecpay_invoice_merchant_merchant_id_fk",
-          "tableFrom": "invoice",
-          "tableTo": "ecpay_invoice_merchant",
-          "columnsFrom": [
-            "merchant_id"
-          ],
-          "columnsTo": [
-            "merchant_id"
-          ],
-          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -21655,25 +21635,37 @@
       },
       "isRLSEnabled": true
     },
-    "public.ecpay_invoice_merchant": {
-      "name": "ecpay_invoice_merchant",
+    "public.customer_serial": {
+      "name": "customer_serial",
       "schema": "",
       "columns": {
-        "merchant_id": {
-          "name": "merchant_id",
+        "id": {
+          "name": "id",
           "type": "text",
           "primaryKey": true,
           "notNull": true
         },
-        "encrypted_hash_key": {
-          "name": "encrypted_hash_key",
+        "organization_id": {
+          "name": "organization_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "serial": {
+          "name": "serial",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true
         },
-        "encrypted_hash_iv": {
-          "name": "encrypted_hash_iv",
+        "user_id": {
+          "name": "user_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": true
         },
@@ -21692,12 +21684,87 @@
           "default": "now()"
         }
       },
-      "indexes": {},
-      "foreignKeys": {},
+      "indexes": {
+        "customerSerial_organizationId_serial_idx": {
+          "name": "customerSerial_organizationId_serial_idx",
+          "columns": [
+            {
+              "expression": "COALESCE(\"organization_id\", '')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "serial",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "customerSerial_userId_organizationId_idx": {
+          "name": "customerSerial_userId_organizationId_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "COALESCE(\"organization_id\", '')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "customer_serial_organization_id_organization_id_fk": {
+          "name": "customer_serial_organization_id_organization_id_fk",
+          "tableFrom": "customer_serial",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "customer_serial_user_id_user_id_fk": {
+          "name": "customer_serial_user_id_user_id_fk",
+          "tableFrom": "customer_serial",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "customer_serial_serial_positive": {
+          "name": "customer_serial_serial_positive",
+          "value": "\"customer_serial\".\"serial\" > 0"
+        }
+      },
       "isRLSEnabled": true
     }
   },

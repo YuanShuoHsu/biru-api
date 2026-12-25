@@ -38,8 +38,10 @@ export const couponErrorCodes = [
   'percentageTooHigh',
   'pointsOnly',
   'requiredSectionMissing',
+  'rewardNewCustomerOnly',
   'scheduleInvalid',
   'systemReserved',
+  'usedAsReward',
   'usedUp',
   'walletOnly',
 ] as const;

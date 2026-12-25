@@ -373,8 +373,10 @@ export type I18nTranslations = {
             "percentageTooHigh": string;
             "pointsOnly": string;
             "requiredSectionMissing": string;
+            "rewardNewCustomerOnly": string;
             "scheduleInvalid": string;
             "systemReserved": string;
+            "usedAsReward": string;
             "usedUp": string;
             "walletOnly": string;
         };
@@ -431,6 +433,8 @@ export type I18nTranslations = {
             "imageFileInvalid": string;
             "imageUrlNotAllowed": string;
             "imageStorageUnavailable": string;
+            "mediaFileInvalid": string;
+            "mediaUrlNotAllowed": string;
         };
         "imports": {
             "importCatalogSectionNotFound": string;
@@ -589,6 +593,7 @@ export type I18nTranslations = {
             "kitchenStationNotFound": string;
         };
         "leaderboards": {
+            "gameRunRejected": string;
             "leaderboardConsentRequired": string;
             "leaderboardNicknameRequired": string;
             "leaderboardNicknameReserved": string;
@@ -1018,6 +1023,7 @@ export type I18nTranslations = {
                 "revenue": string;
                 "revenueExcludingTax": string;
                 "reviewReason": string;
+                "serial": string;
                 "settlement": string;
                 "shiftEndsAt": string;
                 "shiftStartsAt": string;
@@ -1812,6 +1818,33 @@ export type I18nTranslations = {
             "intro": string;
             "action": string;
         };
+        "customer_reward": {
+            "issued": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+            };
+            "revoked": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+            };
+            "line": {
+                "leaderboard": string;
+                "milestone": string;
+            };
+            "board": {
+                "spending": string;
+                "visits": string;
+            };
+            "prize": {
+                "points": string;
+                "coupon": string;
+            };
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "marketing": {
             "salutation": string;
             "trouble_hint": string;
@@ -2075,6 +2108,18 @@ export type I18nTranslations = {
             "body": string;
         };
         "staff_reservation_slip_voided": {
+            "title": string;
+            "body": string;
+        };
+        "staff_customer_milestone_reached": {
+            "title": string;
+            "body": string;
+        };
+        "staff_customer_milestone_approaching": {
+            "title": string;
+            "body": string;
+        };
+        "customer_reward": {
             "title": string;
             "body": string;
         };

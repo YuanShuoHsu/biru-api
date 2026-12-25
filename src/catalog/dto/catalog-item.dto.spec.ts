@@ -214,4 +214,35 @@ describe('catalog item media', () => {
         expect(await invalidProperties(media)).toEqual(['media']);
     },
   );
+
+  it('影片與模型要帶檔案網址，以網址判斷重複', async () => {
+    const invalidProperties = async (media: unknown) =>
+      (
+        await validate(
+          plainToInstance(CreateCatalogItemDto, {
+            name,
+            catalogSectionId: 'drinks',
+            media,
+          }),
+        )
+      ).map(({ property }) => property);
+    const video = (url?: unknown) => ({ ...image(0), type: 'video', url });
+
+    for (const media of [
+      [{ ...image(0), type: 'image', url: null }],
+      [video('a.mp4'), video('b.mp4'), image(0)],
+      [{ ...image(0), type: 'model', url: 'a.glb' }],
+    ])
+      expect(await invalidProperties(media)).toEqual([]);
+    for (const media of [
+      [video()],
+      [video(null)],
+      [video('')],
+      [video(1)],
+      [{ ...image(0), type: 'audio', url: 'a.mp3' }],
+      [{ ...image(0), type: null }],
+      [video('a.mp4'), { ...video('a.mp4'), ...image(1) }],
+    ])
+      expect(await invalidProperties(media)).toEqual(['media']);
+  });
 });

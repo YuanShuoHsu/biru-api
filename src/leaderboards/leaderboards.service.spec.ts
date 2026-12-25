@@ -194,7 +194,7 @@ describe('LeaderboardsService', () => {
     try {
       const { data } = await list({ organizationSlug: 'a' });
 
-      expect(data[0]).toMatchObject({ display: 'name', imageUrl: null });
+      expect(data[1]).toMatchObject({ display: 'name', imageUrl: null });
     } finally {
       await client.query(
         `update "user" set leaderboard_display = 'anonymous', name_moderation_status = 'pending', image = null where id = 'amy'`,
@@ -216,12 +216,12 @@ describe('LeaderboardsService', () => {
         );
 
       await expect(identities()).resolves.toEqual([
+        { display: 'nickname', name: '咖啡貓', imageUrl: null },
         {
           display: 'name',
           name: 'a*y',
           imageUrl: 'https://lh3.googleusercontent.com/a/amy',
         },
-        { display: 'nickname', name: '咖啡貓', imageUrl: null },
         { display: 'anonymous', name: null, imageUrl: null },
         { display: 'nickname', name: '拿鐵貓', imageUrl: null },
       ]);
@@ -230,8 +230,8 @@ describe('LeaderboardsService', () => {
         `update "user" set leaderboard_display = 'anonymous' where id = 'amy'`,
       );
       await expect(identities()).resolves.toMatchObject([
-        { display: 'anonymous', name: null, imageUrl: null },
         { display: 'nickname' },
+        { display: 'anonymous', name: null, imageUrl: null },
         { display: 'anonymous' },
         { display: 'nickname' },
       ]);
@@ -242,24 +242,106 @@ describe('LeaderboardsService', () => {
     }
   });
 
+  it('只公開該範圍的顧客序號，匿名或審核未過的不公開', async () => {
+    await client.exec(
+      `insert into customer_serial (id, organization_id, serial, user_id, issued_at) values
+         ('brand-amy', null, 7, 'amy', now()),
+         ('store-amy', 'a', 3, 'amy', now()),
+         ('store-bob', 'a', 4, 'bob', now()),
+         ('store-cara', 'a', 5, 'cara', now());
+       update "user" set leaderboard_display = 'name', name_moderation_status = 'passed' where id in ('amy', 'fay');
+       update "user" set leaderboard_display = 'name' where id = 'cara';`,
+    );
+    try {
+      const serials = async (query: Partial<LeaderboardQueryDto>) =>
+        (await list(query)).data.map(({ serial }) => serial);
+
+      await expect(serials({ organizationSlug: 'a' })).resolves.toEqual([
+        null,
+        3,
+        null,
+        null,
+      ]);
+      await expect(serials({ scope: 'brand' })).resolves.toEqual([
+        null,
+        null,
+        7,
+        null,
+        null,
+      ]);
+      await expect(
+        service.customerRanking('a', '2026-12'),
+      ).resolves.toMatchObject([
+        { userId: 'amy', serial: 3 },
+        { userId: 'bob', serial: 4 },
+        { userId: 'cara', serial: 5 },
+        { userId: 'fay', serial: null },
+      ]);
+    } finally {
+      await client.exec(
+        `delete from customer_serial;
+         update "user" set leaderboard_display = 'anonymous', name_moderation_status = 'pending';`,
+      );
+    }
+  });
+
+  it('里程碑得主依身分設定顯示，收回的不列，停權或刪除帳號的顯示匿名', async () => {
+    await client.exec(
+      `insert into customer_milestone (id, organization_id, serial, user_id, order_id, reached_at, revoked_at) values
+         ('brand', null, 1, 'amy', 'o0', '2026-12-01', null),
+         ('ten', 'a', 10, null, 'o0', '2026-12-03', null),
+         ('one', 'a', 1, 'amy', 'o0', '2026-12-01', null),
+         ('hundred', 'a', 100, 'eve', 'o0', '2026-12-04', null),
+         ('revoked', 'a', 10, 'bob', 'o0', '2026-12-02', now());
+       update "user" set leaderboard_display = 'name', name_moderation_status = 'passed' where id in ('amy', 'bob', 'eve');`,
+    );
+    try {
+      const anonymous = { display: 'anonymous', name: null, imageUrl: null };
+
+      await expect(
+        service.listMilestones({ scope: 'store', organizationSlug: 'a' }),
+      ).resolves.toEqual([
+        {
+          display: 'name',
+          imageUrl: null,
+          name: 'a*y',
+          reachedAt: expect.any(Date) as Date,
+          serial: 1,
+        },
+        { ...anonymous, reachedAt: expect.any(Date) as Date, serial: 10 },
+        { ...anonymous, reachedAt: expect.any(Date) as Date, serial: 100 },
+      ]);
+      await expect(
+        service.listMilestones({ scope: 'brand' }),
+      ).resolves.toMatchObject([{ name: 'a*y', serial: 1 }]);
+    } finally {
+      await client.exec(
+        `delete from customer_milestone;
+         update "user" set leaderboard_display = 'anonymous', name_moderation_status = 'pending';`,
+      );
+    }
+  });
+
   it('找不到門市回 404', async () => {
     await expect(list({ organizationSlug: 'missing' })).rejects.toThrow(
       NotFoundException,
     );
   });
 
-  it('我的名次涵蓋兩個榜，沒上榜為 null', async () => {
+  it('我的名次涵蓋每個榜，沒上榜為 null', async () => {
     await expect(
       service.listMine('cara', { scope: 'store', organizationSlug: 'a' }),
     ).resolves.toEqual([
       { board: 'spending', rank: 3, value: 280, total: 4 },
       { board: 'visits', rank: 1, value: 2, total: 4 },
+      { board: 'game', rank: null, value: 0, total: 0 },
     ]);
     await expect(
       service.listMine('dan', { scope: 'store', organizationSlug: 'a' }),
     ).resolves.toEqual([
       { board: 'spending', rank: null, value: 0, total: 4 },
       { board: 'visits', rank: null, value: 0, total: 4 },
+      { board: 'game', rank: null, value: 0, total: 0 },
     ]);
   });
 
@@ -278,6 +360,7 @@ describe('LeaderboardsService', () => {
       spendingRank,
       visits,
       visitsRank,
+      serial: null,
     });
 
     await expect(service.customerRanking('a', '2026-12')).resolves.toEqual([
@@ -286,9 +369,7 @@ describe('LeaderboardsService', () => {
       row('cara', 280, 3, 2, 1),
       row('fay', 50, 4, 1, 3),
     ]);
-    await expect(
-      service.customerRanking(undefined, '2026-12'),
-    ).resolves.toEqual([
+    await expect(service.customerRanking(null, '2026-12')).resolves.toEqual([
       row('dan', 1000, 1, 1, 3),
       row('amy', 300, 2, 2, 1),
       row('bob', 300, 2, 1, 3),
@@ -336,6 +417,7 @@ describe('LeaderboardsService', () => {
       ).resolves.toEqual([
         { board: 'spending', rank: 1, value: 500, total: 2 },
         { board: 'visits', rank: null, value: 0, total: 1 },
+        { board: 'game', rank: null, value: 0, total: 0 },
       ]);
       await expect(service.customerRanking('a', period)).resolves.toMatchObject(
         [

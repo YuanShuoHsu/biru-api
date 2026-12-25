@@ -122,5 +122,17 @@
   "staff_reservation_slip_voided": {
     "title": "{organizationName}：請收掉預約席牌",
     "body": "{tableNumbers} 號桌 {time} 的訂位有變動，請收掉桌上的預約席牌。需要新的小單時，發票機會自動印出。"
+  },
+  "staff_customer_milestone_reached": {
+    "title": "{organizationName}：第 {serial} 位顧客",
+    "body": "{orderNumber} 號訂單的客人是{scopes}的第 {serial} 位顧客，可以當場頒獎。"
+  },
+  "staff_customer_milestone_approaching": {
+    "title": "{organizationName}：快到第 {serial} 位顧客了",
+    "body": "{scopes}再 {remaining} 位新顧客就是第 {serial} 位，請準備頒獎。"
+  },
+  "customer_reward": {
+    "title": "恭喜，您獲得獎勵！",
+    "body": "{rewards}"
   }
 }

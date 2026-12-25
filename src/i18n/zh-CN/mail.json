@@ -522,6 +522,33 @@
     "intro": "您的{tier}资格将于 {date} 到期。在那之前再获得 {points} 个猫罐头（约消费 {amount}），即可保留{tier}资格。",
     "action": "查看我的会员等级"
   },
+  "customer_reward": {
+    "issued": {
+      "subject": "恭喜，您获得奖励！",
+      "title": "恭喜得奖！",
+      "intro": "谢谢您常来 {productName}，奖励已经放进您的会员账号："
+    },
+    "revoked": {
+      "subject": "您的里程碑奖励已收回",
+      "title": "里程碑奖励已收回",
+      "intro": "得奖的那笔消费已全额退款，下列奖励一并收回；已经用掉的优惠券不受影响，已经用掉的猫罐头会从之后获得的猫罐头扣除："
+    },
+    "line": {
+      "leaderboard": "{scope} {month} {board}排行榜第 {rank} 名：{prize}",
+      "milestone": "{scope}第 {serial} 位顾客：{prize}"
+    },
+    "board": {
+      "spending": "消费金额",
+      "visits": "来店天数"
+    },
+    "prize": {
+      "points": "{points} 个猫罐头",
+      "coupon": "优惠券 {code}"
+    },
+    "action": "查看我的奖励",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "marketing": {
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。",

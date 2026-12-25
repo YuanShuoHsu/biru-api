@@ -256,8 +256,10 @@
     "percentageTooHigh": "百分比折扣不能超過 100",
     "pointsOnly": "此優惠碼需以貓罐頭兌換後才能使用",
     "requiredSectionMissing": "此優惠碼需同時點購指定分類的品項",
+    "rewardNewCustomerOnly": "新客優惠不能當獎勵，得獎的會員都已經消費過",
     "scheduleInvalid": "開始時間必須早於結束時間",
     "systemReserved": "此優惠券由系統發放，不能自行建立、修改或發放",
+    "usedAsReward": "這張優惠券是排行榜或里程碑獎勵，請先從獎勵設定移除",
     "usedUp": "此優惠碼已達使用上限",
     "walletOnly": "此優惠券只能從「我的優惠券」使用"
   },
@@ -313,7 +315,9 @@
   "images": {
     "imageFileInvalid": "請上傳 1 MB 以內的 PNG、JPEG 或 WebP 圖片",
     "imageUrlNotAllowed": "圖片網址無效，請重新上傳圖片",
-    "imageStorageUnavailable": "圖片儲存空間暫時無法使用，請稍後再試"
+    "imageStorageUnavailable": "儲存空間暫時無法使用，請稍後再試",
+    "mediaFileInvalid": "請上傳 20 MB 以內的 MP4 影片或 10 MB 以內的 GLB 模型",
+    "mediaUrlNotAllowed": "檔案網址無效，請重新上傳影片或 3D 模型"
   },
   "imports": {
     "importCatalogSectionNotFound": "找不到這個名稱的品牌分類，請先建立分類或確認名稱",
@@ -472,6 +476,7 @@
     "kitchenStationNotFound": "找不到這個工作站，可能已被刪除"
   },
   "leaderboards": {
+    "gameRunRejected": "這一局的成績不能送上排行榜，請再玩一次",
     "leaderboardConsentRequired": "公開名稱或暱稱前，請先確認並同意公開的內容",
     "leaderboardNicknameRequired": "選擇以暱稱顯示前，請先設定暱稱",
     "leaderboardNicknameReserved": "暱稱不能含有店家或官方相關的字詞，請換一個暱稱"
@@ -901,6 +906,7 @@
       "revenue": "營收",
       "revenueExcludingTax": "未稅營收",
       "reviewReason": "審核說明",
+      "serial": "顧客序號",
       "settlement": "未休處理",
       "shiftEndsAt": "班次結束",
       "shiftStartsAt": "班次開始",

@@ -122,5 +122,17 @@
   "staff_reservation_slip_voided": {
     "title": "{organizationName}：予約席の札を片付けてください",
     "body": "{time} の {tableNumbers} 番テーブルの予約に変更がありました。テーブルの予約席の札を片付けてください。新しい札が必要な場合は、レシートプリンターから自動で印刷されます。"
+  },
+  "staff_customer_milestone_reached": {
+    "title": "{organizationName}：{serial} 人目のお客様",
+    "body": "{orderNumber} 番のご注文は、{scopes}の {serial} 人目のお客様です。その場でお祝いできます。"
+  },
+  "staff_customer_milestone_approaching": {
+    "title": "{organizationName}：もうすぐ {serial} 人目のお客様",
+    "body": "{scopes}であと {remaining} 人の新しいお客様で {serial} 人目です。お祝いの準備をお願いします。"
+  },
+  "customer_reward": {
+    "title": "おめでとうございます！特典を獲得しました",
+    "body": "{rewards}"
   }
 }

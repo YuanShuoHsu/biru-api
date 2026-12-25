@@ -17,6 +17,7 @@ export const CUSTOMER_REPORT_NUMBER_FILTER_FIELDS = [
   'spendingRank',
   'visits',
   'visitsRank',
+  'serial',
 ] as const;
 const CUSTOMER_REPORT_FIELDS = [
   ...CUSTOMER_REPORT_STRING_FILTER_FIELDS,
@@ -71,6 +72,14 @@ export class CustomerReportRowDto {
 
   @ApiProperty({ description: '來店天數名次，同分同名次（1、1、3）' })
   visitsRank: number;
+
+  @ApiProperty({
+    description:
+      '第幾位顧客，依報表的門市或全品牌；還沒有取餐完成的訂單時為 null',
+    nullable: true,
+    type: Number,
+  })
+  serial: number | null;
 }
 
 export class CustomerReportResponseDto {

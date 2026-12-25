@@ -130,6 +130,7 @@ const EXPECTED_AMOUNT_PER_POINT = sql<
   string | null
 >`CASE WHEN ${order.paymentDate} IS NULL THEN ${AMOUNT_PER_POINT.toFixed(2)}::numeric ELSE ${EARN_AMOUNT_PER_POINT} END`;
 
+const IS_REWARD = sql<boolean>`${pointTransaction.type} = 'adjust' AND ${pointTransaction.adjustedBy} IS NULL`;
 const EARN_SUBTOTAL = sql<string>`COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0)`;
 
 const expiringByPlatformDay = (
@@ -1062,6 +1063,7 @@ export class PointsService {
           id: pointTransaction.id,
           createdAt: pointTransaction.createdAt,
           expiresAt,
+          isReward: IS_REWARD,
           orderId: pointTransaction.orderId,
           note: pointTransaction.note,
           confirmationNumber: order.confirmationNumber,
@@ -1178,6 +1180,7 @@ export class PointsService {
               eq(pointTransaction.organizationId, organizationId),
               eq(pointTransaction.userId, target.id),
               eq(pointTransaction.type, 'adjust'),
+              isNotNull(pointTransaction.adjustedBy),
               gte(
                 pointTransaction.createdAt,
                 new Date(platformMidnight(Date.now())),
@@ -1268,6 +1271,7 @@ export class PointsService {
       id: created.id,
       createdAt: created.createdAt,
       expiresAt: created.expiresAt,
+      isReward: false,
       note: created.note,
       orderId: null,
       confirmationNumber: null,
@@ -1280,6 +1284,92 @@ export class PointsService {
       adjustedByName: adjuster?.name ?? null,
       adjustedByEmail: adjuster?.email ?? null,
     };
+  }
+
+  async issueReward(
+    tx: Pick<DrizzleDB, 'insert' | 'select' | 'update'>,
+    {
+      note,
+      organizationId,
+      points,
+      userId,
+    }: {
+      note: string;
+      organizationId: string | null;
+      points: number;
+      userId: string;
+    },
+  ): Promise<string> {
+    const id = randomUUID();
+    const createdAt = new Date();
+    await tx.insert(pointTransaction).values({
+      id,
+      createdAt,
+      expiresAt: toExpiresAt(createdAt),
+      note,
+      organizationId,
+      points,
+      remainingPoints: points,
+      type: 'adjust',
+      userId,
+    });
+    await this.settleDebts(tx, userId);
+
+    return id;
+  }
+
+  async withdrawReward(
+    tx: Pick<DrizzleDB, 'insert' | 'select' | 'update'>,
+    rewardId: string,
+    note: string,
+  ): Promise<void> {
+    const [owner] = await tx
+      .select({ userId: pointTransaction.userId })
+      .from(pointTransaction)
+      .where(eq(pointTransaction.id, rewardId));
+    if (!owner) return;
+    const { userId } = owner;
+    await this.lockPoints(tx, userId);
+
+    const [reward] = await tx
+      .select()
+      .from(pointTransaction)
+      .where(eq(pointTransaction.id, rewardId))
+      .for('update');
+    if (!reward) return;
+
+    const { organizationId, points } = reward;
+    const deducted = Math.max(reward.remainingPoints, 0);
+    if (deducted)
+      await tx
+        .update(pointTransaction)
+        .set({ remainingPoints: 0, updatedAt: new Date() })
+        .where(eq(pointTransaction.id, rewardId));
+
+    const withdrawalId = randomUUID();
+    await tx.insert(pointTransaction).values({
+      id: withdrawalId,
+      createdAt: new Date(),
+      note,
+      organizationId,
+      points: -points,
+      // 已被兌換掉而收不回來的部分掛在這裡，餘額因此可能為負
+      remainingPoints: deducted - points,
+      type: 'adjust',
+      userId,
+    });
+    if (deducted)
+      await this.recordAllocations(tx, [
+        {
+          consumerTransactionId: withdrawalId,
+          kind: 'adjust',
+          points: deducted,
+          sourceOrganizationId: organizationId,
+          sourceTransactionId: rewardId,
+          userId,
+        },
+      ]);
+    if (deducted < points) await this.settleDebts(tx, userId);
   }
 
   private findRedeemables(userId: string, ...conditions: (SQL | undefined)[]) {
@@ -1409,6 +1499,8 @@ export class PointsService {
           couponCode,
           createdAt: transaction.createdAt,
           expiresAt: transaction.expiresAt,
+          isReward:
+            transaction.type === 'adjust' && transaction.adjustedBy === null,
           orderNumber,
           organizationName,
           points: transaction.points,

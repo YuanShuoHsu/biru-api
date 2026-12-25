@@ -522,6 +522,33 @@
     "intro": "Your {tier} status expires on {date}. Cat Treats you still need to earn by then to keep it: {points} (about {amount} in purchases).",
     "action": "View my member tier"
   },
+  "customer_reward": {
+    "issued": {
+      "subject": "Congratulations, you've earned a reward!",
+      "title": "Congratulations!",
+      "intro": "Thanks for coming to {productName}. We've added this to your member account:"
+    },
+    "revoked": {
+      "subject": "Your milestone reward has been withdrawn",
+      "title": "Milestone reward withdrawn",
+      "intro": "The order that earned this reward was fully refunded, so we've withdrawn it. Coupons you've already used aren't affected. Cat Treats you've already used will be deducted from the ones you earn next:"
+    },
+    "line": {
+      "leaderboard": "No. {rank} on the {scope} {board} leaderboard for {month}: {prize}",
+      "milestone": "Customer No. {serial} of {scope}: {prize}"
+    },
+    "board": {
+      "spending": "spending",
+      "visits": "visit days"
+    },
+    "prize": {
+      "points": "{points} Cat Treats",
+      "coupon": "coupon {code}"
+    },
+    "action": "View my reward",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "marketing": {
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser.",

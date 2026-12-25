@@ -47,6 +47,7 @@ export const userCouponSourceEnum = pgEnum('user_coupon_source', [
   'redeemed',
   'ownCup',
   'memberTier',
+  'customerReward',
 ]);
 export type UserCouponSource = (typeof userCouponSourceEnum.enumValues)[number];
 

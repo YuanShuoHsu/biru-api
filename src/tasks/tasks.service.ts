@@ -1,23 +1,26 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 
-import { lt, sql } from 'drizzle-orm';
+import { and, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import { AttendanceNotificationsService } from '../attendance/attendance-notifications.service.js';
 import { anniversary } from '../attendance/leave-rules.js';
 import { ChecklistRemindersService } from '../checklists/checklist-reminders.service.js';
 import { CRON_ENABLED } from '../common/constants/cron.js';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { CouponsService } from '../coupons/coupons.service.js';
+import { CustomerRewardsService } from '../customer-rewards/customer-rewards.service.js';
 import { AUDIT_LOG_RETENTION_MONTHS } from '../db/schema/audit.js';
 import * as schema from '../db/schema/index.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { EquipmentNotificationsService } from '../equipment/equipment-notifications.service.js';
+import { GAME_RUN_TTL_MS } from '../game-runs/game-rules.js';
 import { ImageOrphansService } from '../images/image-orphans.service.js';
 import { InventoryNotificationsService } from '../inventory/inventory-notifications.service.js';
 import { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
 import { PurchaseOrdersService } from '../inventory/purchase-orders.service.js';
+import { LeaderboardSettlementService } from '../leaderboards/leaderboard-settlement.service.js';
 import { MemberTierNotificationsService } from '../member-tiers/member-tier-notifications.service.js';
 import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { OrderNotificationsService } from '../orders/order-notifications.service.js';
@@ -79,6 +82,8 @@ export class TasksService {
     private readonly reservationsService: ReservationsService,
     private readonly reservationNotificationsService: ReservationNotificationsService,
     private readonly reservationSlipsService: ReservationSlipsService,
+    private readonly leaderboardSettlementService: LeaderboardSettlementService,
+    private readonly customerRewardsService: CustomerRewardsService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -186,6 +191,42 @@ export class TasksService {
       if (members) this.logger.log(`為 ${members} 位當月壽星發放生日券`);
     } catch (error) {
       this.logger.error('發放生日券失敗', error);
+    }
+  }
+
+  // 每天檢查上個月結算了沒，1 日當天失敗或停機時隔天補上
+  @Cron('10 0 * * *', {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleLeaderboardSettlementCron() {
+    try {
+      const settled =
+        await this.leaderboardSettlementService.settlePreviousMonth();
+
+      if (settled) this.logger.log(`結算 ${settled} 個上個月的排行榜`);
+    } catch (error) {
+      this.logger.error('結算排行榜失敗', error);
+    }
+    try {
+      const issued = await this.customerRewardsService.issuePending();
+
+      if (issued) this.logger.log(`發放 ${issued} 份排行榜或里程碑獎勵`);
+    } catch (error) {
+      this.logger.error('發放獎勵失敗', error);
+    }
+  }
+
+  // 補上里程碑當下沒處理完的，並在白天寄出得獎通知
+  @Cron('5 10-20 * * *', {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleCustomerRewardsCron() {
+    try {
+      await this.customerRewardsService.processPending();
+    } catch (error) {
+      this.logger.error('處理獎勵失敗', error);
     }
   }
 
@@ -707,6 +748,19 @@ export class TasksService {
     );
   }
 
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleGameRunRetentionCron() {
+    await this.purge(
+      '沒送出成績的小遊戲紀錄',
+      schema.gameRun,
+      new Date(Date.now() - GAME_RUN_TTL_MS),
+      isNull(schema.gameRun.submittedAt),
+    );
+  }
+
   private async purge(
     label: string,
     table:
@@ -714,8 +768,10 @@ export class TasksService {
       | typeof schema.ecpayCallbackLog
       | typeof schema.attendanceAudit
       | typeof schema.attendanceHealthCheck
+      | typeof schema.gameRun
       | typeof schema.memberBarcodeRedemption,
     cutoff: Date,
+    condition?: SQL,
   ): Promise<void> {
     try {
       const { rowCount } = await this.db.transaction(async (tx) => {
@@ -724,7 +780,9 @@ export class TasksService {
           sql`SELECT set_config('app.skip_deleted_record', 'on', true)`,
         );
 
-        return tx.delete(table).where(lt(table.createdAt, cutoff));
+        return tx
+          .delete(table)
+          .where(and(lt(table.createdAt, cutoff), condition));
       });
 
       if (!rowCount) return;
