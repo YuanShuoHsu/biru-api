@@ -563,7 +563,7 @@ describe('MailsService 語系', () => {
       expect(sent[0].html).toContain('valid until Dec 22, 2027');
       expect(sent[0].html).toContain('× 3, valid until Mar 22, 2027');
       expect(sent[0].html).toContain(
-        'href="http://localhost:3000/en/auth/points/transactions"',
+        'href="http://localhost:3000/en/auth/points/tier"',
       );
       expect(sent[0].html).not.toContain('auth/settings');
     });
