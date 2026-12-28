@@ -515,6 +515,26 @@ const assertOtpNotEnabling = async (
     );
 };
 
+// 帶著 session 驗證時 plugin 不計錯誤次數也不鎖定帳號，能拿來猜驗證碼，要先走 /two-factor/challenge
+const TWO_FACTOR_VERIFY_PATHS = new Set([
+  '/two-factor/verify-backup-code',
+  '/two-factor/verify-totp',
+]);
+
+const assertTwoFactorChallenged = async (
+  ctx: Parameters<typeof getSessionFromCtx>[0],
+) => {
+  const session = await getSessionFromCtx<
+    { twoFactorEnabled?: boolean | null },
+    { loginMethod?: LoginMethod | null; impersonatedBy?: string | null }
+  >(ctx);
+  if (session?.user.twoFactorEnabled && !hasTwoFactorSession(session))
+    throw APIError.from(
+      'UNAUTHORIZED',
+      TWO_FACTOR_ERROR_CODES.INVALID_TWO_FACTOR_COOKIE,
+    );
+};
+
 // https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html
 const TWO_FACTOR_SETTINGS_PATHS = new Set([
   '/two-factor/disable',
@@ -660,6 +680,9 @@ export const createAuthHooks = (
       if (FRESH_SESSION_PATHS.has(ctx.path)) await assertFreshSession(ctx);
 
       if (OTP_PATHS.has(ctx.path)) await assertOtpNotEnabling(ctx);
+
+      if (TWO_FACTOR_VERIFY_PATHS.has(ctx.path))
+        await assertTwoFactorChallenged(ctx);
 
       // 信任裝置之後只用密碼登入就算通過兩步驟驗證，不能由 Email 驗證碼取得
       if (ctx.path === '/two-factor/verify-otp')

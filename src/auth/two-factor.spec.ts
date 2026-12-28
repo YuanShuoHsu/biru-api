@@ -183,6 +183,18 @@ describe('two-factor plugin', () => {
     expect(rows).toEqual([{ two_factor_enabled: false }]);
   });
 
+  it('沒有啟用兩步驟驗證的帳號不能要求第二步，也不會被登出', async () => {
+    const cookie = await signUpAndIn('fay');
+
+    const response = await request('/two-factor/challenge', {}, cookie);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      code: 'TWO_FACTOR_NOT_ENABLED',
+    });
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
   describe('平台管理員登入的第二步', () => {
     const email = 'root@example.com';
     let backupCodes: string[];
@@ -277,6 +289,160 @@ describe('two-factor plugin', () => {
       expect(response.status).toBe(403);
       expect(await response.json()).toMatchObject({
         code: 'TWO_FACTOR_REQUIRED',
+      });
+    });
+
+    describe('已經用 Google 登入時', () => {
+      const cookiesOf = (header: string) =>
+        new Map(
+          header
+            .split('; ')
+            .map((value) => [value.split('=')[0], value] as const)
+            .filter(([name]) => name),
+        );
+
+      // 和瀏覽器一樣，把回應的 cookie 蓋在原有的上面
+      const merge = (cookie: string, response: Response) =>
+        [
+          ...new Map([
+            ...cookiesOf(cookie),
+            ...cookiesOf(cookieOf(response)),
+          ]).values(),
+        ]
+          .filter((value) => !value.endsWith('='))
+          .join('; ');
+
+      const signInWithGoogle = async () => {
+        const cookie = await passSecondStep('/two-factor/verify-totp', () =>
+          totpOf(secret),
+        );
+        await client.query(
+          `update session set login_method = 'social'
+           where user_id = (select id from "user" where email = $1)`,
+          [email],
+        );
+
+        return cookie;
+      };
+
+      const loginMethods = async () =>
+        (
+          await client.query<{ login_method: string }>(
+            `select login_method from session
+             where user_id = (select id from "user" where email = $1)`,
+            [email],
+          )
+        ).rows.map((row) => row.login_method);
+
+      const lockout = async () =>
+        (
+          await client.query(
+            `select failed_verification_count, locked_until is not null as locked
+             from two_factor
+             where user_id = (select id from "user" where email = $1)`,
+            [email],
+          )
+        ).rows[0];
+
+      beforeEach(async () => {
+        await client.query(
+          `delete from session where user_id = (select id from "user" where email = $1)`,
+          [email],
+        );
+      });
+
+      afterEach(async () => {
+        await client.query(
+          `update two_factor set failed_verification_count = 0, locked_until = null`,
+        );
+      });
+
+      it.each([
+        ['驗證器 App', '/two-factor/verify-totp', () => totpOf(secret)],
+        ['備用碼', '/two-factor/verify-backup-code', () => backupCodes[1]],
+      ])(
+        '輸入%s後可以進後台，並換掉原本的 session',
+        async (_, path, codeOf) => {
+          const google = await signInWithGoogle();
+          expect((await listUsers(google)).status).toBe(403);
+
+          const challenged = await request('/two-factor/challenge', {}, google);
+          expect(challenged.status).toBe(200);
+          const pending = merge(google, challenged);
+          expect((await listUsers(pending)).status).toBe(401);
+
+          const verified = await request(path, { code: codeOf() }, pending);
+
+          expect(verified.status).toBe(200);
+          expect((await listUsers(merge(pending, verified))).status).toBe(200);
+          expect(await loginMethods()).toEqual(['twoFactor']);
+        },
+      );
+
+      it('輸入錯誤會累計次數並鎖定帳號', async () => {
+        const google = await signInWithGoogle();
+        const pending = merge(
+          google,
+          await request('/two-factor/challenge', {}, google),
+        );
+        await client.query(
+          `update two_factor set failed_verification_count = 9`,
+        );
+
+        const wrong = await request(
+          '/two-factor/verify-totp',
+          { code: 'wrong!' },
+          pending,
+        );
+        expect(wrong.status).toBe(401);
+        expect(await lockout()).toEqual({
+          failed_verification_count: 10,
+          locked: true,
+        });
+
+        const locked = await request(
+          '/two-factor/verify-totp',
+          { code: totpOf(secret) },
+          pending,
+        );
+        expect(await locked.json()).toMatchObject({
+          code: 'ACCOUNT_TEMPORARILY_LOCKED',
+        });
+      });
+
+      it.each([
+        ['/two-factor/verify-totp', () => totpOf(secret)],
+        ['/two-factor/verify-backup-code', () => backupCodes[2]],
+      ])('沒有先發出挑戰時，不能用 %s 猜驗證碼', async (path, codeOf) => {
+        const google = await signInWithGoogle();
+
+        const response = await request(path, { code: codeOf() }, google);
+
+        expect(response.status).toBe(401);
+        expect(await response.json()).toMatchObject({
+          code: 'INVALID_TWO_FACTOR_COOKIE',
+        });
+        expect(await loginMethods()).toEqual(['social']);
+      });
+
+      it('Email 驗證碼還是進不了後台', async () => {
+        const google = await signInWithGoogle();
+        const pending = merge(
+          google,
+          await request('/two-factor/challenge', {}, google),
+        );
+        sendTwoFactorOtp.mockClear();
+        await request('/two-factor/send-otp', {}, pending);
+        const { otp } = sendTwoFactorOtp.mock.calls[0][0] as { otp: string };
+
+        const verified = await request(
+          '/two-factor/verify-otp',
+          { code: otp },
+          pending,
+        );
+
+        expect(verified.status).toBe(200);
+        expect((await listUsers(merge(pending, verified))).status).toBe(403);
       });
     });
   });

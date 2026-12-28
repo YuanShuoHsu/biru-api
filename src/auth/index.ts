@@ -44,6 +44,7 @@ import { assertKeepsOwner } from './owner-guards.js';
 import { passkeyRelyingParty } from './passkey-relying-party.js';
 import { ac, admin, member, owner } from './permissions.js';
 import { signUpLanguage } from './sign-up-language.js';
+import { twoFactorChallenge } from './two-factor-challenge.js';
 import { normalizeUserFields, truncateNames } from './user-fields.js';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
@@ -510,6 +511,7 @@ export const createAuth = (
           },
         },
       }),
+      twoFactorChallenge(),
       multiSession(),
       passkey({
         ...passkeyRelyingParty([
