@@ -438,7 +438,7 @@ export class MailsService {
           'mail.member_tier_changed.trouble_hint',
           options,
         ),
-        url: `${baseUrl}/${lang}/auth/points/transactions`,
+        url: `${baseUrl}/${lang}/auth/points/tier`,
         valid_until:
           toTier === 'starter'
             ? null
@@ -509,7 +509,7 @@ export class MailsService {
       return {
         action: this.i18n.t('mail.member_tier_retention.action', translate),
         intro: this.i18n.t('mail.member_tier_retention.intro', translate),
-        path: '/auth/points/transactions',
+        path: '/auth/points/tier',
         subject: this.i18n.t('mail.member_tier_retention.subject', translate),
         title: this.i18n.t('mail.member_tier_retention.title', translate),
       };
