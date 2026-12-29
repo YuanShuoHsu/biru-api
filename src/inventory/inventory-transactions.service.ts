@@ -138,6 +138,7 @@ import {
   RECEIVABLE_STATUSES,
   receivedStatusOf,
 } from './purchase-order-receipts.js';
+import { sameLotsCondition } from './same-lots.js';
 import { packagingKey, takeawayPackagingKey } from './takeaway-packaging.js';
 
 type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
@@ -980,53 +981,13 @@ export class InventoryTransactionsService {
   }
 
   private async lockSameLots(tx: Tx, ingredientId: string, lotId: string) {
-    const [target] = await tx
-      .select({
-        supplierLotNumber: inventoryTransaction.supplierLotNumber,
-        transactionId: inventoryLot.transactionId,
-      })
-      .from(inventoryLot)
-      .leftJoin(
-        inventoryTransaction,
-        eq(inventoryTransaction.id, inventoryLot.transactionId),
-      )
-      .where(
-        and(
-          eq(inventoryLot.id, lotId),
-          eq(inventoryLot.ingredientId, ingredientId),
-        ),
-      );
-    if (!target) throw notFoundError('lotNotFound');
-    const { supplierLotNumber, transactionId } = target;
+    const sameLots = await sameLotsCondition(tx, ingredientId, lotId);
+    if (!sameLots) throw notFoundError('lotNotFound');
 
     return tx
       .select()
       .from(inventoryLot)
-      .where(
-        and(
-          eq(inventoryLot.ingredientId, ingredientId),
-          or(
-            eq(inventoryLot.id, lotId),
-            transactionId
-              ? eq(inventoryLot.transactionId, transactionId)
-              : undefined,
-            supplierLotNumber
-              ? inArray(
-                  inventoryLot.transactionId,
-                  tx
-                    .select({ id: inventoryTransaction.id })
-                    .from(inventoryTransaction)
-                    .where(
-                      and(
-                        eq(inventoryTransaction.ingredientId, ingredientId),
-                        sql`upper(${inventoryTransaction.supplierLotNumber}) = upper(${supplierLotNumber})`,
-                      ),
-                    ),
-                )
-              : undefined,
-          ),
-        ),
-      )
+      .where(sameLots)
       .orderBy(...LOT_CONSUMPTION_ORDER)
       .for('update');
   }

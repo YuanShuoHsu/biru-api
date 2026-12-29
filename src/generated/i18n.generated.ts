@@ -495,6 +495,9 @@ export type I18nTranslations = {
         };
         "inventory": {
             "idempotencyConflict": string;
+            "incidentActionRequired": string;
+            "incidentNotFound": string;
+            "incidentTargetRequired": string;
             "ingredientInUse": string;
             "ingredientNotFound": string;
             "inventoryTransactionExportTooLarge": string;
@@ -512,6 +515,7 @@ export type I18nTranslations = {
             "packageUnitIncompatible": string;
             "pieceUnitNotGram": string;
             "pieceUnpaired": string;
+            "orderNotFound": string;
             "priceHistoryNotFound": string;
             "purchaseFieldsOnSourcedIngredient": string;
             "purchaseOrderEmailFailed": string;
@@ -1052,6 +1056,7 @@ export type I18nTranslations = {
                 "employerPension": string;
                 "employmentType": string;
                 "eventDate": string;
+                "expiresOn": string;
                 "filledAt": string;
                 "filledBy": string;
                 "granted": string;
@@ -1088,6 +1093,7 @@ export type I18nTranslations = {
                 "note": string;
                 "notifiedAt": string;
                 "opening": string;
+                "orderedAt": string;
                 "orderNumber": string;
                 "orderStatus": string;
                 "orders": string;
@@ -1113,11 +1119,13 @@ export type I18nTranslations = {
                 "personnelCost": string;
                 "pickupNumber": string;
                 "pickupTime": string;
+                "possibleItems": string;
                 "promotion": string;
                 "quantity": string;
                 "quantityChange": string;
                 "reason": string;
                 "received": string;
+                "receivedAt": string;
                 "refunded": string;
                 "refundedQuantity": string;
                 "remaining": string;
@@ -1142,12 +1150,14 @@ export type I18nTranslations = {
                 "substituteDate": string;
                 "subtotal": string;
                 "supplier": string;
+                "supplierLotNumber": string;
                 "tableNumber": string;
                 "tax": string;
                 "team": string;
                 "terminatedAt": string;
                 "theoreticalConsumption": string;
                 "total": string;
+                "traceBasis": string;
                 "unit": string;
                 "unitCost": string;
                 "unitGrossProfit": string;
@@ -1210,6 +1220,10 @@ export type I18nTranslations = {
             "leaveDurationUnits": {
                 "days": string;
                 "minutes": string;
+            };
+            "lotTraceBases": {
+                "allocated": string;
+                "period": string;
             };
             "menuEngineeringCategories": {
                 "dog": string;

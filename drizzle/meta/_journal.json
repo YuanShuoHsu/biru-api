@@ -3046,6 +3046,13 @@
       "when": 1798545910700,
       "tag": "0434_store_opening_and_email_campaigns",
       "breakpoints": true
+    },
+    {
+      "idx": 435,
+      "version": "7",
+      "when": 1798549638890,
+      "tag": "0435_ingredient_incident",
+      "breakpoints": true
     }
   ]
 }
