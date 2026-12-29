@@ -57,6 +57,8 @@ const PUBLIC = [
   'GET /organizations/:organizationSlug/reservations/dates',
   'GET /organizations/:organizationSlug/reservations/table',
   'POST /organizations/:organizationSlug/reservations/table/check-in',
+  'GET /organizations/:organizationSlug/service-calls/table',
+  'POST /organizations/:organizationSlug/service-calls/table',
   'POST /organizations/:organizationSlug/shared-carts',
   'GET /organizations/:organizationSlug/shared-carts/current',
   'DELETE /organizations/:organizationSlug/shared-carts/current/checkout',
