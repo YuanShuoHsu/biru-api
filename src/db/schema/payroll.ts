@@ -222,6 +222,7 @@ export interface TaiwanRuleSet {
   healthSupplementRateBp: number;
   laborGrades: number[];
   partTimeLaborGrades: number[];
+  employmentInsuredWageCap?: number;
   occupationalGrades: number[];
   pensionGrades: number[];
   healthGrades: number[];
