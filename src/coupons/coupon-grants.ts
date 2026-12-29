@@ -6,7 +6,7 @@ import { walletCouponUnexpired } from '../common/utils/coupons.js';
 import { coupon, userCoupon, type Coupon } from '../db/schema/coupons.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
-import { isSystemIssued } from './reward-coupons.js';
+import { managedRefusal } from './reward-coupons.js';
 
 export const grantRefusal = (row: Coupon, organizationId?: string) => {
   if (
@@ -15,7 +15,8 @@ export const grantRefusal = (row: Coupon, organizationId?: string) => {
       row.applicableOrganizationIds[0] !== organizationId)
   )
     return 'notGrantable';
-  if (isSystemIssued(row.issueTrigger)) return 'systemReserved';
+  const managed = managedRefusal(row.issueTrigger);
+  if (managed) return managed;
   if (!row.isActive) return 'grantInactive';
   if (row.validThrough && row.validThrough < new Date()) return 'grantExpired';
   return null;

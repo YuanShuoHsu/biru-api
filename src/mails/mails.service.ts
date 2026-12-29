@@ -55,6 +55,7 @@ import type {
 } from '../generated/i18n.generated.js';
 import { getRefundChannel } from '../orders/order-transitions.js';
 import type { PayrollDataIssue } from '../payroll/payroll-rules.service.js';
+import { YEARLY_PAYROLL_ITEM_URLS } from '../payroll/rule-source.js';
 import { AMOUNT_PER_POINT } from '../points/point-rate.js';
 import type { InvoicePeriodReportResponseDto } from '../reports/dto/invoice-period-report.dto.js';
 import { GROUP_PARTY_SIZE } from '../reservations/reservation-rules.js';
@@ -1191,20 +1192,32 @@ export class MailsService {
     organizationName,
     path,
     period,
+    previousPeriod,
     shiftCount,
   }: {
-    announcement?: 'open_shifts_available' | 'shifts_published';
+    announcement?:
+      | 'open_shifts_available'
+      | 'shift_rescheduled'
+      | 'shifts_cancelled'
+      | 'shifts_published';
     recipient: { email: string; lang: Language };
     organizationName: string;
     path: string;
     period: string;
+    previousPeriod?: string;
     shiftCount: string;
   }): Promise<void> {
     const productName = PRODUCT_NAME;
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
     const options = { lang };
     const translate = {
-      args: { organizationName, period, productName, shiftCount },
+      args: {
+        organizationName,
+        period,
+        previousPeriod,
+        productName,
+        shiftCount,
+      },
       lang,
     };
 
@@ -2122,6 +2135,81 @@ export class MailsService {
     });
   }
 
+  public async sendPartnerUsageAlert({
+    recipient: { email, lang },
+    organizationName,
+    path,
+    date,
+    codes,
+  }: {
+    recipient: { email: string; lang: Language };
+    // null = 全品牌的用量
+    organizationName: string | null;
+    path: string;
+    date: Date;
+    codes: {
+      average: number;
+      code: string;
+      partnerName: string;
+      uses: number;
+    }[];
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
+    const translate = {
+      args: {
+        date: new Intl.DateTimeFormat(lang, {
+          dateStyle: 'medium',
+          timeZone: PLATFORM_TIMEZONE,
+        }).format(date),
+        organizationName: organizationName ?? productName,
+        productName,
+      },
+      lang,
+    };
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.partner_usage_alert.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.partner_usage_alert.action', options),
+        groups: [
+          {
+            heading: this.i18n.t('mail.partner_usage_alert.codes', options),
+            items: codes.map(({ average, code, partnerName, uses }) =>
+              this.i18n.t('mail.partner_usage_alert.item', {
+                args: {
+                  average: number.format(average),
+                  code,
+                  partnerName,
+                  uses: number.format(uses),
+                },
+                lang,
+              }),
+            ),
+          },
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.partner_usage_alert.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.partner_usage_alert.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.partner_usage_alert.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.partner_usage_alert.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
   public async sendInvoiceFilingReminder({
     closedInSystem,
     recipient: { email, lang },
@@ -2650,28 +2738,38 @@ export class MailsService {
                     options,
                   ),
                   url: `${adminUrl}${payrollData.path}`,
-                  items: payrollData.issues.map((issue) => {
-                    switch (issue.kind) {
-                      case 'rulesUnchecked':
-                        return this.i18n.t(
-                          'mail.platform_daily_digest.payroll_rules_unchecked',
-                          options,
-                        );
-                      case 'minimumWageUnconfirmed':
-                        return this.i18n.t(
-                          'mail.platform_daily_digest.minimum_wage_unconfirmed',
-                          {
-                            args: { periods: list.format(issue.periods) },
-                            lang,
-                          },
-                        );
-                      case 'holidaysMissing':
-                        return this.i18n.t(
-                          'mail.platform_daily_digest.holidays_missing',
-                          { args: { years: list.format(issue.years) }, lang },
-                        );
-                    }
-                  }),
+                  items: payrollData.issues.flatMap(
+                    (issue): DigestItem | DigestItem[] => {
+                      switch (issue.kind) {
+                        case 'rulesUnchecked':
+                          return this.i18n.t(
+                            'mail.platform_daily_digest.payroll_rules_unchecked',
+                            options,
+                          );
+                        case 'minimumWageUnconfirmed':
+                          return this.i18n.t(
+                            'mail.platform_daily_digest.minimum_wage_unconfirmed',
+                            {
+                              args: { periods: list.format(issue.periods) },
+                              lang,
+                            },
+                          );
+                        case 'holidaysMissing':
+                          return this.i18n.t(
+                            'mail.platform_daily_digest.holidays_missing',
+                            { args: { years: list.format(issue.years) }, lang },
+                          );
+                        case 'yearlyItemsOutdated':
+                          return issue.items.map((item) => ({
+                            text: this.i18n.t(
+                              `mail.platform_daily_digest.yearly_payroll_items.${item}`,
+                              { args: { year: issue.year }, lang },
+                            ),
+                            url: YEARLY_PAYROLL_ITEM_URLS[item],
+                          }));
+                      }
+                    },
+                  ),
                 }
               : [],
           ),

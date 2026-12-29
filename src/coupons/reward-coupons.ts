@@ -12,8 +12,13 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 const SYSTEM_ISSUE_TRIGGERS: CouponIssueTrigger[] = ['memberTier', 'ownCup'];
 
-export const isSystemIssued = (issueTrigger: Coupon['issueTrigger']) =>
-  issueTrigger !== null && SYSTEM_ISSUE_TRIGGERS.includes(issueTrigger);
+// 不能在優惠券頁建立、修改或發放的原因
+export const managedRefusal = (issueTrigger: Coupon['issueTrigger']) => {
+  if (issueTrigger === 'partner') return 'partnerManaged';
+  return issueTrigger !== null && SYSTEM_ISSUE_TRIGGERS.includes(issueTrigger)
+    ? 'systemReserved'
+    : null;
+};
 
 export const ensureSystemCoupon = async (
   tx: Pick<DrizzleDB, 'insert' | 'select'>,

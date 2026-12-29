@@ -35,13 +35,13 @@ import { EcpayInvalidInvoiceService } from './ecpay-invalid-invoice.service.js';
 import { EcpayInvoiceMerchantService } from './ecpay-invoice-merchant.service.js';
 import { EcpayOrderInvoiceService } from './ecpay-order-invoice.service.js';
 
-const VOID_REASON = '員工餐取消';
+const VOID_REASON = '免費供餐取消';
 
 const RETRY_DELAY_MS = 10 * 60 * 1000;
 
 const RETRY_BATCH_SIZE = 20;
 
-// 員工免費餐點退掉或訂單取消後，視為銷售的發票要跟著作廢；只退一部分時照剩下的份數重開
+// 員工免費餐點或合作對象的招待退掉、訂單取消後，視為銷售的發票要跟著作廢；只退一部分時照剩下的份數重開
 @Injectable()
 export class EcpayStaffMealInvoiceService {
   private readonly logger = new Logger(EcpayStaffMealInvoiceService.name);
@@ -161,7 +161,7 @@ export class EcpayStaffMealInvoiceService {
 
     if (data.invoiceDate < earliestVoidableInvoiceDate(new Date())) {
       this.logger.error(
-        `發票 ${data.invoiceNumber} 已過可作廢期間，員工餐退掉的部分需到綠界開折讓`,
+        `發票 ${data.invoiceNumber} 已過可作廢期間，退掉的部分需到綠界開折讓`,
       );
       return;
     }

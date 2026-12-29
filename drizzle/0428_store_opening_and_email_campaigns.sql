@@ -28,6 +28,8 @@ CREATE TABLE "email_campaign_delivery" (
 );
 --> statement-breakpoint
 ALTER TABLE "email_campaign_delivery" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "organization" ADD COLUMN "coming_soon" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "organization" ADD COLUMN "opening_date" date;--> statement-breakpoint
 ALTER TABLE "email_campaign" ADD CONSTRAINT "email_campaign_created_by_user_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "email_campaign_delivery" ADD CONSTRAINT "email_campaign_delivery_email_campaign_id_email_campaign_id_fk" FOREIGN KEY ("email_campaign_id") REFERENCES "public"."email_campaign"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "email_campaign_delivery" ADD CONSTRAINT "email_campaign_delivery_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
@@ -35,5 +37,6 @@ CREATE INDEX "emailCampaign_status_scheduledAt_idx" ON "email_campaign" USING bt
 CREATE UNIQUE INDEX "emailCampaignDelivery_emailCampaignId_userId_unique" ON "email_campaign_delivery" USING btree ("email_campaign_id","user_id");--> statement-breakpoint
 CREATE INDEX "emailCampaignDelivery_userId_idx" ON "email_campaign_delivery" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "emailCampaignDelivery_claimedAt_idx" ON "email_campaign_delivery" USING btree ("claimed_at");--> statement-breakpoint
+ALTER TABLE "organization" ADD CONSTRAINT "organization_opening_date_coming_soon" CHECK ("organization"."opening_date" is null or "organization"."coming_soon");--> statement-breakpoint
 CREATE TRIGGER "record_deleted_row" BEFORE DELETE ON "public"."email_campaign" FOR EACH ROW EXECUTE FUNCTION "public"."record_deleted_row"();--> statement-breakpoint
 CREATE TRIGGER "record_deleted_row" BEFORE DELETE ON "public"."email_campaign_delivery" FOR EACH ROW EXECUTE FUNCTION "public"."record_deleted_row"();

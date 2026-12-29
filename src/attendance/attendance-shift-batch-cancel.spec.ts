@@ -1,5 +1,6 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { type INestApplication, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
@@ -33,7 +34,10 @@ describe('AttendanceShiftsService.cancelShifts', () => {
     client = createPGlite();
     const db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new AttendanceShiftsService(db as unknown as DrizzleDB);
+    service = new AttendanceShiftsService(
+      db as unknown as DrizzleDB,
+      new EventEmitter2(),
+    );
   }, 60_000);
 
   afterAll(async () => {

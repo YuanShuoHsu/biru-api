@@ -277,6 +277,18 @@ describe('ReservationsService（PGlite）', () => {
   });
 
   describe('查詢與修改', () => {
+    it('已提早離席的不再列為還沒結束的訂位', async () => {
+      const { id } = await book('2026-12-21T12:00');
+      await client.query(
+        "update reservation set status = 'seated', ended_at = now() where id = $1",
+        [id],
+      );
+
+      await expect(service.findMine('u1')).resolves.toMatchObject({
+        upcoming: [],
+      });
+    });
+
     it('別人的訂位、別間門市的網址都找不到', async () => {
       const { id } = await book('2026-12-21T12:00');
 
@@ -392,6 +404,48 @@ describe('ReservationsService（PGlite）', () => {
       });
     });
 
+    it('門市設了臨時公休但還沒處理時，客人自己取消不記點', async () => {
+      const { id } = await book('2026-12-20T12:00');
+      await client.exec(`
+        insert into organization_special_hours (id, organization_id, valid_from, valid_through)
+        values ('closed', 'org', '2026-12-20', '2026-12-20');
+      `);
+      vi.setSystemTime(at('2026-12-20T11:30'));
+      await expect(service.findOwn('biru', 'u1', id)).resolves.toMatchObject({
+        cancelPenalty: 0,
+        organization: { name: 'Biru', slug: 'biru' },
+      });
+      await expect(service.findMine('u1')).resolves.toMatchObject({
+        upcoming: [{ cancelPenalty: 0, id }],
+      });
+
+      await expect(service.cancel('biru', 'u1', id)).resolves.toMatchObject({
+        cancelReason: 'storeClosed',
+        status: 'cancelled',
+      });
+      await expect(service.findPenalty('u1', id)).resolves.toBeNull();
+    });
+
+    it('每週營業時間改成當天公休但還沒處理時，客人自己取消不記點', async () => {
+      const { id } = await book('2026-12-20T12:00');
+      vi.setSystemTime(at('2026-12-20T11:30'));
+      await expect(service.findOwn('biru', 'u1', id)).resolves.toMatchObject({
+        cancelPenalty: 0.5,
+      });
+      await client.exec(
+        `update organization set opening_hours = 'Mo-Sa 09:00-18:00' where id = 'org'`,
+      );
+      await expect(service.findOwn('biru', 'u1', id)).resolves.toMatchObject({
+        cancelPenalty: 0,
+      });
+
+      await expect(service.cancel('biru', 'u1', id)).resolves.toMatchObject({
+        cancelReason: 'storeClosed',
+        status: 'cancelled',
+      });
+      await expect(service.findPenalty('u1', id)).resolves.toBeNull();
+    });
+
     it('過了保留時間不能自己取消，由店員標記未到', async () => {
       const { id } = await book('2026-12-20T12:00');
       vi.setSystemTime(at('2026-12-20T12:09'));
@@ -503,6 +557,20 @@ describe('ReservationsService（PGlite）', () => {
       vi.setSystemTime(at('2026-12-20T10:30'));
 
       await expect(service.claimDueReminders()).resolves.toEqual([]);
+    });
+
+    it('每週營業時間改成當天公休的不提醒', async () => {
+      const { id } = await book('2026-12-20T12:00');
+      vi.setSystemTime(at('2026-12-20T10:30'));
+      await client.exec(
+        `update organization set opening_hours = 'Mo-Sa 09:00-18:00' where id = 'org'`,
+      );
+      await expect(service.claimDueReminders()).resolves.toEqual([]);
+
+      await client.exec(
+        `update organization set opening_hours = 'Mo-Su 09:00-18:00' where id = 'org'`,
+      );
+      await expect(service.claimDueReminders()).resolves.toEqual([id]);
     });
 
     it('改到別的時間後重新提醒', async () => {

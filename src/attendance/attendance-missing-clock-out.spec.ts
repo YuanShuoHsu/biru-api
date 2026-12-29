@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import type { I18nService } from 'nestjs-i18n';
@@ -26,7 +27,10 @@ describe('AttendanceNotificationsService.notifyMissingClockOuts', () => {
     client = createPGlite();
     const db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    shifts = new AttendanceShiftsService(db as unknown as DrizzleDB);
+    shifts = new AttendanceShiftsService(
+      db as unknown as DrizzleDB,
+      new EventEmitter2(),
+    );
     service = new AttendanceNotificationsService(
       db as unknown as DrizzleDB,
       { sendMissingClockOut } as unknown as MailsService,

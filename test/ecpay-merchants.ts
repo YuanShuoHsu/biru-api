@@ -22,13 +22,29 @@ export const STORE_CREDENTIALS: EcpayCredentials = {
   hashIv: 'v77hoKGq4kWxNNIS',
 };
 
+// 綠界官方票券測試帳號：https://developers.ecpay.com.tw/32150/
+export const TICKET_CREDENTIALS: EcpayCredentials = {
+  merchantId: '3085676',
+  hashKey: 'p2aDaZxWSZfx3weI',
+  hashIv: 'GukfyCOrgSc39ok6',
+};
+
+const TICKET_MERCHANT_CONFIG = {
+  ECPAY_TICKET_MERCHANT_ID: TICKET_CREDENTIALS.merchantId,
+  ECPAY_TICKET_PAYMENT_HASH_IV: TICKET_CREDENTIALS.hashIv,
+  ECPAY_TICKET_PAYMENT_HASH_KEY: TICKET_CREDENTIALS.hashKey,
+};
+
 export const TEST_INVOICE_CREDENTIALS: EcpayCredentials = {
   merchantId: '2000132',
   hashKey: 'ejCk326UnaZWKisg',
   hashIv: 'q9jcZX8Ib9LM8wYk',
 };
 
-const configOf = (mode: 'Production' | 'Test') => {
+const configOf = (
+  mode: 'Production' | 'Test',
+  extra: Record<string, string> = {},
+) => {
   const config: Record<string, string | undefined> = {
     ECPAY_BASE_HASH_IV: BRAND_CREDENTIALS.hashIv,
     ECPAY_BASE_HASH_KEY: BRAND_CREDENTIALS.hashKey,
@@ -38,6 +54,7 @@ const configOf = (mode: 'Production' | 'Test') => {
     ECPAY_INVOICE_HASH_KEY: TEST_INVOICE_CREDENTIALS.hashKey,
     ECPAY_INVOICE_MERCHANT_ID: TEST_INVOICE_CREDENTIALS.merchantId,
     ECPAY_OPERATION_MODE: mode,
+    ...extra,
   };
   const get = (key: string) => config[key];
 
@@ -48,6 +65,12 @@ export const createPaymentMerchants = (
   db: DrizzleDB,
   mode: 'Production' | 'Test' = 'Production',
 ) => new EcpayPaymentMerchantService(configOf(mode), db);
+
+export const createTicketPaymentMerchants = (
+  db: DrizzleDB,
+  mode: 'Production' | 'Test',
+) =>
+  new EcpayPaymentMerchantService(configOf(mode, TICKET_MERCHANT_CONFIG), db);
 
 export const createInvoiceMerchants = (
   db: DrizzleDB,
