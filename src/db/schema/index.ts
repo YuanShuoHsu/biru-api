@@ -1,6 +1,7 @@
 export * from './attendance.js';
 export * from './audit.js';
 export * from './banners.js';
+export * from './bulletin.js';
 export * from './cash-devices.js';
 export * from './catalog.js';
 export * from './checklists.js';
@@ -30,6 +31,7 @@ export * from './order-detail-prints.js';
 export * from './order-reviews.js';
 export * from './orders.js';
 export * from './organizations.js';
+export * from './partners.js';
 export * from './payroll.js';
 export * from './points.js';
 export * from './prepaid-plans.js';

@@ -44,11 +44,15 @@ import { NotificationsService } from '../push/notifications.service.js';
 import {
   ATTENDANCE_REQUEST_REVIEWED_EVENT,
   ATTENDANCE_REQUEST_SUBMITTED_EVENT,
+  ATTENDANCE_SHIFT_RESCHEDULED_EVENT,
+  ATTENDANCE_SHIFTS_CANCELLED_EVENT,
   ATTENDANCE_SHIFTS_PUBLISHED_EVENT,
   OVERTIME_REVOCATION_REQUESTED_EVENT,
   OVERTIME_REVOCATION_REVIEWED_EVENT,
   type AttendanceRequestReviewedEvent,
   type AttendanceRequestSubmittedEvent,
+  type AttendanceShiftRescheduledEvent,
+  type AttendanceShiftsCancelledEvent,
   type AttendanceShiftsPublishedEvent,
   type OvertimeRevocationRequestedEvent,
   type OvertimeRevocationReviewedEvent,
@@ -754,6 +758,117 @@ export class AttendanceNotificationsService {
           ),
       ),
     );
+  }
+
+  @OnEvent(ATTENDANCE_SHIFTS_CANCELLED_EVENT, { async: true })
+  async onShiftsCancelled({
+    organizationId,
+    cancelledByUserId,
+    shifts,
+  }: AttendanceShiftsCancelledEvent) {
+    await Promise.all(
+      [...groupBy(shifts, ({ employeeId }) => employeeId)].map(
+        ([employeeId, employeeShifts]) => {
+          const sorted = [...employeeShifts].sort(
+            (a, b) => a.startsAt.getTime() - b.startsAt.getTime(),
+          );
+          const [first, last] = [sorted[0], sorted.at(-1)!];
+          return this.announceShiftChange(
+            organizationId,
+            employeeId,
+            cancelledByUserId,
+            {
+              announcement: 'shifts_cancelled',
+              period: (lang) =>
+                sorted.length === 1
+                  ? formatPeriod(lang, first.startsAt, first.endsAt)
+                  : formatDateRange(lang, first.startsAt, last.startsAt),
+              shiftCount: String(sorted.length),
+              tag: `shifts-cancelled:${employeeId}:${first.startsAt.toISOString()}`,
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  @OnEvent(ATTENDANCE_SHIFT_RESCHEDULED_EVENT, { async: true })
+  async onShiftRescheduled({
+    organizationId,
+    rescheduledByUserId,
+    employeeId,
+    startsAt,
+    endsAt,
+    previous,
+  }: AttendanceShiftRescheduledEvent) {
+    await this.announceShiftChange(
+      organizationId,
+      employeeId,
+      rescheduledByUserId,
+      {
+        announcement: 'shift_rescheduled',
+        period: (lang) => formatPeriod(lang, startsAt, endsAt),
+        previousPeriod: (lang) =>
+          formatPeriod(lang, previous.startsAt, previous.endsAt),
+        tag: `shift-rescheduled:${employeeId}:${startsAt.toISOString()}`,
+      },
+    );
+  }
+
+  private async announceShiftChange(
+    organizationId: string,
+    employeeId: string,
+    changedByUserId: string,
+    {
+      announcement,
+      period,
+      previousPeriod,
+      shiftCount = '1',
+      tag,
+    }: {
+      announcement: 'shift_rescheduled' | 'shifts_cancelled';
+      period: (lang: Language) => string;
+      previousPeriod?: (lang: Language) => string;
+      shiftCount?: string;
+      tag: string;
+    },
+  ) {
+    try {
+      const context = await this.context(organizationId, employeeId);
+      if (
+        !context?.employee.mailable ||
+        context.employee.userId === changedByUserId
+      )
+        return;
+      const localizedArgs = (lang: Language) => ({
+        period: period(lang),
+        ...(previousPeriod && { previousPeriod: previousPeriod(lang) }),
+      });
+      const path = `${MY_SHIFTS_PAGE}?organization=${context.store.slug}`;
+      const pushed = await this.notifications.pushToAdminUsers(
+        [context.employee.userId],
+        {
+          title: `push.${announcement}.title`,
+          body: `push.${announcement}.body`,
+          args: { organizationName: context.store.name, shiftCount },
+          localizedArgs,
+          path,
+          tag,
+          ttlSeconds: REQUEST_PUSH_TTL_SECONDS,
+        },
+      );
+      if (pushed) return;
+      await this.mails.sendShiftsPublished({
+        announcement,
+        recipient: context.employee,
+        organizationName: context.store.name,
+        path,
+        shiftCount,
+        ...localizedArgs(context.employee.lang),
+      });
+    } catch (error) {
+      this.logger.error(error);
+    }
   }
 
   private async announceShifts(

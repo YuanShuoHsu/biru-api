@@ -81,6 +81,7 @@ const ORDER_ITEM_COLUMNS = {
   prepaidUnitPrice: true,
   staffBenefit: true,
   staffBenefitUnitPrice: true,
+  treatDiscount: true,
   promotions: true,
   priceCurrency: true,
   discount: true,
@@ -291,6 +292,7 @@ const userData = async (userId: string) => {
     referralCode,
     referredBy,
     referrals,
+    partnerCodeRefusals,
   ] = await Promise.all([
     db.query.order.findMany({
       where: eq(schema.order.userId, userId),
@@ -440,6 +442,18 @@ const userData = async (userId: string) => {
       with: { rewards: { columns: { createdAt: true, revokedAt: true } } },
       orderBy: schema.referral.createdAt,
     }),
+    db
+      .select({
+        code: schema.coupon.code,
+        createdAt: schema.partnerCodeRefusal.createdAt,
+      })
+      .from(schema.partnerCodeRefusal)
+      .innerJoin(
+        schema.coupon,
+        eq(schema.coupon.id, schema.partnerCodeRefusal.couponId),
+      )
+      .where(eq(schema.partnerCodeRefusal.userId, userId))
+      .orderBy(schema.partnerCodeRefusal.createdAt),
   ]);
 
   const employeeIds = employees.map(({ id }) => id);
@@ -534,6 +548,7 @@ const userData = async (userId: string) => {
       referrals,
     },
     coupons,
+    partnerCodeRefusals,
     waitlistTickets,
     reservations,
     pushSubscriptions,

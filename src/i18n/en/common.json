@@ -214,6 +214,19 @@
     "parentCatalogSectionOwnerMismatch": "The parent section must be a brand section or a section exclusive to the same store",
     "parentCatalogSectionSelf": "A section can't be its own parent"
   },
+  "bulletin": {
+    "announcementChanged": "This announcement changed after you opened it. Reload, read the new content and confirm again.",
+    "announcementEndRequired": "Enter an end date for announcements that don't need to be marked as read.",
+    "announcementInvalidPeriod": "The end date can't be earlier than the start date.",
+    "announcementNotFound": "The announcement wasn't found. It may have been deleted or have ended.",
+    "announcementTeamNotFound": "A selected team wasn't found. It may have been deleted. Refresh and try again.",
+    "handbookChanged": "A new version of the staff handbook was published after you opened it. Reload, read the new content and confirm again.",
+    "handbookDraftModified": "The handbook draft changed after you opened it. Reload, check the contents and make your changes once more.",
+    "handbookNotFound": "There is no staff handbook for you to confirm.",
+    "handbookSectionNotFound": "A handbook section to update wasn't found. Reload and try again.",
+    "handbookUnchanged": "The draft is the same as the current version, so there is nothing to publish.",
+    "handoverNoteNotFound": "The handover note wasn't found. It may have been deleted, or you don't have permission to delete it."
+  },
   "checklists": {
     "checklistActionNoteRequired": "Enter what was done about the out-of-range value before saving.",
     "checklistBusinessDateChanged": "Today's checklist has moved to a new business day. The latest list has been loaded; fill in the item again.",
@@ -254,6 +267,7 @@
     "notGrantable": "This coupon is not exclusive to your store and cannot be granted",
     "notYetValid": "This promo code is not yet valid",
     "organizationClosed": "The selected store is closed and can't be set as an applicable store",
+    "partnerManaged": "This coupon is a partner code. Edit it on the Partners page",
     "perUserLimitReached": "You have already used this promo code",
     "percentageTooHigh": "A percentage discount can't exceed 100",
     "pointsOnly": "This promo code must be redeemed with Cat Treats before use",
@@ -664,6 +678,27 @@
     "specialHoursOverlap": "These dates overlap existing special hours ({validFrom} – {validThrough}).",
     "specialHoursTooLong": "Special hours can cover at most one year."
   },
+  "partners": {
+    "alreadyPaid": "This settlement is already marked as paid",
+    "codeNotFound": "This partner code was not found. It may have been deleted",
+    "commissionPlanInUse": "Partners still use this commission plan. Move them to another plan before deleting it",
+    "commissionPlanNotFound": "This commission plan was not found. It may have been deleted",
+    "fixedValueNotInteger": "The fixed amount per order must be a whole number",
+    "hasCodes": "This partner still has partner codes and can't be deleted. Disable the codes instead",
+    "notFound": "This partner was not found. It may have been deleted",
+    "nothingToPay": "There is nothing to pay for this settlement",
+    "notPaid": "This settlement is not marked as paid yet",
+    "paidOnInFuture": "The payment date cannot be later than today",
+    "payeeTypes": {
+      "company": "Company",
+      "nonResidentIndividual": "Non-resident individual",
+      "residentIndividual": "Resident individual"
+    },
+    "payrollRuleSetMissing": "There are no withholding and health insurance rates for the payment month. Import the payroll rules first",
+    "percentageTooHigh": "The commission percentage cannot exceed 100",
+    "resultsLinkInvalid": "This link no longer works. Ask us for a new one",
+    "settlementNotFound": "This settlement was not found. It may have been deleted"
+  },
   "points": {
     "adjustInsufficient": "You can deduct up to {available} of the Cat Treats this store gave this member. The rest are used, expired or from other stores.",
     "adjustOwnerOnly": "Only the store owner can add and deduct more than {maxPoints} Cat Treats in total for one member at this store in a day.",
@@ -903,6 +938,16 @@
       "outOfRange": "Out of range",
       "paidOn": "Pay date",
       "paidPercent": "Paid percentage (%)",
+      "partner": "Partner",
+      "partnerCarriedOver": "Carried over",
+      "partnerClawback": "Refund clawback",
+      "partnerCommission": "Commission",
+      "partnerHealthSupplement": "NHI supplementary premium",
+      "partnerNetPay": "Net payment",
+      "partnerPaidOn": "Paid on",
+      "partnerPayable": "Payable",
+      "partnerPayeeType": "Payee type",
+      "partnerWithholdingTax": "Withholding tax",
       "paymentDate": "Payment date",
       "paymentMethod": "Payment method",
       "periodEndsAt": "Period end",

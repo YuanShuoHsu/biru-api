@@ -103,13 +103,13 @@ describe('AdminReservationsService（PGlite）', () => {
       reservations: [
         {
           availableTransitions: ['seated', 'noShow', 'cancelled'],
-          closedBySpecialHours: false,
+          closedBy: null,
           id: 'late',
           overdue: true,
         },
         {
           availableTransitions: ['seated', 'cancelled'],
-          closedBySpecialHours: true,
+          closedBy: 'specialHours',
           id: 'next',
           name: '王小明',
           overdue: false,
@@ -129,16 +129,51 @@ describe('AdminReservationsService（PGlite）', () => {
   it('依下一筆訂位的時間說明每張桌能不能安排現場客人', async () => {
     await book('soon', '12:30', '14:30', [1]);
     await book('later', '13:40', '15:40', [2]);
-    await book('eating', '11:00', '13:00', [3], { status: 'seated' });
+    await book('eating', '11:00', '13:00', [5, 3], { status: 'seated' });
     await book('gone', '12:00', '14:00', [4], { status: 'noShow' });
 
     await expect(service.findTables('org')).resolves.toEqual(
       [
-        { nextStartAt: at('12:30'), seatedUntil: null, walkIn: 'unavailable' },
-        { nextStartAt: at('13:40'), seatedUntil: null, walkIn: 'group' },
-        { nextStartAt: null, seatedUntil: at('13:00'), walkIn: 'unavailable' },
-        { nextStartAt: null, seatedUntil: null, walkIn: 'any' },
-        { nextStartAt: null, seatedUntil: null, walkIn: 'any' },
+        {
+          nextStartAt: at('12:30'),
+          seatedReservation: null,
+          seatedUntil: null,
+          walkIn: 'unavailable',
+        },
+        {
+          nextStartAt: at('13:40'),
+          seatedReservation: null,
+          seatedUntil: null,
+          walkIn: 'group',
+        },
+        {
+          nextStartAt: null,
+          seatedReservation: {
+            id: 'eating',
+            name: '王小明',
+            startAt: at('11:00'),
+            tableNumbers: [3, 5],
+          },
+          seatedUntil: at('13:00'),
+          walkIn: 'unavailable',
+        },
+        {
+          nextStartAt: null,
+          seatedReservation: null,
+          seatedUntil: null,
+          walkIn: 'any',
+        },
+        {
+          nextStartAt: null,
+          seatedReservation: {
+            id: 'eating',
+            name: '王小明',
+            startAt: at('11:00'),
+            tableNumbers: [3, 5],
+          },
+          seatedUntil: at('13:00'),
+          walkIn: 'unavailable',
+        },
       ].map((table, index) => ({
         ...table,
         maxPartySize: 4,
@@ -268,6 +303,115 @@ describe('AdminReservationsService（PGlite）', () => {
 
       expect((await day()).get('r1')?.tableNumbers).toEqual([1]);
       expect(await heldUntil('r1')).toEqual([at('11:00')]);
+    });
+  });
+
+  describe('提早離席', () => {
+    const tableOne = async () => (await service.findTables('org'))[0];
+
+    it('立刻釋出桌位，等位的訂位可以換過來，不寄信也不影響入座紀錄', async () => {
+      await book('r1', '10:00', '18:00', [1], { status: 'seated' });
+      await book('waiting', '11:30', '13:30', [2], { userId: 'u2' });
+      expect((await day()).get('r1')).toMatchObject({
+        canDepart: true,
+        departedAt: null,
+      });
+
+      await service.depart('org', 'r1');
+
+      expect((await day()).get('r1')).toMatchObject({
+        availableTransitions: ['seated'],
+        canDepart: false,
+        departedAt: at('11:40'),
+        endAt: at('18:00'),
+        status: 'seated',
+        tableNumbers: [1],
+      });
+      await expect(tableOne()).resolves.toMatchObject({
+        seatedUntil: null,
+        walkIn: 'any',
+      });
+      expect(emit).toHaveBeenCalledExactlyOnceWith(
+        'reservation.updated',
+        expect.objectContaining({ change: 'departed', reservationId: 'r1' }),
+      );
+
+      await service.move('org', 'waiting', [1]);
+      expect((await day()).get('waiting')?.tableNumbers).toEqual([1]);
+    });
+
+    it('訂位開始前就離席也能釋出', async () => {
+      await book('r1', '12:00', '14:00', [1], { status: 'seated' });
+
+      await service.depart('org', 'r1');
+
+      await expect(tableOne()).resolves.toMatchObject({ walkIn: 'any' });
+    });
+
+    it('按錯可以退回入座，保留原本的入座時間與占用時間', async () => {
+      await book('r1', '11:00', '13:00', [1, 2]);
+      await service.transition('org', 'r1', 'seated');
+      vi.setSystemTime(at('12:00'));
+      await service.depart('org', 'r1');
+      vi.setSystemTime(at('12:05'));
+
+      await service.transition('org', 'r1', 'seated');
+
+      expect((await day()).get('r1')).toMatchObject({
+        availableTransitions: ['booked'],
+        canDepart: true,
+        departedAt: null,
+        seatedAt: at('11:40'),
+      });
+      await expect(tableOne()).resolves.toMatchObject({
+        seatedUntil: at('13:00'),
+        walkIn: 'unavailable',
+      });
+    });
+
+    it('退回入座時，桌子之後被訂走就只占用到下一組開始', async () => {
+      await book('r1', '10:00', '18:00', [1], { status: 'seated' });
+      await service.depart('org', 'r1');
+      await book('r2', '15:00', '17:00', [1], { userId: 'u2' });
+
+      await service.transition('org', 'r1', 'seated');
+
+      await expect(tableOne()).resolves.toMatchObject({
+        nextStartAt: at('15:00'),
+        seatedUntil: at('15:00'),
+      });
+    });
+
+    it('退回入座時，另一組正在用這張桌就拒絕', async () => {
+      await book('r1', '10:00', '18:00', [1], { status: 'seated' });
+      await service.depart('org', 'r1');
+      await book('r2', '11:30', '13:30', [1], {
+        status: 'seated',
+        userId: 'u2',
+      });
+
+      await expect(
+        service.transition('org', 'r1', 'seated'),
+      ).rejects.toMatchObject({ response: { code: 'reservationTableTaken' } });
+      expect((await day()).get('r1')?.departedAt).toEqual(at('11:40'));
+    });
+
+    it('還沒入座、已離席、已結束或別間門市的都拒絕，已離席的不能換桌', async () => {
+      await book('booked', '11:00', '13:00', [1]);
+      await book('ended', '09:00', '11:00', [2], { status: 'seated' });
+      await book('left', '11:00', '13:00', [3], { status: 'seated' });
+      await service.depart('org', 'left');
+
+      for (const id of ['booked', 'ended', 'left'])
+        await expect(service.depart('org', id)).rejects.toMatchObject({
+          response: { code: 'reservationTransitionInvalid' },
+        });
+      await expect(service.depart('other', 'booked')).rejects.toMatchObject({
+        response: { code: 'reservationNotFound' },
+      });
+      await expect(service.move('org', 'left', [4])).rejects.toMatchObject({
+        response: { code: 'reservationTransitionInvalid' },
+      });
     });
   });
 
@@ -438,6 +582,21 @@ describe('AdminReservationsService（PGlite）', () => {
       vi.setSystemTime(at('12:05'));
       await expect(service.claimTablesInUse()).resolves.toMatchObject([
         { id: 'after' },
+      ]);
+    });
+
+    it('上一組離席前的點餐不算，離席後的才算', async () => {
+      await book('left', '10:00', '12:00', [1], { status: 'seated' });
+      await order('left-order', 1, 'u1');
+      await book('next', '12:00', '14:00', [1], { userId: 'u2' });
+      await service.depart('org', 'left');
+
+      await expect(service.claimTablesInUse()).resolves.toEqual([]);
+
+      vi.setSystemTime(at('12:15'));
+      await order('walk-in', 1, null);
+      await expect(service.claimTablesInUse()).resolves.toMatchObject([
+        { id: 'next' },
       ]);
     });
 

@@ -75,6 +75,7 @@ const AUDIT_LOG_READ_PERMISSIONS: Record<
   AuditResource,
   PermissionRequest | null
 > = {
+  announcement: { announcement: ['read'] },
   banner: null,
   cashDevice: null,
   catalogItem: null,
@@ -106,6 +107,8 @@ const AUDIT_LOG_READ_PERMISSIONS: Record<
   order: null,
   orderReview: null,
   organization: null,
+  partner: null,
+  partnerCommissionPlan: null,
   pointSetting: null,
   pointTransaction: null,
   prepaidPlan: null,

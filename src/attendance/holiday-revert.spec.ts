@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -31,7 +32,10 @@ describe('turning holiday shifts back into workdays', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     employees = new AttendanceEmployeesService(db as unknown as DrizzleDB);
     leaves = new AttendanceLeavesService(db as unknown as DrizzleDB);
-    shifts = new AttendanceShiftsService(db as unknown as DrizzleDB);
+    shifts = new AttendanceShiftsService(
+      db as unknown as DrizzleDB,
+      new EventEmitter2(),
+    );
   }, 60_000);
 
   afterAll(async () => {

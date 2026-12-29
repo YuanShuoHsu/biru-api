@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
+import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
 
 export const couponErrorCodes = [
   'alreadyClaimed',
@@ -36,6 +37,7 @@ export const couponErrorCodes = [
   'notGrantable',
   'notYetValid',
   'organizationClosed',
+  'partnerManaged',
   'perUserLimitReached',
   'percentageTooHigh',
   'pointsOnly',
@@ -64,6 +66,12 @@ export const badRequestError = (
   args?: Record<string, unknown>,
 ) =>
   new BadRequestException({ error: 'Bad Request', ...errorBody(code, args) });
+
+export const rethrowCodeExists = (error: unknown): never => {
+  if (isUniqueViolation(error) && pgConstraint(error) === 'coupon_code_unique')
+    throw badRequestError('codeExists');
+  throw error;
+};
 
 export const conflictError = (code: CouponErrorCode) =>
   new ConflictException({ error: 'Conflict', ...errorBody(code) });

@@ -288,6 +288,8 @@ export const orderItem = pgTable(
       precision: 10,
       scale: 2,
     }),
+    // discount 之中由合作對象招待券抵掉的金額
+    treatDiscount: numeric('treat_discount', { precision: 10, scale: 2 }),
     participantAvatar: text('participant_avatar').$type<SharedCartAvatar>(),
     participantNickname: text('participant_nickname'),
     ...timestamps,

@@ -70,6 +70,21 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+it('有獨立的票券特店時以它發行，不用品牌的金流特店', async () => {
+  respond({ RtnCode: 1, RtnMsg: '成功' });
+
+  await serviceWith({
+    ...config,
+    ECPAY_BASE_MERCHANT_ID: '3002607',
+    ECPAY_TICKET_MERCHANT_ID: '3085676',
+  }).issue('TRADE', [{ name: '拿鐵', price: 100, count: 1 }]);
+
+  expect(sentRequest()).toMatchObject({
+    body: { MerchantID: '3085676' },
+    data: { MerchantID: '3085676' },
+  });
+});
+
 describe('EcpayTicketService 通知', () => {
   const notify = (data: unknown, overrides: Record<string, unknown> = {}) => {
     const json = JSON.stringify(data);
