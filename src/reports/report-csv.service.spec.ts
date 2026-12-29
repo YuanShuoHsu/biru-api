@@ -478,6 +478,8 @@ describe('ReportCsvService', () => {
     unitCode: 'MLT',
     opening: '1000.000',
     received: '500.000',
+    transferredIn: '40.000',
+    transferredOut: '40.000',
     consumed: '300.000',
     wasted: '50.000',
     adjusted: '-20.000',
@@ -497,8 +499,8 @@ describe('ReportCsvService', () => {
     });
 
     await expect(service.inventory('org', range, true)).resolves.toBe(
-      '\uFEFF食材,單位,期初,入庫,耗用,報廢,報廢成本,調整,期末,理論耗用,實際耗用,差異\r\n' +
-        '牛奶,毫升,1000.000,500.000,300.000,50.000,2.50,-20.000,1130.000,280.000,320.000,40.000\r\n',
+      '\uFEFF食材,單位,期初,入庫,調入,調出,耗用,報廢,報廢成本,調整,期末,理論耗用,實際耗用,差異\r\n' +
+        '牛奶,毫升,1000.000,500.000,40.000,40.000,300.000,50.000,2.50,-20.000,1130.000,280.000,320.000,40.000\r\n',
     );
     expect(inventoryReportService.getInventoryReport).toHaveBeenCalledWith(
       'org',
@@ -514,8 +516,8 @@ describe('ReportCsvService', () => {
     });
 
     await expect(service.inventory('org', range, false)).resolves.toBe(
-      '\uFEFF食材,單位,期初,入庫,耗用,報廢,調整,期末,理論耗用,實際耗用,差異\r\n' +
-        '牛奶,毫升,1000.000,500.000,300.000,50.000,-20.000,1130.000,280.000,320.000,40.000\r\n',
+      '\uFEFF食材,單位,期初,入庫,調入,調出,耗用,報廢,調整,期末,理論耗用,實際耗用,差異\r\n' +
+        '牛奶,毫升,1000.000,500.000,40.000,40.000,300.000,50.000,-20.000,1130.000,280.000,320.000,40.000\r\n',
     );
   });
 

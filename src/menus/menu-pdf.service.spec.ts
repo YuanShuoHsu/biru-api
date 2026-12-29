@@ -1079,10 +1079,13 @@ const EN_DINING_RULES = [
 
 describe('MenuPdfService.diningRules', () => {
   const menuFindFirst = vi.fn();
+  const diningRulesFindFirst = vi.fn();
   const organizationFindFirst = vi.fn();
   const service = new MenuPdfService(
     {
       query: {
+        diningRules: { findFirst: diningRulesFindFirst },
+        organizationWifi: { findFirst: vi.fn() },
         menu: { findFirst: menuFindFirst },
         organization: { findFirst: organizationFindFirst },
       },
@@ -1092,6 +1095,7 @@ describe('MenuPdfService.diningRules', () => {
   );
 
   beforeEach(() => {
+    diningRulesFindFirst.mockResolvedValue(undefined);
     organizationFindFirst.mockResolvedValue({ name: '碧露 大園店' });
   });
 
@@ -1141,7 +1145,25 @@ describe('MenuPdfService.diningRules', () => {
     expect(drawn.map(({ text }) => text).join('')).toContain('室內全面禁菸');
   });
 
-  it('rejects a store whose menu has no description yet', async () => {
+  it('draws the brand rules when the store has none of its own', async () => {
+    menuFindFirst.mockResolvedValue({
+      name: { 'zh-TW': '大園店' },
+      description: null,
+    });
+    diningRulesFindFirst.mockResolvedValue({
+      name: { 'zh-TW': '用餐須知' },
+      description: { 'zh-TW': '・室內全面禁菸' },
+    });
+    const { drawn } = recordText();
+
+    await service.diningRules('org-1', 'zh-TW');
+
+    const text = drawn.map((run) => run.text).join('');
+    expect(text).toContain('用餐須知');
+    expect(text).toContain('室內全面禁菸');
+  });
+
+  it('rejects when neither the store nor the brand has rules', async () => {
     menuFindFirst.mockResolvedValue({
       name: { 'zh-TW': '用餐須知' },
       description: { 'zh-TW': '  ' },
@@ -1168,6 +1190,30 @@ describe('MenuPdfService.diningRules', () => {
       404,
       expect.objectContaining({ code: 'menuNotFound' }),
     ]);
+  });
+
+  it('shrinks the text to fit the rules of the store on the same page', async () => {
+    const extra = Array.from(
+      { length: 5 },
+      (_, index) => `・Rule ${index + 1} of this store`,
+    );
+    menuFindFirst.mockResolvedValue({
+      name: { en: 'Dining Guidelines' },
+      description: null,
+      extraDiningRules: { en: extra.join('\n') },
+    });
+    diningRulesFindFirst.mockResolvedValue({
+      name: { en: 'Dining Guidelines' },
+      description: { en: `${EN_DINING_RULES}\n・One more rule` },
+    });
+    const { drawn } = recordText();
+
+    await service.diningRules('org-1', 'en');
+
+    expect(drawn.every(({ page }) => page === 0)).toBe(true);
+    const text = drawn.map((run) => run.text).join('');
+    expect(text).toContain('At This Store');
+    expect(text).toContain('Rule 5 of this store');
   });
 
   it('rejects rules that do not fit on one page instead of cutting them off', async () => {

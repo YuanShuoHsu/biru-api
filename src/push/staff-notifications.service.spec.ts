@@ -137,7 +137,7 @@ describe('StaffNotificationsService', () => {
     vi.clearAllMocks();
     vi.mocked(permissions.isAuthorized).mockImplementation(actualIsAuthorized);
     await client.exec(
-      `delete from attendance_event; delete from attendance_shift; delete from "order"; delete from printer;`,
+      `delete from attendance_event; delete from attendance_shift; delete from "order"; delete from printer; delete from inventory_transfer; delete from organization where id = 'other';`,
     );
   });
 
@@ -632,6 +632,31 @@ describe('StaffNotificationsService', () => {
       });
 
       expect(pushToAdminUsers).not.toHaveBeenCalled();
+    });
+  });
+
+  it('調撥通知推給當班與主管，內容寫對方門市', async () => {
+    pushToAdminUsers.mockResolvedValue(true);
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('other', '二店', 'two', now(), 'TW', '桃園市', '大園區', '二路');
+       insert into inventory_transfer (id, from_organization_id, to_organization_id, sent_at) values ('transfer', 'other', '${ORG}', now());
+       insert into inventory_transfer_item (id, transfer_id, ingredient_name, quantity, unit_code) values
+         ('item-1', 'transfer', '{"zh-TW":"牛奶"}', 1, 'MLT'),
+         ('item-2', 'transfer', '{"zh-TW":"咖啡豆"}', 1, 'GRM');`,
+    );
+
+    await service.onInventoryTransfer({
+      kind: 'sent',
+      organizationId: ORG,
+      transferId: 'transfer',
+    });
+
+    const [userIds, message] = pushToAdminUsers.mock.calls[0];
+    expect(userIds).toEqual(expect.arrayContaining(['admin', 'owner']));
+    expect(message).toMatchObject({
+      args: { itemCount: '2', organizationName: '碧露', storeName: '二店' },
+      path: '/inventory/transfers/transfer?organization=biru',
+      title: 'push.staff_transfer_sent.title',
     });
   });
 

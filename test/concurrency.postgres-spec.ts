@@ -12,6 +12,7 @@ import { EmailCampaignSenderService } from '../src/email-campaigns/email-campaig
 import { EmailCampaignsService } from '../src/email-campaigns/email-campaigns.service.js';
 import { IngredientPriceHistoryService } from '../src/inventory/ingredient-price-history.service.js';
 import { InventoryTransactionsService } from '../src/inventory/inventory-transactions.service.js';
+import { InventoryTransfersService } from '../src/inventory/inventory-transfers.service.js';
 import { MenuStockService } from '../src/inventory/menu-stock.service.js';
 import { SupplierBillsService } from '../src/inventory/supplier-bills.service.js';
 import { MemberTiersService } from '../src/member-tiers/member-tiers.service.js';
@@ -81,6 +82,7 @@ describe('同時操作（PostgreSQL）', () => {
   let serviceCalls: ServiceCallsService;
   let settlements: PartnerSettlementsService;
   let supplierBills: SupplierBillsService;
+  let transfers: InventoryTransfersService;
   let waitlist: WaitlistService;
   const redeemAtEcpay = vi.fn();
   const sendEmailCampaign = vi.fn();
@@ -107,6 +109,7 @@ describe('同時操作（PostgreSQL）', () => {
       events,
       new IngredientPriceHistoryService(db),
     );
+    transfers = new InventoryTransfersService(db, events, inventory);
     const menuStock = new MenuStockService(db, events);
     const pricing = new OrderPricingService(db);
     const prepEstimate = new PrepEstimateService(db);
@@ -562,6 +565,99 @@ describe('同時操作（PostgreSQL）', () => {
     expect(await beans()).toBe(
       1000 - Number(held.heldQuantity) - 18 * (CONCURRENCY - 1),
     );
+  });
+
+  it('同一張調撥單同時點收與取消，只有一個成功，兩店庫存合計不變', async () => {
+    await pool.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('other', '二店', 'two', now(), 'TW', '桃園市', '大園區', '二路');
+       insert into ingredient (id, organization_id, name, unit_code) values ('beans-2', 'other', '{"zh-TW":"咖啡豆"}', 'GRM');`,
+    );
+    const { id, items } = await transfers.send(
+      ORG,
+      {
+        items: [{ ingredientId: 'beans', quantity: '300' }],
+        toOrganizationId: 'other',
+      },
+      null,
+      true,
+      'u0',
+    );
+
+    const results = await times<unknown>(CONCURRENCY, (index) =>
+      index % 2
+        ? transfers.cancel(ORG, id, true, 'u0')
+        : transfers.receive(
+            'other',
+            id,
+            {
+              items: [
+                {
+                  id: items[0].id,
+                  ingredientId: 'beans-2',
+                  receivedQuantity: '300',
+                },
+              ],
+            },
+            true,
+            'u1',
+          ),
+    );
+
+    expect(rejectedCodes(results)).toEqual(
+      repeat('transferNotInTransit', CONCURRENCY - 1),
+    );
+    const [{ total }] = await rows<{ total: string }>(
+      'select sum(inventory_level) as total from ingredient',
+    );
+    expect(Number(total)).toBe(1000);
+  });
+
+  it('兩店同時互相調撥同樣的食材，不會互相卡住', async () => {
+    await pool.query(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('other', '二店', 'two', now(), 'TW', '桃園市', '大園區', '二路');
+       insert into ingredient (id, organization_id, name, unit_code, inventory_level) values ('beans-2', 'other', '{"zh-TW":"咖啡豆"}', 'GRM', 1000);`,
+    );
+    const stores = [
+      { ingredientId: 'beans', organizationId: ORG },
+      { ingredientId: 'beans-2', organizationId: 'other' },
+    ];
+
+    const results = await times(CONCURRENCY, async (index) => {
+      const from = stores[index % 2];
+      const to = stores[(index + 1) % 2];
+      const { id, items } = await transfers.send(
+        from.organizationId,
+        {
+          items: [{ ingredientId: from.ingredientId, quantity: '10' }],
+          toOrganizationId: to.organizationId,
+        },
+        null,
+        true,
+        'u0',
+      );
+      await transfers.receive(
+        to.organizationId,
+        id,
+        {
+          items: [
+            {
+              id: items[0].id,
+              ingredientId: to.ingredientId,
+              receivedQuantity: '8',
+              shortageReason: index % 4 < 2 ? 'damaged' : 'notSent',
+            },
+          ],
+        },
+        true,
+        'u1',
+      );
+    });
+
+    expect(rejectedCodes(results)).toEqual([]);
+    const [{ total }] = await rows<{ total: string }>(
+      'select sum(inventory_level) as total from ingredient',
+    );
+    expect(Number(total)).toBe(2000 - 2 * 6);
   });
 
   it('同一桌同時呼叫只留一筆，多位店員同時接手只有一人接到', async () => {

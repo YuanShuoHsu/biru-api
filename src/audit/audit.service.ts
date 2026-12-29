@@ -88,6 +88,7 @@ const AUDIT_LOG_READ_PERMISSIONS: Record<
   checklistTemplate: null,
   coupon: null,
   customerRewardSetting: { customerReward: ['read'] },
+  diningRules: null,
   equipment: null,
   equipmentMaintenanceLog: null,
   equipmentMaintenanceTask: null,

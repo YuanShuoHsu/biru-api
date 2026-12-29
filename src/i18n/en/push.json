@@ -74,6 +74,22 @@
     "title": "{organizationName}: ingredient stock below zero",
     "body": "{ingredients} went below zero on record. A receipt may be missing or portions may be off. Please log the receipt or count the stock."
   },
+  "staff_transfer_sent": {
+    "title": "{organizationName}: ingredients to receive",
+    "body": "{storeName} sent you a transfer (items: {itemCount}). Please receive it when it arrives."
+  },
+  "staff_transfer_short": {
+    "title": "{organizationName}: transfer arrived short",
+    "body": "{storeName} received less than was sent. The difference went back to stock or was recorded as waste. Please check the transfer."
+  },
+  "staff_transfer_cancelled": {
+    "title": "{organizationName}: transfer cancelled",
+    "body": "{storeName} cancelled its transfer. There's nothing to receive."
+  },
+  "staff_transfer_held": {
+    "title": "{organizationName}: problem with a transferred ingredient",
+    "body": "{storeName} put {ingredient} on hold after transferring it to you. Please stop using it and check the lot."
+  },
   "attendance_submitted": {
     "title": "{organizationName}: {requestName} request to review",
     "body": "{employeeName} submitted a {requestName} request for {period}."

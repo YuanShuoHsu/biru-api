@@ -104,7 +104,7 @@ export class AttendanceHygieneTrainingsResponseDto {
   @ApiProperty({
     isArray: true,
     type: HygieneTrainingMissedYearDto,
-    description: '到職日起算、已結束且訓練未滿 3 小時的年度，補訓後仍保留',
+    description: '到職隔年起、已結束且訓練未滿 3 小時的曆年，補訓後仍保留',
   })
   missedYears: HygieneTrainingMissedYearDto[];
 }

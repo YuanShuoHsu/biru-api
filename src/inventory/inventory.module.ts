@@ -18,6 +18,8 @@ import { InventoryImportsController } from './inventory-imports.controller.js';
 import { InventoryNotificationsService } from './inventory-notifications.service.js';
 import { InventoryTransactionCsvService } from './inventory-transaction-csv.service.js';
 import { InventoryTransactionsService } from './inventory-transactions.service.js';
+import { InventoryTransfersController } from './inventory-transfers.controller.js';
+import { InventoryTransfersService } from './inventory-transfers.service.js';
 import { MenuStockService } from './menu-stock.service.js';
 import { MenuItemInventoryController } from './menu-item-inventory.controller.js';
 import { OrganizationInventoryController } from './organization-inventory.controller.js';
@@ -46,6 +48,7 @@ import { TakeawayPackagingService } from './takeaway-packaging.service.js';
     OrganizationInventoryController,
     IngredientsController,
     InventoryImportsController,
+    InventoryTransfersController,
     MenuItemInventoryController,
     PurchaseOrdersController,
     RecipesController,
@@ -63,6 +66,7 @@ import { TakeawayPackagingService } from './takeaway-packaging.service.js';
     InventoryNotificationsService,
     InventoryTransactionCsvService,
     InventoryTransactionsService,
+    InventoryTransfersService,
     MenuStockService,
     PurchaseOrderPdfService,
     PurchaseOrdersService,
