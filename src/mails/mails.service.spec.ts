@@ -1116,6 +1116,41 @@ describe('MailsService 語系', () => {
     ]);
   });
 
+  it('應付貨款提醒把已逾期與即將到期分組，列出供應商、金額、付款期限與發票', async () => {
+    await service.sendSupplierBillDigest({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      currency: 'TWD',
+      path: '/inventory/supplier-bills?organization=biru',
+      overdue: [
+        {
+          supplierName: '牧場',
+          invoiceNumber: 'AB12345678',
+          totalAmount: '1050.00',
+          dueOn: '2026-12-01',
+        },
+      ],
+      dueSoon: [
+        {
+          supplierName: '麵粉廠',
+          invoiceNumber: null,
+          totalAmount: '300.00',
+          dueOn: '2026-12-12',
+        },
+      ],
+    });
+
+    expect(sent[0].subject).toBe('Biru：2 筆貨款已逾期或將在 3 天內到期');
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual([
+      '牧場：$1,050（付款期限 2026年12月1日，發票 AB12345678）',
+      '麵粉廠：$300（付款期限 2026年12月12日）',
+    ]);
+  });
+
   it('健康檢查與衛生訓練提醒只列員工與過去未滿的年度，不寫健康檢查的日期', async () => {
     const amy = { name: '王小美', email: 'amy@example.com' };
     await service.sendFoodHygieneDigest({

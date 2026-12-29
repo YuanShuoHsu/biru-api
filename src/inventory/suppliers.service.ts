@@ -31,6 +31,7 @@ import {
 } from '../common/utils/data-grid-sort.js';
 import { toLanguage } from '../common/utils/language.js';
 import { localizedTextSql } from '../common/utils/localized-text.js';
+import { isForeignKeyViolation } from '../common/utils/pg-errors.js';
 import { ingredient, supplier } from '../db/schema/inventory.js';
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -42,6 +43,7 @@ import {
 import {
   SUPPLIER_BOOLEAN_FILTER_FIELDS,
   SUPPLIER_DATE_FILTER_FIELDS,
+  SUPPLIER_ENUM_FILTER_FIELDS,
   SUPPLIER_NUMBER_FILTER_FIELDS,
   SUPPLIER_STRING_FILTER_FIELDS,
   SupplierPaginationQueryDto,
@@ -51,7 +53,11 @@ import {
   SupplierResponseDto,
 } from './dto/supplier-response.dto.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
-import { badRequestError, notFoundError } from './inventory-errors.js';
+import {
+  badRequestError,
+  conflictError,
+  notFoundError,
+} from './inventory-errors.js';
 import { baseQuantityOf } from './pricing.js';
 
 type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
@@ -62,6 +68,14 @@ const SUPPLIER_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   leadDays: 'last',
   url: 'last',
   note: 'last',
+  taxId: 'last',
+  paymentTerms: 'last',
+};
+
+const throwHasBills = (error: unknown): never => {
+  throw isForeignKeyViolation(error)
+    ? conflictError('supplierHasBills')
+    : error;
 };
 
 @Injectable()
@@ -95,6 +109,8 @@ export class SuppliersService {
       url: supplier.url,
       note: supplier.note,
       uniformInvoice: supplier.uniformInvoice,
+      taxId: supplier.taxId,
+      paymentTerms: supplier.paymentTerms,
       createdAt: supplier.createdAt,
       updatedAt: supplier.updatedAt,
     };
@@ -120,7 +136,7 @@ export class SuppliersService {
             fieldMap,
             SUPPLIER_STRING_FILTER_FIELDS,
             SUPPLIER_DATE_FILTER_FIELDS,
-            [],
+            SUPPLIER_ENUM_FILTER_FIELDS,
             SUPPLIER_NUMBER_FILTER_FIELDS,
             [],
             [],
@@ -128,6 +144,7 @@ export class SuppliersService {
           )
         : undefined,
       buildQuickFilterCondition({
+        enumFields: SUPPLIER_ENUM_FILTER_FIELDS,
         fieldMap,
         quickFilterEnums,
         quickFilterValue,
@@ -137,6 +154,7 @@ export class SuppliersService {
           ilike(supplier.email, `%${escapeLike(value)}%`),
           ilike(supplier.url, `%${escapeLike(value)}%`),
           ilike(supplier.note, `%${escapeLike(value)}%`),
+          ilike(supplier.taxId, `%${escapeLike(value)}%`),
           inArray(
             supplier.id,
             this.db
@@ -374,38 +392,42 @@ export class SuppliersService {
   }
 
   async remove(supplierId: string): Promise<void> {
-    const deleted = await this.db.transaction((tx) =>
-      deleteRetainingReferences(tx, 'supplier', supplierId, () =>
-        tx
-          .delete(supplier)
-          .where(eq(supplier.id, supplierId))
-          .returning({ id: supplier.id }),
-      ),
-    );
+    const deleted = await this.db
+      .transaction((tx) =>
+        deleteRetainingReferences(tx, 'supplier', supplierId, () =>
+          tx
+            .delete(supplier)
+            .where(eq(supplier.id, supplierId))
+            .returning({ id: supplier.id }),
+        ),
+      )
+      .catch(throwHasBills);
     if (!deleted.length) throw notFoundError('supplierNotFound');
   }
 
   async removeMany(organizationId: string, ids: string[]): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      for (const id of ids) {
-        await startDeletedRecordBatch(tx);
-        const deleted = await deleteRetainingReferences(
-          tx,
-          'supplier',
-          id,
-          () =>
-            tx
-              .delete(supplier)
-              .where(
-                and(
-                  eq(supplier.organizationId, organizationId),
-                  eq(supplier.id, id),
-                ),
-              )
-              .returning({ id: supplier.id }),
-        );
-        if (!deleted.length) throw notFoundError('supplierNotFound');
-      }
-    });
+    await this.db
+      .transaction(async (tx) => {
+        for (const id of ids) {
+          await startDeletedRecordBatch(tx);
+          const deleted = await deleteRetainingReferences(
+            tx,
+            'supplier',
+            id,
+            () =>
+              tx
+                .delete(supplier)
+                .where(
+                  and(
+                    eq(supplier.organizationId, organizationId),
+                    eq(supplier.id, id),
+                  ),
+                )
+                .returning({ id: supplier.id }),
+          );
+          if (!deleted.length) throw notFoundError('supplierNotFound');
+        }
+      })
+      .catch(throwHasBills);
   }
 }

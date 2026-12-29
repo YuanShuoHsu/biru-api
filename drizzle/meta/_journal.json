@@ -2962,6 +2962,13 @@
       "when": 1798527054668,
       "tag": "0422_banner_store_photo_media",
       "breakpoints": true
+    },
+    {
+      "idx": 423,
+      "version": "7",
+      "when": 1798535001440,
+      "tag": "0423_supplier_bills",
+      "breakpoints": true
     }
   ]
 }

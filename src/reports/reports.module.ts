@@ -8,6 +8,7 @@ import { PayrollModule } from '../payroll/payroll.module.js';
 import { AdminCustomerReportsController } from './admin-customer-reports.controller.js';
 import { BreakEvenReportService } from './break-even-report.service.js';
 import { CustomerReportService } from './customer-report.service.js';
+import { InputInvoiceReportService } from './input-invoice-report.service.js';
 import { InventoryReportService } from './inventory-report.service.js';
 import { InvoiceNotificationsService } from './invoice-notifications.service.js';
 import { InvoicePeriodReportService } from './invoice-period-report.service.js';
@@ -29,6 +30,7 @@ import { StaffMealRosterPdfService } from './staff-meal-roster-pdf.service.js';
   providers: [
     BreakEvenReportService,
     CustomerReportService,
+    InputInvoiceReportService,
     InventoryReportService,
     InvoiceNotificationsService,
     InvoicePeriodReportService,

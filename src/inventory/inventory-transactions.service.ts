@@ -87,6 +87,7 @@ import {
   InventoryTransactionPaginationQueryDto,
 } from './dto/inventory-transaction-pagination-query.dto.js';
 import {
+  INVENTORY_RECEIPT_BOOLEAN_FILTER_FIELDS,
   INVENTORY_RECEIPT_DATE_FILTER_FIELDS,
   INVENTORY_RECEIPT_NUMBER_FILTER_FIELDS,
   INVENTORY_RECEIPT_PURCHASING_FIELDS,
@@ -121,6 +122,7 @@ import {
   loadOpeningCalendar,
   type BusinessDayInfo,
 } from './offer-daily-limit.js';
+import { receiptInvoiceMissing } from './supplier-billing.js';
 import { baseQuantityOf, pricingOf, unitPriceSql } from './pricing.js';
 import {
   RECEIVABLE_STATUSES,
@@ -209,6 +211,8 @@ const RECEIPT_COLUMNS = {
   organizationId: inventoryReceipt.organizationId,
   purchaseOrderId: inventoryReceipt.purchaseOrderId,
   receivedAt: inventoryReceipt.receivedAt,
+  invoiceMissing: receiptInvoiceMissing,
+  supplierBillId: inventoryReceipt.supplierBillId,
   supplierId: inventoryReceipt.supplierId,
   supplierName: supplier.name,
   updatedAt: inventoryReceipt.updatedAt,
@@ -218,7 +222,7 @@ const receiptLineCost = sql<
   string | null
 >`round(${inventoryTransaction.quantity} * ${inventoryTransaction.unitCost}, 2)`;
 
-const receiptTotalCost = sql<
+export const receiptTotalCost = sql<
   string | null
 >`(select case when count(*) = count(${inventoryTransaction.unitCost})
   then sum(${receiptLineCost}) end
@@ -1364,12 +1368,14 @@ export class InventoryTransactionsService {
       sortBy,
       sortDirection = 'desc',
       supplierId,
+      unbilled,
       until,
     } = query;
 
     if (
       !canReadPurchasing &&
       (supplierId ||
+        unbilled ||
         [sortBy, filterField].some(
           (field) =>
             field && INVENTORY_RECEIPT_PURCHASING_FIELDS.includes(field),
@@ -1391,6 +1397,7 @@ export class InventoryTransactionsService {
       totalCost: receiptTotalCost,
       receivedAt: inventoryReceipt.receivedAt,
       createdAt: inventoryReceipt.createdAt,
+      invoiceMissing: receiptInvoiceMissing,
     };
 
     const tiebreakers = [
@@ -1411,6 +1418,7 @@ export class InventoryTransactionsService {
     const where = and(
       eq(inventoryReceipt.organizationId, organizationId),
       supplierId ? eq(inventoryReceipt.supplierId, supplierId) : undefined,
+      unbilled ? isNull(inventoryReceipt.supplierBillId) : undefined,
       since ? gte(inventoryReceipt.receivedAt, new Date(since)) : undefined,
       until ? lt(inventoryReceipt.receivedAt, new Date(until)) : undefined,
       filterField && filterOperator
@@ -1423,6 +1431,9 @@ export class InventoryTransactionsService {
             INVENTORY_RECEIPT_DATE_FILTER_FIELDS,
             [],
             INVENTORY_RECEIPT_NUMBER_FILTER_FIELDS,
+            [],
+            [],
+            INVENTORY_RECEIPT_BOOLEAN_FILTER_FIELDS,
           )
         : undefined,
       buildQuickFilterCondition({
@@ -1464,7 +1475,9 @@ export class InventoryTransactionsService {
           ? row
           : {
               ...row,
+              invoiceMissing: undefined,
               purchaseOrderId: undefined,
+              supplierBillId: undefined,
               supplierId: undefined,
               supplierName: undefined,
               totalCost: undefined,
@@ -1821,7 +1834,9 @@ export class InventoryTransactionsService {
     return {
       ...receipt,
       ...(!canReadPurchasing && {
+        invoiceMissing: undefined,
         purchaseOrderId: undefined,
+        supplierBillId: undefined,
         supplierId: undefined,
         supplierName: undefined,
         totalCost: undefined,

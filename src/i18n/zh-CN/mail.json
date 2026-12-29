@@ -415,6 +415,18 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "supplier_bill_digest": {
+    "subject": "{organizationName}：{count} 笔货款已逾期或将在 {days} 天内到期",
+    "title": "应付货款提醒",
+    "intro": "{organizationName} 有 {count} 笔货款已逾期或将在 {days} 天内到期，付款后请到应付货款页标记已付款。",
+    "overdue": "已逾期：{count} 笔",
+    "due_soon": "{days} 天内到期：{count} 笔",
+    "item": "{supplier}：{amount}（付款期限 {date}）",
+    "item_invoice": "{supplier}：{amount}（付款期限 {date}，发票 {invoice}）",
+    "action": "查看应付货款",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "food_hygiene_digest": {
     "subject": "{organizationName}：{count} 位员工的健康检查或卫生培训需要处理",
     "title": "健康检查与卫生培训提醒",

@@ -11,3 +11,5 @@
 `offer` 與門市 `modifier` 的 `eligible_quantity.maxValue` 是限購，只能設在有 `daily_limit` 的列上且不大於它（清除 `daily_limit` 前要先清除它），只有 `menu: ['update']` 能變更。`OrderPricingService.resolveOrderItems` 把同一品項在一筆訂單內的份數（含作為加購品的份數）、選了同一選項的品項與加購份數各自合計比對；帶會員時改比對加上 `purchasedToday`／`modifiersPurchasedToday`（`src/orders/eligible-quantity.ts`：同門市、同營業日、不含 `OrderCancelled`、`OrderProblem` 與 `OrderReturned` 的訂單；前台從 `GET /api/users/me/purchased-today` 與其 `/modifiers` 取得）的份數。下單時會員的檢查要在鎖住 `organization` 列之後、於訂單的 transaction 內重做（`assertMemberEligibleQuantities`），否則同一會員同時下的兩張單都會通過。共享購物車的加入只檢查單筆合計，累計算在送出的會員身上。
 
 `inventory_transaction.created_by` 是記錄盤點（包括與食材一起儲存的期初庫存與盤點）、批次、耗損或進貨單的使用者（`session.user.id`，從 controller 往下傳）；訂單消耗與還原則留空。新的、由員工發起並寫入異動的路徑必須傳入它：產品耗損沒有 `@Audit`，所以這個欄位是誰做的唯一紀錄。
+
+`supplier_bill` 是店家照供應商發票或對帳單登記的應付貨款，一張可包含多張進貨單（月結），一張進貨單最多屬於一張帳單。金額一律由人填寫，進貨單依進價推算的合計只用來比對；付款狀態與帳單金額都不寫回庫存成本、報價或報表。登記、付款與刪除用 `purchasing: ['settle']`，不用 `create`／`update`，停業的門市才結得了帳。有帳單的供應商不能刪除。到期前 3 天與逾期各寄一次（`SupplierBillNotificationsService`，每天早上 8 點），改了付款期限才重新提醒。

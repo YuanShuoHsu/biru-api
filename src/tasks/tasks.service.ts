@@ -20,6 +20,7 @@ import { InventoryNotificationsService } from '../inventory/inventory-notificati
 import { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
 import { PurchaseOrdersService } from '../inventory/purchase-orders.service.js';
+import { SupplierBillNotificationsService } from '../inventory/supplier-bill-notifications.service.js';
 import { LeaderboardSettlementService } from '../leaderboards/leaderboard-settlement.service.js';
 import { MemberTierNotificationsService } from '../member-tiers/member-tier-notifications.service.js';
 import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
@@ -87,6 +88,7 @@ export class TasksService {
     private readonly leaderboardSettlementService: LeaderboardSettlementService,
     private readonly customerRewardsService: CustomerRewardsService,
     private readonly staffMealNotificationsService: StaffMealNotificationsService,
+    private readonly supplierBillNotificationsService: SupplierBillNotificationsService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -377,6 +379,21 @@ export class TasksService {
       if (notified) this.logger.log(`寄出 ${notified} 封食材報價變動摘要`);
     } catch (error) {
       this.logger.error('寄送食材報價變動摘要失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleSupplierBillDigestCron() {
+    try {
+      const notified =
+        await this.supplierBillNotificationsService.notifyDueDigest();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封應付貨款提醒`);
+    } catch (error) {
+      this.logger.error('寄送應付貨款提醒失敗', error);
     }
   }
 

@@ -52,6 +52,7 @@ import {
   recipe,
   recipeIngredient,
   supplier,
+  supplierBill,
   takeawayPackaging,
 } from '../../db/schema/inventory.js';
 import { invoice } from '../../db/schema/invoices.js';
@@ -150,6 +151,7 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   reservation,
   customerRewardSetting,
   referralSetting,
+  supplierBill,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -221,6 +223,7 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     ],
     reservation: ['remindedAt', 'tableInUseNotifiedAt'],
     reservationTable: ['endAt', 'reservationId', 'startAt', 'status'],
+    supplierBill: ['createdBy', 'dueNotifiedAt', 'overdueNotifiedAt'],
     tablet: ['createdBy', 'credentialHash', 'lastSeenAt'],
     team: ['memberCount'],
     waitlistTicket: ['idempotencyFingerprint', 'queuedAfter', 'rejoinedAt'],
@@ -377,6 +380,9 @@ const FK_LABEL_SOURCES: Partial<
     ingredientId: { table: ingredient, column: 'name' },
   },
   purchaseOrder: {
+    supplierId: { table: supplier, column: 'name' },
+  },
+  supplierBill: {
     supplierId: { table: supplier, column: 'name' },
   },
   purchaseOrderItem: {
@@ -669,6 +675,14 @@ export const resolveAuditLabels = async (
             {
               resourceLabel: asLabel(row.invoiceNumber),
               ancestorIds: compact(asId(row.orderId)),
+            },
+          ];
+        case 'supplierBill':
+          return [
+            resourceId,
+            {
+              resourceLabel: asLabel(row.invoiceNumber),
+              ancestorIds: compact(asId(row.supplierId)),
             },
           ];
         default:

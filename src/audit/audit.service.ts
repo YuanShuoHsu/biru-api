@@ -116,6 +116,7 @@ const AUDIT_LOG_READ_PERMISSIONS: Record<
   reservation: null,
   storePhoto: null,
   supplier: null,
+  supplierBill: null,
   tablet: { tablet: ['read'] },
   team: null,
   user: null,

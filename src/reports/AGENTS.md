@@ -26,6 +26,7 @@
 `GET /api/organizations/:slug/reports/invoices?period=`（`InvoicePeriodReportService`，`operatingCost: ['read']`）以雙月期彙總開立、作廢與折讓。
 
 - 營業稅以統一編號申報，所以彙總 `organization_invoice_setting.tax_id` 相同的門市。統編由 owner 自己填，沒有驗證，所以只併入這位使用者也是 owner 的門市（平台管理員不限），否則填別店的統編就能看到別店的發票。沒填統編的門市只算自己。
+- 進項發票清單（`reports/input-invoices`，`InputInvoiceReportService`，`purchasing: ['read']`）用同一組門市，依 `supplier_bill.filing_period` 歸期而不是發票日期：進項憑證可延後申報，以十年為限（[施行細則 §29](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=G0340081&flno=29)）。只有 `input_tax_deductible` 的計入可扣抵稅額：發票沒有載明門市的統一編號就不能扣抵（營業稅法 §19、§33），所以門市登記統編前預設為否。
 - 單數月的申報提醒（`InvoiceNotificationsService`）同樣一位 owner、一個統編寄一封。要不要寄看稅籍日期，不看 `closed_at`：寄到核備停業日所在的那一期，從復業日所在的那一期恢復，註銷稅籍日所在期的下一期起不寄；期內仍有開立、折讓或異常時一律寄（#45）。
 
 ## 促銷成效與離峰時段（Promotions, Off-Peak Hours）

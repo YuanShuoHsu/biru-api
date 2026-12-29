@@ -21,6 +21,7 @@ import type { CustomerReportQueryDto } from './dto/customer-report.dto.js';
 import type { MenuEngineeringRowDto } from './dto/menu-engineering-report.dto.js';
 import type { ReportRangeQueryDto } from './dto/report-range-query.dto.js';
 import type { SalesReportQueryDto } from './dto/sales-report.dto.js';
+import { InputInvoiceReportService } from './input-invoice-report.service.js';
 import { InventoryReportService } from './inventory-report.service.js';
 import {
   InvoicePeriodReportService,
@@ -70,6 +71,7 @@ export class ReportCsvService {
     private readonly breakEvenReportService: BreakEvenReportService,
     private readonly customerReportService: CustomerReportService,
     private readonly i18n: I18nService<I18nTranslations>,
+    private readonly inputInvoiceReportService: InputInvoiceReportService,
     private readonly inventoryReportService: InventoryReportService,
     private readonly invoicePeriodReportService: InvoicePeriodReportService,
     private readonly menuEngineeringReportService: MenuEngineeringReportService,
@@ -249,6 +251,55 @@ export class ReportCsvService {
         null,
         ...(isMultiStore ? [null] : []),
       ]),
+    ]);
+  }
+
+  async inputInvoices(
+    stores: TaxpayerStore[],
+    period: string,
+  ): Promise<string> {
+    const { deductible, rows, totals } =
+      await this.inputInvoiceReportService.getInputInvoiceReport(
+        stores,
+        period,
+      );
+    const { t } = csvTranslator(this.i18n);
+    const isMultiStore = stores.length > 1;
+
+    return toCsv([
+      [
+        t('invoiceDate'),
+        t('invoiceNumber'),
+        t('supplier'),
+        t('sellerIdentifier'),
+        t('untaxedAmount'),
+        t('tax'),
+        t('amountIncludingTax'),
+        t('deductibleTax'),
+        ...(isMultiStore ? [t('store')] : []),
+      ],
+      ...rows.map((row) => [
+        row.invoiceDate,
+        row.invoiceNumber,
+        row.supplierName,
+        row.supplierTaxId,
+        row.untaxedAmount,
+        row.taxAmount,
+        row.totalAmount,
+        row.inputTaxDeductible ? row.taxAmount : 0,
+        ...(isMultiStore ? [row.organizationName] : []),
+      ]),
+      [
+        t('inputTotal'),
+        null,
+        null,
+        null,
+        totals.untaxedAmount,
+        totals.taxAmount,
+        totals.totalAmount,
+        deductible.taxAmount,
+        ...(isMultiStore ? [null] : []),
+      ],
     ]);
   }
 

@@ -561,6 +561,15 @@ export type I18nTranslations = {
             "sourceRecipeRequired": string;
             "sourceRecipeUnitIncompatible": string;
             "sourceRecipeYieldMissing": string;
+            "supplierBillDueOnMissing": string;
+            "supplierBillFilingPeriodInvalid": string;
+            "supplierBillInvoiceDuplicated": string;
+            "supplierBillInvoiceIncomplete": string;
+            "supplierBillInvoiceRequired": string;
+            "supplierBillNotFound": string;
+            "supplierBillReceiptUnavailable": string;
+            "supplierBillTaxExceedsTotal": string;
+            "supplierHasBills": string;
             "supplierNotFound": string;
             "takeawayPackagingRecipeBound": string;
             "unlimitedStockOpen": string;
@@ -967,6 +976,7 @@ export type I18nTranslations = {
                 "customerTelephone": string;
                 "day": string;
                 "dayKind": string;
+                "deductibleTax": string;
                 "deduction": string;
                 "discount": string;
                 "dislikes": string;
@@ -989,6 +999,8 @@ export type I18nTranslations = {
                 "holidayName": string;
                 "hour": string;
                 "ingredient": string;
+                "inputTotal": string;
+                "invoiceDate": string;
                 "invoiceNumber": string;
                 "invoiceType": string;
                 "issuedAt": string;
@@ -1038,6 +1050,7 @@ export type I18nTranslations = {
                 "revenue": string;
                 "revenueExcludingTax": string;
                 "reviewReason": string;
+                "sellerIdentifier": string;
                 "serial": string;
                 "settlement": string;
                 "shiftEndsAt": string;
@@ -1053,6 +1066,7 @@ export type I18nTranslations = {
                 "store": string;
                 "substituteDate": string;
                 "subtotal": string;
+                "supplier": string;
                 "tableNumber": string;
                 "tax": string;
                 "team": string;
@@ -1063,6 +1077,7 @@ export type I18nTranslations = {
                 "unitCost": string;
                 "unitGrossProfit": string;
                 "unpricedServings": string;
+                "untaxedAmount": string;
                 "unused": string;
                 "unusedLeavePay": string;
                 "used": string;
@@ -1745,6 +1760,18 @@ export type I18nTranslations = {
             "due_soon": string;
             "item": string;
             "item_servings": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "supplier_bill_digest": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "overdue": string;
+            "due_soon": string;
+            "item": string;
+            "item_invoice": string;
             "action": string;
             "salutation": string;
             "trouble_hint": string;

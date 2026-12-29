@@ -46,6 +46,17 @@ export class InventoryReceiptResponseDto {
     type: String,
   })
   purchaseOrderId?: string | null;
+  @ApiPropertyOptional({
+    description: '所屬的供應商帳單；無 purchasing 權限時不回傳',
+    nullable: true,
+    type: String,
+  })
+  supplierBillId?: string | null;
+  @ApiPropertyOptional({
+    description:
+      '供應商會開統一發票，但這張進貨單還沒登記發票；無 purchasing 權限時不回傳',
+  })
+  invoiceMissing?: boolean;
   @ApiProperty() receivedAt: Date;
   @ApiPropertyOptional({ nullable: true, type: String }) note: string | null;
   @ApiPropertyOptional({

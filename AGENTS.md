@@ -105,14 +105,14 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/attendance/`：員工、班表、打卡、請假申請與餘額
 - `src/payroll/`：薪資條件、薪資單，以及官方規則集的匯入
 - `src/tasks/`：排程工作：保存期限清除、通知、資料匯入
-- `src/inventory/`：供應商、食材、配方、庫存異動、低庫存提醒
+- `src/inventory/`：供應商、應付貨款、食材、配方、庫存異動、低庫存提醒
 - `src/waitlist/`：候位狀態與號碼牌
 - `src/printers/`：發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態，以及手動列印便條；一種用途可註冊多個列印來源
 - `src/store-layout/`：各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）
 - `src/audit/`：異動紀錄：`audit_log` 與 `attendance_audit` 的聯集
 - `src/deleted-records/`：`deleted_record` 的擷取、列表與還原
 - `src/quant/`：Pionex 交易機器人、市場資料與 AI 決策
-- `src/reports/`：銷售、庫存、人事成本、損益兩平與顧客排行報表，以及其 CSV 匯出
+- `src/reports/`：銷售、庫存、人事成本、損益兩平、進項發票與顧客排行報表，以及其 CSV 匯出
 - `src/push/`：Web Push 訂閱；`NotificationsService`（`NotificationsModule`，由各通知模組 import）
 - `src/health/`：`GET /api/health`（Terminus）：用 `select 1` 檢查資料庫
 - `src/checklists/`：例行檢查表：各門市的檢查表模板與執行紀錄
