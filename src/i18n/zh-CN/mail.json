@@ -269,7 +269,7 @@
       "intro": {
         "customer": "您已取消在 {organizationName} 的订位。",
         "staff": "{organizationName} 已取消您的订位。如需用餐，欢迎重新订位或到现场候位。",
-        "storeClosed": "{organizationName} 当天因特殊营业时间不营业，您的订位已取消，给您带来不便，敬请谅解。"
+        "storeClosed": "{organizationName} 在您订位的时间不营业，您的订位已取消，给您带来不便，敬请谅解。"
       },
       "action": "查看订位"
     },
@@ -473,6 +473,12 @@
     "payroll_rules_unchecked": "薪资规则集最新一期尚未完成与政府数据的核对。完成前，还没核对过的月份无法生成可发布的薪资草稿。",
     "minimum_wage_unconfirmed": "{periods} 起的每小时最低工资尚未确认，请依劳动部公告填入。",
     "holidays_missing": "还没有 {years} 年的国定假日数据，该年无法排班与计薪。",
+    "yearly_payroll_items": {
+      "withholdingTable": "还没有 {year} 年的薪资所得扣缴税额表，请依财政部公告更新系统。更新前，依税额表扣缴的薪资单无法发布。",
+      "employmentInsuredWageCap": "就业保险投保薪资上限还没确认 {year} 年的数值，请依劳动部公告核对并更新系统。",
+      "healthRates": "健保费率与平均眷口数还没确认 {year} 年的数值，请依健保署公告核对并更新系统。",
+      "healthGrades": "健保投保金额分级表还没有配合 {year} 年的最低工资更新，政府数据上架后系统会自动更新。"
+    },
     "action": "查看所有门店",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"

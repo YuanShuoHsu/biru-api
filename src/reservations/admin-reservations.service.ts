@@ -35,6 +35,7 @@ import type {
   AdminReservationsResponseDto,
   ReservedTableDto,
 } from './dto/admin-reservation.dto.js';
+import { reservationClosure } from './reservation-closure.js';
 import {
   badRequestError,
   conflictError,
@@ -57,7 +58,6 @@ import {
   type StaffReservationStatus,
   staffTransitions,
 } from './reservation-transitions.js';
-import { closedBySpecialHours } from './special-hours-closure.js';
 import { findTablesInUse } from './tables-in-use.js';
 
 type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
@@ -128,7 +128,7 @@ export class AdminReservationsService {
     const slips = await this.reservationSlipsService.findStatuses(
       reservations.map(({ id }) => id),
     );
-    const closed = closedBySpecialHours(
+    const closedBy = reservationClosure(
       org?.openingHours ?? null,
       specialHours,
     );
@@ -143,7 +143,7 @@ export class AdminReservationsService {
           canDepart: canDepart(row, now),
           cancelReason: row.cancelReason,
           checkInOpensAt: checkInOpensAt(row.startAt),
-          closedBySpecialHours: row.status === 'booked' && closed(row),
+          closedBy: row.status === 'booked' ? closedBy(row) : null,
           departedAt: row.status === 'seated' ? row.endedAt : null,
           endAt: row.endAt,
           heldUntil: heldUntil(row.startAt),

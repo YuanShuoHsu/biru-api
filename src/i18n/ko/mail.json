@@ -269,7 +269,7 @@
       "intro": {
         "customer": "{organizationName} 예약을 취소하셨습니다.",
         "staff": "{organizationName}에서 예약을 취소했습니다. 식사를 원하시면 다시 예약하시거나 매장에서 대기 등록을 해 주세요.",
-        "storeClosed": "{organizationName}은(는) 해당 시간에 특별 영업시간으로 영업하지 않아 예약이 취소되었습니다. 불편을 드려 죄송합니다."
+        "storeClosed": "{organizationName}은(는) 예약하신 시간에 영업하지 않아 예약이 취소되었습니다. 불편을 드려 죄송합니다."
       },
       "action": "예약 보기"
     },
@@ -473,6 +473,12 @@
     "payroll_rules_unchecked": "최신 급여 규칙 세트가 아직 정부 데이터와 대조되지 않았습니다. 완료될 때까지 대조되지 않은 달의 급여 초안은 게시할 수 없습니다.",
     "minimum_wage_unconfirmed": "{periods}부터 적용되는 시간당 최저임금이 아직 확인되지 않았습니다. 노동부 공고에 따라 입력해 주세요.",
     "holidays_missing": "{years}년 공휴일 데이터가 아직 없어 해당 연도의 근무표 작성과 급여 계산을 할 수 없습니다.",
+    "yearly_payroll_items": {
+      "withholdingTable": "{year}년 급여소득 원천징수세액표가 아직 없습니다. 재정부 공고에 따라 시스템을 업데이트해 주세요. 그 전까지 세액표로 원천징수하는 급여명세서는 게시할 수 없습니다.",
+      "employmentInsuredWageCap": "{year}년 고용보험 보험 급여 상한이 아직 확인되지 않았습니다. 노동부 공고를 확인하고 시스템을 업데이트해 주세요.",
+      "healthRates": "{year}년 전민건강보험 요율과 평균 부양가족 수가 아직 확인되지 않았습니다. 건강보험서 공고를 확인하고 시스템을 업데이트해 주세요.",
+      "healthGrades": "전민건강보험 보험금액 등급표에 {year}년 최저임금이 아직 반영되지 않았습니다. 정부 데이터가 공개되면 시스템이 자동으로 업데이트합니다."
+    },
     "action": "전체 매장 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."

@@ -34,6 +34,7 @@ export const couponIssueTriggerEnum = pgEnum('coupon_issue_trigger', [
   'spend',
   'ownCup',
   'memberTier',
+  'partner',
 ]);
 export type CouponIssueTrigger =
   (typeof couponIssueTriggerEnum.enumValues)[number];
