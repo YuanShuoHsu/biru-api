@@ -9,7 +9,9 @@ import {
   BRAND_CREDENTIALS,
   createMerchantSettings,
   createPaymentMerchants,
+  createTicketPaymentMerchants,
   STORE_CREDENTIALS,
+  TICKET_CREDENTIALS,
 } from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
@@ -153,6 +155,60 @@ describe('EcpayPaymentMerchantService（PGlite）', () => {
         STORE_UNAVAILABLE,
       );
     });
+
+    it.each(['Production', 'Test'] as const)(
+      '%s 有獨立的票券特店時，預購方案用它收款與查詢，其他訂單照舊',
+      async (mode) => {
+        const withTicket = createTicketPaymentMerchants(db, mode);
+        await setOperatingType('org', 'direct');
+
+        await expect(withTicket.forOrder('o1')).resolves.toEqual({
+          credentials: BRAND_CREDENTIALS,
+          storeMerchantId: null,
+        });
+
+        await client.exec(`
+          insert into catalog_item (id, name) values ('mocha', '{"zh-TW":"摩卡"}');
+          insert into prepaid_plan (id, name, catalog_item_id, unit_price, paid_quantity, gift_quantity) values ('mocha-plan', '{"zh-TW":"買五送一"}', 'mocha', 100, 5, 1);
+          update "order" set prepaid_plan_id = 'mocha-plan' where id = 'o1';
+        `);
+        const { credentials, storeMerchantId } =
+          await withTicket.forOrder('o1');
+        await insertAttempt('ticket', 'embedded', storeMerchantId);
+        await insertAttempt('meal', 'embedded', null);
+
+        expect(credentials).toEqual(TICKET_CREDENTIALS);
+        await expect(withTicket.forTrade('ticket')).resolves.toEqual(
+          TICKET_CREDENTIALS,
+        );
+        await expect(withTicket.forTrade('meal')).resolves.toEqual(
+          BRAND_CREDENTIALS,
+        );
+        await expect(
+          withTicket.forNotification({
+            MerchantID: TICKET_CREDENTIALS.merchantId,
+            MerchantTradeNo: 'ticket',
+          }),
+        ).resolves.toEqual(TICKET_CREDENTIALS);
+        await expect(
+          withTicket.forNotification({
+            MerchantID: BRAND_CREDENTIALS.merchantId,
+            MerchantTradeNo: 'ticket',
+          }),
+        ).resolves.toBeNull();
+
+        // 拿掉設定後，正式環境仍以存下的金鑰查舊交易
+        await expect(production.forTrade('ticket')).resolves.toEqual(
+          TICKET_CREDENTIALS,
+        );
+
+        await client.exec(`
+          update "order" set prepaid_plan_id = null;
+          delete from prepaid_plan where id = 'mocha-plan';
+          delete from catalog_item where id = 'mocha';
+        `);
+      },
+    );
 
     it('訂單不存在時回 404', async () => {
       await expect(production.forOrder('missing')).rejects.toMatchObject({

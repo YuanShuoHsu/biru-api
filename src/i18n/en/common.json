@@ -214,6 +214,19 @@
     "parentCatalogSectionOwnerMismatch": "The parent section must be a brand section or a section exclusive to the same store",
     "parentCatalogSectionSelf": "A section can't be its own parent"
   },
+  "bulletin": {
+    "announcementChanged": "This announcement changed after you opened it. Reload, read the new content and confirm again.",
+    "announcementEndRequired": "Enter an end date for announcements that don't need to be marked as read.",
+    "announcementInvalidPeriod": "The end date can't be earlier than the start date.",
+    "announcementNotFound": "The announcement wasn't found. It may have been deleted or have ended.",
+    "announcementTeamNotFound": "A selected team wasn't found. It may have been deleted. Refresh and try again.",
+    "handbookChanged": "A new version of the staff handbook was published after you opened it. Reload, read the new content and confirm again.",
+    "handbookDraftModified": "The handbook draft changed after you opened it. Reload, check the contents and make your changes once more.",
+    "handbookNotFound": "There is no staff handbook for you to confirm.",
+    "handbookSectionNotFound": "A handbook section to update wasn't found. Reload and try again.",
+    "handbookUnchanged": "The draft is the same as the current version, so there is nothing to publish.",
+    "handoverNoteNotFound": "The handover note wasn't found. It may have been deleted, or you don't have permission to delete it."
+  },
   "checklists": {
     "checklistActionNoteRequired": "Enter what was done about the out-of-range value before saving.",
     "checklistBusinessDateChanged": "Today's checklist has moved to a new business day. The latest list has been loaded; fill in the item again.",

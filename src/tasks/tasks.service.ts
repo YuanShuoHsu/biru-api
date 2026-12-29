@@ -10,6 +10,7 @@ import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { CustomerRewardsService } from '../customer-rewards/customer-rewards.service.js';
 import { AUDIT_LOG_RETENTION_MONTHS } from '../db/schema/audit.js';
+import { HANDOVER_NOTE_RETENTION_MONTHS } from '../db/schema/bulletin.js';
 import * as schema from '../db/schema/index.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -834,6 +835,21 @@ export class TasksService {
     );
   }
 
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleHandoverNoteRetentionCron() {
+    const cutoff = anniversary(new Date(), -HANDOVER_NOTE_RETENTION_MONTHS);
+
+    await this.purge(
+      '已處理的交接事項',
+      schema.handoverNote,
+      cutoff,
+      lt(schema.handoverNote.resolvedAt, cutoff),
+    );
+  }
+
   private async purge(
     label: string,
     table:
@@ -842,6 +858,7 @@ export class TasksService {
       | typeof schema.attendanceAudit
       | typeof schema.attendanceHealthCheck
       | typeof schema.gameRun
+      | typeof schema.handoverNote
       | typeof schema.memberBarcodeRedemption
       | typeof schema.newCustomerIdentity,
     cutoff: Date,

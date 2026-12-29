@@ -94,6 +94,14 @@
     "title": "{organizationName}：新しいシフトが公開されました",
     "body": "{period}、全 {shiftCount} 回です。"
   },
+  "shifts_cancelled": {
+    "title": "{organizationName}：あなたのシフトが取り消されました",
+    "body": "{period}、全 {shiftCount} 回です。出勤は不要です。"
+  },
+  "shift_rescheduled": {
+    "title": "{organizationName}：あなたのシフトの時間が変わりました",
+    "body": "変更前：{previousPeriod}。変更後：{period}。"
+  },
   "shift_swap_requested": {
     "title": "{organizationName}：{employeeName} さんがシフトの交換を希望しています",
     "body": "相手のシフト（{offeredPeriod}）とあなたのシフト（{period}）の交換です。同意すると責任者が審査します。"

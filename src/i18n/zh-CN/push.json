@@ -94,6 +94,14 @@
     "title": "{organizationName}：新的班表已发布",
     "body": "{period}，共 {shiftCount} 个班。"
   },
+  "shifts_cancelled": {
+    "title": "{organizationName}：您的班已取消",
+    "body": "{period}，共 {shiftCount} 个班，不用到班。"
+  },
+  "shift_rescheduled": {
+    "title": "{organizationName}：您的班改时间了",
+    "body": "原本 {previousPeriod}，改为 {period}。"
+  },
   "shift_swap_requested": {
     "title": "{organizationName}：{employeeName} 想和您换班",
     "body": "用 {offeredPeriod} 的班换您 {period} 的班。您同意后再由主管审核。"

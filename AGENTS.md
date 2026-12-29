@@ -52,7 +52,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 
 每個開向 `develop` 的 PR，以及每次 push 到 `develop`，都會在 GitHub Actions（`.github/workflows/ci.yml`）跑 `format:check`、`lint`、上面的 `tsc` 型別檢查、`build`、`test`、`test:e2e`、`test:postgres`（runner 內建的 PostgreSQL），沒有 secret；發佈 PR 不另外跑，沿用 `develop` 上同一個 commit 的結果；開 PR 前先在本機跑這幾個，並對改到的檔案跑 `pnpm exec prettier --write`（沒有 pre-commit hook）。新功能要附單元測試，修 bug 要附修正前會失敗的測試。
 
-同時 `.github/workflows/e2e.yml` 用該版本的 biru-api 跑 biru 與 biru-admin 的 Playwright 測試（呼叫它們 `develop` 上的 `e2e.yml`，各只跑一種瀏覽器）；草稿不跑，兩項 e2e 會是紅的，標成可審才跑；只改 Markdown 的也不跑，直接通過。會弄壞現有前端的改動，前端配套 PR 要用同一個分支名稱，測試才會改用配套 PR 的版本；先 merge biru-api，再重跑配套 PR 的 e2e。
+同時 `.github/workflows/e2e.yml` 用該版本的 biru-api 跑 biru 與 biru-admin 的 Playwright 測試（呼叫它們 `develop` 上的 `e2e.yml`，各只跑一種瀏覽器）；草稿不跑，兩項 e2e 會停在等待，標成可審才跑；只改 Markdown 的也不跑，直接通過。會弄壞現有前端的改動，前端配套 PR 要用同一個分支名稱，測試才會改用配套 PR 的版本；先 merge biru-api，再重跑配套 PR 的 e2e。
 
 ## 架構（Architecture）
 
@@ -118,6 +118,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/push/`：Web Push 訂閱；`NotificationsService`（`NotificationsModule`，由各通知模組 import）
 - `src/health/`：`GET /api/health`（Terminus）：用 `select 1` 檢查資料庫
 - `src/checklists/`：例行檢查表：各門市的檢查表模板與執行紀錄
+- `src/bulletin/`：店內公告、交接事項與全品牌員工守則，以及員工自己的已讀紀錄
 - `src/cash-devices/`：現金自助繳費機台：各門市的現金機台與其事件帳
 - `src/equipment/`：門市設備：各門市的設備、保養項目與完成保養的紀錄
 - `src/operating-costs/`：固定成本：各門市依生效月份的每月固定成本（租金、水電、人事估算…）
