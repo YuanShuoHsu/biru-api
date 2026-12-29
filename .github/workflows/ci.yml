@@ -33,3 +33,8 @@ jobs:
       - run: pnpm run build
       - run: pnpm run test
       - run: pnpm run test:e2e
+      # runner 內建的 PostgreSQL 預設沒有啟動：https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md#postgresql
+      - run: sudo systemctl start postgresql.service
+      - run: pnpm run test:postgres
+        env:
+          TEST_POSTGRES_URL: postgres://postgres:root@localhost:5432/postgres
