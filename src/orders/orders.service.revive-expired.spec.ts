@@ -201,6 +201,25 @@ describe('OrdersService 取消後才付款', () => {
     },
   );
 
+  it.each([
+    ['試點餐的訂單照常恢復', true, 'handled'],
+    ['一般訂單不恢復', false, 'refundPending'],
+  ] as const)('門市尚未開幕時，%s', async (_, isTrial, outcome) => {
+    const id = `coming-soon-${isTrial}`;
+    await insertCancelled(id);
+    await client.exec(
+      `update "order" set is_trial = ${isTrial} where id = '${id}';
+       update organization set coming_soon = true where id = 'org';`,
+    );
+    onTestFinished(async () => {
+      await client.exec(
+        `update organization set coming_soon = false where id = 'org'`,
+      );
+    });
+
+    await expect(service.recordPaymentResult(paid(id))).resolves.toBe(outcome);
+  });
+
   it('用了員工免費額度的訂單不恢復，取消時額度已還給員工', async () => {
     await insertCancelled('staff-meal');
     await client.exec(

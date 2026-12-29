@@ -25,6 +25,12 @@ export const isCountedOrder = inArray(order.orderStatus, [
   ...COUNTED_ORDER_STATUSES,
 ]);
 
+// 員工折扣與開幕前試點餐的訂單不算會員消費：不給點數、不進排行榜，也不算第幾位顧客
+export const isMemberSpending = and(
+  isNull(order.staffEmployeeId),
+  eq(order.isTrial, false),
+);
+
 export const isEffectiveOrder = and(
   isCountedOrder,
   ne(order.orderStatus, 'OrderReturned'),

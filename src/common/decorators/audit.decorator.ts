@@ -24,6 +24,7 @@ export type AuditSubTable =
   | 'catalogMedia'
   | 'catalogModifierRule'
   | 'cashDeviceEvent'
+  | 'checklistStoreSetting'
   | 'checklistTemplateItem'
   | 'customerReward'
   | 'diningTable'

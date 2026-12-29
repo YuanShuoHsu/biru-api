@@ -114,7 +114,6 @@ import {
   withoutInvoiceBuyer,
   withPrintJob,
 } from '../common/utils/invoices.js';
-import { assertOrganizationServing } from '../common/utils/organization-closure.js';
 import { isComingSoon } from '../common/utils/organization-opening.js';
 import {
   findSpecialHours,
@@ -205,6 +204,7 @@ import type {
   ExpectedPointsDto,
   ExpectedPointsResponseDto,
 } from './dto/expected-points.dto.js';
+import type { TrialAccessResponseDto } from './dto/trial-access.dto.js';
 import type {
   OrderQuoteDto,
   OrderQuoteResponseDto,
@@ -258,6 +258,7 @@ import { OrderQrService } from './order-qr.service.js';
 import { orderTotalsOf } from './order-totals.js';
 import { staffDiscountOf } from './staff-discount.js';
 import { insertDeemedSaleInvoice, recordStaffMeals } from './staff-meals.js';
+import { assertCanOrder, canPlaceTrialOrder } from './trial-orders.js';
 import {
   CANCEL_UNPAID_ORDER,
   findTransition,
@@ -450,6 +451,7 @@ const toAmount = (value?: string): string | undefined =>
 
 const ORDER_RECEIPT_COLUMNS = {
   id: true,
+  isTrial: true,
   mode: true,
   orderNumber: true,
   paymentMethod: true,
@@ -796,12 +798,30 @@ export class OrdersService {
     );
   }
 
+  async findTrialAccess(
+    organizationSlug: string,
+    userId: string | null,
+    tablet: PairedTablet | null,
+  ): Promise<TrialAccessResponseDto> {
+    const org = await this.getOrgBySlug(organizationSlug);
+
+    return {
+      allowed: await canPlaceTrialOrder(this.db, org, {
+        isTablet:
+          tablet?.organizationId === org.id && tablet.purpose === 'order',
+        userId,
+      }),
+    };
+  }
+
   async estimatePoints(
     organizationSlug: string,
     dto: ExpectedPointsDto,
     userId: string | null,
   ): Promise<ExpectedPointsResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
+    if (isComingSoon(org, new Date())) return { expectedPoints: 0 };
+
     const items = await this.orderPricingService.resolveOrderItems(
       org.id,
       dto.items,
@@ -997,7 +1017,10 @@ export class OrdersService {
         : null;
     if (replayed) return this.findOrderReceipt(org.id, replayed.id);
 
-    assertOrganizationServing(org);
+    const { isTrial } = await assertCanOrder(this.db, org, {
+      isTablet: !!tablet,
+      userId,
+    });
 
     const unavailableReason = paymentUnavailableReason(dto.payment, {
       cashCollector:
@@ -1131,6 +1154,7 @@ export class OrdersService {
             sellerId: org.id,
             idempotencyKey,
             idempotencyFingerprint,
+            isTrial,
             mode: dto.mode,
             orderNumber: await this.nextOrderNumber(tx, org.id, pickupTime),
             customer: dto.customer,
@@ -1177,7 +1201,7 @@ export class OrdersService {
             userCouponId: applied.userCouponId,
             userId: memberId,
           });
-        if (applied && memberId)
+        if (applied && memberId && !isTrial)
           await recordPartnerOrder(tx, {
             coupon: applied.coupon,
             orderId,
@@ -2671,6 +2695,7 @@ export class OrdersService {
       .select({
         closedAt: organization.closedAt,
         comingSoon: organization.comingSoon,
+        isTrial: order.isTrial,
         mode: order.mode,
         openingDate: organization.openingDate,
         openingHours: organization.openingHours,
@@ -2684,7 +2709,7 @@ export class OrdersService {
     if (!found || found.closedAt) return false;
 
     const now = new Date();
-    if (isComingSoon(found, now)) return false;
+    if (isComingSoon(found, now) && !found.isTrial) return false;
     if (found.prepaidPlanId) return true;
 
     if (found.mode === 'pickup') {

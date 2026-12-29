@@ -51,6 +51,7 @@ export const findNewCustomerRefusal = async (
       and(
         eq(order.orderStatus, 'OrderDelivered'),
         isNull(order.prepaidPlanId),
+        eq(order.isTrial, false),
         isNotFullyRefunded,
       ),
     )

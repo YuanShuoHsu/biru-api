@@ -23,6 +23,8 @@ import { OrganizationsService } from './organizations.service.js';
 import { SpecialHoursController } from './special-hours.controller.js';
 import { SpecialHoursNotificationsService } from './special-hours-notifications.service.js';
 import { SpecialHoursService } from './special-hours.service.js';
+import { StoreSetupController } from './store-setup.controller.js';
+import { StoreSetupService } from './store-setup.service.js';
 
 @Module({
   imports: [
@@ -46,12 +48,14 @@ import { SpecialHoursService } from './special-hours.service.js';
     OrganizationWifiController,
     OrganizationsController,
     SpecialHoursController,
+    StoreSetupController,
   ],
   providers: [
     AuthBatchService,
     OrganizationsService,
     SpecialHoursNotificationsService,
     SpecialHoursService,
+    StoreSetupService,
   ],
   exports: [OrganizationsService],
 })
