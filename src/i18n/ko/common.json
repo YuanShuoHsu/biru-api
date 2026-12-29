@@ -254,6 +254,7 @@
     "notGrantable": "이 쿠폰은 자기 매장 전용이 아니므로 발급할 수 없습니다",
     "notYetValid": "이 쿠폰 코드는 아직 사용할 수 없습니다",
     "organizationClosed": "선택한 매장은 영업이 종료되어 적용 매장으로 설정할 수 없습니다",
+    "partnerManaged": "이 쿠폰은 제휴 파트너의 제휴 코드입니다. '제휴 파트너' 페이지에서 수정하세요",
     "perUserLimitReached": "이미 사용한 쿠폰 코드입니다",
     "percentageTooHigh": "퍼센트 할인은 100을 초과할 수 없습니다",
     "pointsOnly": "이 쿠폰 코드는 고양이 캔으로 교환한 후 사용할 수 있습니다",
@@ -662,6 +663,15 @@
     "specialHoursNotFound": "이 특별 영업일을 찾을 수 없습니다. 삭제되었을 수 있습니다.",
     "specialHoursOverlap": "이 기간은 이미 설정된 특별 영업일({validFrom}~{validThrough})과 겹칩니다.",
     "specialHoursTooLong": "특별 영업일은 최대 1년까지 설정할 수 있습니다."
+  },
+  "partners": {
+    "codeNotFound": "이 제휴 코드를 찾을 수 없습니다. 삭제되었을 수 있습니다",
+    "commissionPlanInUse": "이 수수료 플랜을 사용하는 제휴 파트너가 있습니다. 다른 플랜으로 변경한 후 삭제하세요",
+    "commissionPlanNotFound": "이 수수료 플랜을 찾을 수 없습니다. 삭제되었을 수 있습니다",
+    "fixedValueNotInteger": "주문당 고정 금액은 정수여야 합니다",
+    "hasCodes": "이 제휴 파트너에게 제휴 코드가 남아 있어 삭제할 수 없습니다. 대신 코드를 비활성화하세요",
+    "notFound": "이 제휴 파트너를 찾을 수 없습니다. 삭제되었을 수 있습니다",
+    "percentageTooHigh": "수수료 비율은 100을 초과할 수 없습니다"
   },
   "points": {
     "adjustInsufficient": "이 매장에서 적립한 유효 기간 내 고양이 캔은 {available}개 남았습니다. 그보다 많이 차감할 수 없습니다",

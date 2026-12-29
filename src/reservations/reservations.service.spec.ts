@@ -392,6 +392,28 @@ describe('ReservationsService（PGlite）', () => {
       });
     });
 
+    it('門市設了臨時公休但還沒處理時，客人自己取消不記點', async () => {
+      const { id } = await book('2026-12-20T12:00');
+      await client.exec(`
+        insert into organization_special_hours (id, organization_id, valid_from, valid_through)
+        values ('closed', 'org', '2026-12-20', '2026-12-20');
+      `);
+      vi.setSystemTime(at('2026-12-20T11:30'));
+      await expect(service.findOwn('biru', 'u1', id)).resolves.toMatchObject({
+        cancelPenalty: 0,
+        organization: { name: 'Biru', slug: 'biru' },
+      });
+      await expect(service.findMine('u1')).resolves.toMatchObject({
+        upcoming: [{ cancelPenalty: 0, id }],
+      });
+
+      await expect(service.cancel('biru', 'u1', id)).resolves.toMatchObject({
+        cancelReason: 'storeClosed',
+        status: 'cancelled',
+      });
+      await expect(service.findPenalty('u1', id)).resolves.toBeNull();
+    });
+
     it('過了保留時間不能自己取消，由店員標記未到', async () => {
       const { id } = await book('2026-12-20T12:00');
       vi.setSystemTime(at('2026-12-20T12:09'));

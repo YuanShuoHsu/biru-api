@@ -1,5 +1,5 @@
 {
-  "id": "6943275e-8827-4d79-be92-6abc1c15e5f7",
+  "id": "4851ea4e-62e3-4661-b6a9-44bcb95348e4",
   "prevId": "932d2072-b43d-4aa6-ba02-6b34a3deea0d",
   "version": "7",
   "dialect": "postgresql",
@@ -23603,8 +23603,8 @@
       },
       "isRLSEnabled": true
     },
-    "public.service_call": {
-      "name": "service_call",
+    "public.partner": {
+      "name": "partner",
       "schema": "",
       "columns": {
         "id": {
@@ -23613,53 +23613,101 @@
           "primaryKey": true,
           "notNull": true
         },
-        "organization_id": {
-          "name": "organization_id",
+        "name": {
+          "name": "name",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "dining_table_id": {
-          "name": "dining_table_id",
+        "contact": {
+          "name": "contact",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "commission_plan_id": {
+          "name": "commission_plan_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "type": {
-          "name": "type",
-          "type": "service_call_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "service_call_status",
-          "typeSchema": "public",
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": true,
-          "default": "'pending'"
+          "default": "now()"
         },
-        "reminded_at": {
-          "name": "reminded_at",
+        "updated_at": {
+          "name": "updated_at",
           "type": "timestamp",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "partner_commissionPlanId_idx": {
+          "name": "partner_commissionPlanId_idx",
+          "columns": [
+            {
+              "expression": "commission_plan_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "partner_commission_plan_id_partner_commission_plan_id_fk": {
+          "name": "partner_commission_plan_id_partner_commission_plan_id_fk",
+          "tableFrom": "partner",
+          "tableTo": "partner_commission_plan",
+          "columnsFrom": [
+            "commission_plan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.partner_code": {
+      "name": "partner_code",
+      "schema": "",
+      "columns": {
+        "coupon_id": {
+          "name": "coupon_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
         },
-        "accepted_at": {
-          "name": "accepted_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "accepted_by": {
-          "name": "accepted_by",
+        "partner_id": {
+          "name": "partner_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "ended_at": {
-          "name": "ended_at",
+        "disabled_at": {
+          "name": "disabled_at",
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
@@ -23680,75 +23728,11 @@
         }
       },
       "indexes": {
-        "serviceCall_diningTableId_type_active_uidx": {
-          "name": "serviceCall_diningTableId_type_active_uidx",
+        "partnerCode_partnerId_idx": {
+          "name": "partnerCode_partnerId_idx",
           "columns": [
             {
-              "expression": "dining_table_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"service_call\".\"status\" in ('pending', 'accepted')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "serviceCall_diningTableId_endedAt_idx": {
-          "name": "serviceCall_diningTableId_endedAt_idx",
-          "columns": [
-            {
-              "expression": "dining_table_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ended_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "serviceCall_organizationId_status_idx": {
-          "name": "serviceCall_organizationId_status_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "serviceCall_acceptedBy_idx": {
-          "name": "serviceCall_acceptedBy_idx",
-          "columns": [
-            {
-              "expression": "accepted_by",
+              "expression": "partner_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -23761,12 +23745,12 @@
         }
       },
       "foreignKeys": {
-        "service_call_organization_id_organization_id_fk": {
-          "name": "service_call_organization_id_organization_id_fk",
-          "tableFrom": "service_call",
-          "tableTo": "organization",
+        "partner_code_coupon_id_coupon_id_fk": {
+          "name": "partner_code_coupon_id_coupon_id_fk",
+          "tableFrom": "partner_code",
+          "tableTo": "coupon",
           "columnsFrom": [
-            "organization_id"
+            "coupon_id"
           ],
           "columnsTo": [
             "id"
@@ -23774,12 +23758,167 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "service_call_dining_table_id_dining_table_id_fk": {
-          "name": "service_call_dining_table_id_dining_table_id_fk",
-          "tableFrom": "service_call",
-          "tableTo": "dining_table",
+        "partner_code_partner_id_partner_id_fk": {
+          "name": "partner_code_partner_id_partner_id_fk",
+          "tableFrom": "partner_code",
+          "tableTo": "partner",
           "columnsFrom": [
-            "dining_table_id"
+            "partner_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.partner_commission_plan": {
+      "name": "partner_commission_plan",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission_type": {
+          "name": "commission_type",
+          "type": "partner_commission_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission_value": {
+          "name": "commission_value",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "new_customer_commission_value": {
+          "name": "new_customer_commission_value",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "partner_commission_plan_not_negative": {
+          "name": "partner_commission_plan_not_negative",
+          "value": "\"partner_commission_plan\".\"commission_value\" >= 0 AND \"partner_commission_plan\".\"new_customer_commission_value\" >= 0"
+        },
+        "partner_commission_plan_percentage": {
+          "name": "partner_commission_plan_percentage",
+          "value": "\"partner_commission_plan\".\"commission_type\" <> 'percentage' OR (\"partner_commission_plan\".\"commission_value\" <= 100 AND COALESCE(\"partner_commission_plan\".\"new_customer_commission_value\", 0) <= 100)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.partner_order": {
+      "name": "partner_order",
+      "schema": "",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "coupon_id": {
+          "name": "coupon_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission_type": {
+          "name": "commission_type",
+          "type": "partner_commission_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission_value": {
+          "name": "commission_value",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_new_customer": {
+          "name": "is_new_customer",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "partnerOrder_couponId_idx": {
+          "name": "partnerOrder_couponId_idx",
+          "columns": [
+            {
+              "expression": "coupon_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "partner_order_order_id_order_id_fk": {
+          "name": "partner_order_order_id_order_id_fk",
+          "tableFrom": "partner_order",
+          "tableTo": "order",
+          "columnsFrom": [
+            "order_id"
           ],
           "columnsTo": [
             "id"
@@ -23787,17 +23926,17 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "service_call_accepted_by_user_id_fk": {
-          "name": "service_call_accepted_by_user_id_fk",
-          "tableFrom": "service_call",
-          "tableTo": "user",
+        "partner_order_coupon_id_partner_code_coupon_id_fk": {
+          "name": "partner_order_coupon_id_partner_code_coupon_id_fk",
+          "tableFrom": "partner_order",
+          "tableTo": "partner_code",
           "columnsFrom": [
-            "accepted_by"
+            "coupon_id"
           ],
           "columnsTo": [
-            "id"
+            "coupon_id"
           ],
-          "onDelete": "set null",
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },
@@ -23903,7 +24042,9 @@
         "promotion",
         "reservation",
         "customerRewardSetting",
-        "referralSetting"
+        "referralSetting",
+        "partner",
+        "partnerCommissionPlan"
       ]
     },
     "public.cash_device_event_type": {
@@ -23977,7 +24118,8 @@
         "birthday",
         "spend",
         "ownCup",
-        "memberTier"
+        "memberTier",
+        "partner"
       ]
     },
     "public.coupon_scope": {
@@ -24363,6 +24505,14 @@
         "unclassified"
       ]
     },
+    "public.partner_commission_type": {
+      "name": "partner_commission_type",
+      "schema": "public",
+      "values": [
+        "fixed",
+        "percentage"
+      ]
+    },
     "public.point_allocation_kind": {
       "name": "point_allocation_kind",
       "schema": "public",
@@ -24583,24 +24733,6 @@
         "seated",
         "noShow",
         "cancelled"
-      ]
-    },
-    "public.service_call_status": {
-      "name": "service_call_status",
-      "schema": "public",
-      "values": [
-        "pending",
-        "accepted",
-        "completed",
-        "expired"
-      ]
-    },
-    "public.service_call_type": {
-      "name": "service_call_type",
-      "schema": "public",
-      "values": [
-        "assistance",
-        "cleaning"
       ]
     },
     "public.shared_cart_avatar": {

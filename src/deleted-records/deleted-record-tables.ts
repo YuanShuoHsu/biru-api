@@ -70,6 +70,8 @@ export const RESTORABLE_TABLES = [
   'equipment_maintenance_task',
   'kitchen_station',
   'operating_cost',
+  'partner',
+  'partner_commission_plan',
   'prepaid_plan',
   'promotion',
   'store_photo',

@@ -2966,8 +2966,15 @@
     {
       "idx": 423,
       "version": "7",
+      "when": 1798527983669,
+      "tag": "0423_partners",
+      "breakpoints": true
+    },
+    {
+      "idx": 424,
+      "version": "7",
       "when": 1798532606919,
-      "tag": "0423_service_calls",
+      "tag": "0424_service_calls",
       "breakpoints": true
     }
   ]
