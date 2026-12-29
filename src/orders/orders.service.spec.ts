@@ -150,6 +150,7 @@ const createService = ({
         };
       },
     })),
+    execute: vi.fn(),
     query: { order: { findFirst: vi.fn().mockResolvedValue(txDuplicate) } },
     select: vi.fn(() => selectChain([{ value: 4 }])),
   };

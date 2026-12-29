@@ -8,8 +8,11 @@ import * as schema from './schema/index.js';
 
 const logger = new Logger('Database');
 
+// https://node-postgres.com/apis/pool#new-pool
 const pool = new Pool({
   connectionString: databaseUrl(),
+  // 預設會無限期等待空出的連線
+  connectionTimeoutMillis: 5000,
 });
 
 const logConnectionError = (error: Error) =>
