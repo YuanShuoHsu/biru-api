@@ -692,7 +692,7 @@
     "orderReviewNotFound": "このフィードバックが見つかりません",
     "orderReviewReplyChanged": "このフィードバックへの返信は開いた後に更新され、一覧を再読み込みしました。入力した内容をコピーしてからウィンドウを閉じ、最新の返信を確認して送信し直してください。",
     "orderReviewReplyExpired": "このゲスト注文は個人情報の保存期間を過ぎており、返信は消去されるため、これ以上返信できません",
-    "orderTotalChanged": "金額が {currency} {total} に変わりました。確認してから、もう一度注文してください",
+    "orderTotalChanged": "金額が {total} に変わりました。確認してから、もう一度注文してください",
     "orderTotalTooLarge": "注文金額が上限を超えています。商品を減らすか、注文を分けてください",
     "outsideOpeningHours": "現在は営業時間外です。営業時間内にご注文ください",
     "paymentAttemptsExhausted": "この注文はお支払いの試行回数が上限に達しました。店舗にお問い合わせいただくか、お支払い期限を過ぎて注文が自動キャンセルされるまでお待ちください",
@@ -764,7 +764,7 @@
     "catalogItemNotFound": "このブランドカタログの商品が見つかりません。店舗限定の商品には前売り券プランを作成できません",
     "inUse": "このプランは購入済みのお客様がいるため削除できません。販売停止にしてください",
     "notFound": "この前売り券プランが見つかりません",
-    "planChanged": "このプランは変更されました。現在は有料 {paidQuantity} 枚・プレゼント {giftQuantity} 枚、1枚 TWD {unitPrice} です。確認してからもう一度購入してください",
+    "planChanged": "このプランは変更されました。現在は有料 {paidQuantity} 枚・プレゼント {giftQuantity} 枚、1枚 {unitPrice} です。確認してからもう一度購入してください",
     "unavailable": "この店舗では現在この前売り券プランを購入できません"
   },
   "promotions": {

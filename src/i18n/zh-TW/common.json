@@ -692,7 +692,7 @@
     "orderReviewNotFound": "找不到這則回饋",
     "orderReviewReplyChanged": "這則回饋的回覆在您開啟後已有更新，列表已重新載入。請先複製您輸入的內容，關閉視窗確認最新的回覆後再送出。",
     "orderReviewReplyExpired": "這筆訪客訂單已超過個資保存期限，回覆會被清除，無法再回覆",
-    "orderTotalChanged": "金額剛剛有變動，現在是 {currency} {total}，請確認後再下單",
+    "orderTotalChanged": "金額剛剛有變動，現在是 {total}，請確認後再下單",
     "orderTotalTooLarge": "訂單金額超過上限，請減少品項或分開下單",
     "outsideOpeningHours": "現在不是營業時間，請在營業時間內點餐",
     "paymentAttemptsExhausted": "這張訂單的付款次數已達上限，請洽詢門市，或等待訂單逾時自動取消",
@@ -764,7 +764,7 @@
     "catalogItemNotFound": "找不到這個品牌商品；單店獨家的商品不能建立預購券方案",
     "inUse": "已有人買過這個方案，不能刪除，請改為停止販售",
     "notFound": "找不到這個預購券方案",
-    "planChanged": "這個方案剛剛改了：現在是付費 {paidQuantity} 張、贈送 {giftQuantity} 張，每張 TWD {unitPrice}，請確認後再購買",
+    "planChanged": "這個方案剛剛改了：現在是付費 {paidQuantity} 張、贈送 {giftQuantity} 張，每張 {unitPrice}，請確認後再購買",
     "unavailable": "這間門市目前不能購買這個預購券方案"
   },
   "promotions": {

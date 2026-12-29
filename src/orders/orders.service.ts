@@ -94,6 +94,7 @@ import { hasTwoFactorSession } from '../auth/login-method.js';
 import { isAuthorized } from '../auth/permissions.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { toLanguage } from '../common/utils/language.js';
+import { currencyFormat } from '../common/utils/money.js';
 import { notBanned } from '../common/utils/users.js';
 import {
   buildFilterCondition,
@@ -151,6 +152,7 @@ import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
 import { REFERRAL_REWARD_EVENT } from '../events/referral-reward.event.js';
 import { badRequestError as prepaidPlanBadRequestError } from '../prepaid-plans/prepaid-plan-errors.js';
 import {
+  TICKET_CURRENCY,
   assignPrepaidTickets,
   releasePrepaidTickets,
   reservePrepaidTickets,
@@ -299,6 +301,8 @@ import {
   conflictError,
   notFoundError,
 } from './order-errors.js';
+
+const requestLang = () => toLanguage(I18nContext.current()?.lang);
 
 const dateStamp = (at: Date = new Date()): string =>
   new Date(at.getTime() + STORE_UTC_OFFSET_MS)
@@ -611,7 +615,7 @@ export class OrdersService {
         ? 'menuItemInsufficientStock'
         : 'modifierInsufficientStock',
       {
-        name: localize(found?.name, toLanguage(I18nContext.current()?.lang)),
+        name: localize(found?.name, requestLang()),
       },
     );
   }
@@ -1127,8 +1131,7 @@ export class OrdersService {
 
         if (expectedTotal !== undefined && Number(expectedTotal) !== total)
           throw conflictError('orderTotalChanged', {
-            currency: org.currency,
-            total,
+            total: currencyFormat(requestLang(), org.currency).format(total),
           });
 
         if (memberGrant) await consumeTabletMemberGrant(tx, memberGrant.id);
@@ -1395,7 +1398,9 @@ export class OrdersService {
         throw prepaidPlanBadRequestError('planChanged', {
           giftQuantity: plan.giftQuantity,
           paidQuantity: plan.paidQuantity,
-          unitPrice: Number(plan.unitPrice),
+          unitPrice: currencyFormat(locale, TICKET_CURRENCY).format(
+            Number(plan.unitPrice),
+          ),
         });
 
       const orderId = randomUUID();

@@ -692,7 +692,7 @@
     "orderReviewNotFound": "This feedback could not be found.",
     "orderReviewReplyChanged": "The reply to this feedback changed after you opened it, and the list has been reloaded. Copy what you typed, close this window and check the latest reply before sending yours.",
     "orderReviewReplyExpired": "This guest order is past its personal data retention period, so a reply would be erased and can no longer be sent.",
-    "orderTotalChanged": "The total just changed to {currency} {total}. Please check it, then place your order again.",
+    "orderTotalChanged": "The total just changed to {total}. Please check it, then place your order again.",
     "orderTotalTooLarge": "The order total exceeds the limit. Please remove some items or split it into separate orders.",
     "outsideOpeningHours": "The store is closed right now. Please order during opening hours.",
     "paymentAttemptsExhausted": "This order has reached its limit of payment attempts. Please contact the store, or wait for the order to be cancelled automatically when its payment deadline passes.",
@@ -764,7 +764,7 @@
     "catalogItemNotFound": "This brand catalog item was not found. Items exclusive to one store cannot have a prepaid plan",
     "inUse": "Someone has already bought this plan, so it cannot be deleted. Take it off sale instead",
     "notFound": "This prepaid plan was not found",
-    "planChanged": "This plan has just changed. It is now {paidQuantity} paid and {giftQuantity} free vouchers at TWD {unitPrice} each. Please check it and buy again.",
+    "planChanged": "This plan has just changed. It is now {paidQuantity} paid and {giftQuantity} free vouchers at {unitPrice} each. Please check it and buy again.",
     "unavailable": "This prepaid plan cannot be bought at this store right now"
   },
   "promotions": {

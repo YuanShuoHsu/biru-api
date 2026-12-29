@@ -19,6 +19,8 @@ import { isConfirmedRefund } from '../orders/counted-orders.js';
 import { badRequestError } from '../orders/order-errors.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
 
+export const TICKET_CURRENCY = 'TWD';
+
 export interface AssignedPrepaidTicket {
   id: string;
   orderItemId: string;
