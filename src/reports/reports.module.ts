@@ -23,6 +23,7 @@ import { SalesReportService } from './sales-report.service.js';
 import { StaffMealNotificationsService } from './staff-meal-notifications.service.js';
 import { StaffMealReportService } from './staff-meal-report.service.js';
 import { StaffMealRosterPdfService } from './staff-meal-roster-pdf.service.js';
+import { StoreSalesReportService } from './store-sales-report.service.js';
 
 @Module({
   imports: [EcpayModule, LeaderboardsModule, MailsModule, PayrollModule],
@@ -44,6 +45,7 @@ import { StaffMealRosterPdfService } from './staff-meal-roster-pdf.service.js';
     StaffMealNotificationsService,
     StaffMealReportService,
     StaffMealRosterPdfService,
+    StoreSalesReportService,
   ],
   exports: [
     InvoiceNotificationsService,

@@ -19,6 +19,7 @@ import { ReportCsvService, toCsv } from './report-csv.service.js';
 import type { PromotionReportService } from './promotion-report.service.js';
 import type { SalesReportService } from './sales-report.service.js';
 import type { StaffMealReportService } from './staff-meal-report.service.js';
+import type { StoreSalesReportService } from './store-sales-report.service.js';
 
 const translations = (lang: string) =>
   JSON.parse(
@@ -93,6 +94,7 @@ describe('ReportCsvService', () => {
     getInvoicePeriodReport: vi.fn(),
   };
   const staffMealReportService = { getStaffMealReport: vi.fn() };
+  const storeSalesReportService = { getStoreSalesReport: vi.fn() };
   const customerReportService = { getCustomerReport: vi.fn() };
   const service = new ReportCsvService(
     breakEvenReportService as unknown as BreakEvenReportService,
@@ -106,6 +108,7 @@ describe('ReportCsvService', () => {
     promotionReportService as unknown as PromotionReportService,
     salesReportService as unknown as SalesReportService,
     staffMealReportService as unknown as StaffMealReportService,
+    storeSalesReportService as unknown as StoreSalesReportService,
   );
   const range = {
     since: '2026-10-01T00:00:00+08:00',
@@ -127,6 +130,55 @@ describe('ReportCsvService', () => {
   };
 
   beforeEach(() => vi.clearAllMocks());
+
+  it('lists every store of a group on its own line, then the total of each store and of all', async () => {
+    const amounts = { discount: 0, refunded: 0 };
+    storeSalesReportService.getStoreSalesReport.mockResolvedValue({
+      groupBy: 'menuItem',
+      stores: [
+        {
+          id: 'a',
+          name: '一店',
+          orders: 2,
+          ...amounts,
+          revenue: 200,
+          net: 200,
+        },
+        { id: 'b', name: '二店', orders: 1, ...amounts, revenue: 90, net: 90 },
+      ],
+      rows: [
+        {
+          key: 'latte',
+          name: { 'zh-TW': '拿鐵' },
+          stores: [
+            {
+              organizationId: 'b',
+              orders: 1,
+              quantity: 1,
+              refundedQuantity: 0,
+              ...amounts,
+              revenue: 90,
+              net: 90,
+            },
+          ],
+        },
+      ],
+      totals: { orders: 3, ...amounts, revenue: 290, net: 290 },
+    });
+
+    await expect(
+      service.storeSales([], { ...range, groupBy: 'menuItem' }),
+    ).resolves.toBe(
+      [
+        '\uFEFF品項,門市,訂單數,份數,退款份數,營收,折扣,退款,淨額',
+        '拿鐵,二店,1,1,0,90,0,0,90',
+        '合計,一店,2,,,200,0,0,200',
+        '合計,二店,1,,,90,0,0,90',
+        '合計,,3,,,290,0,0,290',
+        '',
+      ].join('\r\n'),
+    );
+  });
 
   it('leaves out the staff sales row when no staff ordered or were refunded', async () => {
     salesReportService.getSalesReport.mockResolvedValue({

@@ -55,6 +55,7 @@ const PUBLIC = [
   'GET /organizations/:organizationSlug/orders/payment-methods',
   'GET /organizations/:organizationSlug/orders/prep-estimate',
   'POST /organizations/:organizationSlug/orders/quote',
+  'GET /organizations/:organizationSlug/orders/trial-access',
   'GET /organizations/:organizationSlug/prepaid-plans',
   'GET /organizations/:organizationSlug/reservations/availability',
   'GET /organizations/:organizationSlug/reservations/dates',
@@ -330,6 +331,9 @@ const LOWEST_ROLE: Record<string, 'member' | 'admin' | 'owner'> = {
   'GET /organizations/:organizationSlug/reports/staff-meals/export.csv':
     'owner',
   'GET /organizations/:organizationSlug/reports/staff-meals/pdf': 'owner',
+  'GET /organizations/:organizationSlug/reports/store-sales': 'admin',
+  'GET /organizations/:organizationSlug/reports/store-sales/export.csv':
+    'admin',
   'GET /organizations/:organizationSlug/tablets': 'owner',
   'POST /organizations/:organizationSlug/tablets': 'owner',
   'DELETE /organizations/:organizationSlug/tablets/:tabletId': 'owner',

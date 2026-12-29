@@ -27,6 +27,7 @@ import {
   AdminReservationsQueryDto,
   AdminReservationsResponseDto,
   MoveReservationDto,
+  OverdueReservationDayDto,
   ReservedTableDto,
 } from './dto/admin-reservation.dto.js';
 import { ReservationErrorResponseDto } from './dto/reservation.dto.js';
@@ -54,6 +55,16 @@ export class AdminReservationsController {
     @Query() { date }: AdminReservationsQueryDto,
   ): Promise<AdminReservationsResponseDto> {
     return this.adminReservationsService.findDay(organizationId, date);
+  }
+
+  @Get('overdue-days')
+  @Roles({ reservation: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '今天以前還有逾時訂位沒處理的營業日' })
+  @ApiOkResponse({ type: OverdueReservationDayDto, isArray: true })
+  findOverdueDays(
+    @OrganizationId() organizationId: string,
+  ): Promise<OverdueReservationDayDto[]> {
+    return this.adminReservationsService.findOverdueDays(organizationId);
   }
 
   @Get('tables')

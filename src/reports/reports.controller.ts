@@ -63,6 +63,7 @@ import {
   StaffMealReportResponseDto,
   StaffMealRosterQueryDto,
 } from './dto/staff-meal-report.dto.js';
+import { StoreSalesReportResponseDto } from './dto/store-sales-report.dto.js';
 import { InputInvoiceReportService } from './input-invoice-report.service.js';
 import { InventoryReportService } from './inventory-report.service.js';
 import { InvoicePeriodReportService } from './invoice-period-report.service.js';
@@ -74,6 +75,7 @@ import { ReportCsvService } from './report-csv.service.js';
 import { SalesReportService } from './sales-report.service.js';
 import { StaffMealReportService } from './staff-meal-report.service.js';
 import { StaffMealRosterPdfService } from './staff-meal-roster-pdf.service.js';
+import { StoreSalesReportService } from './store-sales-report.service.js';
 
 export const csvFile = (csv: string, filename: string) =>
   new StreamableFile(Buffer.from(csv), {
@@ -99,6 +101,7 @@ export class ReportsController {
     private readonly salesReportService: SalesReportService,
     private readonly staffMealReportService: StaffMealReportService,
     private readonly staffMealRosterPdfService: StaffMealRosterPdfService,
+    private readonly storeSalesReportService: StoreSalesReportService,
   ) {}
 
   @Get('sales')
@@ -124,6 +127,44 @@ export class ReportsController {
     return this.reportCsvService
       .sales(organizationId, query)
       .then((csv) => csvFile(csv, 'sales-report.csv'));
+  }
+
+  @Get('store-sales')
+  @Roles({ revenue: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '並排比較呼叫者可以看營收的各門市銷售' })
+  @ApiOkResponse({ type: StoreSalesReportResponseDto })
+  async findStoreSales(
+    @Session() session: UserSession,
+    @Query() query: SalesReportQueryDto,
+  ): Promise<StoreSalesReportResponseDto> {
+    return this.storeSalesReportService.getStoreSalesReport(
+      await this.revenueStores(session),
+      query,
+    );
+  }
+
+  @Get('store-sales/export.csv')
+  @Roles({ revenue: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出各門市銷售比較 CSV：每組每間門市一列' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportStoreSales(
+    @Session() session: UserSession,
+    @Query() query: SalesReportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv = await this.reportCsvService.storeSales(
+      await this.revenueStores(session),
+      query,
+    );
+
+    return csvFile(csv, 'store-sales-report.csv');
+  }
+
+  private revenueStores({ user }: UserSession) {
+    return this.storeSalesReportService.findRevenueStores({
+      id: user.id,
+      isPlatformAdmin: user.role === 'admin',
+    });
   }
 
   @Get('inventory')

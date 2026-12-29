@@ -7,6 +7,7 @@ import {
   count,
   eq,
   gte,
+  inArray,
   isNotNull,
   lt,
   sql,
@@ -59,7 +60,7 @@ export const isItemGroupBy = (
 ): groupBy is ItemSalesReportGroupBy =>
   groupBy === 'menuItem' || groupBy === 'category';
 
-const sumRows = (rows: SalesReportRowDto[]) =>
+export const sumRows = (rows: SalesReportTotalsDto[]) =>
   rows.reduce<SalesReportTotalsDto>(
     (sum, row) => ({
       orders: sum.orders + row.orders,
@@ -70,6 +71,27 @@ const sumRows = (rows: SalesReportRowDto[]) =>
     }),
     { orders: 0, revenue: 0, discount: 0, refunded: 0, net: 0 },
   );
+
+export const byGroup =
+  (groupBy: SalesReportQueryDto['groupBy']) =>
+  (
+    a: Pick<SalesReportRowDto, 'key' | 'revenue'>,
+    b: Pick<SalesReportRowDto, 'key' | 'revenue'>,
+  ) => {
+    switch (groupBy) {
+      case 'day':
+        return a.key.localeCompare(b.key);
+      case 'hour':
+        return Number(a.key) - Number(b.key);
+      default:
+        return b.revenue - a.revenue || a.key.localeCompare(b.key);
+    }
+  };
+
+export type StoreSalesRow = SalesReportRowDto & { organizationId: string };
+
+const withoutStore = (rows: StoreSalesRow[]): SalesReportRowDto[] =>
+  rows.map(({ organizationId: _organizationId, ...row }) => row);
 
 const localTime = (at: SQL | Column) =>
   sql`${at} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE}`;
@@ -120,16 +142,7 @@ export class SalesReportService {
         isNotNull(order.staffEmployeeId),
       ),
     ]);
-    rows.sort((a, b) => {
-      switch (groupBy) {
-        case 'day':
-          return a.key.localeCompare(b.key);
-        case 'hour':
-          return Number(a.key) - Number(b.key);
-        default:
-          return b.revenue - a.revenue || a.key.localeCompare(b.key);
-      }
-    });
+    rows.sort(byGroup(groupBy));
 
     const lang = toLanguage(I18nContext.current()?.lang);
     const isItemGroup = isItemGroupBy(groupBy);
@@ -187,9 +200,28 @@ export class SalesReportService {
     groupBy?: OrderSalesReportGroupBy,
     filter?: SQL,
   ): Promise<SalesReportRowDto[]> {
+    return withoutStore(
+      await this.storeOrderRows(
+        [organizationId],
+        since,
+        until,
+        groupBy,
+        filter,
+      ),
+    );
+  }
+
+  async storeOrderRows(
+    organizationIds: string[],
+    since: Date,
+    until: Date,
+    groupBy?: OrderSalesReportGroupBy,
+    filter?: SQL,
+  ): Promise<StoreSalesRow[]> {
     const [orderRows, refundRows] = await Promise.all([
       this.db
         .select({
+          organizationId: order.sellerId,
           key: groupBy ? groupKeyOf(groupBy, COUNTED_AT) : sql<string>`''`,
           orders: count(),
           revenue: sql<number>`COALESCE(SUM(${order.total}), 0)`.mapWith(
@@ -202,16 +234,17 @@ export class SalesReportService {
         .from(order)
         .where(
           and(
-            eq(order.sellerId, organizationId),
+            inArray(order.sellerId, organizationIds),
             isCountedOrder,
             gte(COUNTED_AT, utcTimestampParam(since)),
             lt(COUNTED_AT, utcTimestampParam(until)),
             filter,
           ),
         )
-        .groupBy(sql`1`),
+        .groupBy(sql`1`, sql`2`),
       this.db
         .select({
+          organizationId: order.sellerId,
           key: groupBy
             ? groupKeyOf(groupBy, refund.createdAt)
             : sql<string>`''`,
@@ -223,19 +256,21 @@ export class SalesReportService {
         .innerJoin(order, eq(order.id, refund.orderId))
         .where(
           and(
-            eq(order.sellerId, organizationId),
+            inArray(order.sellerId, organizationIds),
             isConfirmedRefund,
             gte(refund.createdAt, utcTimestampParam(since)),
             lt(refund.createdAt, utcTimestampParam(until)),
             filter,
           ),
         )
-        .groupBy(sql`1`),
+        .groupBy(sql`1`, sql`2`),
     ]);
 
-    const rowsByKey = new Map<string, SalesReportRowDto>();
-    const rowOf = (key: string) => {
-      const row = rowsByKey.get(key) ?? {
+    const rowsByKey = new Map<string, StoreSalesRow>();
+    const rowOf = (organizationId: string, key: string) => {
+      const id = `${organizationId}:${key}`;
+      const row = rowsByKey.get(id) ?? {
+        organizationId,
         key,
         orders: 0,
         revenue: 0,
@@ -243,11 +278,13 @@ export class SalesReportService {
         refunded: 0,
         net: 0,
       };
-      rowsByKey.set(key, row);
+      rowsByKey.set(id, row);
       return row;
     };
-    for (const { key, ...sales } of orderRows) Object.assign(rowOf(key), sales);
-    for (const { key, refunded } of refundRows) rowOf(key).refunded = refunded;
+    for (const { organizationId, key, ...sales } of orderRows)
+      Object.assign(rowOf(organizationId, key), sales);
+    for (const { organizationId, key, refunded } of refundRows)
+      rowOf(organizationId, key).refunded = refunded;
 
     const rows = [...rowsByKey.values()];
     for (const row of rows) row.net = roundMoney(row.revenue - row.refunded);
@@ -261,13 +298,27 @@ export class SalesReportService {
     groupBy: ItemSalesReportGroupBy,
     filter?: SQL,
   ): Promise<SalesReportRowDto[]> {
+    return withoutStore(
+      await this.storeItemRows([organizationId], since, until, groupBy, filter),
+    );
+  }
+
+  async storeItemRows(
+    organizationIds: string[],
+    since: Date,
+    until: Date,
+    groupBy: ItemSalesReportGroupBy | 'catalogItem',
+    filter?: SQL,
+  ): Promise<StoreSalesRow[]> {
+    const itemName = sql`COALESCE(
+      (array_agg(${catalogItem.name}))[1],
+      jsonb_build_object(${DEFAULT_LANGUAGE}::text, (array_agg(part.menu_item_name ORDER BY ${orderItem.createdAt} DESC))[1])
+    )`;
     const [key, name] = {
-      menuItem: [
-        sql`part.menu_item_id`,
-        sql`COALESCE(
-          (array_agg(${catalogItem.name}))[1],
-          jsonb_build_object(${DEFAULT_LANGUAGE}::text, (array_agg(part.menu_item_name ORDER BY ${orderItem.createdAt} DESC))[1])
-        )`,
+      menuItem: [sql`part.menu_item_id`, itemName],
+      catalogItem: [
+        sql`COALESCE(${catalogItem.id}, part.menu_item_id)`,
+        itemName,
       ],
       category: [
         sql`COALESCE(${catalogSection.id}, ${UNCATEGORIZED_KEY})`,
@@ -276,6 +327,7 @@ export class SalesReportService {
     }[groupBy];
 
     const { rows } = await this.db.execute<{
+      organizationId: string;
       key: string;
       name: LocalizedText | null;
       orders: number;
@@ -310,7 +362,7 @@ export class SalesReportService {
           WHERE ${orderReviewItem.orderItemId} = ${orderItem.id}
         ) AS feedback
         WHERE ${and(
-          eq(order.sellerId, organizationId),
+          inArray(order.sellerId, organizationIds),
           isCountedOrder,
           gte(COUNTED_AT, utcTimestampParam(since)),
           lt(COUNTED_AT, utcTimestampParam(until)),
@@ -335,7 +387,7 @@ export class SalesReportService {
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(${refund.items}, '[]'::jsonb)) AS refunded_item
         LEFT JOIN ${orderItem} ON ${orderItem.id} = refunded_item.value ->> 'orderItemId'
         WHERE ${and(
-          eq(order.sellerId, organizationId),
+          inArray(order.sellerId, organizationIds),
           isConfirmedRefund,
           gte(refund.createdAt, utcTimestampParam(since)),
           lt(refund.createdAt, utcTimestampParam(until)),
@@ -367,6 +419,7 @@ export class SalesReportService {
         FROM refunded
       )
       SELECT
+        ${order.sellerId} AS "organizationId",
         ${key} AS key,
         ${name} AS name,
         COUNT(DISTINCT line.order_id)::int AS orders,
@@ -424,7 +477,7 @@ export class SalesReportService {
       LEFT JOIN ${catalogItem} ON ${catalogItem.id} = COALESCE(part.catalog_item_id, ${menuItem.catalogItemId})
       LEFT JOIN ${catalogSection} ON ${catalogSection.id} = ${catalogItem.catalogSectionId}
       WHERE ${filter ?? sql`true`}
-      GROUP BY 1
+      GROUP BY 1, 2
     `);
 
     return rows.map((row) => ({

@@ -1527,6 +1527,7 @@ export class CouponsService {
             ? inArray(order.sellerId, c.applicableOrganizationIds)
             : undefined,
           eq(order.userId, userId),
+          eq(order.isTrial, false),
           gte(order.paymentDate, c.validFrom ?? c.createdAt),
           notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
           gte(ORDER_NET_AMOUNT, Number(c.issueMinSpend)),

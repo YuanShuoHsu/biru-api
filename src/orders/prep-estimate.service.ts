@@ -136,6 +136,7 @@ export class PrepEstimateService {
         where: and(
           eq(order.sellerId, org.id),
           isNull(order.pickupTime),
+          eq(order.isTrial, false),
           gte(
             order.readyAt,
             utcTimestampParam(new Date(Date.now() - ITEM_OBSERVED_WINDOW_MS)),
