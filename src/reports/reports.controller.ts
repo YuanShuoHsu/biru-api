@@ -40,11 +40,16 @@ import {
   MenuEngineeringReportPageQueryDto,
   MenuEngineeringReportResponseDto,
 } from './dto/menu-engineering-report.dto.js';
+import { OffPeakHoursResponseDto } from './dto/off-peak-hours.dto.js';
 import {
   PersonnelCostReportPageQueryDto,
   PersonnelCostReportQueryDto,
   PersonnelCostReportResponseDto,
 } from './dto/personnel-cost-report.dto.js';
+import {
+  PromotionReportPageQueryDto,
+  PromotionReportResponseDto,
+} from './dto/promotion-report.dto.js';
 import { ReportRangeQueryDto } from './dto/report-range-query.dto.js';
 import {
   SalesReportPageQueryDto,
@@ -60,7 +65,9 @@ import {
 import { InventoryReportService } from './inventory-report.service.js';
 import { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
+import { OffPeakHoursService } from './off-peak-hours.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
+import { PromotionReportService } from './promotion-report.service.js';
 import { ReportCsvService } from './report-csv.service.js';
 import { SalesReportService } from './sales-report.service.js';
 import { StaffMealReportService } from './staff-meal-report.service.js';
@@ -82,7 +89,9 @@ export class ReportsController {
     private readonly inventoryReportService: InventoryReportService,
     private readonly invoicePeriodReportService: InvoicePeriodReportService,
     private readonly menuEngineeringReportService: MenuEngineeringReportService,
+    private readonly offPeakHoursService: OffPeakHoursService,
     private readonly personnelCostReportService: PersonnelCostReportService,
+    private readonly promotionReportService: PromotionReportService,
     private readonly reportCsvService: ReportCsvService,
     private readonly salesReportService: SalesReportService,
     private readonly staffMealReportService: StaffMealReportService,
@@ -331,6 +340,46 @@ export class ReportsController {
     return this.reportCsvService
       .menuEngineering(organizationId, query)
       .then((csv) => csvFile(csv, 'menu-engineering-report.csv'));
+  }
+
+  @Get('promotions')
+  @Roles({ revenue: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '查詢促銷成效報表：各自動促銷的使用次數與折扣總額' })
+  @ApiOkResponse({ type: PromotionReportResponseDto })
+  findPromotions(
+    @OrganizationId() organizationId: string,
+    @Query() query: PromotionReportPageQueryDto,
+  ): Promise<PromotionReportResponseDto> {
+    return this.promotionReportService.getPromotionReport(
+      organizationId,
+      query,
+    );
+  }
+
+  @Get('promotions/export.csv')
+  @Roles({ revenue: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出促銷成效報表 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  exportPromotions(
+    @OrganizationId() organizationId: string,
+    @Query() query: ReportRangeQueryDto,
+  ): Promise<StreamableFile> {
+    return this.reportCsvService
+      .promotions(organizationId, query)
+      .then((csv) => csvFile(csv, 'promotion-report.csv'));
+  }
+
+  @Get('off-peak-hours')
+  @Roles({ revenue: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '查詢離峰時段建議：最近 8 週星期×小時的平均單量與可設定促銷的時段',
+  })
+  @ApiOkResponse({ type: OffPeakHoursResponseDto })
+  findOffPeakHours(
+    @OrganizationId() organizationId: string,
+  ): Promise<OffPeakHoursResponseDto> {
+    return this.offPeakHoursService.getOffPeakHours(organizationId);
   }
 
   @Get('customers')
