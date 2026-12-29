@@ -42,7 +42,7 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
     client = createPGlite();
     const db = drizzle(client, { schema }) as unknown as DrizzleDB;
     await migrate(db as never, { migrationsFolder: './drizzle' });
-    shifts = new AttendanceShiftsService(db);
+    shifts = new AttendanceShiftsService(db, new EventEmitter2());
     parental = new AttendanceParentalService(db, new EventEmitter2());
     leaves = new AttendanceLeavesService(db);
     service = new AttendanceRequestsService(db, shifts, leaves, events);
@@ -197,6 +197,32 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
       await expect(askLeave('annual', march(3))).rejects.toMatchObject(
         failsWith('leaveOutsideShift'),
       );
+    });
+
+    it('試算回傳會扣的時數，不建立申請', async () => {
+      await addShift(march(2));
+      await addShift(march(3));
+      const estimate = (
+        leaveTypeId: string,
+        startsAt: string,
+        endsAt: string,
+      ) => service.estimateLeave(amy, { endsAt, leaveTypeId, startsAt });
+
+      await expect(
+        estimate('annual', at(march(2), '00:00'), at(march(3), '00:00')),
+      ).resolves.toEqual({ calendarLeave: false, minutes: DAY_MINUTES });
+      await expect(
+        estimate('annual', at(march(2), '00:00'), at(march(4), '00:00')),
+      ).resolves.toEqual({ calendarLeave: false, minutes: DAY_MINUTES * 2 });
+      await expect(
+        estimate('annual', at(march(2), '09:00'), at(march(2), '11:00')),
+      ).resolves.toEqual({ calendarLeave: false, minutes: 120 });
+      await expect(
+        estimate('annual', at(march(4), '00:00'), at(march(5), '00:00')),
+      ).rejects.toMatchObject(failsWith('leaveOutsideShift'));
+      await expect(
+        client.query('select id from attendance_request'),
+      ).resolves.toMatchObject({ rows: [] });
     });
 
     it('休息日與國定假日的班不能請特休，但可以請病假', async () => {

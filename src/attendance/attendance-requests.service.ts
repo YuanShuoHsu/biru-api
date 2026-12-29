@@ -98,6 +98,7 @@ import {
   unreviewedOvertime,
   weekStartOfDate,
 } from './attendance-rules.js';
+import { AttendanceLeaveEstimateQueryDto } from './dto/attendance-leave-estimate.dto.js';
 import {
   ATTENDANCE_REQUEST_DATE_FILTER_FIELDS,
   ATTENDANCE_REQUEST_ENUM_FILTER_FIELDS,
@@ -623,6 +624,19 @@ export class AttendanceRequestsService {
     return leaves;
   }
 
+  estimateLeave(actor: AttendanceActor, dto: AttendanceLeaveEstimateQueryDto) {
+    return this.db.transaction(async (tx) => {
+      const { policy, minutes } = await this.proposedLeave(
+        tx,
+        actor,
+        await requireActiveEmployee(actor, tx),
+        dto,
+        parseInterval(dto.startsAt, dto.endsAt),
+      );
+      return { minutes, calendarLeave: isCalendarLeave(policy.statutoryKind) };
+    });
+  }
+
   async createRequest(actor: AttendanceActor, dto: CreateAttendanceRequestDto) {
     const row = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
@@ -633,65 +647,13 @@ export class AttendanceRequestsService {
       const interval = parseInterval(dto.startsAt, dto.endsAt);
       if (!dto.reason.trim()) throw badRequestError('reasonRequired');
       if (dto.kind === 'leave') {
-        await this.assertRequestPayrollUnlocked(tx, {
-          kind: dto.kind,
-          organizationId: actor.organizationId,
-          employeeId: employee.id,
-          shiftId: null,
-          ...interval,
-        });
-        if (!dto.leaveTypeId) throw badRequestError('leavePolicyRequired');
-        const [policy] = await tx
-          .select()
-          .from(attendanceLeaveType)
-          .where(
-            and(
-              eq(attendanceLeaveType.id, dto.leaveTypeId),
-              eq(attendanceLeaveType.organizationId, actor.organizationId),
-              eq(attendanceLeaveType.enabled, true),
-            ),
-          );
-        if (!policy) throw badRequestError('leavePolicyRequired');
-        if (
-          !isEventLeave(policy.statutoryKind) &&
-          !isMedicalLeave(policy.statutoryKind) &&
-          leaveYear(interval.startsAt) !==
-            leaveYear(new Date(interval.endsAt.getTime() - 1))
-        )
-          throw badRequestError('splitLeaveByYear');
-        const [overlap] = await tx
-          .select({ id: attendanceRequest.id })
-          .from(attendanceRequest)
-          .where(
-            and(
-              eq(attendanceRequest.employeeId, employee.id),
-              eq(attendanceRequest.kind, 'leave'),
-              inArray(attendanceRequest.status, blockingRequestStatuses),
-              lt(attendanceRequest.startsAt, interval.endsAt),
-              sql`${attendanceRequest.endsAt} > ${interval.startsAt}`,
-            ),
-          )
-          .limit(1);
-        if (overlap) throw conflictError('overlappingLeave');
-        if (
-          isEventLeave(policy.statutoryKind) &&
-          (dto.leaveCaseId || policy.statutoryKind === 'parental')
-        ) {
-          await matchLeaveCase(
-            tx,
-            actor.organizationId,
-            employee.id,
-            policy.id,
-            dto.leaveCaseId,
-            interval.startsAt,
-            interval.endsAt,
-          );
-        } else if (dto.leaveCaseId) throw badRequestError('invalidLeaveCase');
-        const { minutes } = await this.requestedLeave(tx, employee, policy, {
-          id: 'proposed',
-          ...interval,
-        });
-
+        const { policy, minutes } = await this.proposedLeave(
+          tx,
+          actor,
+          employee,
+          dto,
+          interval,
+        );
         const [row] = await tx
           .insert(attendanceRequest)
           .values({
@@ -1410,6 +1372,74 @@ export class AttendanceRequestsService {
       if (start < otherEnd && end > otherStart)
         throw conflictError('overlappingAttendance');
     }
+  }
+
+  private async proposedLeave(
+    tx: Transaction,
+    actor: AttendanceActor,
+    employee: typeof attendanceEmployee.$inferSelect,
+    dto: Pick<CreateAttendanceRequestDto, 'leaveCaseId' | 'leaveTypeId'>,
+    interval: { startsAt: Date; endsAt: Date },
+  ) {
+    await this.assertRequestPayrollUnlocked(tx, {
+      kind: 'leave',
+      organizationId: actor.organizationId,
+      employeeId: employee.id,
+      shiftId: null,
+      ...interval,
+    });
+    if (!dto.leaveTypeId) throw badRequestError('leavePolicyRequired');
+    const [policy] = await tx
+      .select()
+      .from(attendanceLeaveType)
+      .where(
+        and(
+          eq(attendanceLeaveType.id, dto.leaveTypeId),
+          eq(attendanceLeaveType.organizationId, actor.organizationId),
+          eq(attendanceLeaveType.enabled, true),
+        ),
+      );
+    if (!policy) throw badRequestError('leavePolicyRequired');
+    if (
+      !isEventLeave(policy.statutoryKind) &&
+      !isMedicalLeave(policy.statutoryKind) &&
+      leaveYear(interval.startsAt) !==
+        leaveYear(new Date(interval.endsAt.getTime() - 1))
+    )
+      throw badRequestError('splitLeaveByYear');
+    const [overlap] = await tx
+      .select({ id: attendanceRequest.id })
+      .from(attendanceRequest)
+      .where(
+        and(
+          eq(attendanceRequest.employeeId, employee.id),
+          eq(attendanceRequest.kind, 'leave'),
+          inArray(attendanceRequest.status, blockingRequestStatuses),
+          lt(attendanceRequest.startsAt, interval.endsAt),
+          sql`${attendanceRequest.endsAt} > ${interval.startsAt}`,
+        ),
+      )
+      .limit(1);
+    if (overlap) throw conflictError('overlappingLeave');
+    if (
+      isEventLeave(policy.statutoryKind) &&
+      (dto.leaveCaseId || policy.statutoryKind === 'parental')
+    ) {
+      await matchLeaveCase(
+        tx,
+        actor.organizationId,
+        employee.id,
+        policy.id,
+        dto.leaveCaseId,
+        interval.startsAt,
+        interval.endsAt,
+      );
+    } else if (dto.leaveCaseId) throw badRequestError('invalidLeaveCase');
+    const { minutes } = await this.requestedLeave(tx, employee, policy, {
+      id: 'proposed',
+      ...interval,
+    });
+    return { policy, minutes };
   }
 
   private async requestedLeave(
