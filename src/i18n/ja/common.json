@@ -357,6 +357,10 @@
     "ingredientNotFound": "食材が見つかりません。削除された可能性があります",
     "inventoryTransactionExportTooLarge": "条件に一致する在庫の入出庫が {max} 件を超えています。絞り込み（日時など）を狭めてから再度エクスポートしてください",
     "labelsOnSourcedIngredient": "元レシピから作る食材には原産地・遺伝子組換え・アレルゲン・ベジタリアンの表示を設定できません。レシピから算出されます",
+    "lotAlreadyHeld": "このロットはすでに使用停止中です",
+    "lotEmpty": "このロットは使い切っているため、使用停止にする量がありません",
+    "lotNotFound": "ロットが見つかりません",
+    "lotNotHeld": "このロットは使用停止になっていません。ページを再読み込みしてください",
     "modifierRecipeYieldNotOne": "オプションに紐づけるレシピの出来高は 1 にしてください",
     "noUnopenedLot": "開封できる未開封の在庫がありません",
     "openPackageMissing": "先にこの食材の包装規格を設定してください",
@@ -446,6 +450,8 @@
     "sourceRecipeYieldMissing": "食材の元レシピにするには、レシピの出来高と単位を設定してください",
     "supplierNotFound": "仕入先が見つかりません。削除された可能性があります",
     "takeawayPackagingRecipeBound": "持ち帰り資材には、品目・オプション・自家製食材に紐づいていないレシピだけを選べます",
+    "unitCodeWithHeldLot": "使用停止中のロットがあるため単位を変更できません。先に停止を解除するか廃棄してください",
+    "unlimitedStockHold": "在庫制限なしの食材は在庫を引かないため、ロットを使用停止にできません",
     "unlimitedStockOpen": "在庫制限なしの食材は賞味期限を管理しないため、開封は不要です",
     "unlimitedStockWaste": "在庫制限なしの食材は在庫を引かないため、廃棄を登録できません。先に「在庫制限なし」を解除して棚卸ししてください",
     "wasteRecipeMissing": "この品目と選択したオプションには在庫を管理するレシピ食材がないため、廃棄できません"
@@ -983,7 +989,9 @@
       "batch": "仕込み",
       "consume": "注文消費",
       "count": "棚卸",
+      "hold": "ロットの使用停止",
       "receive": "入荷",
+      "release": "使用停止の解除",
       "restore": "返品戻し",
       "waste": "廃棄"
     },
@@ -1098,7 +1106,8 @@
       "expired": "期限切れ",
       "madeWrong": "作り間違い",
       "other": "その他",
-      "spilled": "こぼした"
+      "spilled": "こぼした",
+      "unsafe": "問題のある食材"
     }
   },
   "reservations": {

@@ -62,6 +62,18 @@ class CreateInventoryReceiptItemDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsISO8601({ strict: true })
   expiresOn?: string;
+
+  @ApiPropertyOptional({
+    example: 'L20261229A',
+    description: '供應商批號，依包裝標示填寫；包裝沒有標示時省略',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @IsString()
+  @Transform(trim)
+  @MaxLength(100)
+  supplierLotNumber?: string | null;
 }
 
 export class CreateInventoryReceiptDto {

@@ -474,6 +474,10 @@ export type I18nTranslations = {
             "ingredientNotFound": string;
             "inventoryTransactionExportTooLarge": string;
             "labelsOnSourcedIngredient": string;
+            "lotAlreadyHeld": string;
+            "lotEmpty": string;
+            "lotNotFound": string;
+            "lotNotHeld": string;
             "modifierRecipeYieldNotOne": string;
             "noUnopenedLot": string;
             "openPackageMissing": string;
@@ -563,6 +567,8 @@ export type I18nTranslations = {
             "sourceRecipeYieldMissing": string;
             "supplierNotFound": string;
             "takeawayPackagingRecipeBound": string;
+            "unitCodeWithHeldLot": string;
+            "unlimitedStockHold": string;
             "unlimitedStockOpen": string;
             "unlimitedStockWaste": string;
             "wasteRecipeMissing": string;
@@ -1100,7 +1106,9 @@ export type I18nTranslations = {
                 "batch": string;
                 "consume": string;
                 "count": string;
+                "hold": string;
                 "receive": string;
+                "release": string;
                 "restore": string;
                 "waste": string;
             };
@@ -1216,6 +1224,7 @@ export type I18nTranslations = {
                 "madeWrong": string;
                 "other": string;
                 "spilled": string;
+                "unsafe": string;
             };
         };
         "reservations": {

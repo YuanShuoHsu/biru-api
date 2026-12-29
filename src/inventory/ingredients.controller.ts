@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Patch,
   Post,
@@ -30,6 +32,8 @@ import { IngredientPriceHistoryQueryDto } from './dto/ingredient-price-history-q
 import { IngredientPriceHistoryListResponseDto } from './dto/ingredient-price-history-response.dto.js';
 import { IngredientPriceImpactResponseDto } from './dto/ingredient-price-impact-response.dto.js';
 import { CreateInventoryTransactionDto } from './dto/create-inventory-transaction.dto.js';
+import { HoldLotDto, ResolveHeldLotDto } from './dto/hold-lot.dto.js';
+import { IngredientMenuItemDto } from './dto/ingredient-menu-item-response.dto.js';
 import { IngredientLotResponseDto } from './dto/ingredient-lot-response.dto.js';
 import { IngredientResponseDto } from './dto/ingredient-response.dto.js';
 import {
@@ -195,6 +199,85 @@ export class IngredientsController {
     return this.inventoryTransactionsService.findLots(
       ingredientId,
       canReadPurchasing,
+    );
+  }
+
+  @Get('menu-items')
+  @Roles({ inventory: ['read'] }, 'ingredientId')
+  @ApiOperation({
+    summary: '列出用到這個食材的品項與客製選項，含經由自製食材用到的',
+  })
+  @ApiOkResponse({ type: [IngredientMenuItemDto] })
+  findMenuItems(
+    @Param('ingredientId') ingredientId: string,
+  ): Promise<IngredientMenuItemDto[]> {
+    return this.inventoryTransactionsService.findMenuItems(ingredientId);
+  }
+
+  @Post('lots/:lotId/hold')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Roles({ inventoryTransaction: ['create'] }, 'ingredientId')
+  @Audit('ingredient', { param: 'ingredientId' })
+  @ApiOperation({
+    summary: '停用一批食材',
+    description:
+      '同一次入庫（含已開封的部分）與相同供應商批號的批次一起停用；停用的量不計入可用庫存，扣料、開封與到期報廢都跳過',
+  })
+  holdLot(
+    @Param('ingredientId') ingredientId: string,
+    @Param('lotId') lotId: string,
+    @Body() dto: HoldLotDto,
+    @Session() session: UserSession,
+  ): Promise<void> {
+    return this.inventoryTransactionsService.holdLot(
+      ingredientId,
+      lotId,
+      dto,
+      session.user.id,
+    );
+  }
+
+  @Post('lots/:lotId/release')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Roles({ inventory: ['update'] }, 'ingredientId')
+  @Audit('ingredient', { param: 'ingredientId' })
+  @ApiOperation({
+    summary: '解除停用一批食材',
+    description: '與停用時相同，同一批一起解除',
+  })
+  releaseLot(
+    @Param('ingredientId') ingredientId: string,
+    @Param('lotId') lotId: string,
+    @Body() { note }: ResolveHeldLotDto,
+    @Session() session: UserSession,
+  ): Promise<void> {
+    return this.inventoryTransactionsService.releaseLot(
+      ingredientId,
+      lotId,
+      note,
+      session.user.id,
+    );
+  }
+
+  @Post('lots/:lotId/discard')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Roles({ inventory: ['update'] }, 'ingredientId')
+  @Audit('ingredient', { param: 'ingredientId' })
+  @ApiOperation({
+    summary: '把停用的一批食材登記成報廢',
+    description: '報廢原因為 unsafe；與停用時相同，同一批一起報廢',
+  })
+  discardLot(
+    @Param('ingredientId') ingredientId: string,
+    @Param('lotId') lotId: string,
+    @Body() { note }: ResolveHeldLotDto,
+    @Session() session: UserSession,
+  ): Promise<void> {
+    return this.inventoryTransactionsService.discardLot(
+      ingredientId,
+      lotId,
+      note,
+      session.user.id,
     );
   }
 

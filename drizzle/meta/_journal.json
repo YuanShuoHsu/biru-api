@@ -2955,6 +2955,13 @@
       "when": 1798526763166,
       "tag": "0421_employment_insured_wage_cap",
       "breakpoints": true
+    },
+    {
+      "idx": 422,
+      "version": "7",
+      "when": 1798532602151,
+      "tag": "0422_inventory_lot_hold",
+      "breakpoints": true
     }
   ]
 }
