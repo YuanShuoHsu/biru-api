@@ -71,6 +71,7 @@ import { invoice } from '../../db/schema/invoices.js';
 import { kitchenStation } from '../../db/schema/kitchen-stations.js';
 import { manualPrintJob } from '../../db/schema/manual-prints.js';
 import {
+  diningRules,
   menu,
   menuItem,
   menuSection,
@@ -177,6 +178,7 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   announcement,
   supplierBill,
   ingredientIncident,
+  diningRules,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {

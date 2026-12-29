@@ -48,6 +48,7 @@ import {
   comboChoiceOf,
   comboSurcharge,
 } from './combo.js';
+import { findStoreDiningRules } from './dining-rules.js';
 import type { ModifierRules } from './modifier-rules.js';
 import {
   isSectionHidden,
@@ -271,6 +272,7 @@ export class PublicMenusService {
       overrides,
       labels,
       promotions,
+      notice,
     ] = await Promise.all([
       loadListings(this.db, orderMenu.id),
       this.db.query.catalogSection.findMany({
@@ -288,6 +290,7 @@ export class PublicMenusService {
       loadModifierOverrides(this.db, orderMenu.id),
       recipeLabelsOf(this.db, organizationId),
       loadListedPromotions(this.db, organizationId, now),
+      findStoreDiningRules(this.db, orderMenu),
     ]);
 
     const catalogItemIds = listings.map(({ catalogItemId }) => catalogItemId);
@@ -626,8 +629,8 @@ export class PublicMenusService {
 
     return {
       id: orderMenu.id,
-      name: localize(orderMenu.name, lang) || '',
-      description: localize(orderMenu.description, lang),
+      name: localize(notice.name, lang) || '',
+      description: localize(notice.description, lang),
       imageUrl: orderMenu.image,
       currency: priceCurrency,
       sections,

@@ -91,7 +91,7 @@ export class MenusController {
 
   @Get('organizations/:organizationId/dining-rules/pdf')
   @Roles({ menu: ['read'] }, 'organizationId')
-  @ApiOperation({ summary: '下載 A4 用餐規定告示 PDF（菜單名稱與說明）' })
+  @ApiOperation({ summary: '下載 A4 用餐須知告示 PDF' })
   @ApiQuery({
     name: 'lang',
     enum: languagesEnum.enumValues,
