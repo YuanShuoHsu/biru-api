@@ -15,6 +15,7 @@ import {
   isSelfCancellable,
 } from '../../orders/order-cancellation.js';
 import { notFoundError } from '../../orders/order-errors.js';
+import { unpaidDeadlineOf } from '../../orders/payment-deadline.js';
 import {
   type OrderViewer,
   OrdersService,
@@ -27,6 +28,7 @@ import {
 } from '../refund-errors.js';
 
 import { EcpayOrderRefundService } from './ecpay-order-refund.service.js';
+import { EcpayPreviousPaymentService } from './ecpay-previous-payment.service.js';
 
 const CUSTOMER_ERROR_CODES: readonly unknown[] = [
   'autoCaptureInProgress',
@@ -52,6 +54,7 @@ export class EcpayOrderCancellationService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly ecpayOrderRefundService: EcpayOrderRefundService,
+    private readonly ecpayPreviousPaymentService: EcpayPreviousPaymentService,
     private readonly ordersService: OrdersService,
   ) {}
 
@@ -62,7 +65,14 @@ export class EcpayOrderCancellationService {
     accessToken: string | null,
   ): Promise<OrderReceiptResponseDto> {
     const [found] = await this.db
-      .select({ id: order.id, userId: order.userId })
+      .select({
+        createdAt: order.createdAt,
+        id: order.id,
+        orderStatus: order.orderStatus,
+        paymentMethod: order.paymentMethod,
+        pickupTime: order.pickupTime,
+        userId: order.userId,
+      })
       .from(order)
       .innerJoin(organization, eq(organization.id, order.sellerId))
       .where(
@@ -72,6 +82,29 @@ export class EcpayOrderCancellationService {
     if (!isOrderCustomer(found, viewer, accessToken))
       throw accessForbiddenError();
 
+    if (unpaidDeadlineOf(found)) await this.cancelUnpaid(orderId);
+    else await this.refund(organizationSlug, orderId, viewer);
+
+    return this.ordersService.getOrder(
+      organizationSlug,
+      orderId,
+      viewer,
+      accessToken,
+    );
+  }
+
+  private async cancelUnpaid(orderId: string): Promise<void> {
+    if (await this.ecpayPreviousPaymentService.recoverPreviousPayment(orderId))
+      return;
+
+    await this.ordersService.cancelUnpaidOrder(orderId);
+  }
+
+  private async refund(
+    organizationSlug: string,
+    orderId: string,
+    viewer: OrderViewer | null,
+  ): Promise<void> {
     try {
       await this.ecpayOrderRefundService.refundOrder(
         organizationSlug,
@@ -83,13 +116,6 @@ export class EcpayOrderCancellationService {
     } catch (error) {
       this.rethrowUnlessCancelled(orderId, error);
     }
-
-    return this.ordersService.getOrder(
-      organizationSlug,
-      orderId,
-      viewer,
-      accessToken,
-    );
   }
 
   private async assertCancellable(

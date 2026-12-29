@@ -107,6 +107,17 @@ describe('OrderCancelNotificationsService', () => {
     expect(notify).toHaveBeenCalledOnce();
   });
 
+  it('顧客自己取消還沒付款的訂單不通知', async () => {
+    await service.onStatusUpdated({
+      cancelReason: 'customer',
+      orderId: 'o1',
+      orderStatus: 'OrderCancelled',
+      organizationId: 'org',
+    });
+
+    expect(notify).not.toHaveBeenCalled();
+  });
+
   it('買預購券的訂單不提取餐', async () => {
     await client.exec(`
       insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}') on conflict do nothing;

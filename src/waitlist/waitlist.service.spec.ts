@@ -844,9 +844,10 @@ describe('WaitlistService.getTicket', () => {
       select: vi.fn(() => ({
         from: () => ({
           where: () => ({
-            orderBy: () => ({
-              limit: () => Promise.resolve([{ number: 4, prefix: 'A' }]),
-            }),
+            orderBy: () =>
+              Promise.resolve([
+                { calledAt: new Date('2026-10-06T12:01:00Z'), number: 4 },
+              ]),
           }),
         }),
       })),
@@ -855,6 +856,7 @@ describe('WaitlistService.getTicket', () => {
     await expect(service.getTicket('slug', 't')).resolves.toMatchObject({
       aheadCount: 0,
       currentTicketNumber: 'A004',
+      estimatedWaitMinutes: null,
       holdUntil: new Date('2026-10-06T12:10:00Z'),
       ticketNumber: 'A003',
     });

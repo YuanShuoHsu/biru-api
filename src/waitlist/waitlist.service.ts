@@ -127,6 +127,7 @@ import {
 } from './waitlist-qr-token.js';
 import {
   canTransition,
+  estimateWaitMinutes,
   findGroup,
   formatTicketNumber,
   getAvailableTransitions,
@@ -160,6 +161,9 @@ const toTabletTicket = ({
   phoneSuffix: phoneNumber?.slice(-PHONE_SUFFIX_LENGTH) ?? '',
   ticketNumber: formatTicketNumber(prefix, number),
 });
+
+const calledAtsOf = (tickets: Pick<WaitlistTicket, 'calledAt'>[]) =>
+  tickets.flatMap(({ calledAt }) => (calledAt ? [calledAt] : []));
 
 const inTodayQueue = (organizationId: string, now = new Date()) =>
   and(
@@ -477,6 +481,9 @@ export class WaitlistService {
           ({ prefix }) => prefix === group.prefix,
         );
         const current = groupTickets.find(({ calledAt }) => calledAt);
+        const waitingCount = groupTickets.filter(
+          ({ status }) => status === 'waiting',
+        ).length;
 
         return {
           ...group,
@@ -487,9 +494,12 @@ export class WaitlistService {
           currentTicketNumber: current
             ? formatTicketNumber(current.prefix, current.number)
             : null,
-          waitingCount: groupTickets.filter(
-            ({ status }) => status === 'waiting',
-          ).length,
+          estimatedWaitMinutes: estimateWaitMinutes(
+            calledAtsOf(groupTickets),
+            waitingCount,
+            now,
+          ),
+          waitingCount,
         };
       }),
     };
@@ -655,12 +665,12 @@ export class WaitlistService {
     return !!reserved;
   }
 
-  private async getCurrentTicketNumber(
-    organizationId: string,
-    prefix: string,
-  ): Promise<string | null> {
-    const [current] = await this.db
-      .select({ number: waitlistTicket.number, prefix: waitlistTicket.prefix })
+  private calledTicketsToday(organizationId: string, prefix: string) {
+    return this.db
+      .select({
+        calledAt: waitlistTicket.calledAt,
+        number: waitlistTicket.number,
+      })
       .from(waitlistTicket)
       .where(
         and(
@@ -669,10 +679,7 @@ export class WaitlistService {
           isNotNull(waitlistTicket.calledAt),
         ),
       )
-      .orderBy(desc(waitlistTicket.calledAt))
-      .limit(1);
-
-    return current ? formatTicketNumber(current.prefix, current.number) : null;
+      .orderBy(desc(waitlistTicket.calledAt));
   }
 
   async getTicket(
@@ -680,15 +687,22 @@ export class WaitlistService {
     ticketId: string,
   ): Promise<WaitlistTicketDetailResponseDto> {
     const ticket = await this.findTicket(organizationSlug, ticketId, 'guest');
-    const [aheadCount, currentTicketNumber] = await Promise.all([
+    const [aheadCount, calledTickets] = await Promise.all([
       this.countAhead(ticket),
-      this.getCurrentTicketNumber(ticket.organizationId, ticket.prefix),
+      this.calledTicketsToday(ticket.organizationId, ticket.prefix),
     ]);
+    const now = new Date();
 
     return {
       ...this.toTicketResponse(ticket, aheadCount),
-      currentTicketNumber,
-      rejoinUntil: getRejoinUntil(ticket, new Date()),
+      currentTicketNumber: calledTickets.length
+        ? formatTicketNumber(ticket.prefix, calledTickets[0].number)
+        : null,
+      estimatedWaitMinutes:
+        ticket.status === 'waiting'
+          ? estimateWaitMinutes(calledAtsOf(calledTickets), aheadCount, now)
+          : null,
+      rejoinUntil: getRejoinUntil(ticket, now),
     };
   }
 

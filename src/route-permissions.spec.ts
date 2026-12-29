@@ -117,6 +117,7 @@ const SIGNED_IN = [
   'POST /organizations/:organizationSlug/reservations/:reservationId/cancel',
   'POST /organizations/:organizationSlug/reservations/:reservationId/keep',
   'POST /partner-codes/:code/claim',
+  'GET /users/me/checkout-defaults',
   'GET /users/me/coupons',
   'POST /users/me/coupons/:couponId/claim',
   'GET /users/me/coupons/claimable',

@@ -30,6 +30,13 @@ class WaitlistGroupStatusDto extends WaitlistGroupDto {
     example: 'A008',
   })
   currentTicketNumber: string | null;
+  @ApiProperty({
+    description:
+      '現在取號大約要等的分鐘數，依最近兩小時的叫號速度推算；叫號不到三次時無法推算，為 null',
+    nullable: true,
+    type: Number,
+  })
+  estimatedWaitMinutes: number | null;
   @ApiProperty() waitingCount: number;
 }
 
@@ -76,6 +83,13 @@ export class WaitlistTicketDetailResponseDto extends WaitlistTicketResponseDto {
     example: 'B003',
   })
   currentTicketNumber: string | null;
+  @ApiProperty({
+    description:
+      '大約還要等的分鐘數，依同組最近兩小時的叫號速度推算；非候位中或叫號不到三次時為 null',
+    nullable: true,
+    type: Number,
+  })
+  estimatedWaitMinutes: number | null;
   @ApiPropertyOptional({
     description: '過號後可以回來報到的期限，不能報到為 null',
   })

@@ -70,50 +70,50 @@ describe('prep estimate', () => {
   it('沒有取餐時間的訂單全部計入', () => {
     expect(
       estimatePrepMinutes(
-        [
-          { pickupTime: null, prepMinutes: 10 },
-          { pickupTime: null, prepMinutes: 15 },
-        ],
+        [{ pickupTime: null }, { pickupTime: null }],
         10,
         NOW,
       ),
-    ).toEqual({ minutes: 35, queuedOrders: 2 });
+    ).toEqual({ minutes: 16, queuedOrders: 2 });
+  });
+
+  it('沒有出餐紀錄時，排隊增加的時間以 45 分鐘為上限', () => {
+    expect(
+      estimatePrepMinutes(
+        Array.from({ length: 30 }, () => ({ pickupTime: null })),
+        15,
+        NOW,
+      ),
+    ).toEqual({ minutes: 60, queuedOrders: 30 });
   });
 
   it('預約單只計入取餐時間早於估算完成時間的', () => {
     expect(
       estimatePrepMinutes(
         [
-          { pickupTime: inMinutes(60), prepMinutes: 10 },
-          { pickupTime: inMinutes(5), prepMinutes: 10 },
-          { pickupTime: null, prepMinutes: 10 },
+          { pickupTime: inMinutes(60) },
+          { pickupTime: inMinutes(5) },
+          { pickupTime: null },
         ],
         10,
         NOW,
       ),
-    ).toEqual({ minutes: 30, queuedOrders: 2 });
+    ).toEqual({ minutes: 16, queuedOrders: 2 });
   });
 
   it('每計入一張預約單就重算估算完成時間', () => {
     expect(
       estimatePrepMinutes(
-        [
-          { pickupTime: inMinutes(25), prepMinutes: 10 },
-          { pickupTime: inMinutes(15), prepMinutes: 10 },
-        ],
+        [{ pickupTime: inMinutes(22) }, { pickupTime: inMinutes(15) }],
         20,
         NOW,
       ),
-    ).toEqual({ minutes: 40, queuedOrders: 2 });
+    ).toEqual({ minutes: 26, queuedOrders: 2 });
   });
 
   it('取餐時間剛好等於估算完成時間的預約單不計入', () => {
     expect(
-      estimatePrepMinutes(
-        [{ pickupTime: inMinutes(10), prepMinutes: 10 }],
-        10,
-        NOW,
-      ),
+      estimatePrepMinutes([{ pickupTime: inMinutes(10) }], 10, NOW),
     ).toEqual({ minutes: 10, queuedOrders: 0 });
   });
 
@@ -175,10 +175,10 @@ describe('prep estimate', () => {
     expect(
       estimatePrepMinutes(
         [
-          { pickupTime: null, prepMinutes: 30 },
-          { pickupTime: null, prepMinutes: 30 },
-          { pickupTime: inMinutes(15), prepMinutes: 30 },
-          { pickupTime: inMinutes(30), prepMinutes: 30 },
+          { pickupTime: null },
+          { pickupTime: null },
+          { pickupTime: inMinutes(15) },
+          { pickupTime: inMinutes(30) },
         ],
         10,
         NOW,
@@ -190,11 +190,7 @@ describe('prep estimate', () => {
 
   it('速率除不盡時，剛好落在 5 分鐘的估算值不多進位一格', () => {
     const { minutes } = estimatePrepMinutes(
-      [
-        { pickupTime: null, prepMinutes: 30 },
-        { pickupTime: null, prepMinutes: 30 },
-        { pickupTime: null, prepMinutes: 30 },
-      ],
+      [{ pickupTime: null }, { pickupTime: null }, { pickupTime: null }],
       5,
       NOW,
       { busyMs: 10 * 60 * 1000, intervals: 3 },

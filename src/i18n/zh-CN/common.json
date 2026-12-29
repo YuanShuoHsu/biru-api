@@ -83,7 +83,7 @@
     "maternalNightWork": "妊娠或哺乳期间不得于晚上 10 点至早上 6 点工作。",
     "medicalCertificateRequired": "核准前请先查验医疗证明。",
     "medicalLeaveInterval": "医疗假期间不符合规则，请确认起讫时间与申请额度。",
-    "memberNotFound": "找不到这位组织成员。",
+    "memberNotFound": "找不到这位门店成员。",
     "menstrualDayLimit": "生理假每月限一个日历日，请确认日期。",
     "monthlyOvertimeExceeded": "加班时数将超过当月上限（一般 46 小时，同意延长期间 54 小时）。",
     "noShifts": "此月份没有班表。",
@@ -705,8 +705,9 @@
     "orderReviewNotFound": "找不到这则反馈",
     "orderReviewReplyChanged": "这则反馈的回复在您打开后已有更新，列表已重新载入。请先复制您输入的内容，关闭窗口确认最新的回复后再提交。",
     "orderReviewReplyExpired": "这笔访客订单已超过个人信息保存期限，回复会被清除，无法再回复",
-    "orderTotalChanged": "金额刚刚有变动，现在是 {currency} {total}，请确认后再下单",
+    "orderTotalChanged": "金额刚刚有变动，现在是 {total}，请确认后再下单",
     "orderTotalTooLarge": "订单金额超过上限，请减少品项或分开下单",
+    "outsideOpeningHours": "现在不是营业时间，请在营业时间内点餐",
     "paymentAttemptsExhausted": "这张订单的付款次数已达上限，请咨询门店，或等待订单超时自动取消",
     "paymentContactRequired": "使用信用卡或 TWQR 付款时，订单需要有效的电子邮箱或手机号码",
     "paymentPageOutdated": "付款页面已更新，请刷新后再付款",
@@ -727,7 +728,7 @@
     "tableNumberOutOfRange": "门店没有这个桌号的堂食桌"
   },
   "organizations": {
-    "memberNotFound": "找不到这位组织成员。",
+    "memberNotFound": "找不到这位门店成员。",
     "notJoinedAsPlatformAdmin": "这位成员不是以平台管理员身份加入的所有者。",
     "openingDateRequiresComingSoon": "尚未开业才能设置开业日期",
     "openingHasReservations": "开业日期前还有 {count} 笔订位，请先取消这些订位，再更改开业日期",
@@ -776,7 +777,7 @@
     "catalogItemNotFound": "找不到这个品牌商品；单店独家的商品不能创建预购券方案",
     "inUse": "已有人购买过该方案，不能删除，请改为停止销售",
     "notFound": "找不到该预购券方案",
-    "planChanged": "该方案刚刚有变动：现在是付费 {paidQuantity} 张、赠送 {giftQuantity} 张，每张 TWD {unitPrice}，请确认后再购买",
+    "planChanged": "该方案刚刚有变动：现在是付费 {paidQuantity} 张、赠送 {giftQuantity} 张，每张 {unitPrice}，请确认后再购买",
     "unavailable": "该门店目前不能购买此预购券方案"
   },
   "promotions": {

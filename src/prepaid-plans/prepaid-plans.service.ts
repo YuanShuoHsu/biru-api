@@ -52,9 +52,8 @@ import {
   conflictError,
   notFoundError,
 } from './prepaid-plan-errors.js';
+import { TICKET_CURRENCY } from './prepaid-redemptions.js';
 import { isIssueOverdue } from './prepaid-ticket-issue.service.js';
-
-const TICKET_CURRENCY = 'TWD';
 
 @Injectable()
 export class PrepaidPlansService {

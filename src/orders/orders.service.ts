@@ -94,6 +94,7 @@ import { hasTwoFactorSession } from '../auth/login-method.js';
 import { isAuthorized } from '../auth/permissions.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { toLanguage } from '../common/utils/language.js';
+import { currencyFormat } from '../common/utils/money.js';
 import { notBanned } from '../common/utils/users.js';
 import {
   buildFilterCondition,
@@ -151,12 +152,14 @@ import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
 import { REFERRAL_REWARD_EVENT } from '../events/referral-reward.event.js';
 import { badRequestError as prepaidPlanBadRequestError } from '../prepaid-plans/prepaid-plan-errors.js';
 import {
+  TICKET_CURRENCY,
   assignPrepaidTickets,
   releasePrepaidTickets,
   reservePrepaidTickets,
 } from '../prepaid-plans/prepaid-redemptions.js';
 import {
   ORDER_STATUS_UPDATED_EVENT,
+  type OrderCancelReason,
   type OrderStatusUpdatedEvent,
 } from '../events/order-status-updated.event.js';
 import {
@@ -247,6 +250,12 @@ import {
   isValidOrderAccessToken,
 } from './order-access-token.js';
 import { cancellableUntilOf } from './order-cancellation.js';
+import {
+  MIN_PAYMENT_WINDOW_MS,
+  PAYMENT_WINDOW_MS,
+  paymentDeadlineOf,
+  unpaidDeadlineOf,
+} from './payment-deadline.js';
 import { OrderPricingService } from './order-pricing.service.js';
 import {
   eraseOrderPersonalData,
@@ -258,7 +267,11 @@ import { OrderQrService } from './order-qr.service.js';
 import { orderTotalsOf } from './order-totals.js';
 import { staffDiscountOf } from './staff-discount.js';
 import { insertDeemedSaleInvoice, recordStaffMeals } from './staff-meals.js';
-import { assertCanOrder, canPlaceTrialOrder } from './trial-orders.js';
+import {
+  assertCanOrder,
+  assertOpenForInStoreOrder,
+  canPlaceTrialOrder,
+} from './trial-orders.js';
 import {
   CANCEL_UNPAID_ORDER,
   findTransition,
@@ -289,6 +302,8 @@ import {
   notFoundError,
 } from './order-errors.js';
 
+const requestLang = () => toLanguage(I18nContext.current()?.lang);
+
 const dateStamp = (at: Date = new Date()): string =>
   new Date(at.getTime() + STORE_UTC_OFFSET_MS)
     .toISOString()
@@ -313,10 +328,6 @@ const generateMerchantTradeNo = (): string =>
 
 const PICKUP_LEAD_TOLERANCE_MS = 60 * 1000;
 
-const PAYMENT_WINDOW_MS = 60 * 60 * 1000;
-
-const MIN_PAYMENT_WINDOW_MS = 10 * 60 * 1000;
-
 export const MAX_PAYMENT_ATTEMPTS_PER_ORDER = 10;
 
 const CANCELLED_RECHECK_DELAY_MS = DAY_MS;
@@ -338,24 +349,6 @@ const RECONCILE_DEADLINE = sql`CASE WHEN ${eq(order.paymentMethod, 'Cash')}
   THEN GREATEST(${PAYMENT_DEADLINE}, ${order.updatedAt} + make_interval(secs => ${MIN_PAYMENT_WINDOW_MS / 1000}))
   ELSE ${PAYMENT_DEADLINE}
 END`.mapWith(order.createdAt);
-
-export const paymentDeadlineOf = (
-  createdAt: Date,
-  pickupTime: Date | null,
-): Date => {
-  const latest = createdAt.getTime() + PAYMENT_WINDOW_MS;
-  if (!pickupTime) return new Date(latest);
-
-  return new Date(
-    Math.max(
-      createdAt.getTime() + MIN_PAYMENT_WINDOW_MS,
-      Math.min(
-        latest,
-        pickupTime.getTime() - PICKUP_MIN_LEAD_MINUTES * 60 * 1000,
-      ),
-    ),
-  );
-};
 
 export type PaymentResultOutcome =
   'handled' | 'ignored' | 'refundPending' | 'unmatched';
@@ -622,7 +615,7 @@ export class OrdersService {
         ? 'menuItemInsufficientStock'
         : 'modifierInsufficientStock',
       {
-        name: localize(found?.name, toLanguage(I18nContext.current()?.lang)),
+        name: localize(found?.name, requestLang()),
       },
     );
   }
@@ -705,6 +698,7 @@ export class OrdersService {
         tabletDeviceId && !isBuyer
           ? null
           : (expectedPoints.get(found.id) ?? null),
+      paymentDeadline: unpaidDeadlineOf(found),
       paymentIntegration: paymentIntegrationOf(found.paymentMethod),
       refundedAmount: refunds?.refundedAmount ?? '0.00',
       returnedPayments: returnedPayments.get(found.id) ?? [],
@@ -1021,6 +1015,11 @@ export class OrdersService {
       isTablet: !!tablet,
       userId,
     });
+    if (!isPickup && !isTrial)
+      await assertOpenForInStoreOrder(this.db, org, {
+        isTablet: !!tablet,
+        userId,
+      });
 
     const unavailableReason = paymentUnavailableReason(dto.payment, {
       cashCollector:
@@ -1132,8 +1131,7 @@ export class OrdersService {
 
         if (expectedTotal !== undefined && Number(expectedTotal) !== total)
           throw conflictError('orderTotalChanged', {
-            currency: org.currency,
-            total,
+            total: currencyFormat(requestLang(), org.currency).format(total),
           });
 
         if (memberGrant) await consumeTabletMemberGrant(tx, memberGrant.id);
@@ -1400,7 +1398,9 @@ export class OrdersService {
         throw prepaidPlanBadRequestError('planChanged', {
           giftQuantity: plan.giftQuantity,
           paidQuantity: plan.paidQuantity,
-          unitPrice: Number(plan.unitPrice),
+          unitPrice: currencyFormat(locale, TICKET_CURRENCY).format(
+            Number(plan.unitPrice),
+          ),
         });
 
       const orderId = randomUUID();
@@ -1735,6 +1735,7 @@ export class OrdersService {
             : null,
         customerProvidedCup: ownCupOrderIds.has(found.id),
         expectedPoints: expectedPoints.get(found.id) ?? null,
+        paymentDeadline: unpaidDeadlineOf(found),
         paymentIntegration: paymentIntegrationOf(found.paymentMethod),
         refundedAmount: refundSummaries.get(found.id)?.refundedAmount ?? '0.00',
         returnedPayments: returnedPayments.get(found.id) ?? [],
@@ -2316,7 +2317,7 @@ export class OrdersService {
     lowStock: LowStockReachedEvent[] = [],
     offerStockChanged = new Set<string>(),
     fired = new Set<string>(),
-    cancelReason?: CancelReason,
+    cancelReason?: OrderCancelReason,
   ): void {
     for (const { id, sellerId, sharedCartId } of orders) {
       if (sharedCartId)
@@ -3036,6 +3037,26 @@ export class OrdersService {
 
     if (cancelled.length)
       this.logger.log(`自動取消 ${cancelled.length} 筆逾時未付款訂單`);
+  }
+
+  // 不寫 paymentExpiredAt：之後才到帳的付款要退回，不能讓訂單復活
+  async cancelUnpaidOrder(orderId: string): Promise<boolean> {
+    const { offerStockChanged, updated } = await this.db.transaction((tx) =>
+      this.runTransition(tx, CANCEL_UNPAID_ORDER, [orderId], {
+        where: ne(order.paymentMethod, 'Cash'),
+      }),
+    );
+
+    this.emitTransitioned(
+      CANCEL_UNPAID_ORDER,
+      updated,
+      [],
+      offerStockChanged,
+      undefined,
+      'customer',
+    );
+
+    return updated.length > 0;
   }
 
   erasePersonalData(): Promise<number> {

@@ -25,6 +25,9 @@ export const CALLED_HOLD_MINUTES = 10;
 export const NEAR_TURN_AHEAD_COUNT = 2;
 export const NEAR_TURN_ASK_TTL_MINUTES = 30;
 export const REJOIN_AHEAD_COUNT = 2;
+const ESTIMATE_WINDOW_MS = 2 * 60 * 60 * 1000;
+const ESTIMATE_MIN_CALLS = 3;
+const ESTIMATE_STEP_MINUTES = 5;
 const NO_SHOW_RETURN_MINUTES = 30;
 const CONFIRMED_HOLD_MINUTES = 20;
 const STALE_TICKET_MIN_AGE_MS = 3 * 60 * 60 * 1000;
@@ -73,6 +76,26 @@ export const getAvailableTransitions = (
   from: WaitlistTicketStatus,
 ): StaffTransitionStatus[] =>
   STAFF_TRANSITION_STATUSES.filter((to) => canTransition(from, to));
+
+export const estimateWaitMinutes = (
+  calledAts: Date[],
+  aheadCount: number,
+  now: Date,
+): number | null => {
+  const recent = calledAts
+    .map((calledAt) => now.getTime() - calledAt.getTime())
+    .filter((elapsed) => elapsed <= ESTIMATE_WINDOW_MS);
+  if (recent.length < ESTIMATE_MIN_CALLS) return null;
+
+  const interval = Math.max(...recent) / recent.length / 60_000;
+
+  return (
+    Math.max(
+      1,
+      Math.ceil(((aheadCount + 1) * interval) / ESTIMATE_STEP_MINUTES),
+    ) * ESTIMATE_STEP_MINUTES
+  );
+};
 
 export const findGroup = (
   groups: WaitlistGroup[],
