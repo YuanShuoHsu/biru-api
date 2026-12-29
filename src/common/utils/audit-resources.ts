@@ -1,4 +1,12 @@
-import { getTableColumns, getTableName, inArray } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  getTableName,
+  inArray,
+  sql,
+} from 'drizzle-orm';
 import type { AnyPgTable, PgColumn } from 'drizzle-orm/pg-core';
 
 import type {
@@ -31,6 +39,7 @@ import {
   customerReward,
   customerRewardSetting,
 } from '../../db/schema/customer-rewards.js';
+import { deletedRecord } from '../../db/schema/deleted-records.js';
 import {
   diningTable,
   diningTableCombination,
@@ -220,6 +229,7 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     order: ['heldModifierStock', 'heldOfferStock', 'pointsSettledAt'],
     orderQrSecret: ['previousSecret', 'secret'],
     orderReview: ['replyNotifiedAt'],
+    partnerCode: ['partnerId'],
     printer: ['digestHa1', 'lastSeenAt', 'pollGapsMs'],
     refund: [
       'ecpayRtnCode',
@@ -460,10 +470,30 @@ const selectLabelsByIds = async (
 ): Promise<Map<string, AuditResourceLabel>> => {
   if (!ids.length) return new Map();
 
-  const rows = await db
-    .select({ id: table.id, value: getTableColumns(table)[column] })
+  const valueColumn = getTableColumns(table)[column];
+  const rows: { id: unknown; value: unknown }[] = await db
+    .select({ id: table.id, value: valueColumn })
     .from(table)
     .where(inArray(table.id, ids));
+  const found = new Set(rows.map(({ id }) => id));
+  const missingIds = ids.filter((id) => !found.has(id));
+  // 刪除的異動紀錄在刪完後才取名稱
+  if (missingIds.length)
+    rows.push(
+      ...(await db
+        .select({
+          id: deletedRecord.recordId,
+          value: sql<unknown>`${deletedRecord.data} -> ${valueColumn.name}`,
+        })
+        .from(deletedRecord)
+        .where(
+          and(
+            eq(deletedRecord.tableName, getTableName(table)),
+            inArray(deletedRecord.recordId, missingIds),
+          ),
+        )
+        .orderBy(asc(deletedRecord.id))),
+    );
   const linkedLabels = linked
     ? await selectLabelsByIds(
         db,

@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
+import { resolveChangeLabels } from '../common/utils/audit-resources.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { coupon, userCoupon } from '../db/schema/coupons.js';
 import * as schema from '../db/schema/index.js';
@@ -122,6 +123,20 @@ describe('合作對象', () => {
     await expect(apply()).rejects.toMatchObject(
       refusedWith(400, 'perUserLimitReached'),
     );
+  });
+
+  it('刪除合作碼的異動紀錄仍帶得出代碼', async () => {
+    const { id } = await partners.createCode(partnerId, terms);
+    await partners.removeCode(partnerId, id);
+
+    await expect(
+      resolveChangeLabels(db, [
+        {
+          changes: { couponId: { after: null, before: id } },
+          scope: 'partnerCode',
+        },
+      ]),
+    ).resolves.toEqual([{ couponId: { [id]: terms.code } }]);
   });
 
   it('停用後不能輸入，已領進帳號的券仍可用，重新啟用後恢復', async () => {
