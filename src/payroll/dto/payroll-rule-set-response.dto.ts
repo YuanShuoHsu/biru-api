@@ -44,6 +44,10 @@ class TaiwanRuleSetResponseDto {
   @ApiProperty() healthSupplementRateBp: number;
   @ApiProperty({ type: [Number] }) laborGrades: number[];
   @ApiProperty({ type: [Number] }) partTimeLaborGrades: number[];
+  @ApiPropertyOptional({
+    description: '就保月投保薪資上限；沒有值的期別與勞保相同',
+  })
+  employmentInsuredWageCap?: number;
   @ApiProperty({ type: [Number] }) occupationalGrades: number[];
   @ApiProperty({ type: [Number] }) pensionGrades: number[];
   @ApiProperty({ type: [Number] }) healthGrades: number[];
