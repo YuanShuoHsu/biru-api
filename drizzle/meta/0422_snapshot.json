@@ -1,5 +1,5 @@
 {
-  "id": "6943275e-8827-4d79-be92-6abc1c15e5f7",
+  "id": "932d2072-b43d-4aa6-ba02-6b34a3deea0d",
   "prevId": "3dc18532-e881-4284-8d9e-6bf2d7e90bf0",
   "version": "7",
   "dialect": "postgresql",
@@ -3564,6 +3564,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "media_type": {
+          "name": "media_type",
+          "type": "catalog_media_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'image'"
+        },
+        "media_url": {
+          "name": "media_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "alt": {
           "name": "alt",
           "type": "jsonb",
@@ -3622,7 +3636,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "banner_media_url": {
+          "name": "banner_media_url",
+          "value": "(\"banner\".\"media_type\" = 'image') = (\"banner\".\"media_url\" IS NULL)"
+        }
+      },
       "isRLSEnabled": true
     },
     "public.cash_device": {
@@ -21307,210 +21326,6 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "public.service_call": {
-      "name": "service_call",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dining_table_id": {
-          "name": "dining_table_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "type": {
-          "name": "type",
-          "type": "service_call_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "service_call_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "reminded_at": {
-          "name": "reminded_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "accepted_at": {
-          "name": "accepted_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "accepted_by": {
-          "name": "accepted_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "serviceCall_diningTableId_type_active_uidx": {
-          "name": "serviceCall_diningTableId_type_active_uidx",
-          "columns": [
-            {
-              "expression": "dining_table_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"service_call\".\"status\" in ('pending', 'accepted')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "serviceCall_diningTableId_endedAt_idx": {
-          "name": "serviceCall_diningTableId_endedAt_idx",
-          "columns": [
-            {
-              "expression": "dining_table_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ended_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "serviceCall_organizationId_status_idx": {
-          "name": "serviceCall_organizationId_status_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "serviceCall_acceptedBy_idx": {
-          "name": "serviceCall_acceptedBy_idx",
-          "columns": [
-            {
-              "expression": "accepted_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "service_call_organization_id_organization_id_fk": {
-          "name": "service_call_organization_id_organization_id_fk",
-          "tableFrom": "service_call",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "service_call_dining_table_id_dining_table_id_fk": {
-          "name": "service_call_dining_table_id_dining_table_id_fk",
-          "tableFrom": "service_call",
-          "tableTo": "dining_table",
-          "columnsFrom": [
-            "dining_table_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "service_call_accepted_by_user_id_fk": {
-          "name": "service_call_accepted_by_user_id_fk",
-          "tableFrom": "service_call",
-          "tableTo": "user",
-          "columnsFrom": [
-            "accepted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
     "public.shared_cart": {
       "name": "shared_cart",
       "schema": "",
@@ -22349,6 +22164,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "media_type": {
+          "name": "media_type",
+          "type": "catalog_media_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'image'"
+        },
+        "media_url": {
+          "name": "media_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "alt": {
           "name": "alt",
           "type": "jsonb",
@@ -22389,7 +22218,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "storePhoto_media_url": {
+          "name": "storePhoto_media_url",
+          "value": "(\"store_photo\".\"media_type\" = 'image') = (\"store_photo\".\"media_url\" IS NULL)"
+        }
+      },
       "isRLSEnabled": true
     },
     "public.tablet_device": {
@@ -24545,24 +24379,6 @@
         "seated",
         "noShow",
         "cancelled"
-      ]
-    },
-    "public.service_call_status": {
-      "name": "service_call_status",
-      "schema": "public",
-      "values": [
-        "pending",
-        "accepted",
-        "completed",
-        "expired"
-      ]
-    },
-    "public.service_call_type": {
-      "name": "service_call_type",
-      "schema": "public",
-      "values": [
-        "assistance",
-        "cleaning"
       ]
     },
     "public.shared_cart_avatar": {

@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 
 import { Transform } from 'class-transformer';
 import {
@@ -23,17 +23,14 @@ import {
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import { emptyLocalizedTextToNull } from '../../common/utils/localized-text.js';
 import { languagesEnum, type LocalizedText } from '../../db/schema/enums.js';
+import { SingleMediaDto } from '../../images/dto/single-media.dto.js';
 
 const BANNER_URL_PATTERN = new RegExp(
   `^(?:/(?![/\\\\]|(?:${languagesEnum.enumValues.join('|')})(?:[/?#]|$))|https://[^\\s\\\\/])[^\\s\\\\]*$`,
   'i',
 );
 
-export class CreateBannerDto {
-  @ApiProperty({ description: '上傳端點回傳的圖片網址' })
-  @IsString()
-  image: string;
-
+export class CreateBannerDto extends SingleMediaDto {
   @ApiPropertyOptional({
     type: LocalizedTextDto,
     example: { 'zh-TW': '秋季新品上市', en: 'New autumn drinks' },

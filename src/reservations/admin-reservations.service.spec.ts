@@ -325,6 +325,16 @@ describe('AdminReservationsService（PGlite）', () => {
       ]);
     });
 
+    it('換桌沒有改桌號時不通知，也不作廢小單', async () => {
+      await book('r1', '12:00', '14:00', [1, 2]);
+      await print('r1', 'printed');
+
+      await service.move('org', 'r1', [2, 1]);
+
+      expect(emit).not.toHaveBeenCalled();
+      expect(await slipJobs()).toEqual(['printed']);
+    });
+
     it('還沒印出的只取消列印，不用收牌', async () => {
       await book('r1', '12:00', '14:00', [1]);
       await print('r1', 'queued');
