@@ -28,7 +28,9 @@ import { MailsService } from './mails.service.js';
               }
             : {
                 host: config.get('MAIL_HOST'),
-                port: 587,
+                // Render 免費方案擋對外的 25、465、587
+                // https://resend.com/docs/send-with-smtp
+                port: 2587,
                 secure: false,
                 // https://nodemailer.com/smtp
                 connectionTimeout: 10_000,
