@@ -3088,6 +3088,13 @@
       "when": 1798560838864,
       "tag": "0440_inventory_transfer",
       "breakpoints": true
+    },
+    {
+      "idx": 441,
+      "version": "7",
+      "when": 1798577376348,
+      "tag": "0441_order_prepared_items",
+      "breakpoints": true
     }
   ]
 }

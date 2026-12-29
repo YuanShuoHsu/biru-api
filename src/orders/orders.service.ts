@@ -215,6 +215,7 @@ import type {
 import type {
   KitchenOrderResponseDto,
   KitchenOrdersQueryDto,
+  KitchenPreparationResponseDto,
 } from './dto/kitchen-orders.dto.js';
 import {
   ORDER_BOARD_STATUSES,
@@ -256,6 +257,11 @@ import {
   paymentDeadlineOf,
   unpaidDeadlineOf,
 } from './payment-deadline.js';
+import {
+  isItemPrepared,
+  markPrepared,
+  unmarkPrepared,
+} from './order-preparation.js';
 import { OrderPricingService } from './order-pricing.service.js';
 import {
   eraseOrderPersonalData,
@@ -1868,9 +1874,8 @@ export class OrdersService {
       : [];
     if (stationId && !station) return [];
 
-    const { stationItem, otherStationItemIds } = station
-      ? await this.kitchenStationItems(org.id, station.id)
-      : { otherStationItemIds: new Set<string>() };
+    const stationIdOf = await this.loadStationIds(org.id);
+    const stationItem = station && this.stationItem(stationIdOf, station.id);
 
     await this.orderFiringService.fireDue(org.id);
 
@@ -1937,29 +1942,144 @@ export class OrdersService {
         : undefined;
 
     return found.flatMap((current) => {
+      const isPrepared = (item: (typeof current.items)[number], at?: string) =>
+        isItemPrepared(item, current.preparedItems, stationIdOf, at);
+      // 都做完卻還沒變成可取餐（例如沒做的那份退款了）時照樣列出，才有地方按完成
+      const isWaiting = current.items.some(
+        (item) =>
+          (refundedQuantities.get(item.id) ?? 0) < item.orderQuantity &&
+          !isPrepared(item),
+      );
       const items = current.items
         .filter((item) => !stationItems || stationItems.has(item.id))
         .map((item) => ({
           ...item,
+          isPrepared: isPrepared(item, station?.id),
           refundedQuantity: refundedQuantities.get(item.id) ?? 0,
           otherStationMenuItemIds: [
             item.menuItemId,
             ...(item.addOns ?? []).flatMap(({ comboGroupId, menuItemId }) =>
               comboGroupId ? menuItemId : [],
             ),
-          ].filter((id) => otherStationItemIds.has(id)),
+          ].filter(
+            (id) =>
+              station && (stationIdOf.get(id) ?? station.id) !== station.id,
+          ),
         }));
 
-      return stationItems && !items.length
+      return (stationItems && !items.length) ||
+        (isWaiting && items.every(({ isPrepared }) => isPrepared))
         ? []
         : [Object.assign(toAdminOrderWithInvoice(current), { items })];
     });
   }
 
-  private async kitchenStationItems(
+  async prepareOrder(
+    organizationSlug: string,
+    orderId: string,
+    stationId?: string,
+  ): Promise<KitchenPreparationResponseDto> {
+    const { isReady, organizationId } = await this.updatePreparedItems(
+      organizationSlug,
+      orderId,
+      stationId,
+      markPrepared,
+    );
+
+    if (isReady) {
+      await this.applyTransitions(
+        organizationSlug,
+        [orderId],
+        'OrderPickupAvailable',
+      );
+
+      return { orderStatus: 'OrderPickupAvailable' };
+    }
+
+    this.emitPreparationUpdated(organizationId, orderId);
+
+    return { orderStatus: 'OrderProcessing' };
+  }
+
+  async undoPreparation(
+    organizationSlug: string,
+    orderId: string,
+    stationId?: string,
+  ): Promise<void> {
+    const { organizationId } = await this.updatePreparedItems(
+      organizationSlug,
+      orderId,
+      stationId,
+      unmarkPrepared,
+    );
+
+    this.emitPreparationUpdated(organizationId, orderId);
+  }
+
+  private emitPreparationUpdated(
     organizationId: string,
-    kitchenStationId: string,
-  ): Promise<{ stationItem: SQL; otherStationItemIds: Set<string> }> {
+    orderId: string,
+  ): void {
+    this.eventEmitter.emit(ORDER_UPDATED_EVENT, {
+      orderId,
+      organizationId,
+    } satisfies OrderUpdatedEvent);
+  }
+
+  private async updatePreparedItems(
+    organizationSlug: string,
+    orderId: string,
+    stationId: string | undefined,
+    update: typeof markPrepared,
+  ): Promise<{ isReady: boolean; organizationId: string }> {
+    const org = await this.getOrgBySlug(organizationSlug);
+    const stationIdOf = await this.loadStationIds(org.id);
+
+    const isReady = await this.db.transaction(async (tx) => {
+      const [found] = await tx
+        .select({
+          orderStatus: order.orderStatus,
+          preparedItems: order.preparedItems,
+        })
+        .from(order)
+        .where(and(eq(order.id, orderId), eq(order.sellerId, org.id)))
+        .for('update');
+      if (!found) throw notFoundError('orderNotFound');
+      if (found.orderStatus !== 'OrderProcessing')
+        throw badRequestError('statusChanged');
+
+      const [items, refunds] = await Promise.all([
+        tx.select().from(orderItem).where(eq(orderItem.orderId, orderId)),
+        tx
+          .select({ items: refund.items })
+          .from(refund)
+          .where(eq(refund.orderId, orderId)),
+      ]);
+      const refundedQuantities = refundedQuantitiesOf(refunds);
+      const preparedItems = update(
+        items,
+        found.preparedItems,
+        stationIdOf,
+        stationId,
+      );
+      await tx
+        .update(order)
+        .set({ preparedItems })
+        .where(eq(order.id, orderId));
+
+      return items.every(
+        (item) =>
+          (refundedQuantities.get(item.id) ?? 0) >= item.orderQuantity ||
+          isItemPrepared(item, preparedItems, stationIdOf),
+      );
+    });
+
+    return { isReady, organizationId: org.id };
+  }
+
+  private async loadStationIds(
+    organizationId: string,
+  ): Promise<Map<string, string>> {
     const [items, sectionSettings, parentSectionIdOf] = await Promise.all([
       this.db
         .select({
@@ -1984,21 +2104,28 @@ export class OrdersService {
         item.catalogSectionId,
       );
 
-    // 對不到工作站（或品項已刪除）的品項每個工作站都列，否則會從分站畫面消失
-    const routed = items.flatMap((item) => {
-      const station = stationOf(item);
-      return station ? [{ id: item.id, station }] : [];
-    });
+    return new Map(
+      items.flatMap((item) => {
+        const station = stationOf(item);
+        return station ? [[item.id, station] as const] : [];
+      }),
+    );
+  }
 
-    const routedIds = routed.map(({ id }) => id);
-    const stationItemIds = routed
-      .filter(({ station }) => station === kitchenStationId)
-      .map(({ id }) => id);
+  private stationItem(
+    stationIdOf: ReadonlyMap<string, string>,
+    stationId: string,
+  ): SQL {
+    // 對不到工作站（或品項已刪除）的品項每個工作站都列，否則會從分站畫面消失
+    const routedIds = [...stationIdOf.keys()];
+    const stationItemIds = routedIds.filter(
+      (id) => stationIdOf.get(id) === stationId,
+    );
     const comboOptions = sql`jsonb_path_query(coalesce(${orderItem.addOns}, '[]'), '$[*] ? (exists(@.comboGroupId))') as option`;
     const optionId = sql<string>`option ->> 'menuItemId'`;
 
     // 套餐本身沒設工作站時只看選到的品項，否則每份套餐都會出現在每個工作站
-    const stationItem = or(
+    return or(
       inArray(orderItem.menuItemId, stationItemIds),
       and(
         notInArray(orderItem.menuItemId, routedIds),
@@ -2009,15 +2136,6 @@ export class OrdersService {
         notInArray(optionId, routedIds),
       )})`,
     )!;
-
-    return {
-      stationItem,
-      otherStationItemIds: new Set(
-        routed.flatMap(({ id, station }) =>
-          station === kitchenStationId ? [] : id,
-        ),
-      ),
-    };
   }
 
   async listPublicBoard(
