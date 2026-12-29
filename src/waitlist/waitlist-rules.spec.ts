@@ -1,6 +1,7 @@
 import { openingCalendar } from '../common/utils/opening-hours.js';
 import {
   canTransition,
+  estimateWaitMinutes,
   findGroup,
   formatTicketNumber,
   getAvailability,
@@ -160,5 +161,21 @@ describe('staleTicketCutoff', () => {
     expect(
       staleTicketCutoff(openingHours, [], new Date(`${now}:00+08:00`)),
     ).toEqual(new Date(`${cutoff}:00+08:00`));
+  });
+});
+
+describe('estimateWaitMinutes', () => {
+  const now = new Date('2026-10-06T04:00:00Z');
+  const minutesAgo = (...minutes: number[]) =>
+    minutes.map((minute) => new Date(now.getTime() - minute * 60_000));
+
+  it('依最近兩小時的叫號速度推算，取到 5 分鐘', () => {
+    expect(estimateWaitMinutes(minutesAgo(4, 15, 24), 2, now)).toBe(25);
+    expect(estimateWaitMinutes(minutesAgo(1, 2, 3), 0, now)).toBe(5);
+  });
+
+  it('兩小時內叫號不到三次就不推算', () => {
+    expect(estimateWaitMinutes(minutesAgo(4, 15), 2, now)).toBeNull();
+    expect(estimateWaitMinutes(minutesAgo(4, 15, 130), 2, now)).toBeNull();
   });
 });

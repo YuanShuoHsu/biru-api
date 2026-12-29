@@ -3,6 +3,7 @@ import { cancellableUntilOf } from './order-cancellation.js';
 const NOW = new Date('2026-12-24T01:00:00Z');
 
 const reservation = {
+  createdAt: new Date('2026-12-24T00:30:00Z'),
   fireAt: new Date('2026-12-24T06:30:00Z'),
   firedAt: null,
   mode: 'pickup',
@@ -27,6 +28,19 @@ describe('cancellableUntilOf', () => {
     );
   });
 
+  it('線上付款還沒付時可以取消到付款期限，付現的不行', () => {
+    const unpaid = {
+      mode: 'dineIn',
+      orderStatus: 'OrderPaymentDue',
+      paymentDate: null,
+      pickupTime: null,
+    } as const;
+
+    expect(untilOf(unpaid)).toBe('2026-12-24T01:30:00.000Z');
+    expect(untilOf(unpaid, new Date('2026-12-24T01:30:00Z'))).toBeUndefined();
+    expect(untilOf({ ...unpaid, paymentMethod: 'Cash' })).toBeUndefined();
+  });
+
   it('到了截止時間就不能取消', () => {
     expect(untilOf({}, new Date('2026-12-24T06:25:00Z'))).toBeUndefined();
   });
@@ -36,7 +50,6 @@ describe('cancellableUntilOf', () => {
     ['沒有排定開始製作的時間', { fireAt: null }],
     ['不是線上自取', { mode: 'counter' }],
     ['沒有預約取餐時間', { pickupTime: null }],
-    ['還沒付款', { orderStatus: 'OrderPaymentDue', paymentDate: null }],
     ['已可取餐', { orderStatus: 'OrderPickupAvailable' }],
     ['已退款', { orderStatus: 'OrderReturned' }],
     ['付款方式要由門市退款', { paymentMethod: 'TWQR' }],

@@ -61,6 +61,7 @@ describe('EcpayOrderCancellationService', () => {
   let refunds: EcpayOrderRefundService;
   const execute = vi.fn();
   const queryCreditDetail = vi.fn();
+  const recoverPreviousPayment = vi.fn();
 
   beforeAll(async () => {
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
@@ -112,7 +113,12 @@ describe('EcpayOrderCancellationService', () => {
       createPaymentMerchants(db),
       testInvoiceMerchants,
     );
-    cancellations = new EcpayOrderCancellationService(db, refunds, orders);
+    cancellations = new EcpayOrderCancellationService(
+      db,
+      refunds,
+      { recoverPreviousPayment } as never,
+      orders,
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -123,6 +129,7 @@ describe('EcpayOrderCancellationService', () => {
   beforeEach(async () => {
     vi.mocked(isAutoCaptureWindow).mockReturnValue(false);
     execute.mockReset().mockResolvedValue({ RtnCode: '1', RtnMsg: '成功' });
+    recoverPreviousPayment.mockReset().mockResolvedValue(false);
     queryCreditDetail.mockReset().mockResolvedValue(detail('已授權', '0'));
     await client.exec(
       `truncate "order", coupon, recipe, ingredient, menu, catalog_item, organization, "user" cascade;
@@ -146,7 +153,7 @@ describe('EcpayOrderCancellationService', () => {
     RtnValue: { amount: '100', close_data: null, clsamt, status },
   });
 
-  const reserve = async (userId: string | null = 'me'): Promise<string> => {
+  const placeUnpaid = async (userId: string | null = 'me'): Promise<string> => {
     const { id } = await orders.createOrder(
       SLUG,
       {
@@ -165,6 +172,12 @@ describe('EcpayOrderCancellationService', () => {
       'zh-TW',
       null,
     );
+
+    return id;
+  };
+
+  const reserve = async (userId: string | null = 'me'): Promise<string> => {
+    const id = await placeUnpaid(userId);
     await client.query(
       `update "order" set order_status = 'OrderProcessing', payment_date = now(), merchant_trade_no = 'm1', trade_no = 't1', authorization_no = 'a1', fire_at = $2 where id = $1`,
       [id, new Date(Date.now() + DAY_MS / 2)],
@@ -239,6 +252,52 @@ describe('EcpayOrderCancellationService', () => {
       },
     ]);
     expect(await beans()).toBe(1000);
+  });
+
+  it('還沒付款的訂單直接取消並還回食材，之後到帳的付款要退回', async () => {
+    const orderId = await placeUnpaid();
+    const receipt = await orders.getOrder(SLUG, orderId, viewerOf('me'), null);
+    expect(receipt.paymentDeadline).toBeInstanceOf(Date);
+    expect(receipt.cancellableUntil).toEqual(receipt.paymentDeadline);
+    const { merchantTradeNo } = await orders.createPaymentAttempt(
+      orderId,
+      receipt.paymentIntegration!,
+      null,
+      null,
+    );
+
+    await expect(cancel(orderId)).resolves.toMatchObject({
+      cancellableUntil: null,
+      orderStatus: 'OrderCancelled',
+      paymentDeadline: null,
+    });
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(await refundRows()).toEqual([]);
+    expect(await beans()).toBe(1000);
+    await expect(
+      orders.recordPaymentResult({
+        MerchantTradeNo: merchantTradeNo,
+        RtnCode: '1',
+        TradeAmt: '100',
+        TradeNo: 't1',
+      }),
+    ).resolves.toBe('refundPending');
+  });
+
+  it('取消前查到其實已經付款，就不取消', async () => {
+    const orderId = await placeUnpaid();
+    recoverPreviousPayment.mockImplementation(async () => {
+      await client.exec(
+        `update "order" set order_status = 'OrderProcessing', payment_date = now()`,
+      );
+
+      return true;
+    });
+
+    await expect(cancel(orderId)).resolves.toMatchObject({
+      orderStatus: 'OrderProcessing',
+    });
   });
 
   it('訪客憑訂單的存取 token 取消', async () => {

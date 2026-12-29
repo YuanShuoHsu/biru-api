@@ -1,4 +1,4 @@
-import { paymentDeadlineOf } from './orders.service.js';
+import { paymentDeadlineOf } from './payment-deadline.js';
 
 const CREATED_AT = new Date('2026-10-28T10:00:00+08:00');
 const after = (minutes: number) =>

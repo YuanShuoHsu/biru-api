@@ -38,7 +38,7 @@ export class EcpayOrderCancellationController {
   })
   @ApiOperation({
     summary:
-      '下單者在開始製作前取消預約自取的訂單，並全額退款（重複送出不會重複退款）',
+      '下單者取消還沒付款的線上付款訂單，或在開始製作前取消預約自取的訂單並全額退款（重複送出不會重複退款）；取消前查到已付款時不取消，回傳已付款的訂單',
   })
   @ApiQuery({ name: 'accessToken', required: false, type: String })
   @ApiOkResponse({
