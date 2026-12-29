@@ -47,6 +47,8 @@ import {
   ATTENDANCE_SHIFT_RESCHEDULED_EVENT,
   ATTENDANCE_SHIFTS_CANCELLED_EVENT,
   ATTENDANCE_SHIFTS_PUBLISHED_EVENT,
+  AVAILABILITY_REQUESTED_EVENT,
+  type AvailabilityRequestedEvent,
   OVERTIME_REVOCATION_REQUESTED_EVENT,
   OVERTIME_REVOCATION_REVIEWED_EVENT,
   type AttendanceRequestReviewedEvent,
@@ -735,6 +737,43 @@ export class AttendanceNotificationsService {
     } catch (error) {
       this.logger.error(error);
     }
+  }
+
+  @OnEvent(AVAILABILITY_REQUESTED_EVENT, { async: true })
+  async onAvailabilityRequested({
+    organizationId,
+    employeeIds,
+  }: AvailabilityRequestedEvent) {
+    await Promise.all(
+      employeeIds.map(async (employeeId) => {
+        try {
+          const context = await this.context(organizationId, employeeId);
+          if (!context?.employee.mailable) return;
+          const organizationName = context.store.name;
+          const path = `${MY_SHIFTS_PAGE}?organization=${context.store.slug}`;
+          const pushed = await this.notifications.pushToAdminUsers(
+            [context.employee.userId],
+            {
+              title: 'push.availability_requested.title',
+              body: 'push.availability_requested.body',
+              args: { organizationName },
+              path,
+              tag: `availability-requested:${employeeId}`,
+              ttlSeconds: REQUEST_PUSH_TTL_SECONDS,
+            },
+          );
+          if (pushed) return;
+          await this.mails.sendShiftsPublished({
+            announcement: 'availability_requested',
+            recipient: context.employee,
+            organizationName,
+            path,
+          });
+        } catch (error) {
+          this.logger.error(error);
+        }
+      }),
+    );
   }
 
   @OnEvent(ATTENDANCE_SHIFTS_PUBLISHED_EVENT, { async: true })

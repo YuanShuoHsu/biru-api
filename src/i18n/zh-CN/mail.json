@@ -218,6 +218,12 @@
     "intro": "{organizationName} 把您 {previousPeriod} 的班改为 {period}。",
     "action": "查看我的班表"
   },
+  "availability_requested": {
+    "subject": "{organizationName}：请填写可上班时段",
+    "title": "请填写可上班时段",
+    "intro": "{organizationName} 要排班了，但还没有您的可上班时段。填好后，主管才能把您排进班表。",
+    "action": "填写可上班时段"
+  },
   "open_shifts_available": {
     "subject": "{organizationName}：{period} 有空班可以认领",
     "title": "有空班可以认领",

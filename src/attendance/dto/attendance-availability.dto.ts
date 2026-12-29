@@ -3,6 +3,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import {
   ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsInt,
   IsISO8601,
@@ -77,6 +79,16 @@ export class SaveAttendanceAvailabilityDto {
   @ValidateNested({ each: true })
   @Type(() => AttendanceAvailabilityExceptionDto)
   exceptions: AttendanceAvailabilityExceptionDto[];
+}
+
+export class RemindAttendanceAvailabilityDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  employeeIds: string[];
 }
 
 export class AttendanceAvailabilityQueryDto {

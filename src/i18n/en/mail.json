@@ -218,6 +218,12 @@
     "intro": "{organizationName} changed your shift from {previousPeriod} to {period}.",
     "action": "View my shifts"
   },
+  "availability_requested": {
+    "subject": "{organizationName}: please add your availability",
+    "title": "Please add your availability",
+    "intro": "{organizationName} is planning the schedule and doesn't have your available hours yet. Once you add them, your manager can schedule you.",
+    "action": "Add my availability"
+  },
   "open_shifts_available": {
     "subject": "{organizationName}: open shifts for {period}",
     "title": "Open shifts you can take",

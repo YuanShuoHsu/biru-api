@@ -118,6 +118,10 @@
     "title": "{organizationName}：您让出的班已由 {employeeName} 接手",
     "body": "期间 {period}，这个班不再由您负责。"
   },
+  "availability_requested": {
+    "title": "{organizationName}：请填写可上班时段",
+    "body": "主管要排班了，还没有您的可上班时段。"
+  },
   "open_shifts_available": {
     "title": "{organizationName}：有空班可以认领",
     "body": "{period}，共 {shiftCount} 个班。"

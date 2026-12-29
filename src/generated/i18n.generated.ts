@@ -1667,6 +1667,12 @@ export type I18nTranslations = {
             "intro": string;
             "action": string;
         };
+        "availability_requested": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
         "open_shifts_available": {
             "subject": string;
             "title": string;
@@ -2308,6 +2314,10 @@ export type I18nTranslations = {
             "body": string;
         };
         "shift_release_filled": {
+            "title": string;
+            "body": string;
+        };
+        "availability_requested": {
             "title": string;
             "body": string;
         };
