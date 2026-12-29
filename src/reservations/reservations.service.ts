@@ -72,6 +72,7 @@ import {
   noShowScore,
   noShowSuspendedUntil,
 } from './no-show-penalty.js';
+import { reservationClosure } from './reservation-closure.js';
 import {
   badRequestError,
   conflictError,
@@ -91,7 +92,6 @@ import {
   reservationSlots,
 } from './reservation-rules.js';
 import { voidReservationSlips } from './reservation-slips.service.js';
-import { closedBySpecialHours } from './special-hours-closure.js';
 import {
   assignTables,
   maxReservablePartySize,
@@ -902,7 +902,7 @@ export class ReservationsService {
     const ids = due
       .filter(
         ({ organization: { openingHours }, organizationId, ...booked }) =>
-          !closedBySpecialHours(
+          !reservationClosure(
             openingHours,
             specialHours.get(organizationId) ?? [],
           )(booked),

@@ -269,7 +269,7 @@
       "intro": {
         "customer": "You have cancelled your reservation at {organizationName}.",
         "staff": "{organizationName} has cancelled your reservation. You are welcome to book again or join the waitlist at the store.",
-        "storeClosed": "{organizationName} is closed at that time because of special opening hours, so your reservation has been cancelled. We are sorry for the inconvenience."
+        "storeClosed": "{organizationName} is closed at the time of your reservation, so it has been cancelled. We are sorry for the inconvenience."
       },
       "action": "View reservation"
     },

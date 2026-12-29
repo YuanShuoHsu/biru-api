@@ -505,6 +505,20 @@ describe('ReservationsService（PGlite）', () => {
       await expect(service.claimDueReminders()).resolves.toEqual([]);
     });
 
+    it('每週營業時間改成當天公休的不提醒', async () => {
+      const { id } = await book('2026-12-20T12:00');
+      vi.setSystemTime(at('2026-12-20T10:30'));
+      await client.exec(
+        `update organization set opening_hours = 'Mo-Sa 09:00-18:00' where id = 'org'`,
+      );
+      await expect(service.claimDueReminders()).resolves.toEqual([]);
+
+      await client.exec(
+        `update organization set opening_hours = 'Mo-Su 09:00-18:00' where id = 'org'`,
+      );
+      await expect(service.claimDueReminders()).resolves.toEqual([id]);
+    });
+
     it('改到別的時間後重新提醒', async () => {
       const { id } = await book('2026-12-20T12:00');
       await service.update('biru', 'u1', id, {

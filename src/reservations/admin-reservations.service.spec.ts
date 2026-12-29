@@ -103,13 +103,13 @@ describe('AdminReservationsService（PGlite）', () => {
       reservations: [
         {
           availableTransitions: ['seated', 'noShow', 'cancelled'],
-          closedBySpecialHours: false,
+          closedBy: null,
           id: 'late',
           overdue: true,
         },
         {
           availableTransitions: ['seated', 'cancelled'],
-          closedBySpecialHours: true,
+          closedBy: 'specialHours',
           id: 'next',
           name: '王小明',
           overdue: false,

@@ -269,7 +269,7 @@
       "intro": {
         "customer": "您已取消在 {organizationName} 的訂位。",
         "staff": "{organizationName} 已取消您的訂位。如需用餐，歡迎重新訂位或到現場候位。",
-        "storeClosed": "{organizationName} 當天因特殊營業時間不營業，您的訂位已取消，造成不便，敬請見諒。"
+        "storeClosed": "{organizationName} 在您訂位的時間不營業，您的訂位已取消，造成不便，敬請見諒。"
       },
       "action": "查看訂位"
     },
