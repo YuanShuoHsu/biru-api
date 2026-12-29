@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 
 import {
   and,
-  asc,
   eq,
   exists,
   gte,
@@ -11,7 +10,6 @@ import {
   isNotNull,
   isNull,
   lt,
-  notInArray,
   or,
   type SQL,
 } from 'drizzle-orm';
@@ -22,8 +20,6 @@ import { attendanceEvent } from '../db/schema/attendance.js';
 import {
   checklistRun,
   checklistRunItem,
-  checklistTemplate,
-  checklistTemplateItem,
   type ChecklistTiming,
 } from '../db/schema/checklists.js';
 import { order } from '../db/schema/orders.js';
@@ -39,11 +35,14 @@ import { NotificationsService } from '../push/notifications.service.js';
 import { StaffNotificationsService } from '../push/staff-notifications.service.js';
 
 import { isFilled, snapshotOf } from './checklist-runs.service.js';
+import { ChecklistTemplatesService } from './checklist-templates.service.js';
+import type { ChecklistTemplateDto } from './dto/checklist-template.dto.js';
 
 const OPENING_GRACE_MS = 30 * 60_000;
 const CLOSING_GRACE_MS = 60 * 60_000;
 
 interface Store {
+  createdAt: Date;
   id: string;
   name: string;
   slug: string;
@@ -90,6 +89,7 @@ export class ChecklistRemindersService {
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly templatesService: ChecklistTemplatesService,
     private readonly mails: MailsService,
     private readonly notifications: NotificationsService,
     private readonly staffNotifications: StaffNotificationsService,
@@ -99,19 +99,13 @@ export class ChecklistRemindersService {
     now = new Date(),
   ): Promise<{ recorded: number; reminded: number }> {
     const stores = await this.db
-      .selectDistinct({
+      .select({
+        createdAt: organization.createdAt,
         id: organization.id,
         name: organization.name,
         slug: organization.slug,
       })
       .from(organization)
-      .innerJoin(
-        checklistTemplate,
-        and(
-          eq(checklistTemplate.organizationId, organization.id),
-          eq(checklistTemplate.enabled, true),
-        ),
-      )
       .where(isNull(organization.closedAt));
 
     let recorded = 0;
@@ -128,7 +122,7 @@ export class ChecklistRemindersService {
 
         if (calendar.isOpenOn(today - 1))
           recorded += await this.recordUnfilled(
-            store.id,
+            store,
             businessDayAt(calendar, today - 1),
           );
 
@@ -148,18 +142,18 @@ export class ChecklistRemindersService {
   }
 
   private async recordUnfilled(
-    organizationId: string,
+    store: Store,
     day: BusinessDay,
   ): Promise<number> {
     const templates = await this.templatesWithoutRun(
-      organizationId,
+      store,
       day,
       undefined,
       // 營業日結束後才改過的範本，當時可能是停用的
-      lt(checklistTemplate.updatedAt, day.end),
+      ({ storeUpdatedAt, updatedAt }) =>
+        updatedAt < day.end && (!storeUpdatedAt || storeUpdatedAt < day.end),
     );
-    if (!templates.length || !(await this.hasOperated(organizationId, day)))
-      return 0;
+    if (!templates.length || !(await this.hasOperated(store.id, day))) return 0;
 
     const recorded = await this.db
       .insert(checklistRun)
@@ -167,7 +161,7 @@ export class ChecklistRemindersService {
         templates.map((template) => ({
           businessDate: day.date,
           id: randomUUID(),
-          organizationId,
+          organizationId: store.id,
           startedAt: null,
           templateId: template.id,
           templateSnapshot: snapshotOf(template),
@@ -186,13 +180,13 @@ export class ChecklistRemindersService {
     now: Date,
   ): Promise<number> {
     const templates = await this.templatesWithoutRun(
-      store.id,
+      store,
       day,
       or(
         isNotNull(checklistRun.completedAt),
         isNotNull(checklistRun.remindedAt),
       ),
-      inArray(checklistTemplate.timing, timings),
+      ({ timing }) => timings.includes(timing),
     );
     if (
       !templates.length ||
@@ -311,35 +305,37 @@ export class ChecklistRemindersService {
     return notified.filter(Boolean).length;
   }
 
-  private templatesWithoutRun(
-    organizationId: string,
+  private async templatesWithoutRun(
+    store: Store,
     { date, start }: BusinessDay,
     runCondition: SQL | undefined,
-    templateCondition: SQL,
-  ) {
-    const runs = this.db
-      .select({ templateId: checklistRun.templateId })
-      .from(checklistRun)
-      .where(
-        and(
-          eq(checklistRun.organizationId, organizationId),
-          eq(checklistRun.businessDate, date),
-          isNotNull(checklistRun.templateId),
-          runCondition,
-        ),
-      );
+    matches: (template: ChecklistTemplateDto) => boolean,
+  ): Promise<ChecklistTemplateDto[]> {
+    // 品牌共用範本比新門市早建立，開店當天不能算漏填
+    if (store.createdAt >= start) return [];
 
-    return this.db.query.checklistTemplate.findMany({
-      where: and(
-        eq(checklistTemplate.organizationId, organizationId),
-        eq(checklistTemplate.enabled, true),
-        lt(checklistTemplate.createdAt, start),
-        notInArray(checklistTemplate.id, runs),
-        templateCondition,
-      ),
-      with: { items: { orderBy: asc(checklistTemplateItem.sortOrder) } },
-      orderBy: [asc(checklistTemplate.sortOrder), asc(checklistTemplate.id)],
-    });
+    const [templates, runs] = await Promise.all([
+      this.templatesService.findInUse(store.id),
+      this.db
+        .select({ templateId: checklistRun.templateId })
+        .from(checklistRun)
+        .where(
+          and(
+            eq(checklistRun.organizationId, store.id),
+            eq(checklistRun.businessDate, date),
+            isNotNull(checklistRun.templateId),
+            runCondition,
+          ),
+        ),
+    ]);
+    const templateIds = new Set(runs.map(({ templateId }) => templateId));
+
+    return templates.filter(
+      (template) =>
+        template.createdAt < start &&
+        !templateIds.has(template.id) &&
+        matches(template),
+    );
   }
 
   // 沒設公休的臨時休息與開店前的準備期間都沒有訂單也沒有打卡，不算漏填
