@@ -3,7 +3,10 @@ import { eq, getTableColumns } from 'drizzle-orm';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { decryptField } from '../../common/utils/field-encryption.js';
+import {
+  decryptField,
+  encryptField,
+} from '../../common/utils/field-encryption.js';
 import { ecpayPaymentAttempt } from '../../db/schema/ecpay-payment-attempts.js';
 import {
   ecpayPaymentMerchant,
@@ -31,6 +34,7 @@ export interface OrderPaymentMerchant {
 @Injectable()
 export class EcpayPaymentMerchantService {
   private readonly brand: EcpayCredentials;
+  private readonly ticket: EcpayCredentials | null;
   private readonly isTest: boolean;
 
   constructor(
@@ -43,6 +47,17 @@ export class EcpayPaymentMerchantService {
       hashIv: configService.getOrThrow('ECPAY_BASE_HASH_IV'),
       creditCheckCode: configService.get('ECPAY_CREDIT_CHECK_CODE'),
     };
+    const ticketMerchantId = configService.get<string>(
+      'ECPAY_TICKET_MERCHANT_ID',
+    );
+    this.ticket = ticketMerchantId
+      ? {
+          merchantId: ticketMerchantId,
+          hashKey: configService.getOrThrow('ECPAY_TICKET_PAYMENT_HASH_KEY'),
+          hashIv: configService.getOrThrow('ECPAY_TICKET_PAYMENT_HASH_IV'),
+          creditCheckCode: configService.get('ECPAY_TICKET_CREDIT_CHECK_CODE'),
+        }
+      : null;
     this.isTest = getEcpayMode(configService) === 'Test';
   }
 
@@ -60,9 +75,18 @@ export class EcpayPaymentMerchantService {
       this.db,
       found.organizationId,
     );
-    // 電子票券以品牌特店發行，只能用品牌特店收到的款項
+    // 電子票券由品牌發行，只有用品牌特店收款的門市能賣
     if (!source || (found.prepaidPlanId && source !== 'brand'))
       throw badRequestError('onlinePaymentUnavailableForStore');
+
+    if (found.prepaidPlanId && this.ticket) {
+      await this.saveMerchant(this.ticket);
+
+      return {
+        credentials: this.ticket,
+        storeMerchantId: this.ticket.merchantId,
+      };
+    }
 
     // 門市的特店沒有對應的綠界測試帳號
     if (source === 'brand' || this.isTest)
@@ -90,6 +114,9 @@ export class EcpayPaymentMerchantService {
   }
 
   async find(merchantId: string | null): Promise<EcpayCredentials | null> {
+    if (this.ticket && merchantId === this.ticket.merchantId)
+      return this.ticket;
+
     if (
       merchantId === null ||
       merchantId === this.brand.merchantId ||
@@ -137,6 +164,32 @@ export class EcpayPaymentMerchantService {
       where: eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
       columns: { merchantId: true },
     });
+  }
+
+  // 付款嘗試的特店編號有外鍵；存下金鑰，之後換掉環境變數也還查得到舊交易
+  private async saveMerchant({
+    creditCheckCode,
+    hashIv,
+    hashKey,
+    merchantId,
+  }: EcpayCredentials): Promise<void> {
+    const merchant = {
+      encryptedHashKey: encryptField(hashKey, 'ecpayMerchant'),
+      encryptedHashIv: encryptField(hashIv, 'ecpayMerchant'),
+      ...(creditCheckCode && {
+        encryptedCreditCheckCode: encryptField(
+          creditCheckCode,
+          'ecpayMerchant',
+        ),
+      }),
+    };
+    await this.db
+      .insert(ecpayPaymentMerchant)
+      .values({ merchantId, ...merchant })
+      .onConflictDoUpdate({
+        target: ecpayPaymentMerchant.merchantId,
+        set: merchant,
+      });
   }
 
   private toCredentials(

@@ -269,7 +269,7 @@
       "intro": {
         "customer": "您已取消在 {organizationName} 的訂位。",
         "staff": "{organizationName} 已取消您的訂位。如需用餐，歡迎重新訂位或到現場候位。",
-        "storeClosed": "{organizationName} 當天因特殊營業時間不營業，您的訂位已取消，造成不便，敬請見諒。"
+        "storeClosed": "{organizationName} 在您訂位的時間不營業，您的訂位已取消，造成不便，敬請見諒。"
       },
       "action": "查看訂位"
     },
@@ -591,6 +591,16 @@
     "employees": "超過上限的員工",
     "item": "{name}：成本 {cost}，超過 {excess}",
     "action": "查看員工伙食",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
+  "partner_usage_alert": {
+    "subject": "{organizationName}：{date} 合作碼的用量異常暴增",
+    "title": "合作碼的用量異常",
+    "intro": "{date} 有合作碼在 {organizationName} 的使用次數是平常的好幾倍，可能是貼文帶來的人潮，也可能是代碼外流。確定外流時，請平台管理員停用這組碼並換發新碼，舊碼的成效會保留。",
+    "codes": "用量暴增的合作碼",
+    "item": "{code}（{partnerName}）：{uses} 次，平常每天平均 {average} 次",
+    "action": "查看合作成效",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },

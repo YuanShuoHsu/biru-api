@@ -343,13 +343,18 @@ describe('SpecialHoursService', () => {
         'partly',
         'free',
         'closing',
+        'weekly',
       ]);
       expect(ids(affected.manualRefundOrders)).toEqual(['twqr', 'late']);
       expect(ids(affected.unpaidOrders)).toEqual(['unpaid']);
       expect(affected.refundOrders?.[0]).toMatchObject({
+        closedBy: 'specialHours',
         customer: { name: '王小明' },
         orderNumber: 'card',
         total: '100.00',
+      });
+      expect(affected.refundOrders?.at(-1)).toMatchObject({
+        closedBy: 'openingHours',
       });
     });
 
@@ -375,6 +380,121 @@ describe('SpecialHoursService', () => {
 
       await expect(service.findAffected('biru', all)).resolves.toMatchObject({
         refundOrders: [{ id: 'card' }],
+      });
+    });
+
+    describe('只改每週營業時間', () => {
+      const weekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+      const setClosedWeekday = (offset: number) =>
+        client.query(
+          `update organization set opening_hours = $1 where id = 'biru'`,
+          [
+            `${weekdays
+              .filter((_, index) => index !== new Date(day(offset)).getUTCDay())
+              .join(',')} 08:00-20:00`,
+          ],
+        );
+
+      beforeEach(async () => {
+        await client.exec(`
+          insert into "user" (id, name, first_name, email) values ('amy', 'Amy', 'Amy', 'amy@example.com')
+            on conflict do nothing;
+          insert into reservation (id, organization_id, user_id, service_date, start_at, end_at, party_size, name, status) values
+            ('closed', 'biru', 'amy', '${day(4)}', '${at(4, '12:00')}', '${at(4, '14:00')}', 2, 'Amy', 'booked'),
+            ('open', 'biru', 'amy', '${day(5)}', '${at(5, '12:00')}', '${at(5, '14:00')}', 2, 'Amy', 'booked'),
+            ('other', 'cafe', 'amy', '${day(4)}', '${at(4, '12:00')}', '${at(4, '14:00')}', 2, 'Amy', 'booked');
+        `);
+        await insertOrder('card', at(4, '12:00'));
+        await insertOrder(
+          'unpaid',
+          at(4, '13:00'),
+          'Credit',
+          'OrderPaymentDue',
+        );
+        await insertOrder('inside', at(5, '12:00'));
+      });
+
+      it('列出落在新休息日的訂位與自取訂單，改回來後清單變空', async () => {
+        await expect(service.findAffected('biru', all)).resolves.toMatchObject({
+          refundOrders: [],
+          reservations: [],
+          unpaidOrders: [],
+        });
+
+        await setClosedWeekday(4);
+
+        const affected = await service.findAffected('biru', all);
+        expect(affected).toMatchObject({
+          manualRefundOrders: [],
+          refundOrders: [{ closedBy: 'openingHours', id: 'card' }],
+          reservations: [{ closedBy: 'openingHours', id: 'closed' }],
+          unpaidOrders: [{ closedBy: 'openingHours', id: 'unpaid' }],
+          waitlistTickets: [],
+        });
+        expect(affected.reservations).toHaveLength(1);
+        await expect(service.findAffected('cafe', all)).resolves.toMatchObject({
+          reservations: [],
+        });
+
+        await setClosedWeekday(6);
+
+        await expect(service.findAffected('biru', all)).resolves.toMatchObject({
+          refundOrders: [],
+          reservations: [],
+          unpaidOrders: [],
+        });
+      });
+
+      it('確認後才取消並退款，不受影響的不動', async () => {
+        refundOrder.mockReset().mockResolvedValue({ status: 'settled' });
+        applyTransitions.mockReset();
+        await setClosedWeekday(4);
+        await service.findAffected('biru', all);
+        expect(refundOrder).not.toHaveBeenCalled();
+
+        await expect(
+          service.processAffected(
+            'biru',
+            {
+              orderIds: ['card', 'unpaid', 'inside'],
+              reservationIds: ['closed', 'open', 'other'],
+            },
+            all,
+            'staff',
+            'key',
+          ),
+        ).resolves.toEqual({
+          orders: [
+            { id: 'card', status: 'refunded' },
+            { id: 'unpaid', status: 'cancelled' },
+            { id: 'inside', status: 'skipped' },
+          ],
+          reservations: [
+            { id: 'closed', status: 'cancelled' },
+            { id: 'open', status: 'skipped' },
+            { id: 'other', status: 'skipped' },
+          ],
+          waitlistTickets: [],
+        });
+        expect(refundOrder).toHaveBeenCalledOnce();
+      });
+
+      it('平常打烊後仍在候位的號碼不算受影響', async () => {
+        vi.useFakeTimers({
+          now: new Date(`${day(0)}T21:00:00+08:00`),
+          toFake: ['Date'],
+        });
+        onTestFinished(() => {
+          vi.useRealTimers();
+        });
+        await client.exec(`
+          insert into waitlist_ticket (id, organization_id, service_date, prefix, number, party_size, locale, status)
+          values ('waiting', 'biru', '${day(0)}', 'A', 1, 2, 'zh-TW', 'waiting');
+        `);
+
+        await expect(service.findAffected('biru', all)).resolves.toMatchObject({
+          waitlistTickets: [],
+        });
       });
     });
 

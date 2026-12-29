@@ -2,12 +2,14 @@ import { Transform } from 'class-transformer';
 import {
   ApiProperty,
   ApiPropertyOptional,
+  OmitType,
   PartialType,
   PickType,
 } from '@nestjs/swagger';
 
 import {
   IsBoolean,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -15,6 +17,10 @@ import {
   ValidateIf,
 } from 'class-validator';
 
+import {
+  type PartnerPayeeType,
+  partnerPayeeTypeEnum,
+} from '../../db/schema/partners.js';
 import { trim } from '../../common/utils/trim.js';
 import { CouponResponseDto } from '../../coupons/dto/coupon-response.dto.js';
 import { CreateCouponDto } from '../../coupons/dto/create-coupon.dto.js';
@@ -51,6 +57,23 @@ export class CreatePartnerDto {
   @MaxLength(2000)
   @Transform(trim)
   note?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      '受款人身分，決定付款時的扣繳；公司行號由對方開發票，不扣繳。預設 residentIndividual',
+    enum: partnerPayeeTypeEnum.enumValues,
+    enumName: 'PartnerPayeeType',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(partnerPayeeTypeEnum.enumValues)
+  payeeType?: PartnerPayeeType;
+
+  @ApiPropertyOptional({
+    description: '免扣二代健保補充保險費；預設 false',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  isHealthSupplementExempt?: boolean;
 }
 
 export class UpdatePartnerDto extends PartialType(CreatePartnerDto, {
@@ -72,11 +95,20 @@ export class CreatePartnerCodeDto extends PickType(CreateCouponDto, [
   'totalLimit',
   'validFrom',
   'validThrough',
-]) {}
+]) {
+  @ApiPropertyOptional({
+    description:
+      '招待券：限用一次、不算分潤，折抵的金額自動開立視為銷售的發票。建立後不能改；預設 false',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  isTreat?: boolean;
+}
 
-export class UpdatePartnerCodeDto extends PartialType(CreatePartnerCodeDto, {
-  skipNullProperties: false,
-}) {
+export class UpdatePartnerCodeDto extends PartialType(
+  OmitType(CreatePartnerCodeDto, ['isTreat']),
+  { skipNullProperties: false },
+) {
   @ApiPropertyOptional({
     description: '停用後不能再輸入或領取；已領進帳號的券到期前仍可用',
   })
@@ -92,6 +124,7 @@ export class PartnerCodeDto extends CouponResponseDto {
     type: Date,
   })
   disabledAt: Date | null;
+  @ApiProperty({ description: '招待券' }) isTreat: boolean;
 }
 
 class PartnerPlanDto extends PickType(PartnerCommissionPlanDto, [
@@ -107,6 +140,18 @@ export class PartnerDto {
   @ApiProperty() name: string;
   @ApiProperty({ nullable: true, type: String }) contact: string | null;
   @ApiProperty({ nullable: true, type: String }) note: string | null;
+  @ApiProperty({
+    enum: partnerPayeeTypeEnum.enumValues,
+    enumName: 'PartnerPayeeType',
+  })
+  payeeType: PartnerPayeeType;
+  @ApiProperty() isHealthSupplementExempt: boolean;
+  @ApiProperty({
+    description: '成效頁連結的產生時間；null = 沒有連結',
+    nullable: true,
+    type: Date,
+  })
+  resultsTokenCreatedAt: Date | null;
   @ApiProperty({ type: PartnerPlanDto }) commissionPlan: PartnerPlanDto;
   @ApiProperty({
     description: '合作碼，新的在前；id 就是優惠券 id',
@@ -115,4 +160,9 @@ export class PartnerDto {
   codes: PartnerCodeDto[];
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
+}
+
+export class PartnerResultsLinkDto {
+  @ApiProperty({ description: '成效頁連結的祕密值，只在產生時回傳這一次' })
+  token: string;
 }

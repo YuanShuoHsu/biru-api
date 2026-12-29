@@ -11,6 +11,7 @@ import { InventoryModule } from '../inventory/inventory.module.js';
 import { LeaderboardsModule } from '../leaderboards/leaderboards.module.js';
 import { MemberTiersModule } from '../member-tiers/member-tiers.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
+import { PartnersModule } from '../partners/partners.module.js';
 import { PayrollModule } from '../payroll/payroll.module.js';
 import { PointsModule } from '../points/points.module.js';
 import { PushModule } from '../push/push.module.js';
@@ -36,6 +37,7 @@ import { TasksService } from './tasks.service.js';
     LeaderboardsModule,
     MemberTiersModule,
     OrdersModule,
+    PartnersModule,
     PayrollModule,
     PointsModule,
     PushModule,
