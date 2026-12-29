@@ -99,7 +99,7 @@ export class AdminReservationsController {
   @ApiOperation({
     summary: '入座／未到／取消',
     description:
-      '超過遲到保留時間才能標記未到，標記後記點並通知客人；未到可以補入座（事後也可以），誤按入座在結束前可以退回已訂位',
+      '超過遲到保留時間才能標記未到，標記後記點並通知客人；未到可以補入座（事後也可以），誤按入座在結束前可以退回已訂位，誤按已離席可以退回入座',
   })
   @ApiNoContentResponse()
   @ApiConflictResponse({ type: ReservationErrorResponseDto })
@@ -114,6 +114,24 @@ export class AdminReservationsController {
       reservationId,
       status,
     );
+  }
+
+  @Patch(':reservationId/departure')
+  @HttpCode(204)
+  @Roles({ reservation: ['update'] }, 'organizationSlug')
+  @Audit('reservation', { param: 'reservationId' })
+  @ApiOperation({
+    summary: '已離席',
+    description:
+      '客人提早離開時釋出桌位，不按就照原本的時間釋出；按錯可以用入座退回，桌子已被訂走時只占用到下一組開始',
+  })
+  @ApiNoContentResponse()
+  @ApiConflictResponse({ type: ReservationErrorResponseDto })
+  depart(
+    @OrganizationId() organizationId: string,
+    @Param('reservationId') reservationId: string,
+  ): Promise<void> {
+    return this.adminReservationsService.depart(organizationId, reservationId);
   }
 
   @Post(':reservationId/slip')
