@@ -578,6 +578,16 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "staff_meal_limit_reminder": {
+    "subject": "{organizationName}: {month} 식사 원가가 {limit}을 넘은 직원 {count}명",
+    "title": "직원 식사가 한도를 넘었습니다",
+    "intro": "{organizationName}에서 {month} 무료 직원 식사와 음료의 원가가 1인당 월 한도 {limit}을 넘은 직원이 있습니다. 넘은 금액은 법인세 신고 시 비용으로 처리할 수 없습니다. 직원은 평소처럼 주문할 수 있고 급여에도 영향이 없습니다.",
+    "employees": "한도를 넘은 직원",
+    "item": "{name}: 원가 {cost}, 초과 {excess}",
+    "action": "직원 식사 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "checklist_reminder": {
     "subject": "{organizationName}: 체크리스트 작성이 끝나지 않았습니다",
     "title": "체크리스트 작성이 끝나지 않았습니다",

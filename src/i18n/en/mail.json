@@ -578,6 +578,16 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "staff_meal_limit_reminder": {
+    "subject": "{organizationName}: staff meals above {limit} in {month} for {count} staff",
+    "title": "Staff meals above the limit",
+    "intro": "At {organizationName}, the cost of free staff meals and drinks in {month} went above the limit of {limit} per person per month. The amount above the limit isn't deductible for income tax. Staff can keep ordering as usual, and their pay isn't affected.",
+    "employees": "Staff above the limit",
+    "item": "{name}: cost {cost}, {excess} above the limit",
+    "action": "View staff meals",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "checklist_reminder": {
     "subject": "{organizationName}: checklists not finished",
     "title": "Checklists not finished",
