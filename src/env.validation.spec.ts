@@ -42,10 +42,17 @@ const TICKET = {
   ECPAY_TICKET_HASH_IV: 'v'.repeat(16),
 };
 
+const TICKET_MERCHANT = {
+  ECPAY_TICKET_MERCHANT_ID: '3085676',
+  ECPAY_TICKET_PAYMENT_HASH_KEY: 'p'.repeat(16),
+  ECPAY_TICKET_PAYMENT_HASH_IV: 'i'.repeat(16),
+};
+
 const FULL = {
   ...REQUIRED,
   ...VAPID,
   ...TICKET,
+  ...TICKET_MERCHANT,
   ECPAY_CREDIT_CHECK_CODE: '59997889',
   CRON_ENABLED: 'true',
   COOKIE_PREFIX: 'biru-stage',
@@ -145,6 +152,22 @@ describe('envSchema', () => {
         ECPAY_TICKET_HASH_IV: '',
       }),
     ).toEqual([]);
+  });
+
+  it('needs the whole ECPay ticket merchant and its ticket keys once any of it is set', () => {
+    expect(
+      failing({
+        ...REQUIRED,
+        ...TICKET,
+        ...TICKET_MERCHANT,
+        ECPAY_TICKET_PAYMENT_HASH_IV: undefined,
+      }),
+    ).toEqual(['ECPAY_TICKET_PAYMENT_HASH_IV']);
+    expect(failing({ ...REQUIRED, ...TICKET_MERCHANT })).toEqual([
+      'ECPAY_TICKET_HASH_KEY',
+      'ECPAY_TICKET_HASH_IV',
+    ]);
+    expect(failing({ ...REQUIRED, ...TICKET })).toEqual([]);
   });
 
   it('needs MAIL_USER to be an email address only when VAPID is set without MAIL_FROM', () => {

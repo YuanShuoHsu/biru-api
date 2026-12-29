@@ -4,3 +4,8 @@ import 'dotenv/config';
 export const CRON_ENABLED = process.env.CRON_ENABLED
   ? process.env.CRON_ENABLED === 'true'
   : process.env.ECPAY_OPERATION_MODE === 'Production';
+
+// 票券金鑰只設在 stage 與正式環境；三個排程都先以條件更新領取，同時跑也不會重複送出
+export const TICKET_CRON_ENABLED =
+  CRON_ENABLED ||
+  (!process.env.CRON_ENABLED && !!process.env.ECPAY_TICKET_HASH_KEY);

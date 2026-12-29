@@ -21,6 +21,10 @@ import type { AuthRequest } from '../menus/guards/roles.guard.js';
 import { actor } from './attendance-actor.js';
 import { AttendanceRequestsService } from './attendance-requests.service.js';
 import { AttendanceIdResponseDto } from './dto/attendance-id-response.dto.js';
+import {
+  AttendanceLeaveEstimateQueryDto,
+  AttendanceLeaveEstimateResponseDto,
+} from './dto/attendance-leave-estimate.dto.js';
 import { AttendanceRequestPaginationQueryDto } from './dto/attendance-request-pagination-query.dto.js';
 import {
   AttendanceRequestRecordResponseDto,
@@ -98,6 +102,24 @@ export class AttendanceRequestsController {
     @Query() query: AttendanceShiftRangeQueryDto,
   ): Promise<AttendanceRequestResponseDto[]> {
     return this.attendanceRequestsService.calendarLeaves(
+      actor(req, session),
+      query,
+    );
+  }
+
+  @Get('leaves/estimate')
+  @OrganizationMember('organizationSlug')
+  @ApiOperation({
+    summary: '試算本人請假會扣的時數',
+    description:
+      '依送出請假時的同一套檢查計算，不建立申請；無法申請時回傳與送出時相同的錯誤。',
+  })
+  estimateLeave(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceLeaveEstimateQueryDto,
+  ): Promise<AttendanceLeaveEstimateResponseDto> {
+    return this.attendanceRequestsService.estimateLeave(
       actor(req, session),
       query,
     );

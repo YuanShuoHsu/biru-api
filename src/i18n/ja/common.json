@@ -214,6 +214,19 @@
     "parentCatalogSectionOwnerMismatch": "親カテゴリはブランドのカテゴリか、同じ店舗の限定カテゴリである必要があります",
     "parentCatalogSectionSelf": "カテゴリを自身の親カテゴリに設定できません"
   },
+  "bulletin": {
+    "announcementChanged": "このお知らせは開いた後に更新されました。再読み込みして新しい内容を読んでから確認してください。",
+    "announcementEndRequired": "既読の確認が不要なお知らせには、終了日を入力してください。",
+    "announcementInvalidPeriod": "終了日は開始日より前にできません。",
+    "announcementNotFound": "お知らせが見つかりません。削除されたか、終了した可能性があります。",
+    "announcementTeamNotFound": "選択したチームが見つかりません。削除された可能性があります。更新してからもう一度お試しください。",
+    "handbookChanged": "開いた後にスタッフ規則の新しい版が公開されました。再読み込みして新しい内容を読んでから確認してください。",
+    "handbookDraftModified": "規則の下書きは開いた後に変更されました。再読み込みして内容を確認してから、もう一度編集してください。",
+    "handbookNotFound": "確認が必要なスタッフ規則はありません。",
+    "handbookSectionNotFound": "更新する規則の項目が見つかりません。再読み込みしてからもう一度お試しください。",
+    "handbookUnchanged": "下書きは現在の版と同じため、公開する内容がありません。",
+    "handoverNoteNotFound": "引き継ぎ事項が見つかりません。削除されたか、削除する権限がない可能性があります。"
+  },
   "checklists": {
     "checklistActionNoteRequired": "範囲外の数値は、対応内容を入力してから保存してください。",
     "checklistBusinessDateChanged": "営業日が切り替わりました。最新のチェックリストを読み込んだので、もう一度入力してください。",

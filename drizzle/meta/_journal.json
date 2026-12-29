@@ -3001,8 +3001,15 @@
     {
       "idx": 428,
       "version": "7",
-      "when": 1798536898703,
-      "tag": "0428_inventory_lot_hold",
+      "when": 1798543505529,
+      "tag": "0428_bulletin",
+      "breakpoints": true
+    },
+    {
+      "idx": 429,
+      "version": "7",
+      "when": 1798543505530,
+      "tag": "0429_inventory_lot_hold",
       "breakpoints": true
     }
   ]

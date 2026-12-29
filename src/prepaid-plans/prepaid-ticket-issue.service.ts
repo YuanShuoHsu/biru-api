@@ -17,7 +17,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
-import { CRON_ENABLED } from '../common/constants/cron.js';
+import { TICKET_CRON_ENABLED } from '../common/constants/cron.js';
 import { catalogItem } from '../db/schema/catalog.js';
 import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
 import { order, orderItem } from '../db/schema/orders.js';
@@ -64,7 +64,7 @@ export const isIssueOverdue = (now: number): SQL =>
 
 const toDate = (value: string | null): string | null => {
   const [, year, month, day] =
-    /^(\d{4})[-/](\d{2})[-/](\d{2})/.exec(value ?? '') ?? [];
+    /^(\d{4})[-/]?(\d{2})[-/]?(\d{2})/.exec(value ?? '') ?? [];
 
   return year ? `${year}-${month}-${day}` : null;
 };
@@ -84,7 +84,7 @@ export class PrepaidTicketIssueService {
     await this.syncQuietly(orderId);
   }
 
-  @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })
+  @Cron(CronExpression.EVERY_MINUTE, { disabled: !TICKET_CRON_ENABLED })
   async syncUnissued(): Promise<void> {
     if (this.running || !this.ecpayTicketService.isAvailable) return;
 
