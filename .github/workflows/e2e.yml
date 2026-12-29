@@ -20,6 +20,9 @@ concurrency:
 jobs:
   refs:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      statuses: write
     outputs:
       biru: ${{ steps.refs.outputs.biru }}
       biru-admin: ${{ steps.refs.outputs.biru-admin }}
@@ -39,14 +42,38 @@ jobs:
             echo "$repo=${number:+refs/pull/$number/merge}" >> "$GITHUB_OUTPUT"
             echo "- $repo: ${number:+YuanShuoHsu/$repo#}${number:-develop}" >> "$GITHUB_STEP_SUMMARY"
           done
+      # 沒跑的測試不會回報，GitHub 只看已回報的檢查就在列表打勾，所以另外標成等待
+      # https://docs.github.com/en/rest/commits/statuses#create-a-commit-status
+      - name: Show skipped tests as pending
+        if: github.event_name == 'pull_request'
+        env:
+          CONTEXT: e2e pending
+          DEFERRED: ${{ github.event.pull_request.draft && 'draft' || '' }}
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -z "$DEFERRED" ]; then
+            reported=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/status" --jq '.statuses[] | select(.context == env.CONTEXT) | .state')
+            [ -n "$reported" ] || exit 0
+          fi
+          state=success
+          [ -z "$DEFERRED" ] || state=pending
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent -f context="$CONTEXT" -f state="$state" -f description="$DEFERRED"
   storefront:
     needs: refs
+    # 被呼叫的 workflow 有 job 要這個權限，沒給會整個啟動失敗
+    permissions:
+      contents: read
+      statuses: write
     uses: YuanShuoHsu/biru/.github/workflows/e2e.yml@develop
     with:
       ref: ${{ needs.refs.outputs.biru || 'develop' }}
       api-ref: ${{ github.sha }}
   admin:
     needs: refs
+    permissions:
+      contents: read
+      statuses: write
     uses: YuanShuoHsu/biru-admin/.github/workflows/e2e.yml@develop
     with:
       ref: ${{ needs.refs.outputs.biru-admin || 'develop' }}
