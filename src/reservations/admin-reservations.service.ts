@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { and, asc, eq, gt, inArray, isNull, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lt, lte } from 'drizzle-orm';
 
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import {
@@ -14,6 +14,7 @@ import { pgErrorCode } from '../common/utils/pg-errors.js';
 import { diningTable } from '../db/schema/dining-tables.js';
 import { organization } from '../db/schema/organizations.js';
 import {
+  RESERVATION_ACTIVE_STATUSES,
   type Reservation,
   reservation,
   reservationTable,
@@ -242,6 +243,42 @@ export class AdminReservationsService {
     return locked;
   }
 
+  private async yieldRebookedTables(
+    tx: Tx,
+    { endAt, id, organizationId, startAt }: Reservation,
+    now: Date,
+  ): Promise<void> {
+    const own = await tx.query.reservationTable.findMany({
+      where: eq(reservationTable.reservationId, id),
+      columns: { id: true, tableNumber: true },
+    });
+    const rebooked = await tx.query.reservationTable.findMany({
+      where: and(
+        eq(reservationTable.organizationId, organizationId),
+        inArray(reservationTable.status, [...RESERVATION_ACTIVE_STATUSES]),
+        lt(reservationTable.startAt, endAt),
+        gt(reservationTable.endAt, startAt),
+      ),
+      columns: { endAt: true, startAt: true, tableNumber: true },
+      orderBy: asc(reservationTable.startAt),
+    });
+
+    for (const { id: tableId, tableNumber } of own) {
+      const others = rebooked.filter(
+        (other) => other.tableNumber === tableNumber,
+      );
+      // 下一組正在用這張桌時不縮短，留給 EXCLUDE 擋下，請店員先幫那一組換桌
+      if (others.some((other) => other.startAt <= now && now < other.endAt))
+        continue;
+
+      const until = others[0]?.startAt ?? endAt;
+      await tx
+        .update(reservationTable)
+        .set({ endAt: until < startAt ? startAt : until })
+        .where(eq(reservationTable.id, tableId));
+    }
+  }
+
   async transition(
     organizationId: string,
     id: string,
@@ -258,6 +295,8 @@ export class AdminReservationsService {
           status === 'cancelled' || status === 'noShow'
             ? await voidReservationSlips(tx, id)
             : null;
+        if (locked.status === 'noShow')
+          await this.yieldRebookedTables(tx, locked, now);
 
         await tx
           .update(reservation)

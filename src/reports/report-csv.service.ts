@@ -83,7 +83,7 @@ export class ReportCsvService {
     organizationId: string,
     query: SalesReportQueryDto,
   ): Promise<string> {
-    const { groupBy, rows, totals } =
+    const { groupBy, rows, staffSales, totals } =
       await this.salesReportService.getSalesReport(organizationId, query);
     const { lang, t } = csvTranslator(this.i18n);
     const isItem = isItemGroupBy(groupBy);
@@ -137,12 +137,19 @@ export class ReportCsvService {
           : []),
         ...amounts(row),
       ]),
-      [
-        t('total'),
-        totals.orders,
-        ...(isItem ? [null, null, null, null] : []),
-        ...amounts(totals),
-      ],
+      ...(
+        [
+          ['total', totals],
+          ['staffSales', staffSales],
+        ] as const
+      )
+        .filter(([key, row]) => key === 'total' || row.orders || row.refunded)
+        .map(([key, row]) => [
+          t(key),
+          row.orders,
+          ...(isItem ? [null, null, null, null] : []),
+          ...amounts(row),
+        ]),
     ]);
   }
 
