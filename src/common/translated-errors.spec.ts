@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 const modulesWithErrorCodes = [
   'attendance',
   'banners',
+  'bulletin',
   'cash-devices',
   'checklists',
   'coupons',

@@ -108,6 +108,23 @@ describe('AllExceptionsFilter', () => {
     );
   });
 
+  it('等不到資料庫連線時回 503 與 serverBusy，只送一次 Sentry', () => {
+    const { captureException, reply, catch: handle } = setup();
+
+    handle(new Error('timeout exceeded when trying to connect'));
+
+    expect(reply).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({
+        code: 'serverBusy',
+        message: 'en:common.exceptions.serverBusy',
+        statusCode: 503,
+      }),
+      503,
+    );
+    expect(captureException).toHaveBeenCalledOnce();
+  });
+
   it.each([null, undefined])(
     '丟出 %j 時回 500 而不是讓 filter 自己出錯',
     (value) => {

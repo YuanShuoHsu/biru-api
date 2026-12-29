@@ -161,6 +161,8 @@ const ANY_MEMBER = [
   'GET /organizations/:organizationId/platform-admin-members',
   'DELETE /organizations/:organizationId/teams',
   'DELETE /organizations/:organizationId/teams/:teamId/members',
+  'POST /organizations/:organizationSlug/announcements/:announcementId/read',
+  'GET /organizations/:organizationSlug/announcements/mine',
   'GET /organizations/:organizationSlug/attendance/context',
   'GET /organizations/:organizationSlug/attendance/leave-types',
   'GET /organizations/:organizationSlug/attendance/leaves/estimate',
@@ -198,6 +200,12 @@ const ANY_MEMBER = [
   'GET /organizations/:organizationSlug/deleted-records',
   'GET /organizations/:organizationSlug/deleted-records/permission',
   'POST /organizations/:organizationSlug/deleted-records/restore',
+  'GET /organizations/:organizationSlug/handbook',
+  'POST /organizations/:organizationSlug/handbook/read',
+  'GET /organizations/:organizationSlug/handover-notes',
+  'POST /organizations/:organizationSlug/handover-notes',
+  'DELETE /organizations/:organizationSlug/handover-notes/:handoverNoteId',
+  'PATCH /organizations/:organizationSlug/handover-notes/:handoverNoteId',
   'PATCH /organizations/:organizationSlug/members/:memberId/showcase',
   'GET /organizations/:organizationSlug/payroll/me/statements',
   'GET /organizations/:organizationSlug/payroll/me/withholding-certificates',
@@ -207,6 +215,14 @@ const ANY_MEMBER = [
 ];
 
 const LOWEST_ROLE: Record<string, 'member' | 'admin' | 'owner'> = {
+  'GET /organizations/:organizationSlug/announcements': 'admin',
+  'POST /organizations/:organizationSlug/announcements': 'admin',
+  'DELETE /organizations/:organizationSlug/announcements/:announcementId':
+    'admin',
+  'PATCH /organizations/:organizationSlug/announcements/:announcementId':
+    'admin',
+  'GET /organizations/:organizationSlug/announcements/:announcementId/readers':
+    'admin',
   'GET /organizations/:organizationSlug/cash-devices': 'member',
   'POST /organizations/:organizationSlug/cash-devices': 'admin',
   'DELETE /organizations/:organizationSlug/cash-devices/:cashDeviceId': 'admin',

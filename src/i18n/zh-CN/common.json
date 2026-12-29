@@ -214,6 +214,19 @@
     "parentCatalogSectionOwnerMismatch": "上层分类必须是品牌分类，或同一门店的独家分类",
     "parentCatalogSectionSelf": "分类不能设为自己的上层分类"
   },
+  "bulletin": {
+    "announcementChanged": "这则公告在您打开后已更新，请重新加载、看过新内容后再确认。",
+    "announcementEndRequired": "不需要按已读的公告，请填写结束日期。",
+    "announcementInvalidPeriod": "结束日期不能早于开始日期。",
+    "announcementNotFound": "找不到这则公告，可能已被删除或已结束。",
+    "announcementTeamNotFound": "找不到选择的组别，可能已被删除。请刷新后再试。",
+    "handbookChanged": "员工守则在您打开后已有新版本，请重新加载、看过新内容后再确认。",
+    "handbookDraftModified": "守则草稿在您打开后已被修改，请重新加载、确认内容后再修改一次。",
+    "handbookNotFound": "目前没有需要您确认的员工守则。",
+    "handbookSectionNotFound": "找不到要更新的守则段落，请重新加载后再试。",
+    "handbookUnchanged": "草稿和当前版本相同，没有需要发布的内容。",
+    "handoverNoteNotFound": "找不到这则交接事项，可能已被删除，或您没有权限删除。"
+  },
   "checklists": {
     "checklistActionNoteRequired": "数值超出范围时，请填写处理说明后再保存。",
     "checklistBusinessDateChanged": "营业日已更新，已重新载入今天的检查表，请再填写一次。",
@@ -307,6 +320,7 @@
     "organizationNotFound": "找不到此门店。",
     "organizationReadOnly": "此门店已停业，菜单、库存、优惠券、排队与店家设置仅供查看",
     "returnUrlNotAllowed": "不允许使用此返回网址",
+    "serverBusy": "目前系统繁忙，请稍候再试",
     "smtpTestFailed": "测试邮件发送失败，请检查 SMTP 设置后再试",
     "statsSinceNotMonthStart": "开始时间必须是平台时区的月初",
     "tooManyRequests": "请求过多",

@@ -8,6 +8,7 @@ import {
   HttpException,
   HttpStatus,
   IntrinsicException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { BaseWsExceptionFilter, WsException } from '@nestjs/websockets';
 
@@ -17,7 +18,11 @@ import { I18nContext, I18nService, I18nValidationException } from 'nestjs-i18n';
 import type { Socket } from 'socket.io';
 import type { I18nTranslations } from '../../generated/i18n.generated.js';
 import { LanguageResolver } from '../resolvers/language.resolver.js';
-import { isUnstorableDateTime, isUnstorableText } from '../utils/pg-errors.js';
+import {
+  isDatabaseBusy,
+  isUnstorableDateTime,
+  isUnstorableText,
+} from '../utils/pg-errors.js';
 
 const languageResolver = new LanguageResolver();
 
@@ -56,7 +61,13 @@ export class AllWsExceptionsFilter extends BaseWsExceptionFilter {
             code: 'badRequest',
             message: this.i18n.t('common.exceptions.badRequest', { lang }),
           })
-        : caught;
+        : isDatabaseBusy(caught)
+          ? new ServiceUnavailableException({
+              error: 'Service Unavailable',
+              code: 'serverBusy',
+              message: this.i18n.t('common.exceptions.serverBusy', { lang }),
+            })
+          : caught;
 
     if (
       !(exception instanceof IntrinsicException) &&
@@ -78,6 +89,7 @@ export class AllWsExceptionsFilter extends BaseWsExceptionFilter {
 
     // https://docs.sentry.io/platforms/javascript/guides/nestjs/#using-error-filters-for-specific-exception-types
     if (
+      exception === caught &&
       exception instanceof HttpException &&
       exception.getStatus() >= Number(HttpStatus.INTERNAL_SERVER_ERROR)
     )

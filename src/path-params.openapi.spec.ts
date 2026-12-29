@@ -8,6 +8,9 @@ import { AttendanceRequestsController } from './attendance/attendance-requests.c
 import { AttendanceShiftTypesController } from './attendance/attendance-shift-types.controller.js';
 import { AttendanceShiftsController } from './attendance/attendance-shifts.controller.js';
 import { AuditController } from './audit/audit.controller.js';
+import { AnnouncementsController } from './bulletin/announcements.controller.js';
+import { HandbookController } from './bulletin/handbook.controller.js';
+import { HandoverNotesController } from './bulletin/handover-notes.controller.js';
 import { CashDevicesController } from './cash-devices/cash-devices.controller.js';
 import { ChecklistRunsController } from './checklists/checklist-runs.controller.js';
 import { ChecklistTemplatesController } from './checklists/checklist-templates.controller.js';
@@ -30,6 +33,7 @@ describe('path parameters OpenAPI', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [
+        AnnouncementsController,
         AttendanceEmployeesController,
         AttendanceLeavesController,
         AttendanceParentalController,
@@ -41,6 +45,8 @@ describe('path parameters OpenAPI', () => {
         ChecklistRunsController,
         ChecklistTemplatesController,
         EquipmentController,
+        HandbookController,
+        HandoverNotesController,
         OperatingCostsController,
         OrganizationDeletedRecordsController,
         OrganizationInventoryController,

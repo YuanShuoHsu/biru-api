@@ -214,6 +214,19 @@
     "parentCatalogSectionOwnerMismatch": "上層分類必須是品牌分類，或同一門市的獨家分類",
     "parentCatalogSectionSelf": "分類不能設為自己的上層分類"
   },
+  "bulletin": {
+    "announcementChanged": "這則公告在您開啟後已更新，請重新載入、看過新內容後再確認。",
+    "announcementEndRequired": "不需要按已讀的公告，請填結束日期。",
+    "announcementInvalidPeriod": "結束日期不能早於開始日期。",
+    "announcementNotFound": "找不到這則公告，可能已被刪除或已結束。",
+    "announcementTeamNotFound": "找不到選擇的組別，可能已被刪除。請重新整理後再試。",
+    "handbookChanged": "員工守則在您開啟後已有新版本，請重新載入、看過新內容後再確認。",
+    "handbookDraftModified": "守則草稿在您開啟後已被修改，請重新載入、確認內容後再修改一次。",
+    "handbookNotFound": "目前沒有需要您確認的員工守則。",
+    "handbookSectionNotFound": "找不到要更新的守則段落，請重新載入後再試。",
+    "handbookUnchanged": "草稿和目前版本相同，沒有需要發布的內容。",
+    "handoverNoteNotFound": "找不到這則交接事項，可能已被刪除，或您沒有權限刪除。"
+  },
   "checklists": {
     "checklistActionNoteRequired": "數值超出範圍時，請填寫處置說明後再儲存。",
     "checklistBusinessDateChanged": "營業日已更新，已重新載入今天的檢查表，請再填寫一次。",
@@ -307,6 +320,7 @@
     "organizationNotFound": "找不到此門市。",
     "organizationReadOnly": "此門市已停業，菜單、庫存、優惠券、候位與店家設定僅供查看",
     "returnUrlNotAllowed": "不允許使用此返回網址",
+    "serverBusy": "目前系統忙碌，請稍候再試",
     "smtpTestFailed": "測試郵件寄送失敗，請檢查 SMTP 設定後再試一次",
     "statsSinceNotMonthStart": "開始時間必須是平台時區的月初",
     "tooManyRequests": "請求過多",

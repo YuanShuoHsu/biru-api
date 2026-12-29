@@ -190,3 +190,21 @@ describe('payment refund confirmation', () => {
     expect(isAuthorized(role, { paymentRefund: ['confirm'] })).toBe(expected);
   });
 });
+
+describe('bulletin permissions', () => {
+  it.each([
+    ['owner', true],
+    ['admin', true],
+    ['member', false],
+    ['user', false],
+  ])(
+    '%s can manage announcements and delete any handover note: %s',
+    (role, expected) => {
+      for (const action of ['create', 'read', 'update', 'delete'])
+        expect(isAuthorized(role, { announcement: [action] }), action).toBe(
+          expected,
+        );
+      expect(isAuthorized(role, { handoverNote: ['delete'] })).toBe(expected);
+    },
+  );
+});
