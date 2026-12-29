@@ -33,6 +33,7 @@ import {
 import type {
   AdminReservationDto,
   AdminReservationsResponseDto,
+  OverdueReservationDayDto,
   ReservedTableDto,
 } from './dto/admin-reservation.dto.js';
 import { reservationClosure } from './reservation-closure.js';
@@ -178,6 +179,41 @@ export class AdminReservationsService {
         } satisfies AdminReservationDto;
       }),
     };
+  }
+
+  async findOverdueDays(
+    organizationId: string,
+  ): Promise<OverdueReservationDayDto[]> {
+    const now = new Date();
+    const booked = await this.db.query.reservation.findMany({
+      where: and(
+        eq(reservation.organizationId, organizationId),
+        eq(reservation.status, 'booked'),
+        lt(reservation.serviceDate, platformDateString(now)),
+      ),
+      columns: {
+        endAt: true,
+        partySize: true,
+        serviceDate: true,
+        startAt: true,
+        status: true,
+      },
+      orderBy: asc(reservation.serviceDate),
+    });
+    if (!booked.length) return [];
+
+    const closedBy = await this.closureBetween(
+      this.db,
+      organizationId,
+      new Date(Date.parse(booked[0].serviceDate) - DAY_MS),
+      new Date(now.getTime() + DAY_MS),
+    );
+    const counts = new Map<string, number>();
+    for (const row of booked)
+      if (isOverdue({ ...row, closedBy: closedBy(row) }, now))
+        counts.set(row.serviceDate, (counts.get(row.serviceDate) ?? 0) + 1);
+
+    return [...counts].map(([date, count]) => ({ count, date }));
   }
 
   async findTables(organizationId: string): Promise<ReservedTableDto[]> {
