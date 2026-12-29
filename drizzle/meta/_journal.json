@@ -2966,8 +2966,15 @@
     {
       "idx": 423,
       "version": "7",
+      "when": 1798527983669,
+      "tag": "0423_partners",
+      "breakpoints": true
+    },
+    {
+      "idx": 424,
+      "version": "7",
       "when": 1798532602151,
-      "tag": "0423_inventory_lot_hold",
+      "tag": "0424_inventory_lot_hold",
       "breakpoints": true
     }
   ]

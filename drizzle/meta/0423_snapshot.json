@@ -1,5 +1,5 @@
 {
-  "id": "3c9726d1-2f8e-4107-a356-d79393f80912",
+  "id": "4851ea4e-62e3-4661-b6a9-44bcb95348e4",
   "prevId": "932d2072-b43d-4aa6-ba02-6b34a3deea0d",
   "version": "7",
   "dialect": "postgresql",
@@ -9344,30 +9344,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "held_at": {
-          "name": "held_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "held_by": {
-          "name": "held_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "held_quantity": {
-          "name": "held_quantity",
-          "type": "numeric(12, 3)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hold_reason": {
-          "name": "hold_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "ingredient_id": {
           "name": "ingredient_id",
           "type": "text",
@@ -9472,21 +9448,6 @@
           "method": "btree",
           "with": {}
         },
-        "inventoryLot_heldBy_idx": {
-          "name": "inventoryLot_heldBy_idx",
-          "columns": [
-            {
-              "expression": "held_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "inventoryLot_openedBy_idx": {
           "name": "inventoryLot_openedBy_idx",
           "columns": [
@@ -9549,19 +9510,6 @@
         }
       },
       "foreignKeys": {
-        "inventory_lot_held_by_user_id_fk": {
-          "name": "inventory_lot_held_by_user_id_fk",
-          "tableFrom": "inventory_lot",
-          "tableTo": "user",
-          "columnsFrom": [
-            "held_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "inventory_lot_ingredient_id_ingredient_id_fk": {
           "name": "inventory_lot_ingredient_id_ingredient_id_fk",
           "tableFrom": "inventory_lot",
@@ -9635,10 +9583,6 @@
         "inventoryLot_remaining_check": {
           "name": "inventoryLot_remaining_check",
           "value": "\"inventory_lot\".\"remaining\" >= 0"
-        },
-        "inventoryLot_held_check": {
-          "name": "inventoryLot_held_check",
-          "value": "(\"inventory_lot\".\"held_at\" is null) = (\"inventory_lot\".\"held_quantity\" is null)"
         }
       },
       "isRLSEnabled": true
@@ -9986,13 +9930,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "lot_hold": {
-          "name": "lot_hold",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "note": {
           "name": "note",
           "type": "text",
@@ -10026,12 +9963,6 @@
         },
         "receipt_id": {
           "name": "receipt_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "supplier_lot_number": {
-          "name": "supplier_lot_number",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -23671,6 +23602,349 @@
         }
       },
       "isRLSEnabled": true
+    },
+    "public.partner": {
+      "name": "partner",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contact": {
+          "name": "contact",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "commission_plan_id": {
+          "name": "commission_plan_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "partner_commissionPlanId_idx": {
+          "name": "partner_commissionPlanId_idx",
+          "columns": [
+            {
+              "expression": "commission_plan_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "partner_commission_plan_id_partner_commission_plan_id_fk": {
+          "name": "partner_commission_plan_id_partner_commission_plan_id_fk",
+          "tableFrom": "partner",
+          "tableTo": "partner_commission_plan",
+          "columnsFrom": [
+            "commission_plan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.partner_code": {
+      "name": "partner_code",
+      "schema": "",
+      "columns": {
+        "coupon_id": {
+          "name": "coupon_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "partner_id": {
+          "name": "partner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "disabled_at": {
+          "name": "disabled_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "partnerCode_partnerId_idx": {
+          "name": "partnerCode_partnerId_idx",
+          "columns": [
+            {
+              "expression": "partner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "partner_code_coupon_id_coupon_id_fk": {
+          "name": "partner_code_coupon_id_coupon_id_fk",
+          "tableFrom": "partner_code",
+          "tableTo": "coupon",
+          "columnsFrom": [
+            "coupon_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "partner_code_partner_id_partner_id_fk": {
+          "name": "partner_code_partner_id_partner_id_fk",
+          "tableFrom": "partner_code",
+          "tableTo": "partner",
+          "columnsFrom": [
+            "partner_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.partner_commission_plan": {
+      "name": "partner_commission_plan",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission_type": {
+          "name": "commission_type",
+          "type": "partner_commission_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission_value": {
+          "name": "commission_value",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "new_customer_commission_value": {
+          "name": "new_customer_commission_value",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "partner_commission_plan_not_negative": {
+          "name": "partner_commission_plan_not_negative",
+          "value": "\"partner_commission_plan\".\"commission_value\" >= 0 AND \"partner_commission_plan\".\"new_customer_commission_value\" >= 0"
+        },
+        "partner_commission_plan_percentage": {
+          "name": "partner_commission_plan_percentage",
+          "value": "\"partner_commission_plan\".\"commission_type\" <> 'percentage' OR (\"partner_commission_plan\".\"commission_value\" <= 100 AND COALESCE(\"partner_commission_plan\".\"new_customer_commission_value\", 0) <= 100)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.partner_order": {
+      "name": "partner_order",
+      "schema": "",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "coupon_id": {
+          "name": "coupon_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission_type": {
+          "name": "commission_type",
+          "type": "partner_commission_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission_value": {
+          "name": "commission_value",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_new_customer": {
+          "name": "is_new_customer",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "partnerOrder_couponId_idx": {
+          "name": "partnerOrder_couponId_idx",
+          "columns": [
+            {
+              "expression": "coupon_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "partner_order_order_id_order_id_fk": {
+          "name": "partner_order_order_id_order_id_fk",
+          "tableFrom": "partner_order",
+          "tableTo": "order",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "partner_order_coupon_id_partner_code_coupon_id_fk": {
+          "name": "partner_order_coupon_id_partner_code_coupon_id_fk",
+          "tableFrom": "partner_order",
+          "tableTo": "partner_code",
+          "columnsFrom": [
+            "coupon_id"
+          ],
+          "columnsTo": [
+            "coupon_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -23768,7 +24042,9 @@
         "promotion",
         "reservation",
         "customerRewardSetting",
-        "referralSetting"
+        "referralSetting",
+        "partner",
+        "partnerCommissionPlan"
       ]
     },
     "public.cash_device_event_type": {
@@ -23842,7 +24118,8 @@
         "birthday",
         "spend",
         "ownCup",
-        "memberTier"
+        "memberTier",
+        "partner"
       ]
     },
     "public.coupon_scope": {
@@ -24080,7 +24357,6 @@
         "spilled",
         "madeWrong",
         "damaged",
-        "unsafe",
         "other"
       ]
     },
@@ -24227,6 +24503,14 @@
         "direct",
         "franchise",
         "unclassified"
+      ]
+    },
+    "public.partner_commission_type": {
+      "name": "partner_commission_type",
+      "schema": "public",
+      "values": [
+        "fixed",
+        "percentage"
       ]
     },
     "public.point_allocation_kind": {

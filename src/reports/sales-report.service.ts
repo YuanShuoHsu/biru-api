@@ -7,6 +7,7 @@ import {
   count,
   eq,
   gte,
+  isNotNull,
   lt,
   sql,
 } from 'drizzle-orm';
@@ -58,6 +59,18 @@ export const isItemGroupBy = (
 ): groupBy is ItemSalesReportGroupBy =>
   groupBy === 'menuItem' || groupBy === 'category';
 
+const sumRows = (rows: SalesReportRowDto[]) =>
+  rows.reduce<SalesReportTotalsDto>(
+    (sum, row) => ({
+      orders: sum.orders + row.orders,
+      revenue: roundMoney(sum.revenue + row.revenue),
+      discount: roundMoney(sum.discount + row.discount),
+      refunded: roundMoney(sum.refunded + row.refunded),
+      net: roundMoney(sum.net + row.net),
+    }),
+    { orders: 0, revenue: 0, discount: 0, refunded: 0, net: 0 },
+  );
+
 const localTime = (at: SQL | Column) =>
   sql`${at} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE}`;
 
@@ -90,14 +103,23 @@ export class SalesReportService {
     const { groupBy } = query;
     const { since, until } = parseReportRange(query);
 
-    const [rows, totalRows] = isItemGroupBy(groupBy)
-      ? await Promise.all([
-          this.itemRows(organizationId, since, until, groupBy),
-          this.orderRows(organizationId, since, until),
-        ])
-      : await this.orderRows(organizationId, since, until, groupBy).then(
-          (orderRows) => [orderRows, orderRows] as const,
-        );
+    const [[rows, totalRows], staffRows] = await Promise.all([
+      isItemGroupBy(groupBy)
+        ? Promise.all([
+            this.itemRows(organizationId, since, until, groupBy),
+            this.orderRows(organizationId, since, until),
+          ])
+        : this.orderRows(organizationId, since, until, groupBy).then(
+            (orderRows) => [orderRows, orderRows] as const,
+          ),
+      this.orderRows(
+        organizationId,
+        since,
+        until,
+        undefined,
+        isNotNull(order.staffEmployeeId),
+      ),
+    ]);
     rows.sort((a, b) => {
       switch (groupBy) {
         case 'day':
@@ -108,17 +130,6 @@ export class SalesReportService {
           return b.revenue - a.revenue || a.key.localeCompare(b.key);
       }
     });
-
-    const totals = totalRows.reduce<SalesReportTotalsDto>(
-      (sum, row) => ({
-        orders: sum.orders + row.orders,
-        revenue: roundMoney(sum.revenue + row.revenue),
-        discount: roundMoney(sum.discount + row.discount),
-        refunded: roundMoney(sum.refunded + row.refunded),
-        net: roundMoney(sum.net + row.net),
-      }),
-      { orders: 0, revenue: 0, discount: 0, refunded: 0, net: 0 },
-    );
 
     const lang = toLanguage(I18nContext.current()?.lang);
     const isItemGroup = isItemGroupBy(groupBy);
@@ -161,7 +172,12 @@ export class SalesReportService {
       },
     );
 
-    return { groupBy, ...page, totals };
+    return {
+      groupBy,
+      ...page,
+      totals: sumRows(totalRows),
+      staffSales: sumRows(staffRows),
+    };
   }
 
   async orderRows(
@@ -169,6 +185,7 @@ export class SalesReportService {
     since: Date,
     until: Date,
     groupBy?: OrderSalesReportGroupBy,
+    filter?: SQL,
   ): Promise<SalesReportRowDto[]> {
     const [orderRows, refundRows] = await Promise.all([
       this.db
@@ -189,6 +206,7 @@ export class SalesReportService {
             isCountedOrder,
             gte(COUNTED_AT, utcTimestampParam(since)),
             lt(COUNTED_AT, utcTimestampParam(until)),
+            filter,
           ),
         )
         .groupBy(sql`1`),
@@ -209,6 +227,7 @@ export class SalesReportService {
             isConfirmedRefund,
             gte(refund.createdAt, utcTimestampParam(since)),
             lt(refund.createdAt, utcTimestampParam(until)),
+            filter,
           ),
         )
         .groupBy(sql`1`),

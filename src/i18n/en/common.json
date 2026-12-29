@@ -254,6 +254,7 @@
     "notGrantable": "This coupon is not exclusive to your store and cannot be granted",
     "notYetValid": "This promo code is not yet valid",
     "organizationClosed": "The selected store is closed and can't be set as an applicable store",
+    "partnerManaged": "This coupon is a partner code. Edit it on the Partners page",
     "perUserLimitReached": "You have already used this promo code",
     "percentageTooHigh": "A percentage discount can't exceed 100",
     "pointsOnly": "This promo code must be redeemed with Cat Treats before use",
@@ -669,6 +670,15 @@
     "specialHoursOverlap": "These dates overlap existing special hours ({validFrom} – {validThrough}).",
     "specialHoursTooLong": "Special hours can cover at most one year."
   },
+  "partners": {
+    "codeNotFound": "This partner code was not found. It may have been deleted",
+    "commissionPlanInUse": "Partners still use this commission plan. Move them to another plan before deleting it",
+    "commissionPlanNotFound": "This commission plan was not found. It may have been deleted",
+    "fixedValueNotInteger": "The fixed amount per order must be a whole number",
+    "hasCodes": "This partner still has partner codes and can't be deleted. Disable the codes instead",
+    "notFound": "This partner was not found. It may have been deleted",
+    "percentageTooHigh": "The commission percentage cannot exceed 100"
+  },
   "points": {
     "adjustInsufficient": "You can deduct up to {available} of the Cat Treats this store gave this member. The rest are used, expired or from other stores.",
     "adjustOwnerOnly": "Only the store owner can add and deduct more than {maxPoints} Cat Treats in total for one member at this store in a day.",
@@ -936,6 +946,7 @@
       "staffDrinks": "Free drinks",
       "staffMealCost": "Recipe cost",
       "staffMeals": "Free staff meals",
+      "staffSales": "Of which staff sales",
       "standardCost": "Standard cost",
       "status": "Status",
       "store": "Store",

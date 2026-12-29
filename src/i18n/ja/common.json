@@ -254,6 +254,7 @@
     "notGrantable": "このクーポンは自店舗専用ではないため、配布できません",
     "notYetValid": "このクーポンコードはまだ有効ではありません",
     "organizationClosed": "選択した店舗は営業終了しているため、適用店舗に設定できません",
+    "partnerManaged": "このクーポンは提携先の提携コードです。「提携先」ページで編集してください",
     "perUserLimitReached": "このクーポンコードは既にご利用済みです",
     "percentageTooHigh": "パーセント割引は100を超えられません",
     "pointsOnly": "このクーポンコードはねこ缶と交換してからご利用いただけます",
@@ -669,6 +670,15 @@
     "specialHoursOverlap": "この期間は設定済みの特別営業日（{validFrom}〜{validThrough}）と重複しています。",
     "specialHoursTooLong": "特別営業日は最長 1 年までです。"
   },
+  "partners": {
+    "codeNotFound": "この提携コードが見つかりません。削除された可能性があります",
+    "commissionPlanInUse": "この報酬プランを利用中の提携先があります。別のプランに変更してから削除してください",
+    "commissionPlanNotFound": "この報酬プランが見つかりません。削除された可能性があります",
+    "fixedValueNotInteger": "1 注文あたりの固定額は整数で入力してください",
+    "hasCodes": "この提携先には提携コードが残っているため削除できません。代わりにコードを無効化してください",
+    "notFound": "この提携先が見つかりません。削除された可能性があります",
+    "percentageTooHigh": "報酬の割合は 100 を超えることはできません"
+  },
   "points": {
     "adjustInsufficient": "この店舗が付与した有効期限内のねこ缶の残りは {available} 個です。それを超える減算はできません",
     "adjustOwnerOnly": "この店舗で同じ会員へのねこ缶の付与と減算が 1 日の合計で {maxPoints} 個を超える場合は、オーナーのみ調整できます",
@@ -936,6 +946,7 @@
       "staffDrinks": "無料ドリンク",
       "staffMealCost": "レシピ原価",
       "staffMeals": "無料まかない",
+      "staffSales": "うち従業員販売",
       "standardCost": "標準原価",
       "status": "ステータス",
       "store": "店舗",
