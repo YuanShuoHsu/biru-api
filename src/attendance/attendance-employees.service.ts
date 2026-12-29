@@ -47,6 +47,7 @@ import {
   attendanceParentalChild,
   attendanceRequest,
   attendanceSettings,
+  attendanceStoreTravel,
   attendanceShift,
   SHIFT_CHANGE_KINDS,
   statutoryHoliday,
@@ -128,6 +129,15 @@ import {
   workPermitOrderSql,
   workPermitStatusSql,
 } from './work-permit-status.js';
+import type {
+  AttendanceStoreTravelResponseDto,
+  SaveAttendanceStoreTravelDto,
+} from './dto/attendance-store-travel.dto.js';
+import {
+  loadSameEmployerSiblings,
+  loadStoreTravelMinutes,
+  storeTravelMinutes,
+} from './sibling-stores.js';
 
 export const ATTENDANCE_EMPLOYEE_EXPORT_MAX_ROWS = 10_000;
 
@@ -1155,6 +1165,84 @@ export class AttendanceEmployeesService {
         current ? auditChanges(current, values) : values,
       );
       return row;
+    });
+  }
+
+  storeTravels(actor: AttendanceActor) {
+    return this.loadStoreTravels(this.db, actor);
+  }
+
+  private async loadStoreTravels(
+    db: Pick<DrizzleDB, 'select'>,
+    { organizationId }: AttendanceActor,
+  ): Promise<AttendanceStoreTravelResponseDto[]> {
+    const employees = await db
+      .select({ id: attendanceEmployee.id })
+      .from(attendanceEmployee)
+      .where(eq(attendanceEmployee.organizationId, organizationId));
+    if (!employees.length) return [];
+    const siblings = await loadSameEmployerSiblings(
+      db,
+      employees.map(({ id }) => id),
+    );
+    const stores = new Map(
+      siblings.map((sibling) => [
+        sibling.organizationId,
+        sibling.organizationName,
+      ]),
+    );
+    const travelMinutes = await loadStoreTravelMinutes(db, [
+      organizationId,
+      ...stores.keys(),
+    ]);
+    return [...stores]
+      .map(([id, name]) => ({
+        organizationId: id,
+        organizationName: name,
+        minutes: storeTravelMinutes(travelMinutes, organizationId, id),
+      }))
+      .sort((a, b) => a.organizationName.localeCompare(b.organizationName));
+  }
+
+  async saveStoreTravel(
+    actor: AttendanceActor,
+    dto: SaveAttendanceStoreTravelDto,
+  ): Promise<AttendanceStoreTravelResponseDto> {
+    return this.db.transaction(async (tx) => {
+      const current = (await this.loadStoreTravels(tx, actor)).find(
+        ({ organizationId }) => organizationId === dto.organizationId,
+      );
+      if (!current) throw notFoundError('storeTravelNotFound');
+      if (current.minutes === dto.minutes) return current;
+      const [organizationId, otherOrganizationId] = [
+        actor.organizationId,
+        dto.organizationId,
+      ].sort();
+      await tx
+        .insert(attendanceStoreTravel)
+        .values({ organizationId, otherOrganizationId, minutes: dto.minutes })
+        .onConflictDoUpdate({
+          target: [
+            attendanceStoreTravel.organizationId,
+            attendanceStoreTravel.otherOrganizationId,
+          ],
+          set: { minutes: dto.minutes, updatedAt: new Date() },
+        });
+      for (const [organization, other] of [
+        [actor.organizationId, dto.organizationId],
+        [dto.organizationId, actor.organizationId],
+      ])
+        await writeAudit(
+          tx,
+          { ...actor, organizationId: organization },
+          'settings.update',
+          organization,
+          {
+            before: { storeTravelMinutes: { [other]: current.minutes } },
+            after: { storeTravelMinutes: { [other]: dto.minutes } },
+          },
+        );
+      return { ...current, minutes: dto.minutes };
     });
   }
 }

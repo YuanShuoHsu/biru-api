@@ -8,6 +8,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -296,6 +297,39 @@ export const attendanceSettings = pgTable(
     check(
       'attendance_settings_payday',
       sql`${t.payday} IS NULL OR ${t.payday} BETWEEN 1 AND 31`,
+    ),
+  ],
+).enableRLS();
+
+// 同一雇主的兩間門市之間必要的交通時間，兩間共用一列
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030002&flno=19
+export const attendanceStoreTravel = pgTable(
+  'attendance_store_travel',
+  {
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    otherOrganizationId: text('other_organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    minutes: integer('minutes').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({
+      name: 'attendance_store_travel_pk',
+      columns: [t.organizationId, t.otherOrganizationId],
+    }),
+    index('attendance_store_travel_other_idx').on(t.otherOrganizationId),
+    check(
+      'attendance_store_travel_order',
+      sql`${t.organizationId} COLLATE "C" < ${t.otherOrganizationId} COLLATE "C"`,
+    ),
+    check(
+      'attendance_store_travel_minutes',
+      sql`${t.minutes} BETWEEN 0 AND 240`,
     ),
   ],
 ).enableRLS();

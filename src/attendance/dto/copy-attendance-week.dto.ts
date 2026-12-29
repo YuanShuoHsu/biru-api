@@ -28,6 +28,10 @@ export const ATTENDANCE_COPY_SKIP_REASONS = [
   'payrollLocked',
   'reservedMakeupRest',
   'overlappingShift',
+  'overlappingOtherStoreShift',
+  'storeTravelTimeRequired',
+  'storeTravelTimeTooShort',
+  'otherStorePayrollLocked',
   'overlappingLeave',
 ] as const satisfies readonly (
   AttendanceErrorCode | Exclude<AttendanceDayKind, 'workday'>

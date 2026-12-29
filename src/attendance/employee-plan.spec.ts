@@ -42,6 +42,7 @@ const violationOf = (
       shifts: existing,
       overtime: [],
       leaves: [],
+      travelMinutes: new Map(),
     },
   });
 
