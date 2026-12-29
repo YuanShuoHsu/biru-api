@@ -97,7 +97,7 @@ import {
   getOrganizationCurrency,
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
-import { isUniqueViolation, pgConstraint } from '../common/utils/pg-errors.js';
+import { isUniqueViolation } from '../common/utils/pg-errors.js';
 import {
   isSectionHidden,
   loadHiddenSectionIds,
@@ -106,6 +106,7 @@ import {
 } from '../menus/store-catalog-reads.js';
 
 import { isConfirmedRefund } from '../orders/counted-orders.js';
+import { isPartnerCodeDisabled } from '../partners/partner-orders.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
 import { orderTotalsOf } from '../orders/order-totals.js';
 import { staffDiscountOf } from '../orders/staff-discount.js';
@@ -162,6 +163,7 @@ import {
   conflictError,
   forbiddenError,
   notFoundError,
+  rethrowCodeExists,
 } from './coupon-errors.js';
 import {
   countUnusedWalletCoupons,
@@ -179,13 +181,7 @@ import {
   needsNewCustomerIdentity,
   takeNewCustomerIdentity,
 } from './new-customers.js';
-import { isSystemIssued } from './reward-coupons.js';
-
-const rethrowCodeExists = (error: unknown): never => {
-  if (isUniqueViolation(error) && pgConstraint(error) === 'coupon_code_unique')
-    throw badRequestError('codeExists');
-  throw error;
-};
+import { managedRefusal } from './reward-coupons.js';
 
 const ORDER_AMOUNT = sql`(
   (SELECT COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0) FROM ${orderItem} WHERE ${eq(orderItem.orderId, order.id)})
@@ -475,7 +471,6 @@ export class CouponsService {
     issueTrigger: Coupon['issueTrigger'],
     issueMinSpend: number | null,
   ): void {
-    if (isSystemIssued(issueTrigger)) throw badRequestError('systemReserved');
     if (issueTrigger === 'spend' && !issueMinSpend)
       throw badRequestError('issueMinSpendRequired');
   }
@@ -572,6 +567,21 @@ export class CouponsService {
   }
 
   async create(dto: CreateCouponDto): Promise<CouponResponseDto> {
+    const managed = managedRefusal(dto.issueTrigger ?? null);
+    if (managed) throw badRequestError(managed);
+
+    const [created] = await this.db
+      .insert(coupon)
+      .values(await this.toCreateValues(dto))
+      .returning()
+      .catch(rethrowCodeExists);
+
+    return created;
+  }
+
+  async toCreateValues(
+    dto: CreateCouponDto,
+  ): Promise<typeof coupon.$inferInsert> {
     const pointsRedeem = dto.pointsCost != null;
     const issueTrigger = pointsRedeem ? null : (dto.issueTrigger ?? null);
     const issueMinSpend = pointsRedeem ? null : (dto.issueMinSpend ?? null);
@@ -596,48 +606,42 @@ export class CouponsService {
     });
     if (existing) throw badRequestError('codeExists');
 
-    const [created] = await this.db
-      .insert(coupon)
-      .values({
-        id: randomUUID(),
+    return {
+      id: randomUUID(),
+      applicableOrganizationIds,
+      code,
+      discountCurrency: await this.resolveDiscountCurrency(
         applicableOrganizationIds,
-        code,
-        discountCurrency: await this.resolveDiscountCurrency(
-          applicableOrganizationIds,
-          {
-            discountType: dto.discountType,
-            issueTrigger,
-            minSubtotal: dto.minSubtotal,
-          },
-        ),
-        discountType: dto.discountType,
-        discountValue: dto.discountValue.toFixed(2),
-        isActive: dto.isActive ?? true,
-        isClaimable: pointsRedeem ? false : (dto.isClaimable ?? false),
-        isPublic: pointsRedeem ? false : (dto.isPublic ?? false),
-        issueMinSpend: issueMinSpend?.toFixed(2),
-        issueTrigger,
-        maxDiscountedQuantity:
-          scope === 'item' ? dto.maxDiscountedQuantity : null,
-        menuItemIds: scope === 'item' ? dto.menuItemIds : null,
-        menuSectionIds: scope === 'item' ? dto.menuSectionIds : null,
-        requiredMenuSectionIds:
-          scope === 'item' ? dto.requiredMenuSectionIds : null,
-        minSubtotal: dto.minSubtotal?.toFixed(2),
-        newCustomerOnly: isIssuedAfterPurchase({ issueTrigger, pointsRedeem })
-          ? false
-          : (dto.newCustomerOnly ?? false),
-        perUserLimit: dto.perUserLimit,
-        pointsCost: dto.pointsCost,
-        scope,
-        totalLimit: dto.totalLimit,
-        validFrom,
-        validThrough,
-      })
-      .returning()
-      .catch(rethrowCodeExists);
-
-    return created;
+        {
+          discountType: dto.discountType,
+          issueTrigger,
+          minSubtotal: dto.minSubtotal,
+        },
+      ),
+      discountType: dto.discountType,
+      discountValue: dto.discountValue.toFixed(2),
+      isActive: dto.isActive ?? true,
+      isClaimable: pointsRedeem ? false : (dto.isClaimable ?? false),
+      isPublic: pointsRedeem ? false : (dto.isPublic ?? false),
+      issueMinSpend: issueMinSpend?.toFixed(2),
+      issueTrigger,
+      maxDiscountedQuantity:
+        scope === 'item' ? dto.maxDiscountedQuantity : null,
+      menuItemIds: scope === 'item' ? dto.menuItemIds : null,
+      menuSectionIds: scope === 'item' ? dto.menuSectionIds : null,
+      requiredMenuSectionIds:
+        scope === 'item' ? dto.requiredMenuSectionIds : null,
+      minSubtotal: dto.minSubtotal?.toFixed(2),
+      newCustomerOnly: isIssuedAfterPurchase({ issueTrigger, pointsRedeem })
+        ? false
+        : (dto.newCustomerOnly ?? false),
+      perUserLimit: dto.perUserLimit,
+      pointsCost: dto.pointsCost,
+      scope,
+      totalLimit: dto.totalLimit,
+      validFrom,
+      validThrough,
+    };
   }
 
   async findAll(
@@ -1055,9 +1059,25 @@ export class CouponsService {
       where: eq(coupon.id, couponId),
     });
     if (!found) throw notFoundError('couponNotFound');
-    if (isSystemIssued(found.issueTrigger))
-      throw badRequestError('systemReserved');
+    const managed =
+      managedRefusal(found.issueTrigger) ??
+      managedRefusal(dto.issueTrigger ?? null);
+    if (managed) throw badRequestError(managed);
 
+    const [updated] = await this.db
+      .update(coupon)
+      .set(await this.toUpdateValues(found, dto))
+      .where(eq(coupon.id, couponId))
+      .returning()
+      .catch(rethrowCodeExists);
+
+    return updated;
+  }
+
+  async toUpdateValues(
+    found: Coupon,
+    dto: UpdateCouponDto,
+  ): Promise<Partial<typeof coupon.$inferInsert>> {
     const pointsRedeem =
       (dto.pointsCost === undefined ? found.pointsCost : dto.pointsCost) !=
       null;
@@ -1129,64 +1149,57 @@ export class CouponsService {
     if (dto.code !== undefined) {
       const duplicated = await this.db.query.coupon.findFirst({
         where: and(
-          ne(coupon.id, couponId),
+          ne(coupon.id, found.id),
           sql`lower(${coupon.code}) = lower(${dto.code.trim()})`,
         ),
       });
       if (duplicated) throw badRequestError('codeExists');
     }
 
-    const [updated] = await this.db
-      .update(coupon)
-      .set({
-        applicableOrganizationIds,
-        code: dto.code?.trim(),
-        discountCurrency:
-          applicableOrganizationIds === undefined &&
-          dto.discountType === undefined &&
-          dto.minSubtotal === undefined &&
-          dto.issueTrigger === undefined &&
-          dto.pointsCost === undefined
-            ? undefined
-            : await this.resolveDiscountCurrency(effectiveOrganizationIds, {
-                discountType: dto.discountType ?? found.discountType,
-                issueTrigger,
-                minSubtotal:
-                  dto.minSubtotal === undefined
-                    ? found.minSubtotal
-                    : dto.minSubtotal,
-              }),
-        discountType: dto.discountType,
-        discountValue: dto.discountValue?.toFixed(2),
-        isActive: dto.isActive,
-        isClaimable: pointsRedeem ? false : dto.isClaimable,
-        isPublic: pointsRedeem ? false : dto.isPublic,
-        issueMinSpend: pointsRedeem ? null : dto.issueMinSpend?.toFixed(2),
-        issueTrigger: pointsRedeem ? null : dto.issueTrigger,
-        maxDiscountedQuantity:
-          scope === 'item' ? dto.maxDiscountedQuantity : null,
-        menuItemIds: scope === 'item' ? dto.menuItemIds : null,
-        menuSectionIds: scope === 'item' ? dto.menuSectionIds : null,
-        requiredMenuSectionIds:
-          scope === 'item' ? dto.requiredMenuSectionIds : null,
-        minSubtotal:
-          dto.minSubtotal === null ? null : dto.minSubtotal?.toFixed(2),
-        newCustomerOnly: isIssuedAfterPurchase({ issueTrigger, pointsRedeem })
-          ? false
-          : dto.newCustomerOnly,
-        perUserLimit: dto.perUserLimit,
-        pointsCost: dto.pointsCost,
-        scope: dto.scope,
-        totalLimit: dto.totalLimit,
-        updatedAt: new Date(),
-        validFrom,
-        validThrough,
-      })
-      .where(eq(coupon.id, couponId))
-      .returning()
-      .catch(rethrowCodeExists);
-
-    return updated;
+    return {
+      applicableOrganizationIds,
+      code: dto.code?.trim(),
+      discountCurrency:
+        applicableOrganizationIds === undefined &&
+        dto.discountType === undefined &&
+        dto.minSubtotal === undefined &&
+        dto.issueTrigger === undefined &&
+        dto.pointsCost === undefined
+          ? undefined
+          : await this.resolveDiscountCurrency(effectiveOrganizationIds, {
+              discountType: dto.discountType ?? found.discountType,
+              issueTrigger,
+              minSubtotal:
+                dto.minSubtotal === undefined
+                  ? found.minSubtotal
+                  : dto.minSubtotal,
+            }),
+      discountType: dto.discountType,
+      discountValue: dto.discountValue?.toFixed(2),
+      isActive: dto.isActive,
+      isClaimable: pointsRedeem ? false : dto.isClaimable,
+      isPublic: pointsRedeem ? false : dto.isPublic,
+      issueMinSpend: pointsRedeem ? null : dto.issueMinSpend?.toFixed(2),
+      issueTrigger: pointsRedeem ? null : dto.issueTrigger,
+      maxDiscountedQuantity:
+        scope === 'item' ? dto.maxDiscountedQuantity : null,
+      menuItemIds: scope === 'item' ? dto.menuItemIds : null,
+      menuSectionIds: scope === 'item' ? dto.menuSectionIds : null,
+      requiredMenuSectionIds:
+        scope === 'item' ? dto.requiredMenuSectionIds : null,
+      minSubtotal:
+        dto.minSubtotal === null ? null : dto.minSubtotal?.toFixed(2),
+      newCustomerOnly: isIssuedAfterPurchase({ issueTrigger, pointsRedeem })
+        ? false
+        : dto.newCustomerOnly,
+      perUserLimit: dto.perUserLimit,
+      pointsCost: dto.pointsCost,
+      scope: dto.scope,
+      totalLimit: dto.totalLimit,
+      updatedAt: new Date(),
+      validFrom,
+      validThrough,
+    };
   }
 
   remove(couponId: string): Promise<void> {
@@ -2281,10 +2294,17 @@ export class CouponsService {
       throw badRequestError('pointsOnly');
     if (
       !voucher &&
+      found.issueTrigger !== 'partner' &&
       (found.issueTrigger !== null || found.isClaimable) &&
       !found.isPublic
     )
       throw badRequestError('walletOnly');
+    if (
+      !voucher &&
+      found.issueTrigger === 'partner' &&
+      (await isPartnerCodeDisabled(this.db, found.id))
+    )
+      throw badRequestError('notFound');
 
     if (found.newCustomerOnly) {
       if (!voucher && (await this.isReferredCoupon(found.id)))

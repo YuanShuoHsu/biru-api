@@ -30,6 +30,7 @@ export * from './order-detail-prints.js';
 export * from './order-reviews.js';
 export * from './orders.js';
 export * from './organizations.js';
+export * from './partners.js';
 export * from './payroll.js';
 export * from './points.js';
 export * from './prepaid-plans.js';

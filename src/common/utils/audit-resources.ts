@@ -77,6 +77,11 @@ import {
   organizationWifi,
   team,
 } from '../../db/schema/organizations.js';
+import {
+  partner,
+  partnerCode,
+  partnerCommissionPlan,
+} from '../../db/schema/partners.js';
 import { pointSetting, pointTransaction } from '../../db/schema/points.js';
 import { prepaidPlan } from '../../db/schema/prepaid-plans.js';
 import { promotion } from '../../db/schema/promotions.js';
@@ -150,6 +155,8 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   reservation,
   customerRewardSetting,
   referralSetting,
+  partner,
+  partnerCommissionPlan,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -172,6 +179,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   orderItem,
   orderQrSecret: organizationQrSecret,
   organizationWifi,
+  partnerCode,
   paymentMerchant: organizationPaymentMerchant,
   printer,
   purchaseOrderItem,
@@ -188,6 +196,7 @@ export const AUDIT_KEY_COLUMNS: Partial<Record<AuditLabelScope, string>> = {
   operatingType: 'organizationId',
   orderQrSecret: 'organizationId',
   organizationWifi: 'organizationId',
+  partnerCode: 'couponId',
   paymentMerchant: 'organizationId',
   storeLayout: 'organizationId',
 };
@@ -238,6 +247,7 @@ export const AUDIT_IDENTITY_COLUMNS: Partial<
   customerReward: ['board', 'maxRank', 'milestoneSerial'],
   diningTable: ['tableNumber'],
   diningTableCombination: ['tableNumbers'],
+  partnerCode: ['couponId'],
   purchaseOrderItem: ['ingredientId'],
   recipeIngredient: ['ingredientId'],
   specialHours: ['validFrom', 'validThrough'],
@@ -356,6 +366,12 @@ const FK_LABEL_SOURCES: Partial<
     requiredMenuSectionIds: { table: catalogSection, column: 'name' },
   },
   customerReward: {
+    couponId: { table: coupon, column: 'code' },
+  },
+  partner: {
+    commissionPlanId: { table: partnerCommissionPlan, column: 'name' },
+  },
+  partnerCode: {
     couponId: { table: coupon, column: 'code' },
   },
   userCoupon: {

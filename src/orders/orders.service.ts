@@ -183,6 +183,7 @@ import {
   sharedCartOrderOf,
   type SharedCartCookies,
 } from '../shared-carts/shared-carts.service.js';
+import { recordPartnerOrder } from '../partners/partner-orders.js';
 import { syncReferralRewards } from '../referrals/referral-rewards.js';
 import { assertTabletFor } from '../tablets/assert-tablet-for.js';
 import type { PairedTablet } from '../tablets/tablets.service.js';
@@ -1166,6 +1167,12 @@ export class OrdersService {
             coupon: applied.coupon,
             orderId,
             userCouponId: applied.userCouponId,
+            userId: memberId,
+          });
+        if (applied && memberId)
+          await recordPartnerOrder(tx, {
+            coupon: applied.coupon,
+            orderId,
             userId: memberId,
           });
 
