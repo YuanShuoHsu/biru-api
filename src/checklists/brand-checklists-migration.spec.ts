@@ -14,7 +14,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { ChecklistTemplatesService } from './checklist-templates.service.js';
 import { CreateChecklistTemplateDto } from './dto/checklist-template.dto.js';
 
-const MIGRATION = '0436_brand_checklists';
+const MIGRATION = '0437_brand_checklists';
 
 describe(`${MIGRATION}：預設檢查表改成品牌共用`, () => {
   let client: PGlite;
