@@ -25,9 +25,9 @@ const QR_SECRET = 'qr-secret';
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
 
-const waitlistTablet = {
+const orderTablet = {
   organizationId: 'store',
-  purpose: 'waitlist',
+  purpose: 'order',
 } as PairedTablet;
 
 describe('WaitlistService rejoining after a no-show', () => {
@@ -297,7 +297,7 @@ describe('WaitlistService rejoining after a no-show', () => {
     });
   });
 
-  it('lists the tickets that can still rejoin on the waitlist tablet, which needs no scan', async () => {
+  it('lists the tickets that can still rejoin on a store tablet, which needs no scan', async () => {
     await seed('earlier', 1, skipped(20));
     await seed('later', 2, skipped(5));
     await seed('late', 3, skipped(31));
@@ -305,9 +305,21 @@ describe('WaitlistService rejoining after a no-show', () => {
     await seed('waiting', 5);
     await seed('elsewhere', 6, { ...skipped(), organizationId: 'other' });
 
-    expect(await service.listNoShowTickets('biru', waitlistTablet)).toEqual([
-      { id: 'later', phoneSuffix: '002', ticketNumber: 'A002' },
-      { id: 'earlier', phoneSuffix: '001', ticketNumber: 'A001' },
+    expect(await service.listNoShowTickets('biru', orderTablet)).toEqual([
+      {
+        createdAt: minutesAgo(58),
+        id: 'later',
+        partySize: 2,
+        phoneSuffix: '002',
+        ticketNumber: 'A002',
+      },
+      {
+        createdAt: minutesAgo(59),
+        id: 'earlier',
+        partySize: 2,
+        phoneSuffix: '001',
+        ticketNumber: 'A001',
+      },
     ]);
 
     const { ticket } = await service.rejoinQueue(
@@ -315,28 +327,20 @@ describe('WaitlistService rejoining after a no-show', () => {
       ['earlier'],
       null,
       undefined,
-      waitlistTablet,
+      orderTablet,
     );
     expect(ticket).toMatchObject({ aheadCount: 1, id: 'earlier' });
   });
 
-  it.each([
-    ['another store’s', { organizationId: 'other', purpose: 'waitlist' }],
-    ['an ordering', { organizationId: 'store', purpose: 'order' }],
-  ])('rejects %s tablet', async (_, tablet) => {
+  it('rejects another store’s tablet', async () => {
+    const tablet: PairedTablet = { ...orderTablet, organizationId: 'other' };
     await seed('skipped', 1, skipped());
 
     await expect(
-      service.listNoShowTickets('biru', tablet as PairedTablet),
+      service.listNoShowTickets('biru', tablet),
     ).rejects.toMatchObject({ status: 403 });
     await expect(
-      service.rejoinQueue(
-        'biru',
-        ['skipped'],
-        null,
-        scan(),
-        tablet as PairedTablet,
-      ),
+      service.rejoinQueue('biru', ['skipped'], null, scan(), tablet),
     ).rejects.toMatchObject({ status: 403 });
   });
 

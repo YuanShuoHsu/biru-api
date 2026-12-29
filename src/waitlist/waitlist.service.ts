@@ -147,12 +147,16 @@ const PHONE_SUFFIX_LENGTH = 3;
 const PUBLIC_CALLED_TICKET_LIMIT = 5;
 
 const toTabletTicket = ({
+  createdAt,
   id,
   number,
+  partySize,
   phoneNumber,
   prefix,
 }: WaitlistTicket): NoShowWaitlistTicketDto => ({
+  createdAt,
   id,
+  partySize,
   phoneSuffix: phoneNumber?.slice(-PHONE_SUFFIX_LENGTH) ?? '',
   ticketNumber: formatTicketNumber(prefix, number),
 });
@@ -508,7 +512,7 @@ export class WaitlistService {
     tablet: PairedTablet | null = null,
   ): Promise<WaitlistTicketResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
-    if (tablet) assertTabletFor(tablet, org.id, 'waitlist');
+    if (tablet) assertTabletFor(tablet, org.id);
 
     const idempotencyFingerprint = idempotencyKey
       ? createHash('sha256').update(JSON.stringify(dto)).digest('hex')
@@ -867,7 +871,7 @@ export class WaitlistService {
     tablet: PairedTablet,
   ): Promise<NoShowWaitlistTicketDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
-    assertTabletFor(tablet, org.id, 'waitlist');
+    assertTabletFor(tablet, org.id);
 
     const now = new Date();
     const tickets = await this.db
@@ -918,7 +922,7 @@ export class WaitlistService {
       organizationSlug,
       qrSessionValue,
     );
-    if (tablet) assertTabletFor(tablet, org.id, 'waitlist');
+    if (tablet) assertTabletFor(tablet, org.id);
     if (!ticketIds.length && !userId) return { ticket: null };
 
     const ticket = await this.findLatestTicket(
