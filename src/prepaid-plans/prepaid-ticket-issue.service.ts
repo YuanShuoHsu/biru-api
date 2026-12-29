@@ -17,7 +17,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
-import { CRON_ENABLED } from '../common/constants/cron.js';
+import { TICKET_CRON_ENABLED } from '../common/constants/cron.js';
 import { catalogItem } from '../db/schema/catalog.js';
 import { DEFAULT_LANGUAGE } from '../db/schema/enums.js';
 import { order, orderItem } from '../db/schema/orders.js';
@@ -84,7 +84,7 @@ export class PrepaidTicketIssueService {
     await this.syncQuietly(orderId);
   }
 
-  @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })
+  @Cron(CronExpression.EVERY_MINUTE, { disabled: !TICKET_CRON_ENABLED })
   async syncUnissued(): Promise<void> {
     if (this.running || !this.ecpayTicketService.isAvailable) return;
 

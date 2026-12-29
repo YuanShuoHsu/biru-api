@@ -18,7 +18,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
-import { CRON_ENABLED } from '../common/constants/cron.js';
+import { TICKET_CRON_ENABLED } from '../common/constants/cron.js';
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
 import { order, orderItem } from '../db/schema/orders.js';
@@ -310,7 +310,7 @@ export class PrepaidTicketRefundService {
     });
   }
 
-  @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })
+  @Cron(CronExpression.EVERY_MINUTE, { disabled: !TICKET_CRON_ENABLED })
   async processUnfinished(): Promise<void> {
     if (this.running) return;
 
