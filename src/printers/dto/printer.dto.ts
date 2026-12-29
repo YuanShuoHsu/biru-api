@@ -2,6 +2,8 @@ import { IsBoolean } from 'class-validator';
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { PRINTER_PROBLEMS, type PrinterProblem } from '../cloud-prnt.js';
+
 import {
   printCopyEnum,
   printJobStatusEnum,
@@ -24,11 +26,17 @@ export class PrinterDto {
     type: String,
   })
   name: string | null;
-  @ApiProperty({ description: '是否為預設印表機；發票印表機為 false' })
+  @ApiProperty({ description: '是否為預設標籤機；發票印表機為 false' })
   isDefault: boolean;
-  @ApiProperty({ description: '填入印表機 Server Direct Print 的 ID' })
+  @ApiProperty({
+    description:
+      '填入印表機的帳號（發票印表機為 Server Direct Print 的 ID，標籤機為 CloudPRNT 的 User Name）',
+  })
   username: string;
-  @ApiProperty({ description: '填入印表機 Server Direct Print 的 URL' })
+  @ApiProperty({
+    description:
+      '填入印表機的伺服器網址（Server Direct Print 或 CloudPRNT 的 Server URL）',
+  })
   url: string;
   @ApiPropertyOptional({ description: '印表機最後一次來拉列印工作的時間' })
   lastSeenAt?: Date | null;
@@ -41,6 +49,13 @@ export class PrinterDto {
   pollIntervalMs: number | null;
   @ApiProperty({ description: '印表機最近仍有來拉列印工作' })
   online: boolean;
+  @ApiProperty({
+    description: '標籤機最近一次回報的狀況；正常、還沒連過或發票印表機為 null',
+    enum: PRINTER_PROBLEMS,
+    enumName: 'PrinterProblem',
+    nullable: true,
+  })
+  problem: PrinterProblem | null;
   @ApiProperty() createdAt: Date;
 }
 

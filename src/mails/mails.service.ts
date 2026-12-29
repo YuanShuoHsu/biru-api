@@ -49,6 +49,7 @@ import {
   MAINTENANCE_REMINDER_DAYS,
   servingsReached,
 } from '../equipment/maintenance-due.js';
+import { SUPPLIER_BILL_REMINDER_DAYS } from '../inventory/supplier-billing.js';
 import type {
   I18nPath,
   I18nTranslations,
@@ -214,6 +215,13 @@ type MaintenanceDueLine = {
   dueAt: Date | null;
   intervalServings: number | null;
   servingsSinceLast: number | null;
+};
+
+type SupplierBillDueLine = {
+  supplierName: string;
+  invoiceNumber: string | null;
+  totalAmount: string;
+  dueOn: string;
 };
 
 type FoodHygieneLine = { name: string; email: string };
@@ -1935,6 +1943,101 @@ export class MailsService {
         title: this.i18n.t('mail.maintenance_digest.title', options),
         trouble_hint: this.i18n.t(
           'mail.maintenance_digest.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendSupplierBillDigest({
+    recipient: { email, lang },
+    organizationName,
+    currency,
+    path,
+    overdue,
+    dueSoon,
+  }: {
+    recipient: { email: string; lang: Language };
+    organizationName: string;
+    currency: string;
+    path: string;
+    overdue: SupplierBillDueLine[];
+    dueSoon: SupplierBillDueLine[];
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const money = currencyFormat(lang, currency);
+    const dateFormat = new Intl.DateTimeFormat(lang, {
+      dateStyle: 'medium',
+      timeZone: 'UTC',
+    });
+    const translate = {
+      args: {
+        count: overdue.length + dueSoon.length,
+        days: SUPPLIER_BILL_REMINDER_DAYS,
+        organizationName,
+        productName,
+      },
+      lang,
+    };
+    const groups = (
+      [
+        ['mail.supplier_bill_digest.overdue', overdue],
+        ['mail.supplier_bill_digest.due_soon', dueSoon],
+      ] as const
+    ).flatMap(([heading, lines]) =>
+      lines.length
+        ? [
+            {
+              heading: this.i18n.t(heading, {
+                args: {
+                  count: lines.length,
+                  days: SUPPLIER_BILL_REMINDER_DAYS,
+                },
+                lang,
+              }),
+              items: lines.map(
+                ({ dueOn, invoiceNumber, supplierName, totalAmount }) =>
+                  this.i18n.t(
+                    invoiceNumber
+                      ? 'mail.supplier_bill_digest.item_invoice'
+                      : 'mail.supplier_bill_digest.item',
+                    {
+                      args: {
+                        supplier: supplierName,
+                        amount: money.format(Number(totalAmount)),
+                        date: dateFormat.format(new Date(dueOn)),
+                        invoice: invoiceNumber,
+                      },
+                      lang,
+                    },
+                  ),
+              ),
+            },
+          ]
+        : [],
+    );
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.supplier_bill_digest.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.supplier_bill_digest.action', options),
+        groups,
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.supplier_bill_digest.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.supplier_bill_digest.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.supplier_bill_digest.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.supplier_bill_digest.trouble_hint',
           options,
         ),
         url,

@@ -34,6 +34,10 @@
     "title": "{organizationName}：レシートプリンターがオフラインです",
     "body": "レシートプリンターが応答しません。電源とネットワークを確認してください。"
   },
+  "staff_label_printer_offline": {
+    "title": "{organizationName}：ラベルプリンターがオフラインです",
+    "body": "ラベルプリンターが応答せず、カップラベルを印刷できません。電源とネットワークを確認してください。"
+  },
   "staff_invoice_failed": {
     "title": "{organizationName}：インボイスが発行されていません",
     "body": "注文 {orderNumber} のインボイスについて ECPay から結果が返ってきていません。システムが 10 分ごとに照会します。現在の未発行は {unissued} 件です。",
@@ -122,6 +126,22 @@
     "title": "{organizationName}：返金が必要な入金があります",
     "body_manual": "注文 {orderNumber} に充当できない {amount}（{paymentMethod}）の入金がありました。該当の決済サービスで返金し、管理画面で返金済みにしてください。",
     "body_failed": "注文 {orderNumber} に充当できない {amount} の入金があり、自動返金を ECPay が拒否しました。ECPay で返金し、管理画面で返金済みにしてください。"
+  },
+  "staff_service_call_assistance": {
+    "title": "{organizationName}：{tableNumber} 番テーブルで呼び出し",
+    "body": "お客様がスタッフを呼んでいます。テーブルへ向かってください。"
+  },
+  "staff_service_call_assistance_reminder": {
+    "title": "{organizationName}：{tableNumber} 番テーブルが未対応",
+    "body": "お客様がお手伝いを必要としており、3 分以上お待ちです。"
+  },
+  "staff_service_call_cleaning": {
+    "title": "{organizationName}：{tableNumber} 番テーブルの清掃依頼",
+    "body": "お客様が清掃を希望しています。テーブルへ向かってください。"
+  },
+  "staff_service_call_cleaning_reminder": {
+    "title": "{organizationName}：{tableNumber} 番テーブルが未対応",
+    "body": "お客様が清掃を希望しており、3 分以上お待ちです。"
   },
   "staff_reservation_table_in_use": {
     "title": "{organizationName}：予約テーブルに別のお客様がいます",

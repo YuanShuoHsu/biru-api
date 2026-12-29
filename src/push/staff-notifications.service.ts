@@ -23,7 +23,9 @@ import {
   type MemberRole,
   organization,
 } from '../db/schema/organizations.js';
+import { diningTable } from '../db/schema/dining-tables.js';
 import { printer } from '../db/schema/printers.js';
+import { serviceCall } from '../db/schema/service-calls.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
@@ -44,6 +46,10 @@ import {
   RESERVATION_SLIP_VOIDED_EVENT,
   type ReservationSlipVoidedEvent,
 } from '../events/reservation-slip-voided.event.js';
+import {
+  SERVICE_CALL_CREATED_EVENT,
+  type ServiceCallCreatedEvent,
+} from '../events/service-call.event.js';
 import { localize } from '../menus/menus-public.service.js';
 import { PrintersService } from '../printers/printers.service.js';
 import { AdminReservationsService } from '../reservations/admin-reservations.service.js';
@@ -56,6 +62,8 @@ import {
 
 const UNATTENDED_AFTER_MS = 60_000;
 const UNATTENDED_LOOKBACK_MS = 15 * 60_000;
+const SERVICE_CALL_REMIND_AFTER_MS = 3 * 60_000;
+const SERVICE_CALL_PUSH_TTL_SECONDS = 10 * 60;
 const STAFF_PUSH_TTL_SECONDS = 60 * 60;
 const ON_SHIFT_ACTIONS: AttendanceEventAction[] = ['clockIn', 'breakEnd'];
 const ON_SHIFT_GRACE_MS = 30 * 60_000;
@@ -140,7 +148,7 @@ export class StaffNotificationsService {
       .set({ offlineNotifiedAt: null, updatedAt: sql`${printer.updatedAt}` })
       .where(gt(printer.lastSeenAt, printer.offlineNotifiedAt));
 
-    const offline = (await this.printersService.listOffline('invoice')).filter(
+    const offline = (await this.printersService.listOffline()).filter(
       ({ lastSeenAt, offlineNotifiedAt }) => lastSeenAt && !offlineNotifiedAt,
     );
     if (!offline.length) return 0;
@@ -166,13 +174,21 @@ export class StaffNotificationsService {
           isNull(printer.offlineNotifiedAt),
         ),
       )
-      .returning({ id: printer.id, organizationId: printer.organizationId });
+      .returning({
+        id: printer.id,
+        organizationId: printer.organizationId,
+        purpose: printer.purpose,
+      });
 
-    for (const { id, organizationId } of claimed) {
+    for (const { id, organizationId, purpose } of claimed) {
+      const key =
+        purpose === 'label'
+          ? 'staff_label_printer_offline'
+          : 'staff_printer_offline';
       const { name, slug } = open.get(organizationId)!;
       await this.push(organizationId, 'onShift', {
-        title: 'push.staff_printer_offline.title',
-        body: 'push.staff_printer_offline.body',
+        title: `push.${key}.title`,
+        body: `push.${key}.body`,
         args: { organizationName: name },
         path: `/orders/board?${organizationQuery(slug)}`,
         tag: `printer-offline:${id}`,
@@ -211,6 +227,72 @@ export class StaffNotificationsService {
     }
 
     return inUse.length;
+  }
+
+  @OnEvent(SERVICE_CALL_CREATED_EVENT, { async: true })
+  async onServiceCallCreated(event: ServiceCallCreatedEvent): Promise<void> {
+    try {
+      await this.pushServiceCall(event, 'service-call');
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
+  async notifyUnansweredServiceCalls(now = new Date()): Promise<number> {
+    const claimed = await this.db
+      .update(serviceCall)
+      .set({ remindedAt: now, updatedAt: sql`${serviceCall.updatedAt}` })
+      .from(diningTable)
+      .where(
+        and(
+          eq(diningTable.id, serviceCall.diningTableId),
+          eq(serviceCall.status, 'pending'),
+          isNull(serviceCall.remindedAt),
+          lte(
+            serviceCall.createdAt,
+            new Date(now.getTime() - SERVICE_CALL_REMIND_AFTER_MS),
+          ),
+        ),
+      )
+      .returning({
+        organizationId: serviceCall.organizationId,
+        serviceCallId: serviceCall.id,
+        tableNumber: diningTable.tableNumber,
+        type: serviceCall.type,
+      });
+
+    for (const call of claimed)
+      await this.pushServiceCall(call, 'service-call-reminder').catch(
+        (error: unknown) => this.logger.error(error),
+      );
+
+    return claimed.length;
+  }
+
+  // 同一個 tag 的通知會安靜地取代前一則，所以再次提醒要換 tag
+  // https://developer.mozilla.org/en-US/docs/Web/API/Notification/renotify
+  private async pushServiceCall(
+    {
+      organizationId,
+      serviceCallId,
+      tableNumber,
+      type,
+    }: ServiceCallCreatedEvent,
+    tagPrefix: 'service-call' | 'service-call-reminder',
+  ): Promise<void> {
+    const { name, slug } = (await this.organizationsById([organizationId])).get(
+      organizationId,
+    )!;
+    const key =
+      `staff_service_call_${type}${tagPrefix === 'service-call' ? '' : '_reminder'}` as const;
+    await this.push(organizationId, 'onShift', {
+      title: `push.${key}.title`,
+      body: `push.${key}.body`,
+      args: { organizationName: name, tableNumber: String(tableNumber) },
+      path: `/orders/board?${organizationQuery(slug)}`,
+      tag: `${tagPrefix}:${serviceCallId}`,
+      ttlSeconds: SERVICE_CALL_PUSH_TTL_SECONDS,
+    });
   }
 
   @OnEvent(RESERVATION_SLIP_VOIDED_EVENT, { async: true })

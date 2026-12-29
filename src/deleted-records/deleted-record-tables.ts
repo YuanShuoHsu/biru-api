@@ -15,6 +15,7 @@ export const UNTRACKED_TABLES = [
   'printer',
   'invoice_print_job',
   'order_detail_print_job',
+  'order_label_job',
   'qr_card_print_job',
   'manual_print_job',
   'reservation_print_job',
@@ -28,6 +29,7 @@ export const UNTRACKED_TABLES = [
   'tablet_member_grant',
   'tablet_pairing',
   'donate_code',
+  'service_call',
 ] as const;
 
 // 出勤與薪資資料不直接寫回，交給各自的建立流程重跑檢查、薪資鎖定與連動效果
@@ -75,6 +77,7 @@ export const RESTORABLE_TABLES = [
   'promotion',
   'store_photo',
   'supplier',
+  'supplier_bill',
   'ingredient',
   'recipe',
   'recipe_ingredient',
@@ -138,6 +141,7 @@ export const RESTORE_PERMISSIONS: Partial<
   recipe_ingredient: { inventory: ['create'] },
   staff_meal_limit_reminder: { employee: ['create'] },
   supplier: { purchasing: ['create'] },
+  supplier_bill: { purchasing: ['settle'] },
   takeaway_packaging: { inventory: ['create'] },
   team: { team: ['create'] },
   team_member: { member: ['update'] },

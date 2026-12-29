@@ -272,6 +272,7 @@ const AUDIT_TARGETS: Partial<
     via: { scope: 'recipeIngredient', ownerColumn: 'recipe_id' },
   },
   supplier: { resource: 'supplier' },
+  supplier_bill: { resource: 'supplierBill' },
   team: { resource: 'team' },
   team_member: {
     resource: 'team',
@@ -345,6 +346,10 @@ const linkedLabelOf = (tableName: SQL, data: SQL) => sql`
     WHEN 'menu_section' THEN ${linkedValueOf('catalog_section', 'name', sql`${data} ->> 'catalog_section_id'`)}
     WHEN 'modifier' THEN ${linkedValueOf('catalog_modifier', 'display_name', sql`${data} ->> 'catalog_modifier_id'`)}
     WHEN 'recipe_ingredient' THEN ${linkedValueOf('ingredient', 'name', sql`${data} ->> 'ingredient_id'`)}
+    WHEN 'supplier_bill' THEN COALESCE(
+      NULLIF(${data} -> 'invoice_number', 'null'::jsonb),
+      ${linkedValueOf('supplier', 'name', sql`${data} ->> 'supplier_id'`)}
+    )
   END`;
 
 const organizationIdOf = (tableName: SQL, recordId: SQL, data: SQL) => sql`

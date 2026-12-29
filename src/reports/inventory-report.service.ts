@@ -6,6 +6,7 @@ import { I18nContext } from 'nestjs-i18n';
 import type { LocalizedText } from '../db/schema/enums.js';
 import {
   ingredient,
+  inventoryLot,
   inventoryTransaction,
   recipe,
   recipeIngredient,
@@ -61,8 +62,12 @@ export class InventoryReportService {
     const round = (value: SQL) => sql`ROUND(${value}, 3)`;
     const movement = (column: string) =>
       sql`COALESCE(movement.${sql.raw(column)}, 0)`;
-    const opening = sql`${ingredient.inventoryLevel} - ${movement('since_now')}`;
-    const closing = sql`${ingredient.inventoryLevel} - ${movement('until_now')}`;
+    const onHand = sql`${ingredient.inventoryLevel} + COALESCE((
+      SELECT SUM(${inventoryLot.heldQuantity}) FROM ${inventoryLot}
+      WHERE ${eq(inventoryLot.ingredientId, ingredient.id)}
+    ), 0)`;
+    const opening = sql`${onHand} - ${movement('since_now')}`;
+    const closing = sql`${onHand} - ${movement('until_now')}`;
     const actualConsumption = round(
       sql`${movement('consumed')} - ${movement('adjusted')}`,
     );
@@ -101,6 +106,7 @@ export class InventoryReportService {
         FROM ${inventoryTransaction}
         WHERE ${and(
           eq(inventoryTransaction.organizationId, organizationId),
+          eq(inventoryTransaction.lotHold, false),
           gte(inventoryTransaction.createdAt, utcTimestampParam(since)),
         )}
         GROUP BY 1

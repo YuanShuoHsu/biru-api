@@ -331,6 +331,19 @@ export type I18nTranslations = {
             "parentCatalogSectionOwnerMismatch": string;
             "parentCatalogSectionSelf": string;
         };
+        "bulletin": {
+            "announcementChanged": string;
+            "announcementEndRequired": string;
+            "announcementInvalidPeriod": string;
+            "announcementNotFound": string;
+            "announcementTeamNotFound": string;
+            "handbookChanged": string;
+            "handbookDraftModified": string;
+            "handbookNotFound": string;
+            "handbookSectionNotFound": string;
+            "handbookUnchanged": string;
+            "handoverNoteNotFound": string;
+        };
         "checklists": {
             "checklistActionNoteRequired": string;
             "checklistBusinessDateChanged": string;
@@ -485,6 +498,10 @@ export type I18nTranslations = {
             "ingredientNotFound": string;
             "inventoryTransactionExportTooLarge": string;
             "labelsOnSourcedIngredient": string;
+            "lotAlreadyHeld": string;
+            "lotEmpty": string;
+            "lotNotFound": string;
+            "lotNotHeld": string;
             "modifierRecipeYieldNotOne": string;
             "noUnopenedLot": string;
             "openPackageMissing": string;
@@ -572,8 +589,19 @@ export type I18nTranslations = {
             "sourceRecipeRequired": string;
             "sourceRecipeUnitIncompatible": string;
             "sourceRecipeYieldMissing": string;
+            "supplierBillDueOnMissing": string;
+            "supplierBillFilingPeriodInvalid": string;
+            "supplierBillInvoiceDuplicated": string;
+            "supplierBillInvoiceIncomplete": string;
+            "supplierBillInvoiceRequired": string;
+            "supplierBillNotFound": string;
+            "supplierBillReceiptUnavailable": string;
+            "supplierBillTaxExceedsTotal": string;
+            "supplierHasBills": string;
             "supplierNotFound": string;
             "takeawayPackagingRecipeBound": string;
+            "unitCodeWithHeldLot": string;
+            "unlimitedStockHold": string;
             "unlimitedStockOpen": string;
             "unlimitedStockWaste": string;
             "wasteRecipeMissing": string;
@@ -715,6 +743,14 @@ export type I18nTranslations = {
             "total": string;
             "totalAfterRefund": string;
         };
+        "orderLabels": {
+            "cupSeals": {
+                "lid": string;
+                "film": string;
+            };
+            "ownCup": string;
+            "pickupTime": string;
+        };
         "orderModes": {
             "counter": string;
             "dineIn": string;
@@ -733,6 +769,8 @@ export type I18nTranslations = {
             "invalidTable": string;
             "invoicePrinterNotConfigured": string;
             "invoicePrinterOffline": string;
+            "labelPrinterNotConfigured": string;
+            "labelPrinterOffline": string;
             "memberEligibleQuantityExceeded": string;
             "menuChanged": string;
             "menuItemInsufficientStock": string;
@@ -751,6 +789,7 @@ export type I18nTranslations = {
             "orderDetailNotPrintable": string;
             "orderExportTooLarge": string;
             "orderItemNotFound": string;
+            "orderLabelsNotPrintable": string;
             "orderNotDelivered": string;
             "orderNotFound": string;
             "orderQrSecretNeverRotated": string;
@@ -1001,6 +1040,7 @@ export type I18nTranslations = {
                 "customerTelephone": string;
                 "day": string;
                 "dayKind": string;
+                "deductibleTax": string;
                 "deduction": string;
                 "discount": string;
                 "dislikes": string;
@@ -1023,6 +1063,8 @@ export type I18nTranslations = {
                 "holidayName": string;
                 "hour": string;
                 "ingredient": string;
+                "inputTotal": string;
+                "invoiceDate": string;
                 "invoiceNumber": string;
                 "invoiceType": string;
                 "issuedAt": string;
@@ -1082,6 +1124,7 @@ export type I18nTranslations = {
                 "revenue": string;
                 "revenueExcludingTax": string;
                 "reviewReason": string;
+                "sellerIdentifier": string;
                 "serial": string;
                 "settlement": string;
                 "shiftEndsAt": string;
@@ -1097,6 +1140,7 @@ export type I18nTranslations = {
                 "store": string;
                 "substituteDate": string;
                 "subtotal": string;
+                "supplier": string;
                 "tableNumber": string;
                 "tax": string;
                 "team": string;
@@ -1107,6 +1151,7 @@ export type I18nTranslations = {
                 "unitCost": string;
                 "unitGrossProfit": string;
                 "unpricedServings": string;
+                "untaxedAmount": string;
                 "unused": string;
                 "unusedLeavePay": string;
                 "used": string;
@@ -1146,7 +1191,9 @@ export type I18nTranslations = {
                 "batch": string;
                 "consume": string;
                 "count": string;
+                "hold": string;
                 "receive": string;
+                "release": string;
                 "restore": string;
                 "waste": string;
             };
@@ -1262,6 +1309,7 @@ export type I18nTranslations = {
                 "madeWrong": string;
                 "other": string;
                 "spilled": string;
+                "unsafe": string;
             };
         };
         "reservations": {
@@ -1276,6 +1324,14 @@ export type I18nTranslations = {
             "reservationTableTaken": string;
             "reservationTableUnknown": string;
             "reservationTransitionInvalid": string;
+        };
+        "serviceCalls": {
+            "serviceCallAlreadyAccepted": string;
+            "serviceCallCooldown": string;
+            "serviceCallEnded": string;
+            "serviceCallNotFound": string;
+            "serviceCallStoreClosed": string;
+            "serviceCallTableRequired": string;
         };
         "sharedCarts": {
             "anonymousNickname": string;
@@ -1805,6 +1861,18 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "supplier_bill_digest": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "overdue": string;
+            "due_soon": string;
+            "item": string;
+            "item_invoice": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "food_hygiene_digest": {
             "subject": string;
             "title": string;
@@ -2144,6 +2212,10 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "staff_label_printer_offline": {
+            "title": string;
+            "body": string;
+        };
         "staff_invoice_failed": {
             "title": string;
             "body": string;
@@ -2232,6 +2304,22 @@ export type I18nTranslations = {
             "title": string;
             "body_manual": string;
             "body_failed": string;
+        };
+        "staff_service_call_assistance": {
+            "title": string;
+            "body": string;
+        };
+        "staff_service_call_assistance_reminder": {
+            "title": string;
+            "body": string;
+        };
+        "staff_service_call_cleaning": {
+            "title": string;
+            "body": string;
+        };
+        "staff_service_call_cleaning_reminder": {
+            "title": string;
+            "body": string;
         };
         "staff_reservation_table_in_use": {
             "title": string;

@@ -39,6 +39,7 @@ import { reorderSortOrders } from '../common/utils/sort-order.js';
 import type { LocalizedText } from '../db/schema/enums.js';
 import {
   ingredient,
+  inventoryLot,
   LABELED_ANIMALS,
   recipe,
   recipeIngredient,
@@ -520,6 +521,11 @@ export class IngredientsService {
             .where(eq(ingredient.id, ingredientId))
             .for('update');
       if (!row) throw notFoundError('ingredientNotFound');
+      if (
+        existing.unitCode !== row.unitCode &&
+        (await this.hasHeldLot(tx, row.id))
+      )
+        throw conflictError('unitCodeWithHeldLot');
       if (PURCHASED_FIELDS.some((field) => dto[field] !== undefined))
         await this.ingredientPriceHistoryService.record(tx, row, createdBy);
       const unitPrice = await unitPriceOf(tx, row.id);
@@ -589,6 +595,24 @@ export class IngredientsService {
         if (!deleted.length) throw notFoundError('ingredientNotFound');
       }
     });
+  }
+
+  private async hasHeldLot(
+    tx: Pick<DrizzleDB, 'select'>,
+    ingredientId: string,
+  ): Promise<boolean> {
+    const held = await tx
+      .select({ id: inventoryLot.id })
+      .from(inventoryLot)
+      .where(
+        and(
+          eq(inventoryLot.ingredientId, ingredientId),
+          isNotNull(inventoryLot.heldAt),
+        ),
+      )
+      .limit(1);
+
+    return held.length > 0;
   }
 
   private async guardInUse<T>(write: () => Promise<T>): Promise<T> {

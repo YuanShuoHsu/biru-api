@@ -214,6 +214,19 @@
     "parentCatalogSectionOwnerMismatch": "The parent section must be a brand section or a section exclusive to the same store",
     "parentCatalogSectionSelf": "A section can't be its own parent"
   },
+  "bulletin": {
+    "announcementChanged": "This announcement changed after you opened it. Reload, read the new content and confirm again.",
+    "announcementEndRequired": "Enter an end date for announcements that don't need to be marked as read.",
+    "announcementInvalidPeriod": "The end date can't be earlier than the start date.",
+    "announcementNotFound": "The announcement wasn't found. It may have been deleted or have ended.",
+    "announcementTeamNotFound": "A selected team wasn't found. It may have been deleted. Refresh and try again.",
+    "handbookChanged": "A new version of the staff handbook was published after you opened it. Reload, read the new content and confirm again.",
+    "handbookDraftModified": "The handbook draft changed after you opened it. Reload, check the contents and make your changes once more.",
+    "handbookNotFound": "There is no staff handbook for you to confirm.",
+    "handbookSectionNotFound": "A handbook section to update wasn't found. Reload and try again.",
+    "handbookUnchanged": "The draft is the same as the current version, so there is nothing to publish.",
+    "handoverNoteNotFound": "The handover note wasn't found. It may have been deleted, or you don't have permission to delete it."
+  },
   "checklists": {
     "checklistActionNoteRequired": "Enter what was done about the out-of-range value before saving.",
     "checklistBusinessDateChanged": "Today's checklist has moved to a new business day. The latest list has been loaded; fill in the item again.",
@@ -368,6 +381,10 @@
     "ingredientNotFound": "The ingredient wasn't found. It may have been deleted",
     "inventoryTransactionExportTooLarge": "More than {max} stock movements match. Narrow the filters (for example, by time) and export again.",
     "labelsOnSourcedIngredient": "An ingredient made from a source recipe can't have its own origin, GMO, allergen or vegetarian labels; they come from the recipe",
+    "lotAlreadyHeld": "This lot is already on hold",
+    "lotEmpty": "This lot is used up, so there's nothing to put on hold",
+    "lotNotFound": "The lot wasn't found",
+    "lotNotHeld": "This lot isn't on hold. Refresh the page",
     "modifierRecipeYieldNotOne": "A recipe linked to an option must have a yield of 1",
     "noUnopenedLot": "There's no unopened stock to open right now",
     "openPackageMissing": "Set this ingredient's package size first",
@@ -455,8 +472,19 @@
     "sourceRecipeRequired": "This ingredient has no source recipe, so it can't be made in batches",
     "sourceRecipeUnitIncompatible": "The recipe's yield unit isn't compatible with the ingredient's stock unit",
     "sourceRecipeYieldMissing": "Set the recipe's yield quantity and unit before using it as an ingredient's source recipe",
+    "supplierBillDueOnMissing": "Enter a due date. This supplier has no payment terms, or there is no receipt or invoice date to work it out from",
+    "supplierBillFilingPeriodInvalid": "The filing period cannot be before the invoice date’s period and must be within ten years of the invoice date",
+    "supplierBillInvoiceDuplicated": "This invoice number is already registered for this supplier in the same year",
+    "supplierBillInvoiceIncomplete": "Enter the invoice number and invoice date together",
+    "supplierBillInvoiceRequired": "A bill without an invoice number cannot be used to deduct input tax",
+    "supplierBillNotFound": "The bill wasn’t found. It may have been deleted",
+    "supplierBillReceiptUnavailable": "A receipt belongs to another supplier or is already on another bill. Refresh and try again",
+    "supplierBillTaxExceedsTotal": "Tax cannot be greater than the total",
+    "supplierHasBills": "This supplier has bills and cannot be deleted",
     "supplierNotFound": "The supplier wasn't found. It may have been deleted",
     "takeawayPackagingRecipeBound": "Takeaway packaging can only use a recipe that isn't linked to a menu item, an option or a house-made ingredient",
+    "unitCodeWithHeldLot": "The unit can't be changed while a lot is on hold. Release or discard the lot first",
+    "unlimitedStockHold": "Stock isn't deducted for an ingredient with unlimited stock, so its lots can't be put on hold",
     "unlimitedStockOpen": "Ingredients with unlimited stock don't track expiry, so they don't need opening",
     "unlimitedStockWaste": "Stock isn't deducted for an ingredient with unlimited stock, so waste can't be recorded. Turn off unlimited stock and count the stock first",
     "wasteRecipeMissing": "This item and the selected options have no recipe ingredients that track stock, so there is nothing to waste"
@@ -598,6 +626,14 @@
     "total": "Total",
     "totalAfterRefund": "Total after refund"
   },
+  "orderLabels": {
+    "cupSeals": {
+      "lid": "Lid",
+      "film": "Sealed film"
+    },
+    "ownCup": "Own cup",
+    "pickupTime": "Pickup {time}"
+  },
   "orderModes": {
     "counter": "In-store takeout",
     "dineIn": "Dine-in",
@@ -616,6 +652,8 @@
     "invalidTable": "This table QR code is invalid. Please scan the QR code on your table again.",
     "invoicePrinterNotConfigured": "No invoice printer is set up, so this can't be printed",
     "invoicePrinterOffline": "The invoice printer is offline. Check its power and network, then try again",
+    "labelPrinterNotConfigured": "No label printer has been set up",
+    "labelPrinterOffline": "The label printer is offline, so cup labels cannot be printed",
     "memberEligibleQuantityExceeded": "\"{name}\" is limited to {maxValue} per member per day. You've bought {purchased} today and can buy {remaining} more",
     "menuChanged": "The menu has changed. Please review your cart",
     "menuItemInsufficientStock": "Not enough \"{name}\" left. Please order fewer or choose another item",
@@ -634,6 +672,7 @@
     "orderDetailNotPrintable": "Only paid orders can have their details printed",
     "orderExportTooLarge": "More than {max} orders match. Narrow the filters (for example, by created time) and export again.",
     "orderItemNotFound": "This item could not be found in the order.",
+    "orderLabelsNotPrintable": "Cup labels cannot be printed for this order right now",
     "orderNotDelivered": "Feedback can only be left once the order is completed.",
     "orderNotFound": "This order could not be found.",
     "orderQrSecretNeverRotated": "The QR codes have never been regenerated, so there is no previous version to restore.",
@@ -884,6 +923,7 @@
       "customerTelephone": "Customer phone",
       "day": "Date",
       "dayKind": "Day classification",
+      "deductibleTax": "Deductible tax",
       "deduction": "Deductions",
       "discount": "Discount",
       "dislikes": "Dislikes",
@@ -906,6 +946,8 @@
       "holidayName": "Holiday name",
       "hour": "Hour",
       "ingredient": "Ingredient",
+      "inputTotal": "Input total",
+      "invoiceDate": "Invoice date",
       "invoiceNumber": "Invoice number",
       "invoiceType": "Invoice type",
       "issuedAt": "Issued at",
@@ -965,6 +1007,7 @@
       "revenue": "Revenue",
       "revenueExcludingTax": "Revenue excl. tax",
       "reviewReason": "Review reason",
+      "sellerIdentifier": "Seller tax ID",
       "serial": "Customer number",
       "settlement": "Unused leave",
       "shiftEndsAt": "Shift end",
@@ -980,6 +1023,7 @@
       "store": "Store",
       "substituteDate": "Substitute day off",
       "subtotal": "Subtotal",
+      "supplier": "Supplier",
       "tableNumber": "Table",
       "tax": "Tax",
       "team": "Team",
@@ -990,6 +1034,7 @@
       "unitCost": "Unit cost",
       "unitGrossProfit": "Gross profit per unit",
       "unpricedServings": "Servings without a cost",
+      "untaxedAmount": "Amount (tax excluded)",
       "unused": "Unused",
       "unusedLeavePay": "Unused annual leave pay",
       "used": "Used",
@@ -1029,7 +1074,9 @@
       "batch": "Batch made",
       "consume": "Order usage",
       "count": "Stock count",
+      "hold": "Lot put on hold",
       "receive": "Delivery received",
+      "release": "Hold released",
       "restore": "Order refund",
       "waste": "Waste"
     },
@@ -1144,7 +1191,8 @@
       "expired": "Expired",
       "madeWrong": "Made wrong",
       "other": "Other",
-      "spilled": "Spilled"
+      "spilled": "Spilled",
+      "unsafe": "Unsafe ingredient"
     }
   },
   "reservations": {
@@ -1159,6 +1207,14 @@
     "reservationTableTaken": "This table has another reservation at that time. Please choose another table",
     "reservationTableUnknown": "There is no such table. Please add it in the table settings first",
     "reservationTransitionInvalid": "This reservation has changed. Please refresh the page"
+  },
+  "serviceCalls": {
+    "serviceCallAlreadyAccepted": "Another staff member is already on the way",
+    "serviceCallCooldown": "Staff have just been here. Please wait a minute before calling again",
+    "serviceCallEnded": "This call has already ended",
+    "serviceCallNotFound": "This call could not be found",
+    "serviceCallStoreClosed": "The store is closed, so staff cannot be called right now",
+    "serviceCallTableRequired": "Scan the QR code on your table again to call staff"
   },
   "sharedCarts": {
     "anonymousNickname": "Anonymous {animal}",

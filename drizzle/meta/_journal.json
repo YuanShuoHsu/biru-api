@@ -3001,8 +3001,50 @@
     {
       "idx": 428,
       "version": "7",
-      "when": 1798543511158,
-      "tag": "0428_store_opening_and_email_campaigns",
+      "when": 1798543505529,
+      "tag": "0428_bulletin",
+      "breakpoints": true
+    },
+    {
+      "idx": 429,
+      "version": "7",
+      "when": 1798543505530,
+      "tag": "0429_inventory_lot_hold",
+      "breakpoints": true
+    },
+    {
+      "idx": 430,
+      "version": "7",
+      "when": 1798543505531,
+      "tag": "0430_order_labels",
+      "breakpoints": true
+    },
+    {
+      "idx": 431,
+      "version": "7",
+      "when": 1798543505532,
+      "tag": "0431_label_printer_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 432,
+      "version": "7",
+      "when": 1798543505533,
+      "tag": "0432_service_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 433,
+      "version": "7",
+      "when": 1798545897249,
+      "tag": "0433_supplier_bills",
+      "breakpoints": true
+    },
+    {
+      "idx": 434,
+      "version": "7",
+      "when": 1798545910700,
+      "tag": "0434_store_opening_and_email_campaigns",
       "breakpoints": true
     }
   ]

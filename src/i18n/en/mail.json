@@ -427,6 +427,18 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "supplier_bill_digest": {
+    "subject": "{organizationName}: {count} supplier bills overdue or due within {days} days",
+    "title": "Supplier payment reminder",
+    "intro": "{organizationName} has {count} supplier bills overdue or due within {days} days. Once paid, mark them as paid on the Payables page.",
+    "overdue": "Overdue: {count}",
+    "due_soon": "Due within {days} days: {count}",
+    "item": "{supplier}: {amount} (due {date})",
+    "item_invoice": "{supplier}: {amount} (due {date}, invoice {invoice})",
+    "action": "View payables",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "food_hygiene_digest": {
     "subject": "{organizationName}: health checks or hygiene training need attention for {count} employees",
     "title": "Health check and hygiene training reminder",
