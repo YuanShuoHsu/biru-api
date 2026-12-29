@@ -389,14 +389,18 @@ describe('WaitlistService.seatAtTable', () => {
 
       expect(tickets).toEqual([
         {
+          createdAt: expect.any(Date) as Date,
           id: 'member',
           member: { image: null, name: 'G*t' },
+          partySize: 2,
           phoneSuffix: '321',
           ticketNumber: expect.stringMatching(/^A\d{3}$/) as string,
         },
         {
+          createdAt: expect.any(Date) as Date,
           id: 'guest',
           member: null,
+          partySize: 2,
           phoneSuffix: '678',
           ticketNumber: expect.stringMatching(/^A\d{3}$/) as string,
         },
