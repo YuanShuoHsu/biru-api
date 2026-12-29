@@ -114,6 +114,10 @@
     "title": "{organizationName}: {employeeName} is taking your released shift",
     "body": "{period}. This shift is no longer yours."
   },
+  "availability_requested": {
+    "title": "{organizationName}: please add your availability",
+    "body": "Your manager is planning the schedule and doesn't have your available hours yet."
+  },
   "open_shifts_available": {
     "title": "{organizationName}: open shifts you can take",
     "body": "{period}. Number of shifts: {shiftCount}."

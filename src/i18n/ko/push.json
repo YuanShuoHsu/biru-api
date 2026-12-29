@@ -114,6 +114,10 @@
     "title": "{organizationName}: {employeeName} 님이 양도한 근무를 맡았습니다",
     "body": "기간: {period}. 이제 이 근무는 내 담당이 아닙니다."
   },
+  "availability_requested": {
+    "title": "{organizationName}: 근무 가능 시간을 입력해 주세요",
+    "body": "근무표를 작성 중인데 근무 가능 시간이 아직 입력되지 않았습니다."
+  },
   "open_shifts_available": {
     "title": "{organizationName}: 신청할 수 있는 빈 근무가 있습니다",
     "body": "{period}, 근무 {shiftCount}회입니다."

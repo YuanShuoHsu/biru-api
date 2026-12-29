@@ -282,6 +282,21 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
     expect(sendShiftsPublished).not.toHaveBeenCalled();
   });
 
+  it('提醒填可上班時段，停權的員工不通知', async () => {
+    await service.onAvailabilityRequested({
+      organizationId: ORG,
+      employeeIds: ['emp-amy', 'emp-banned'],
+    });
+
+    expect(sendShiftsPublished).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        announcement: 'availability_requested',
+        path: '/attendance/mine/shifts?organization=biru',
+        recipient: expect.objectContaining({ email: 'amy@example.com' }),
+      }),
+    );
+  });
+
   it('取消班次時通知員工，操作者本人與停權的員工不通知', async () => {
     const startsAt = new Date('2026-03-10T09:00:00+08:00');
     const endsAt = new Date('2026-03-10T13:00:00+08:00');

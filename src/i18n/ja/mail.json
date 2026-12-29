@@ -218,6 +218,12 @@
     "intro": "{organizationName} があなたのシフトを {previousPeriod} から {period} に変更しました。",
     "action": "自分のシフトを見る"
   },
+  "availability_requested": {
+    "subject": "{organizationName}：勤務可能時間を入力してください",
+    "title": "勤務可能時間を入力してください",
+    "intro": "{organizationName} でシフトを作成していますが、勤務可能時間がまだ入力されていません。入力すると、責任者がシフトに入れられるようになります。",
+    "action": "勤務可能時間を入力する"
+  },
   "open_shifts_available": {
     "subject": "{organizationName}：{period} の空きシフトを募集しています",
     "title": "引き受けられる空きシフトがあります",

@@ -114,6 +114,10 @@
     "title": "{organizationName}：{employeeName} さんがあなたのシフトを引き受けました",
     "body": "期間：{period}。このシフトはあなたの担当ではなくなりました。"
   },
+  "availability_requested": {
+    "title": "{organizationName}：勤務可能時間を入力してください",
+    "body": "シフトの作成にあたり、勤務可能時間がまだ入力されていません。"
+  },
   "open_shifts_available": {
     "title": "{organizationName}：引き受けられる空きシフトがあります",
     "body": "{period}、全 {shiftCount} 回です。"

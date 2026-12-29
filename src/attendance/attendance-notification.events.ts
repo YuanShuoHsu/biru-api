@@ -24,6 +24,8 @@ export const SHIFT_RELEASE_FILLED_EVENT = 'attendance.shiftRelease.filled';
 
 export const OPEN_SHIFTS_ADDED_EVENT = 'attendance.openShifts.added';
 
+export const AVAILABILITY_REQUESTED_EVENT = 'attendance.availability.requested';
+
 export type AttendanceNotificationKind =
   | ShiftChangeKind
   | 'leave'
@@ -91,6 +93,11 @@ export interface OpenShiftsAddedEvent {
     startsAt: Date;
     teamId: string | null;
   }[];
+}
+
+export interface AvailabilityRequestedEvent {
+  organizationId: string;
+  employeeIds: string[];
 }
 
 export interface AttendanceShiftsPublishedEvent {
