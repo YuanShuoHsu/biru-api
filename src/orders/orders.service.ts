@@ -1090,11 +1090,7 @@ export class OrdersService {
     let offerStockChanged = false;
     const result = await this.db
       .transaction(async (tx) => {
-        await tx
-          .select({ id: organization.id })
-          .from(organization)
-          .where(eq(organization.id, org.id))
-          .for('update');
+        await this.lockOrganization(tx, org.id);
 
         const duplicate =
           idempotencyKey && idempotencyFingerprint
@@ -1278,6 +1274,20 @@ export class OrdersService {
     return found?.id ?? null;
   }
 
+  // Supavisor 的 transaction mode 會忽略連線參數、不保留 SET，逾時只能在 transaction 內設
+  // https://supabase.com/docs/guides/database/connecting-to-postgres#transaction-mode-limitations
+  private async lockOrganization(
+    tx: Pick<DrizzleDB, 'execute' | 'select'>,
+    organizationId: string,
+  ): Promise<void> {
+    await tx.execute(sql`set local lock_timeout = '5s'`);
+    await tx
+      .select({ id: organization.id })
+      .from(organization)
+      .where(eq(organization.id, organizationId))
+      .for('update');
+  }
+
   // 要在鎖住門市列的 transaction 內呼叫，兩張訂單才不會拿到同一號
   private async nextOrderNumber(
     tx: Pick<DrizzleDB, 'select'>,
@@ -1323,11 +1333,7 @@ export class OrdersService {
       : null;
 
     const created = await this.db.transaction(async (tx) => {
-      await tx
-        .select({ id: organization.id })
-        .from(organization)
-        .where(eq(organization.id, organizationId))
-        .for('update');
+      await this.lockOrganization(tx, organizationId);
 
       const duplicate =
         idempotencyKey && idempotencyFingerprint
