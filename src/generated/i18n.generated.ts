@@ -1046,6 +1046,7 @@ export type I18nTranslations = {
                 "staffDrinks": string;
                 "staffMealCost": string;
                 "staffMeals": string;
+                "staffSales": string;
                 "standardCost": string;
                 "status": string;
                 "store": string;

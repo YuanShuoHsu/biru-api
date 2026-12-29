@@ -49,6 +49,8 @@ describe('SalesReportService', () => {
     until: '2026-10-03T00:00:00+08:00',
   };
 
+  const noSales = { orders: 0, revenue: 0, discount: 0, refunded: 0, net: 0 };
+
   const addOrder = (
     id: string,
     {
@@ -359,6 +361,7 @@ describe('SalesReportService', () => {
       ],
       total: 3,
       totals: { orders: 3, revenue: 340, discount: 10, refunded: 50, net: 290 },
+      staffSales: noSales,
     });
   });
 
@@ -441,6 +444,7 @@ describe('SalesReportService', () => {
       ],
       total: 2,
       totals: { orders: 2, revenue: 0.4, discount: 0, refunded: 0.1, net: 0.3 },
+      staffSales: noSales,
     });
   });
 
@@ -511,6 +515,7 @@ describe('SalesReportService', () => {
         refunded: 108,
         net: 212,
       },
+      staffSales: noSales,
     });
   });
 
@@ -1035,6 +1040,57 @@ describe('SalesReportService', () => {
       net: 240,
     });
   });
+
+  it.each(['day', 'menuItem'] as const)(
+    '依 %s 分組時另列員工銷售，免費份數不算金額，合計照常包含員工訂單',
+    async (groupBy) => {
+      await client.exec(`
+        delete from refund where order_id like 'staff-%';
+        delete from "order" where seller_id = 'staff';
+        delete from attendance_employee where organization_id = 'staff';
+        delete from "user" where id = 'staff';
+        delete from organization where id = 'staff';
+        insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+          ('staff', 'Staff', 'staff', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+        insert into "user" (id, name, first_name, email) values ('staff', 'Amy', 'Amy', 'staff@example.com');
+        insert into attendance_employee (id, organization_id, user_id, hired_at) values
+          ('staff', 'staff', 'staff', '2026-01-01T00:00:00+08:00');
+      `);
+      await addOrder('guest-paid', { sellerId: 'staff', subtotal: 100 });
+      await addOrder('staff-paid', { sellerId: 'staff', subtotal: 85 });
+      await addOrder('staff-free', { sellerId: 'staff', subtotal: 0 });
+      await addOrder('staff-unpaid', {
+        orderStatus: 'OrderPaymentDue',
+        sellerId: 'staff',
+        subtotal: 85,
+      });
+      await client.query(
+        `update "order" set staff_employee_id = 'staff' where id like 'staff-%'`,
+      );
+      await addRefund('staff-refund', 'staff-paid', 20, '2026-10-01T03:00:00Z');
+      await addRefund('guest-refund', 'guest-paid', 10, '2026-10-01T03:00:00Z');
+
+      const { staffSales, totals } = await service.getSalesReport('staff', {
+        ...range,
+        groupBy,
+      });
+
+      expect(totals).toEqual({
+        orders: 3,
+        revenue: 185,
+        discount: 0,
+        refunded: 30,
+        net: 155,
+      });
+      expect(staffSales).toEqual({
+        orders: 2,
+        revenue: 85,
+        discount: 0,
+        refunded: 20,
+        net: 65,
+      });
+    },
+  );
 
   it('結束時間不晚於起始時間時拒絕', async () => {
     await expect(
