@@ -301,6 +301,14 @@
   "donateCodes": {
     "listUnavailable": "現在、寄付コードの一覧を取得できません。しばらくしてから再度お試しいただくか、別のインボイスの種類を選択してください。"
   },
+  "emailCampaigns": {
+    "actionIncomplete": "ボタンの文字とリンクは両方入力するか、両方空にしてください",
+    "contentIncomplete": "繁体字中国語の件名と本文は必須です。ほかの言語を追加する場合は、件名・本文・ボタンの文字をすべて入力してください",
+    "notCancellable": "このお知らせメールは送信が完了したか、すでにキャンセルされています",
+    "notDraft": "編集・削除・送信できるのは下書きだけです",
+    "notFound": "お知らせメールが見つかりません。削除された可能性があります",
+    "scheduledInPast": "予約送信の日時は現在より後にしてください"
+  },
   "equipment": {
     "equipmentMaintenanceInFuture": "保守の完了日時に未来の日時は指定できません。",
     "equipmentMaintenanceIntervalRequired": "メンテナンスの周期を日数、提供数、またはその両方で設定してください。",
@@ -316,6 +324,7 @@
     "forbidden": "このデータにアクセスする権限がありません",
     "internalServerError": "内部サーバーエラー",
     "organizationClosed": "この店舗は営業を終了しました",
+    "organizationComingSoon": "この店舗はまだオープンしていません",
     "organizationHasOpenWork": "未完了の注文が {orders} 件、ECPay で支払い結果を確認中の支払いエラーの注文が {unreconciledOrders} 件、順番待ち中の整理券が {tickets} 枚、これからの予約が {reservations} 件あります。注文・整理券・予約を完了またはキャンセルし、支払い結果の確認が終わってから閉店してください",
     "organizationNotFound": "店舗が見つかりません。",
     "organizationReadOnly": "この店舗は閉店しています。メニュー、在庫、クーポン、順番待ち、店舗設定は閲覧のみ可能です",
@@ -324,7 +333,8 @@
     "smtpTestFailed": "テストメールを送信できませんでした。SMTP の設定を確認してから再度お試しください",
     "statsSinceNotMonthStart": "開始時刻はプラットフォームのタイムゾーンで月初めにしてください",
     "tooManyRequests": "リクエストが多すぎます",
-    "twoFactorRequired": "管理画面を使うには、2段階認証を有効にし、認証アプリ、バックアップコード、またはパスキーでログインしてください。管理画面ではメールの認証コードは使えません"
+    "twoFactorRequired": "管理画面を使うには、2段階認証を有効にし、認証アプリ、バックアップコード、またはパスキーでログインしてください。管理画面ではメールの認証コードは使えません",
+    "unsubscribeLinkInvalid": "配信停止のリンクが不完全か、無効になっています。メールからもう一度開くか、プロフィール設定から停止してください"
   },
   "gcis": {
     "companyNotFound": "この統一編号に該当する会社・商業登記が見つかりません。名称と住所を入力してください",
@@ -372,6 +382,10 @@
     "ingredientNotFound": "食材が見つかりません。削除された可能性があります",
     "inventoryTransactionExportTooLarge": "条件に一致する在庫の入出庫が {max} 件を超えています。絞り込み（日時など）を狭めてから再度エクスポートしてください",
     "labelsOnSourcedIngredient": "元レシピから作る食材には原産地・遺伝子組換え・アレルゲン・ベジタリアンの表示を設定できません。レシピから算出されます",
+    "lotAlreadyHeld": "このロットはすでに使用停止中です",
+    "lotEmpty": "このロットは使い切っているため、使用停止にする量がありません",
+    "lotNotFound": "ロットが見つかりません",
+    "lotNotHeld": "このロットは使用停止になっていません。ページを再読み込みしてください",
     "modifierRecipeYieldNotOne": "オプションに紐づけるレシピの出来高は 1 にしてください",
     "noUnopenedLot": "開封できる未開封の在庫がありません",
     "openPackageMissing": "先にこの食材の包装規格を設定してください",
@@ -459,8 +473,19 @@
     "sourceRecipeRequired": "この食材には元レシピがないため、バッチで作れません",
     "sourceRecipeUnitIncompatible": "レシピの出来高の単位と食材の在庫単位に互換性がありません",
     "sourceRecipeYieldMissing": "食材の元レシピにするには、レシピの出来高と単位を設定してください",
+    "supplierBillDueOnMissing": "支払期限を入力してください。仕入先に支払条件がないか、計算に使う入荷伝票やインボイス日付がありません",
+    "supplierBillFilingPeriodInvalid": "申告期間はインボイス日付の期間以降、かつ日付から 10 年以内にしてください",
+    "supplierBillInvoiceDuplicated": "この仕入先の同じ年に、このインボイス番号はすでに登録されています",
+    "supplierBillInvoiceIncomplete": "インボイス番号と日付は一緒に入力してください",
+    "supplierBillInvoiceRequired": "インボイス番号のない請求は仕入税額控除の対象にできません",
+    "supplierBillNotFound": "請求が見つかりません。削除された可能性があります",
+    "supplierBillReceiptUnavailable": "別の仕入先の入荷伝票か、すでに別の請求に登録された伝票が含まれています。再読み込みしてからもう一度お試しください",
+    "supplierBillTaxExceedsTotal": "税額は税込金額を超えられません",
+    "supplierHasBills": "この仕入先には請求が登録されているため削除できません",
     "supplierNotFound": "仕入先が見つかりません。削除された可能性があります",
     "takeawayPackagingRecipeBound": "持ち帰り資材には、品目・オプション・自家製食材に紐づいていないレシピだけを選べます",
+    "unitCodeWithHeldLot": "使用停止中のロットがあるため単位を変更できません。先に停止を解除するか廃棄してください",
+    "unlimitedStockHold": "在庫制限なしの食材は在庫を引かないため、ロットを使用停止にできません",
     "unlimitedStockOpen": "在庫制限なしの食材は賞味期限を管理しないため、開封は不要です",
     "unlimitedStockWaste": "在庫制限なしの食材は在庫を引かないため、廃棄を登録できません。先に「在庫制限なし」を解除して棚卸ししてください",
     "wasteRecipeMissing": "この品目と選択したオプションには在庫を管理するレシピ食材がないため、廃棄できません"
@@ -602,6 +627,14 @@
     "total": "合計",
     "totalAfterRefund": "返金後の金額"
   },
+  "orderLabels": {
+    "cupSeals": {
+      "lid": "フタ",
+      "film": "シール"
+    },
+    "ownCup": "マイカップ",
+    "pickupTime": "{time} 受取"
+  },
   "orderModes": {
     "counter": "店頭お持ち帰り",
     "dineIn": "店内",
@@ -620,6 +653,8 @@
     "invalidTable": "テーブルの QR コードが無効です。テーブルの QR コードを読み取り直してください",
     "invoicePrinterNotConfigured": "インボイスプリンターが設定されていないため、印刷できません",
     "invoicePrinterOffline": "インボイスプリンターがオフラインです。電源とネットワークを確認してからもう一度お試しください",
+    "labelPrinterNotConfigured": "ラベルプリンターが設定されていません",
+    "labelPrinterOffline": "ラベルプリンターがオフラインのため、カップラベルを印刷できません",
     "memberEligibleQuantityExceeded": "「{name}」はお一人様1日 {maxValue} 個までです。本日はすでに {purchased} 個ご購入済みのため、あと {remaining} 個ご購入いただけます",
     "menuChanged": "メニューが更新されました。カートの内容をご確認ください",
     "menuItemInsufficientStock": "「{name}」の残りが足りません。数量を減らすか、別の品目をお選びください",
@@ -638,6 +673,7 @@
     "orderDetailNotPrintable": "明細を印刷できるのは支払い済みの注文のみです",
     "orderExportTooLarge": "条件に一致する注文が {max} 件を超えています。絞り込み（作成日時など）を狭めてから再度エクスポートしてください",
     "orderItemNotFound": "この注文にその品目が見つかりません",
+    "orderLabelsNotPrintable": "この注文のカップラベルは現在印刷できません",
     "orderNotDelivered": "フィードバックは注文の完了後にのみ送信できます",
     "orderNotFound": "この注文が見つかりません",
     "orderQrSecretNeverRotated": "QR コードはまだ再発行されていないため、元に戻せる以前のバージョンはありません",
@@ -670,6 +706,8 @@
   "organizations": {
     "memberNotFound": "該当する組織メンバーが見つかりません。",
     "notJoinedAsPlatformAdmin": "このメンバーはプラットフォーム管理者として参加したオーナーではありません。",
+    "openingDateRequiresComingSoon": "オープン日は、まだオープンしていない店舗にのみ設定できます",
+    "openingHasReservations": "オープン日より前の予約が {count} 件あります。先に予約をキャンセルしてから、オープン日を変更してください",
     "showcaseJoinedAsPlatformAdmin": "プラットフォーム管理者として参加したメンバーはチーム紹介に公開できません。",
     "showcaseOpenSelfOnly": "メンバー本人のみがチーム紹介での公開をオンにできます。",
     "specialHoursEnded": "すでに終了した期間の特別営業日は追加・変更できません。",
@@ -886,6 +924,7 @@
       "customerTelephone": "顧客電話番号",
       "day": "日付",
       "dayKind": "日区分",
+      "deductibleTax": "控除対象の税額",
       "deduction": "控除額",
       "discount": "割引",
       "dislikes": "よくないね",
@@ -908,6 +947,8 @@
       "holidayName": "祝日名",
       "hour": "時間帯",
       "ingredient": "食材",
+      "inputTotal": "仕入合計",
+      "invoiceDate": "インボイス日付",
       "invoiceNumber": "インボイス番号",
       "invoiceType": "インボイスの種類",
       "issuedAt": "発行日時",
@@ -967,6 +1008,7 @@
       "revenue": "売上",
       "revenueExcludingTax": "税抜売上",
       "reviewReason": "審査理由",
+      "sellerIdentifier": "売り手の統一番号",
       "serial": "来店順の番号",
       "settlement": "未消化分の扱い",
       "shiftEndsAt": "シフト終了",
@@ -982,6 +1024,7 @@
       "store": "店舗",
       "substituteDate": "振替休日",
       "subtotal": "小計",
+      "supplier": "仕入先",
       "tableNumber": "テーブル",
       "tax": "税額",
       "team": "チーム",
@@ -992,6 +1035,7 @@
       "unitCost": "単位原価",
       "unitGrossProfit": "1品あたり粗利",
       "unpricedServings": "原価未計上の数量",
+      "untaxedAmount": "税抜金額",
       "unused": "未消化量",
       "unusedLeavePay": "未消化年休の精算額",
       "used": "使用量",
@@ -1031,7 +1075,9 @@
       "batch": "仕込み",
       "consume": "注文消費",
       "count": "棚卸",
+      "hold": "ロットの使用停止",
       "receive": "入荷",
+      "release": "使用停止の解除",
       "restore": "返品戻し",
       "waste": "廃棄"
     },
@@ -1146,7 +1192,8 @@
       "expired": "期限切れ",
       "madeWrong": "作り間違い",
       "other": "その他",
-      "spilled": "こぼした"
+      "spilled": "こぼした",
+      "unsafe": "問題のある食材"
     }
   },
   "reservations": {
@@ -1161,6 +1208,14 @@
     "reservationTableTaken": "このテーブルは同じ時間に別の予約があります。別のテーブルを選んでください",
     "reservationTableUnknown": "このテーブル番号はありません。先にテーブル設定で追加してください",
     "reservationTransitionInvalid": "この予約の状態が変わりました。ページを再読み込みしてください"
+  },
+  "serviceCalls": {
+    "serviceCallAlreadyAccepted": "すでに別のスタッフが対応しています",
+    "serviceCallCooldown": "スタッフが対応したばかりです。1 分ほど待ってからもう一度お呼びください",
+    "serviceCallEnded": "この呼び出しは終了しています",
+    "serviceCallNotFound": "この呼び出しが見つかりません",
+    "serviceCallStoreClosed": "営業時間外のため、スタッフを呼び出せません",
+    "serviceCallTableRequired": "テーブルの QR コードをもう一度読み取ってから、スタッフをお呼びください"
   },
   "sharedCarts": {
     "anonymousNickname": "匿名の{animal}",

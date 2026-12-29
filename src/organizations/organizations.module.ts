@@ -13,6 +13,7 @@ import { MyOrganizationsController } from './my-organizations.controller.js';
 import { OrganizationBatchController } from './organization-batch.controller.js';
 import { OrganizationClosureController } from './organization-closure.controller.js';
 import { OrganizationMenuSettingsController } from './organization-menu-settings.controller.js';
+import { OrganizationOpeningController } from './organization-opening.controller.js';
 import { OrganizationOperatingTypeController } from './organization-operating-type.controller.js';
 import { OrganizationPlatformAdminController } from './organization-platform-admin.controller.js';
 import { OrganizationReviewSettingsController } from './organization-review-settings.controller.js';
@@ -38,6 +39,7 @@ import { SpecialHoursService } from './special-hours.service.js';
     OrganizationBatchController,
     OrganizationClosureController,
     OrganizationMenuSettingsController,
+    OrganizationOpeningController,
     OrganizationOperatingTypeController,
     OrganizationPlatformAdminController,
     OrganizationReviewSettingsController,

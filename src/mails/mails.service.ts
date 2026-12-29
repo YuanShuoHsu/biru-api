@@ -1,6 +1,7 @@
 import { MailerService, type ISendMailOptions } from '@nestjs-modules/mailer';
 import {
   BadGatewayException,
+  BadRequestException,
   Inject,
   Injectable,
   Logger,
@@ -15,20 +16,22 @@ import { FOOD_HYGIENE_NOTICE_DAYS } from '../attendance/food-hygiene-status.js';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import {
+  currentI18n,
   type LiteralArgsI18n,
   withLiteralArgs,
 } from '../common/utils/i18n-literal-args.js';
 import { isLanguage, pickLanguage } from '../common/utils/language.js';
 import { mailSender } from '../common/utils/mail-sender.js';
 import { currencyFormat } from '../common/utils/money.js';
-import { notBanned } from '../common/utils/users.js';
+import { acceptsMarketing, notBanned } from '../common/utils/users.js';
 import {
   customerRewardLines,
   customerRewardPath,
   type CustomerRewardNotice,
 } from '../customer-rewards/customer-reward-text.js';
 import type { HygieneTrainingMissedYear } from '../db/schema/attendance.js';
-import { type Language } from '../db/schema/enums.js';
+import { DEFAULT_LANGUAGE, type Language } from '../db/schema/enums.js';
+import type { EmailCampaign } from '../db/schema/email-campaigns.js';
 import type { EcpayAttemptRefundReason } from '../db/schema/ecpay-payment-attempts.js';
 import type { UnitCode } from '../db/schema/inventory.js';
 import type { MemberTier } from '../db/schema/member-tiers.js';
@@ -46,6 +49,7 @@ import {
   MAINTENANCE_REMINDER_DAYS,
   servingsReached,
 } from '../equipment/maintenance-due.js';
+import { SUPPLIER_BILL_REMINDER_DAYS } from '../inventory/supplier-billing.js';
 import type {
   I18nPath,
   I18nTranslations,
@@ -59,6 +63,23 @@ import { GROUP_PARTY_SIZE } from '../reservations/reservation-rules.js';
 import { UAParser } from 'ua-parser-js';
 
 import { SendTestEmailDto } from './dto/send-test-email.dto.js';
+import {
+  unsubscribeToken,
+  verifyUnsubscribeToken,
+} from './unsubscribe-token.js';
+
+export type EmailCampaignContent = Pick<
+  EmailCampaign,
+  'actionLabel' | 'actionPath' | 'body' | 'subject'
+>;
+
+type MarketingMailContent = {
+  action: string | null;
+  paragraphs: string[];
+  path: string | null;
+  subject: string;
+  title: string;
+};
 
 const redact = (text: string) =>
   text
@@ -194,6 +215,13 @@ type MaintenanceDueLine = {
   dueAt: Date | null;
   intervalServings: number | null;
   servingsSinceLast: number | null;
+};
+
+type SupplierBillDueLine = {
+  supplierName: string;
+  invoiceNumber: string | null;
+  totalAmount: string;
+  dueOn: string;
 };
 
 type FoodHygieneLine = { name: string; email: string };
@@ -509,7 +537,9 @@ export class MailsService {
 
       return {
         action: this.i18n.t('mail.member_tier_retention.action', translate),
-        intro: this.i18n.t('mail.member_tier_retention.intro', translate),
+        paragraphs: [
+          this.i18n.t('mail.member_tier_retention.intro', translate),
+        ],
         path: '/auth/points/tier',
         subject: this.i18n.t('mail.member_tier_retention.subject', translate),
         title: this.i18n.t('mail.member_tier_retention.title', translate),
@@ -517,55 +547,133 @@ export class MailsService {
     });
   }
 
+  public async sendEmailCampaign(
+    userId: string,
+    campaign: EmailCampaignContent,
+  ): Promise<boolean> {
+    return this.sendMarketingMail(userId, (lang) =>
+      this.emailCampaignMail(campaign, lang),
+    );
+  }
+
+  public async sendEmailCampaignTest(
+    recipient: Pick<User, 'email' | 'id'>,
+    campaign: EmailCampaignContent,
+    lang: Language,
+  ): Promise<void> {
+    const { subject, ...content } = this.emailCampaignMail(campaign, lang);
+
+    await this.sendMarketing(recipient, lang, {
+      ...content,
+      subject: this.i18n.t('mail.marketing.test_subject', {
+        args: { subject },
+        lang,
+      }),
+    });
+  }
+
+  private emailCampaignMail(
+    { actionLabel, actionPath, body, subject }: EmailCampaignContent,
+    lang: Language,
+  ): MarketingMailContent {
+    const contentLang = subject[lang]?.trim() ? lang : DEFAULT_LANGUAGE;
+    const title = subject[contentLang] ?? '';
+
+    return {
+      action: actionLabel?.[contentLang] ?? null,
+      paragraphs: (body[contentLang] ?? '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean),
+      path: actionPath,
+      subject: title,
+      title,
+    };
+  }
+
+  public async unsubscribe(token: string): Promise<void> {
+    const userId = verifyUnsubscribeToken(token);
+    if (!userId)
+      throw new BadRequestException({
+        error: 'Bad Request',
+        code: 'unsubscribeLinkInvalid',
+        message:
+          currentI18n()?.t('common.exceptions.unsubscribeLinkInvalid') ??
+          'unsubscribeLinkInvalid',
+      });
+
+    await this.db
+      .update(user)
+      .set({ emailSubscribed: false })
+      .where(and(eq(user.id, userId), eq(user.emailSubscribed, true)));
+  }
+
+  public unsubscribePageUrl(token: string, lang?: Language): string {
+    const homeUrl = [this.configService.get<string>('NEXT_URL'), lang]
+      .filter(Boolean)
+      .join('/');
+
+    return `${homeUrl}/unsubscribe?${new URLSearchParams({ token })}`;
+  }
+
   // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20
   private async sendMarketingMail(
     userId: string,
-    contentFor: (
-      lang: Language,
-    ) => Record<'action' | 'intro' | 'path' | 'subject' | 'title', string>,
+    contentFor: (lang: Language) => MarketingMailContent,
   ): Promise<boolean> {
     const member = await this.db.query.user.findFirst({
-      columns: { email: true, lang: true },
-      where: and(
-        eq(user.id, userId),
-        eq(user.emailSubscribed, true),
-        eq(user.emailVerified, true),
-        notBanned(new Date()),
-      ),
+      columns: { email: true, id: true, lang: true },
+      where: and(eq(user.id, userId), acceptsMarketing(new Date())),
     });
     if (!member) return false;
 
-    const productName = PRODUCT_NAME;
     const lang = this.languageFor(member.lang);
+    await this.sendMarketing(member, lang, contentFor(lang));
+
+    return true;
+  }
+
+  private async sendMarketing(
+    { email, id }: Pick<User, 'email' | 'id'>,
+    lang: Language,
+    { action, paragraphs, path, subject, title }: MarketingMailContent,
+  ): Promise<void> {
+    const productName = PRODUCT_NAME;
     const home_url = `${this.configService.get<string>('NEXT_URL')}/${lang}`;
     const options = { lang };
-    const { path, subject, ...content } = contentFor(lang);
+    const token = unsubscribeToken(id);
 
     await this.sendOrThrow({
-      to: member.email,
+      to: email,
       subject,
       template: 'marketing',
+      // https://support.google.com/mail/answer/81126
+      headers: {
+        'List-Unsubscribe': `<${this.configService.get<string>('BETTER_AUTH_URL')}/api/email-subscriptions/unsubscribe?${new URLSearchParams({ token })}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      },
       context: {
-        ...content,
+        action,
         home_url,
         i18nLang: lang,
+        paragraphs,
+        preheader: paragraphs[0] ?? title,
         productName,
         salutation: this.i18n.t('mail.marketing.salutation', {
           args: { productName },
           lang,
         }),
+        title,
         trouble_hint: this.i18n.t('mail.marketing.trouble_hint', options),
         unsubscribe: this.i18n.t('mail.marketing.unsubscribe', options),
         unsubscribe_hint: this.i18n.t(
           'mail.marketing.unsubscribe_hint',
           options,
         ),
-        unsubscribe_url: `${home_url}/auth/settings`,
-        url: `${home_url}${path}`,
+        unsubscribe_url: this.unsubscribePageUrl(token, lang),
+        url: path === null ? null : `${home_url}${path}`,
       },
     });
-
-    return true;
   }
 
   public async sendNameRejected(
@@ -1835,6 +1943,101 @@ export class MailsService {
         title: this.i18n.t('mail.maintenance_digest.title', options),
         trouble_hint: this.i18n.t(
           'mail.maintenance_digest.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
+  public async sendSupplierBillDigest({
+    recipient: { email, lang },
+    organizationName,
+    currency,
+    path,
+    overdue,
+    dueSoon,
+  }: {
+    recipient: { email: string; lang: Language };
+    organizationName: string;
+    currency: string;
+    path: string;
+    overdue: SupplierBillDueLine[];
+    dueSoon: SupplierBillDueLine[];
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const money = currencyFormat(lang, currency);
+    const dateFormat = new Intl.DateTimeFormat(lang, {
+      dateStyle: 'medium',
+      timeZone: 'UTC',
+    });
+    const translate = {
+      args: {
+        count: overdue.length + dueSoon.length,
+        days: SUPPLIER_BILL_REMINDER_DAYS,
+        organizationName,
+        productName,
+      },
+      lang,
+    };
+    const groups = (
+      [
+        ['mail.supplier_bill_digest.overdue', overdue],
+        ['mail.supplier_bill_digest.due_soon', dueSoon],
+      ] as const
+    ).flatMap(([heading, lines]) =>
+      lines.length
+        ? [
+            {
+              heading: this.i18n.t(heading, {
+                args: {
+                  count: lines.length,
+                  days: SUPPLIER_BILL_REMINDER_DAYS,
+                },
+                lang,
+              }),
+              items: lines.map(
+                ({ dueOn, invoiceNumber, supplierName, totalAmount }) =>
+                  this.i18n.t(
+                    invoiceNumber
+                      ? 'mail.supplier_bill_digest.item_invoice'
+                      : 'mail.supplier_bill_digest.item',
+                    {
+                      args: {
+                        supplier: supplierName,
+                        amount: money.format(Number(totalAmount)),
+                        date: dateFormat.format(new Date(dueOn)),
+                        invoice: invoiceNumber,
+                      },
+                      lang,
+                    },
+                  ),
+              ),
+            },
+          ]
+        : [],
+    );
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.supplier_bill_digest.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.supplier_bill_digest.action', options),
+        groups,
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.supplier_bill_digest.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.supplier_bill_digest.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.supplier_bill_digest.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.supplier_bill_digest.trouble_hint',
           options,
         ),
         url,

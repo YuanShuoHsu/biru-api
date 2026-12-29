@@ -49,7 +49,8 @@ import {
   openingCalendar,
   specialHoursOn,
 } from '../common/utils/opening-hours.js';
-import { organizationClosedError } from '../common/utils/organization-closure.js';
+import { assertOrganizationServing } from '../common/utils/organization-closure.js';
+import { closedBeforeOpening } from '../common/utils/organization-opening.js';
 import {
   findSpecialHours,
   findSpecialHoursByOrganization,
@@ -58,7 +59,7 @@ import {
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { isUniqueViolation } from '../common/utils/pg-errors.js';
 import type { CancelReason, Language } from '../db/schema/enums.js';
-import { organization } from '../db/schema/organizations.js';
+import { organization, type Organization } from '../db/schema/organizations.js';
 import { reservation } from '../db/schema/reservations.js';
 import { auditLog } from '../db/schema/audit.js';
 import { user } from '../db/schema/users.js';
@@ -235,7 +236,9 @@ export class WaitlistService {
       where: eq(organization.slug, slug),
       columns: {
         closedAt: true,
+        comingSoon: true,
         id: true,
+        openingDate: true,
         openingHours: true,
       },
     });
@@ -411,13 +414,16 @@ export class WaitlistService {
   }
 
   private availabilityAt(
-    openingHours: string | null,
+    org: Pick<Organization, 'comingSoon' | 'openingDate' | 'openingHours'>,
     specialHours: PublicSpecialHoursDto[],
     now: Date,
   ) {
     return {
       ...getAvailability(
-        openingCalendar(openingHours, specialHours),
+        openingCalendar(org.openingHours, [
+          ...closedBeforeOpening(org),
+          ...specialHours,
+        ]),
         WAITLIST_CUTOFF_MINUTES,
         now,
       ),
@@ -442,7 +448,7 @@ export class WaitlistService {
     const [org, tickets, specialHours, settings] = await Promise.all([
       this.db.query.organization.findFirst({
         where: eq(organization.id, organizationId),
-        columns: { openingHours: true },
+        columns: { comingSoon: true, openingDate: true, openingHours: true },
       }),
       this.db
         .select({
@@ -460,7 +466,7 @@ export class WaitlistService {
     if (!org) throw organizationNotFoundError();
 
     return {
-      ...this.availabilityAt(org.openingHours, specialHours, now),
+      ...this.availabilityAt(org, specialHours, now),
       enabled: settings.enabled,
       groups: settings.groups.map((group) => {
         const groupTickets = tickets.filter(
@@ -531,11 +537,11 @@ export class WaitlistService {
     if (replayed)
       return this.toTicketResponse(replayed, await this.countAhead(replayed));
 
-    if (org.closedAt) throw organizationClosedError();
+    assertOrganizationServing(org);
     if (!settings.enabled) throw badRequestError('waitlistDisabled', 'guest');
     const now = new Date();
     const { cutoff, open } = this.availabilityAt(
-      org.openingHours,
+      org,
       await this.specialHoursAround(org.id, now),
       now,
     );
@@ -1181,7 +1187,7 @@ export class WaitlistService {
 
     return {
       ...settings,
-      ...this.availabilityAt(org.openingHours, specialHours, now),
+      ...this.availabilityAt(org, specialHours, now),
       tickets: boardTickets.map((ticket): AdminWaitlistTicketDto => {
         const rank = waitingRank.get(ticket.prefix) || 0;
         if (ticket.status === 'waiting')

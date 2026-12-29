@@ -10,6 +10,7 @@ import { PRODUCT_NAME } from '../common/constants/product.js';
 import { maskStringArgs } from '../common/utils/i18n-literal-args.js';
 import { mailSender } from '../common/utils/mail-sender.js';
 
+import { EmailSubscriptionsController } from './email-subscriptions.controller.js';
 import { MailsController } from './mails.controller.js';
 import { MailsService } from './mails.service.js';
 
@@ -86,7 +87,7 @@ import { MailsService } from './mails.service.js';
       },
     }),
   ],
-  controllers: [MailsController],
+  controllers: [EmailSubscriptionsController, MailsController],
   providers: [MailsService],
   exports: [MailsService],
 })

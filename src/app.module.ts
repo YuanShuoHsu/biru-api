@@ -60,18 +60,21 @@ import { MailsService } from './mails/mails.service.js';
 import { RolesGuard } from './menus/guards/roles.guard.js';
 import { MenusModule } from './menus/menus.module.js';
 import { OperatingCostsModule } from './operating-costs/operating-costs.module.js';
+import { OrderLabelsModule } from './order-labels/order-labels.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
 import { PointsModule } from './points/points.module.js';
 import { PrepaidPlansModule } from './prepaid-plans/prepaid-plans.module.js';
 import { PartnersModule } from './partners/partners.module.js';
+import { EmailCampaignsModule } from './email-campaigns/email-campaigns.module.js';
 import { PromotionsModule } from './promotions/promotions.module.js';
 import { PushModule } from './push/push.module.js';
 import { QuantModule } from './quant/quant.module.js';
 import { ReferralsModule } from './referrals/referrals.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { ReservationsModule } from './reservations/reservations.module.js';
+import { ServiceCallsModule } from './service-calls/service-calls.module.js';
 import { SharedCartsModule } from './shared-carts/shared-carts.module.js';
 import { StoreLayoutModule } from './store-layout/store-layout.module.js';
 import { StorePhotosModule } from './store-photos/store-photos.module.js';
@@ -172,12 +175,14 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     MemberTiersModule,
     MenusModule,
     OperatingCostsModule,
+    OrderLabelsModule,
     OrdersModule,
     OrganizationsModule,
     PayrollModule,
     PointsModule,
     PrepaidPlansModule,
     PartnersModule,
+    EmailCampaignsModule,
     PromotionsModule,
     PushModule,
     QuantModule,
@@ -185,6 +190,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     ReportsModule,
     ScheduleModule.forRoot(),
     ReservationsModule,
+    ServiceCallsModule,
     SharedCartsModule,
     StoreLayoutModule,
     StorePhotosModule,

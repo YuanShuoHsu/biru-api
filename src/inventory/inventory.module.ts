@@ -22,6 +22,9 @@ import { RecipePdfService } from './recipe-pdf.service.js';
 import { RecipeRatioTextService } from './recipe-ratio-text.service.js';
 import { RecipesController } from './recipes.controller.js';
 import { RecipesService } from './recipes.service.js';
+import { SupplierBillNotificationsService } from './supplier-bill-notifications.service.js';
+import { SupplierBillsController } from './supplier-bills.controller.js';
+import { SupplierBillsService } from './supplier-bills.service.js';
 import { SupplierImportService } from './supplier-import.service.js';
 import { SuppliersController } from './suppliers.controller.js';
 import { SuppliersService } from './suppliers.service.js';
@@ -37,6 +40,7 @@ import { TakeawayPackagingService } from './takeaway-packaging.service.js';
     MenuItemInventoryController,
     PurchaseOrdersController,
     RecipesController,
+    SupplierBillsController,
     SuppliersController,
     TakeawayPackagingController,
   ],
@@ -54,6 +58,8 @@ import { TakeawayPackagingService } from './takeaway-packaging.service.js';
     RecipePdfService,
     RecipeRatioTextService,
     RecipesService,
+    SupplierBillNotificationsService,
+    SupplierBillsService,
     SupplierImportService,
     SuppliersService,
     TakeawayPackagingService,
@@ -65,6 +71,7 @@ import { TakeawayPackagingService } from './takeaway-packaging.service.js';
     MenuStockService,
     PurchaseOrdersService,
     RecipesService,
+    SupplierBillNotificationsService,
   ],
 })
 export class InventoryModule {}

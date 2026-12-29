@@ -157,6 +157,10 @@ export const envSchema = z
     ),
     SENTRY_DSN: optionalUrl,
     SENTRY_ENVIRONMENT: z.string().optional(),
+    EMAIL_CAMPAIGN_DAILY_LIMIT: z
+      .string()
+      .regex(/^\d*$/, 'must be a non-negative integer')
+      .optional(),
     PORT: z
       .string()
       .regex(/^[1-9]\d*$/, 'must be a port number')

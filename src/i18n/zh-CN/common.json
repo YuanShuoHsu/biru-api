@@ -301,6 +301,14 @@
   "donateCodes": {
     "listUnavailable": "目前无法获取捐赠码列表，请稍后再试，或改选其他发票类型"
   },
+  "emailCampaigns": {
+    "actionIncomplete": "按钮文字和链接要一起填写，或都留空",
+    "contentIncomplete": "繁体中文的主题与正文必填；其他语言要填就要把主题、正文与按钮文字都填完",
+    "notCancellable": "这封通知邮件已经发完或已取消，不能再取消",
+    "notDraft": "只有草稿可以修改、删除或发送",
+    "notFound": "找不到这封通知邮件，可能已被删除",
+    "scheduledInPast": "预约发送的时间必须晚于现在"
+  },
   "equipment": {
     "equipmentMaintenanceInFuture": "保养完成时间不能晚于现在",
     "equipmentMaintenanceIntervalRequired": "请设置保养的天数周期、出餐份数周期，或两者都设置",
@@ -316,6 +324,7 @@
     "forbidden": "你没有权限访问此数据",
     "internalServerError": "内部服务器错误",
     "organizationClosed": "此门店已停止营业",
+    "organizationComingSoon": "此门店尚未开业",
     "organizationHasOpenWork": "尚有 {orders} 笔未完成的订单、{unreconciledOrders} 笔仍在向绿界确认付款结果的异常订单、{tickets} 张排队中的号码牌、{reservations} 笔还没开始的订位，请先完成或取消订单、号码牌与订位，并等付款结果确认完毕后再停业",
     "organizationNotFound": "找不到此门店。",
     "organizationReadOnly": "此门店已停业，菜单、库存、优惠券、排队与店家设置仅供查看",
@@ -324,7 +333,8 @@
     "smtpTestFailed": "测试邮件发送失败，请检查 SMTP 设置后再试",
     "statsSinceNotMonthStart": "开始时间必须是平台时区的月初",
     "tooManyRequests": "请求过多",
-    "twoFactorRequired": "请先启用两步验证，并以身份验证器应用、备用码或通行密钥登录后再使用后台；电子邮件验证码不适用于后台"
+    "twoFactorRequired": "请先启用两步验证，并以身份验证器应用、备用码或通行密钥登录后再使用后台；电子邮件验证码不适用于后台",
+    "unsubscribeLinkInvalid": "取消订阅的链接不完整或已失效，请从邮件重新打开，或到个人资料设置取消"
   },
   "gcis": {
     "companyNotFound": "找不到这个统一编号的公司或商业登记资料，请手动填写名称与地址",
@@ -372,6 +382,10 @@
     "ingredientNotFound": "找不到这项食材，可能已被删除",
     "inventoryTransactionExportTooLarge": "符合条件的库存异动超过 {max} 笔，请缩小筛选范围（例如时间）后再导出",
     "labelsOnSourcedIngredient": "由来源食谱制成的食材不能自行设置产地、转基因、过敏原或素食标示，会由食谱推算",
+    "lotAlreadyHeld": "这批食材已经停用",
+    "lotEmpty": "这批食材已经用完，没有可以停用的量",
+    "lotNotFound": "找不到这批食材",
+    "lotNotHeld": "这批食材没有停用，请刷新页面",
     "modifierRecipeYieldNotOne": "绑定选项的食谱份量必须为 1",
     "noUnopenedLot": "目前没有未开封的库存可以开封",
     "openPackageMissing": "请先设置这项食材的包装规格",
@@ -459,8 +473,19 @@
     "sourceRecipeRequired": "这项食材没有来源食谱，无法制作批次",
     "sourceRecipeUnitIncompatible": "食谱产量单位与食材库存单位不兼容",
     "sourceRecipeYieldMissing": "请先设定食谱的产量与单位，才能作为食材的来源食谱",
+    "supplierBillDueOnMissing": "请填写付款期限；这家供应商没有设置付款条件，或没有进货单与发票日期可以推算",
+    "supplierBillFilingPeriodInvalid": "申报期别不能早于发票日期所在的期别，且最晚为发票日期起十年内",
+    "supplierBillInvoiceDuplicated": "这家供应商同一年已经登记过这个发票号码",
+    "supplierBillInvoiceIncomplete": "发票号码与发票日期必须一起填写",
+    "supplierBillInvoiceRequired": "没有发票号码的账单不能抵扣进项税额",
+    "supplierBillNotFound": "找不到这张账单，可能已被删除",
+    "supplierBillReceiptUnavailable": "有进货单不属于这家供应商，或已经登记在其他账单，请刷新后再试",
+    "supplierBillTaxExceedsTotal": "税额不能大于含税金额",
+    "supplierHasBills": "这家供应商已有应付账单，无法删除",
     "supplierNotFound": "找不到这个供应商，可能已被删除",
     "takeawayPackagingRecipeBound": "外带包材只能选没有绑定品项、选项或自制食材的食谱",
+    "unitCodeWithHeldLot": "有停用中的批次时不能更换计量单位，请先解除停用或报废",
+    "unlimitedStockHold": "不限量的食材不扣库存，无法停用批次",
     "unlimitedStockOpen": "不限量的食材不追踪效期，不需要开封",
     "unlimitedStockWaste": "不限量的食材不扣库存，无法登记报废。如需报废，请先取消“不限量”并重新盘点",
     "wasteRecipeMissing": "这个品项与所选的选项没有需要扣库存的食谱食材，无法报废"
@@ -602,6 +627,14 @@
     "total": "总计",
     "totalAfterRefund": "退款后金额"
   },
+  "orderLabels": {
+    "cupSeals": {
+      "lid": "杯盖",
+      "film": "封膜"
+    },
+    "ownCup": "自备杯",
+    "pickupTime": "{time} 取餐"
+  },
   "orderModes": {
     "counter": "现场外带",
     "dineIn": "堂食",
@@ -620,6 +653,8 @@
     "invalidTable": "桌号二维码无效，请重新扫描桌上的二维码",
     "invoicePrinterNotConfigured": "尚未设置发票打印机，无法打印",
     "invoicePrinterOffline": "发票打印机离线，请确认电源与网络后再试一次",
+    "labelPrinterNotConfigured": "尚未设置标签机",
+    "labelPrinterOffline": "标签机离线，无法打印杯贴",
     "memberEligibleQuantityExceeded": "「{name}」每人每日限购 {maxValue} 份，你今天已买 {purchased} 份，还可以买 {remaining} 份",
     "menuChanged": "菜单已更新，请重新确认购物车内容",
     "menuItemInsufficientStock": "「{name}」剩余数量不足，请减少数量或改点其他品项",
@@ -638,6 +673,7 @@
     "orderDetailNotPrintable": "付款完成的订单才能打印明细",
     "orderExportTooLarge": "符合条件的订单超过 {max} 笔，请缩小筛选范围（例如创建时间）后再导出",
     "orderItemNotFound": "这笔订单里找不到这个品项",
+    "orderLabelsNotPrintable": "这笔订单目前不能打印杯贴",
     "orderNotDelivered": "订单完成后才能填写反馈",
     "orderNotFound": "找不到这笔订单",
     "orderQrSecretNeverRotated": "二维码尚未更换过，没有可还原的旧版",
@@ -670,6 +706,8 @@
   "organizations": {
     "memberNotFound": "找不到这位组织成员。",
     "notJoinedAsPlatformAdmin": "这位成员不是以平台管理员身份加入的所有者。",
+    "openingDateRequiresComingSoon": "尚未开业才能设置开业日期",
+    "openingHasReservations": "开业日期前还有 {count} 笔订位，请先取消这些订位，再更改开业日期",
     "showcaseJoinedAsPlatformAdmin": "以平台管理员身份加入的成员不能在团队介绍公开显示。",
     "showcaseOpenSelfOnly": "只有成员本人能开启在团队介绍的公开显示。",
     "specialHoursEnded": "不能新增或改成已经结束的特殊营业日。",
@@ -886,6 +924,7 @@
       "customerTelephone": "顾客电话",
       "day": "日期",
       "dayKind": "日期类型",
+      "deductibleTax": "可抵扣税额",
       "deduction": "应扣金额",
       "discount": "折扣",
       "dislikes": "踩",
@@ -908,6 +947,8 @@
       "holidayName": "节日",
       "hour": "小时",
       "ingredient": "食材",
+      "inputTotal": "进项合计",
+      "invoiceDate": "发票日期",
       "invoiceNumber": "发票号码",
       "invoiceType": "发票类型",
       "issuedAt": "开立时间",
@@ -967,6 +1008,7 @@
       "revenue": "营收",
       "revenueExcludingTax": "未税营收",
       "reviewReason": "审核说明",
+      "sellerIdentifier": "卖方统一编号",
       "serial": "顾客序号",
       "settlement": "未休处理",
       "shiftEndsAt": "班次结束",
@@ -982,6 +1024,7 @@
       "store": "门店",
       "substituteDate": "补假日",
       "subtotal": "小计",
+      "supplier": "供应商",
       "tableNumber": "桌号",
       "tax": "税额",
       "team": "团队",
@@ -992,6 +1035,7 @@
       "unitCost": "单位成本",
       "unitGrossProfit": "每份毛利",
       "unpricedServings": "未计成本的份数",
+      "untaxedAmount": "未税金额",
       "unused": "未休额度",
       "unusedLeavePay": "特休未休工资",
       "used": "已用额度",
@@ -1031,7 +1075,9 @@
       "batch": "制作批次",
       "consume": "订单耗用",
       "count": "人工盘点",
+      "hold": "停用批次",
       "receive": "进货",
+      "release": "解除停用",
       "restore": "退单回补",
       "waste": "报废"
     },
@@ -1146,7 +1192,8 @@
       "expired": "过期",
       "madeWrong": "做错",
       "other": "其他",
-      "spilled": "打翻"
+      "spilled": "打翻",
+      "unsafe": "问题食材"
     }
   },
   "reservations": {
@@ -1161,6 +1208,14 @@
     "reservationTableTaken": "这张桌在这个时段有其他订位，请换另一张",
     "reservationTableUnknown": "没有这个桌号，请先到桌位设置新增",
     "reservationTransitionInvalid": "这笔订位的状态已经改变，请刷新页面"
+  },
+  "serviceCalls": {
+    "serviceCallAlreadyAccepted": "已经有其他店员去处理了",
+    "serviceCallCooldown": "店员刚处理完，请过一分钟再呼叫",
+    "serviceCallEnded": "这个呼叫已经结束",
+    "serviceCallNotFound": "找不到这个呼叫",
+    "serviceCallStoreClosed": "现在不是营业时间，无法呼叫店员",
+    "serviceCallTableRequired": "请重新扫描桌上的二维码，再呼叫店员"
   },
   "sharedCarts": {
     "anonymousNickname": "匿名{animal}",

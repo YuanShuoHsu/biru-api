@@ -17,6 +17,7 @@ import {
 import { TabletDeviceGuard } from './tablets/tablet-device.guard.js';
 
 const PUBLIC = [
+  'ALL /printers/cloudprnt',
   'GET /banners/active',
   'GET /donate-codes',
   'POST /ecpay',
@@ -30,6 +31,8 @@ const PUBLIC = [
   'POST /ecpay/return',
   'POST /ecpay/ticket/refund',
   'POST /ecpay/ticket/status',
+  'GET /email-subscriptions/unsubscribe',
+  'POST /email-subscriptions/unsubscribe',
   'GET /gcis/:businessNo',
   'GET /health',
   'GET /leaderboards',
@@ -57,6 +60,8 @@ const PUBLIC = [
   'GET /organizations/:organizationSlug/reservations/dates',
   'GET /organizations/:organizationSlug/reservations/table',
   'POST /organizations/:organizationSlug/reservations/table/check-in',
+  'GET /organizations/:organizationSlug/service-calls/table',
+  'POST /organizations/:organizationSlug/service-calls/table',
   'POST /organizations/:organizationSlug/shared-carts',
   'GET /organizations/:organizationSlug/shared-carts/current',
   'DELETE /organizations/:organizationSlug/shared-carts/current/checkout',

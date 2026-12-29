@@ -34,6 +34,8 @@ import type { OrderUpdatedEvent } from './order-updated.event.js';
 import { ORDER_UPDATED_EVENT } from './order-updated.event.js';
 import type { ReservationUpdatedEvent } from './reservation-updated.event.js';
 import { RESERVATION_UPDATED_EVENT } from './reservation-updated.event.js';
+import type { ServiceCallUpdatedEvent } from './service-call.event.js';
+import { SERVICE_CALL_UPDATED_EVENT } from './service-call.event.js';
 import type { SharedCartUpdatedEvent } from './shared-cart-updated.event.js';
 import { SHARED_CART_UPDATED_EVENT } from './shared-cart-updated.event.js';
 import type { TabletRevokedEvent } from './tablet-revoked.event.js';
@@ -297,6 +299,22 @@ export class EventsGateway implements OnGatewayConnection {
     );
 
     if (prepEstimateChanged) this.refreshSubscribedPrepEstimate(organizationId);
+  }
+
+  @OnEvent(SERVICE_CALL_UPDATED_EVENT)
+  handleServiceCallUpdated({
+    organizationId,
+    tableNumber,
+  }: ServiceCallUpdatedEvent) {
+    this.server
+      .to(organizationRoom(organizationId))
+      .emit('tableServiceCallsUpdated', { tableNumber });
+    void this.emitToAuthorized(
+      ordersBoardRoom(organizationId),
+      organizationId,
+      { order: ['read'] },
+      'serviceCallsUpdated',
+    );
   }
 
   @OnEvent(ORDER_FIRED_EVENT)

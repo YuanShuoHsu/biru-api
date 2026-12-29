@@ -50,6 +50,7 @@
 - `SENTRY_DSN` — Sentry 專案 DSN，由 `src/instrument.ts` 在 Nest 開機前直接讀取；未設定代表 Sentry 關閉。照[官方 NestJS 設定](https://docs.sentry.io/platforms/javascript/guides/nestjs/)：`AppModule` 先載入 `SentryModule.forRoot()`，`AllExceptionsFilter`／`AllWsExceptionsFilter` 的 `catch` 掛 `@SentryExceptionCaptured()` 送出非 `HttpException` 的錯誤，5xx 的 `HttpException` 由 filter 自己 `captureException`；絕不送 4xx，資料庫拒收的使用者輸入（filter 回 400 的那些）由 `beforeSend`（`src/common/utils/sentry-events.ts`）丟掉。不含 cookie、body、IP、URL query string 或 SQL 參數，只含 `SentryUserInterceptor` 設的 user id
 - `SENTRY_ENVIRONMENT` — 事件的 Sentry `environment`（例如 `production`、`stage`）
 - `NEXT_PUBLIC_VAPID_PUBLIC_KEY`／`VAPID_PRIVATE_KEY` — Web Push 的 VAPID 金鑰（`npx web-push generate-vapid-keys`；公鑰就是前端同名的變數）；兩個要全設或全不設，設定時寄件信箱（`MAIL_FROM`，未設定則 `MAIL_USER`）必須是 email，它會以 `mailto:` 作為送給推播服務的聯絡方式。全不設會關閉推播，所以 `NotificationsService`（`src/push/`）會把每個有 email 的通知改用 email 寄送，其他的（訂單可取餐、員工事件）就完全不送。設定時，它會推播到收件者的訂閱，只有在沒有訂閱或每個推播都失敗時才寄信，並刪除推播服務回 404／410 的訂閱。它只連線到每個 DNS 位址都是公開位址的推播 host，固定連那些位址，不跟隨 redirect，socket timeout 10 秒
+- `EMAIL_CAMPAIGN_DAILY_LIMIT` — 選填，預設 50；會員通知信（`src/email-campaigns/`）每天最多寄幾封，以 UTC 日計算（和 Resend 的額度同時重設）。寄信服務的每日額度與訂單信、驗證信共用（Resend 免費方案每天 100 封、每月 3,000 封），要留額度給它們；升級方案後再調高，設 0 會暫停寄送
 - `PORT` — HTTP port（預設 3001）
 
 `JWT_ACCESS_SECRET`、`JWT_REFRESH_SECRET`、`JWT_ACCESS_EXPIRES_IN`、`JWT_REFRESH_EXPIRES_IN` 與 `POSTMAN_API_KEY` 存在於 `.env`，但 `src/` 裡沒有任何地方參照它們，是 better-auth 之前留下的。

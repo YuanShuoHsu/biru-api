@@ -14,6 +14,7 @@ import { HANDOVER_NOTE_RETENTION_MONTHS } from '../db/schema/bulletin.js';
 import * as schema from '../db/schema/index.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { EmailCampaignSenderService } from '../email-campaigns/email-campaign-sender.service.js';
 import { EquipmentNotificationsService } from '../equipment/equipment-notifications.service.js';
 import { GAME_RUN_TTL_MS } from '../game-runs/game-rules.js';
 import { ImageOrphansService } from '../images/image-orphans.service.js';
@@ -21,6 +22,7 @@ import { InventoryNotificationsService } from '../inventory/inventory-notificati
 import { InventoryTransactionsService } from '../inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../inventory/menu-stock.service.js';
 import { PurchaseOrdersService } from '../inventory/purchase-orders.service.js';
+import { SupplierBillNotificationsService } from '../inventory/supplier-bill-notifications.service.js';
 import { LeaderboardSettlementService } from '../leaderboards/leaderboard-settlement.service.js';
 import { MemberTierNotificationsService } from '../member-tiers/member-tier-notifications.service.js';
 import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
@@ -92,6 +94,8 @@ export class TasksService {
     private readonly staffMealNotificationsService: StaffMealNotificationsService,
     private readonly partnerSettlementsService: PartnerSettlementsService,
     private readonly partnerUsageAlertsService: PartnerUsageAlertsService,
+    private readonly supplierBillNotificationsService: SupplierBillNotificationsService,
+    private readonly emailCampaignSenderService: EmailCampaignSenderService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -150,6 +154,15 @@ export class TasksService {
     } catch (error) {
       this.logger.error('推播訂位桌還有其他客人失敗', error);
     }
+    try {
+      const notified =
+        await this.staffNotificationsService.notifyUnansweredServiceCalls();
+
+      if (notified)
+        this.logger.log(`再次推播 ${notified} 筆沒人處理的桌邊呼叫`);
+    } catch (error) {
+      this.logger.error('再次推播沒人處理的桌邊呼叫失敗', error);
+    }
   }
 
   @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })
@@ -174,6 +187,20 @@ export class TasksService {
       if (reminded) this.logger.log(`寄出 ${reminded} 封訂位提醒`);
     } catch (error) {
       this.logger.error('寄送訂位提醒失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE, {
+    disabled: !CRON_ENABLED,
+    waitForCompletion: true,
+  })
+  async handleEmailCampaignsCron() {
+    try {
+      const sent = await this.emailCampaignSenderService.sendDue();
+
+      if (sent) this.logger.log(`寄出 ${sent} 封會員通知信`);
+    } catch (error) {
+      this.logger.error('寄送會員通知信失敗', error);
     }
   }
 
@@ -398,6 +425,21 @@ export class TasksService {
       if (notified) this.logger.log(`寄出 ${notified} 封食材報價變動摘要`);
     } catch (error) {
       this.logger.error('寄送食材報價變動摘要失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleSupplierBillDigestCron() {
+    try {
+      const notified =
+        await this.supplierBillNotificationsService.notifyDueDigest();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封應付貨款提醒`);
+    } catch (error) {
+      this.logger.error('寄送應付貨款提醒失敗', error);
     }
   }
 

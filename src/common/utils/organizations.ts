@@ -3,6 +3,7 @@ import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
 
 import {
   organization,
+  type Organization,
   organizationSpecialHours,
 } from '../../db/schema/organizations.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
@@ -53,10 +54,14 @@ export const getOrganizationCurrency = async (
 export const lockOrganization = async (
   tx: Pick<DrizzleDB, 'select'>,
   organizationId: string,
-): Promise<{ closedAt: Date | null; openingHours: string | null }> => {
+): Promise<
+  Pick<Organization, 'closedAt' | 'comingSoon' | 'openingDate' | 'openingHours'>
+> => {
   const [locked] = await tx
     .select({
       closedAt: organization.closedAt,
+      comingSoon: organization.comingSoon,
+      openingDate: organization.openingDate,
       openingHours: organization.openingHours,
     })
     .from(organization)

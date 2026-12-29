@@ -62,6 +62,7 @@ import {
   recipe,
   recipeIngredient,
   supplier,
+  supplierBill,
   takeawayPackaging,
 } from '../../db/schema/inventory.js';
 import { invoice } from '../../db/schema/invoices.js';
@@ -87,6 +88,7 @@ import {
   organizationWifi,
   team,
 } from '../../db/schema/organizations.js';
+import { orderLabelSetting } from '../../db/schema/order-labels.js';
 import {
   partner,
   partnerCode,
@@ -95,6 +97,7 @@ import {
 } from '../../db/schema/partners.js';
 import { pointSetting, pointTransaction } from '../../db/schema/points.js';
 import { prepaidPlan } from '../../db/schema/prepaid-plans.js';
+import { emailCampaign } from '../../db/schema/email-campaigns.js';
 import { promotion } from '../../db/schema/promotions.js';
 import { printer } from '../../db/schema/printers.js';
 import { referralSetting } from '../../db/schema/referrals.js';
@@ -163,12 +166,14 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   catalogItemComboGroup,
   prepaidPlan,
   promotion,
+  emailCampaign,
   reservation,
   customerRewardSetting,
   referralSetting,
   partner,
   partnerCommissionPlan,
   announcement,
+  supplierBill,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -189,6 +194,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   offer,
   operatingType: organizationOperatingType,
   orderItem,
+  orderLabelSetting,
   orderQrSecret: organizationQrSecret,
   organizationWifi,
   partnerCode,
@@ -207,6 +213,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
 export const AUDIT_KEY_COLUMNS: Partial<Record<AuditLabelScope, string>> = {
   invoiceSetting: 'organizationId',
   operatingType: 'organizationId',
+  orderLabelSetting: 'organizationId',
   orderQrSecret: 'organizationId',
   organizationWifi: 'organizationId',
   partnerCode: 'couponId',
@@ -247,6 +254,7 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     ],
     reservation: ['remindedAt', 'tableInUseNotifiedAt'],
     reservationTable: ['endAt', 'reservationId', 'startAt', 'status'],
+    supplierBill: ['createdBy', 'dueNotifiedAt', 'overdueNotifiedAt'],
     tablet: ['createdBy', 'credentialHash', 'lastSeenAt'],
     team: ['memberCount'],
     waitlistTicket: ['idempotencyFingerprint', 'queuedAfter', 'rejoinedAt'],
@@ -414,6 +422,9 @@ const FK_LABEL_SOURCES: Partial<
     ingredientId: { table: ingredient, column: 'name' },
   },
   purchaseOrder: {
+    supplierId: { table: supplier, column: 'name' },
+  },
+  supplierBill: {
     supplierId: { table: supplier, column: 'name' },
   },
   purchaseOrderItem: {
@@ -731,6 +742,14 @@ export const resolveAuditLabels = async (
             {
               resourceLabel: asLabel(row.invoiceNumber),
               ancestorIds: compact(asId(row.orderId)),
+            },
+          ];
+        case 'supplierBill':
+          return [
+            resourceId,
+            {
+              resourceLabel: asLabel(row.invoiceNumber),
+              ancestorIds: compact(asId(row.supplierId)),
             },
           ];
         default:

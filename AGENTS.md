@@ -91,6 +91,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/partners/`：合作對象、分潤方案與合作碼（平台管理員），用了合作碼的訂單歸屬，用合作連結領券、招待券、用量異常通知，以及每月分潤結算、扣繳、成效報表與合作對象用祕密連結看的成效頁
 - `src/points/`：會員點數交易、兌換、全品牌點數規則
 - `src/prepaid-plans/`：預購券（寄杯、餐券）：方案、購買、發行、核銷、退券與綠界票券通知
+- `src/email-campaigns/`：會員通知信（開幕、新品、活動）：平台管理員撰寫、試寄、排程，依每日上限分批寄給訂閱會員
 - `src/promotions/`：自動促銷：平台管理員設定的品項折扣（會員限定、每週時段），門市只能查看
 - `src/member-tiers/`：會員等級（四級，名稱在 i18n）：評定、到期評定、升降級與保級信、`users/me/member-tier`
 - `src/leaderboards/`：會員排行榜（消費金額、來店天數、小遊戲分數；品牌或門市、月份或歷來）、每月結算與 `users/me/leaderboards`
@@ -107,14 +108,15 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/attendance/`：員工、班表、打卡、請假申請與餘額
 - `src/payroll/`：薪資條件、薪資單，以及官方規則集的匯入
 - `src/tasks/`：排程工作：保存期限清除、通知、資料匯入
-- `src/inventory/`：供應商、食材、配方、庫存異動、低庫存提醒
+- `src/inventory/`：供應商、應付貨款、食材、配方、庫存異動、低庫存提醒
 - `src/waitlist/`：候位狀態與號碼牌
-- `src/printers/`：發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態，以及手動列印便條；一種用途可註冊多個列印來源
+- `src/order-labels/`：外帶杯貼：內容與圖片、列印佇列、補印與門市設定；標籤機（Star CloudPRNT）的連線與帳密
+- `src/printers/`：印表機的帳密與在線狀態（發票機與標籤機共用），Epson Server Direct Print 的連線，以及手動列印便條；一種用途可註冊多個列印來源
 - `src/store-layout/`：各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）
 - `src/audit/`：異動紀錄：`audit_log` 與 `attendance_audit` 的聯集
 - `src/deleted-records/`：`deleted_record` 的擷取、列表與還原
 - `src/quant/`：Pionex 交易機器人、市場資料與 AI 決策
-- `src/reports/`：銷售、庫存、人事成本、損益兩平與顧客排行報表，以及其 CSV 匯出
+- `src/reports/`：銷售、庫存、人事成本、損益兩平、進項發票與顧客排行報表，以及其 CSV 匯出
 - `src/push/`：Web Push 訂閱；`NotificationsService`（`NotificationsModule`，由各通知模組 import）
 - `src/health/`：`GET /api/health`（Terminus）：用 `select 1` 檢查資料庫
 - `src/checklists/`：例行檢查表：各門市的檢查表模板與執行紀錄
@@ -123,6 +125,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/equipment/`：門市設備：各門市的設備、保養項目與完成保養的紀錄
 - `src/operating-costs/`：固定成本：各門市依生效月份的每月固定成本（租金、水電、人事估算…）
 - `src/kitchen-stations/`：各門市的工作站（製作畫面依它分流）：列表、新增、改名與刪除
+- `src/service-calls/`：桌邊呼叫店員：客人以桌上 QR code 的簽章 cookie 呼叫，店員在訂單看板接手與完成
 - `src/tablets/`：門市平板：以平板上的一次性代碼綁定（RFC 8628 式輪詢），憑證走 site cookie，平板不登入帳號
 - `src/member-barcodes/`：會員條碼：會員出示條碼或用手機核准，讓點餐平板取得會員授權
 
@@ -159,7 +162,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### Email 訂閱（Email Opt-in）
 
-`user.emailSubscribed` 是會員的 email 訂閱意願：註冊時的勾選框，會員可在前台的個人資料設定中變更。關於會員自己帳號的通知（例如點數到期提醒、會員等級升降）不遵守它。行銷信（例如保級提醒）必須遵守它，一律走 `MailsService.sendMarketingMail`：它跳過 `emailSubscribed = false` 的會員，並附個人資料設定頁的取消訂閱連結（個資法 §20，[law.moj.gov.tw](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20)）；絕不在呼叫端各自檢查。
+`user.emailSubscribed` 是會員的 email 訂閱意願：註冊時的勾選框，會員可在前台的個人資料設定中變更。關於會員自己帳號的通知（例如點數到期提醒、會員等級升降）不遵守它。行銷信（例如保級提醒）必須遵守它，一律走 `MailsService.sendMarketingMail`：它跳過 `emailSubscribed = false` 的會員，並附免登入取消訂閱連結與 `List-Unsubscribe` 標頭（個資法 §20，[law.moj.gov.tw](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20)）；絕不在呼叫端各自檢查。
 
 ### 依賴注入模式（Dependency Injection Pattern）
 

@@ -114,7 +114,8 @@ import {
   withoutInvoiceBuyer,
   withPrintJob,
 } from '../common/utils/invoices.js';
-import { organizationClosedError } from '../common/utils/organization-closure.js';
+import { assertOrganizationServing } from '../common/utils/organization-closure.js';
+import { isComingSoon } from '../common/utils/organization-opening.js';
 import {
   findSpecialHours,
   organizationNotFoundError,
@@ -994,7 +995,7 @@ export class OrdersService {
         : null;
     if (replayed) return this.findOrderReceipt(org.id, replayed.id);
 
-    if (org.closedAt) throw organizationClosedError();
+    assertOrganizationServing(org);
 
     const unavailableReason = paymentUnavailableReason(dto.payment, {
       cashCollector:
@@ -2661,7 +2662,9 @@ export class OrdersService {
     const [found] = await tx
       .select({
         closedAt: organization.closedAt,
+        comingSoon: organization.comingSoon,
         mode: order.mode,
+        openingDate: organization.openingDate,
         openingHours: organization.openingHours,
         pickupTime: order.pickupTime,
         prepaidPlanId: order.prepaidPlanId,
@@ -2671,9 +2674,11 @@ export class OrdersService {
       .innerJoin(organization, eq(organization.id, order.sellerId))
       .where(eq(order.id, orderId));
     if (!found || found.closedAt) return false;
-    if (found.prepaidPlanId) return true;
 
     const now = new Date();
+    if (isComingSoon(found, now)) return false;
+    if (found.prepaidPlanId) return true;
+
     if (found.mode === 'pickup') {
       if (!found.pickupTime || found.pickupTime <= now) return false;
     } else {

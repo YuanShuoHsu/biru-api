@@ -427,6 +427,18 @@
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "supplier_bill_digest": {
+    "subject": "{organizationName}：{count} 筆貨款已逾期或將在 {days} 天內到期",
+    "title": "應付貨款提醒",
+    "intro": "{organizationName} 有 {count} 筆貨款已逾期或將在 {days} 天內到期，付款後請到應付貨款頁標記已付款。",
+    "overdue": "已逾期：{count} 筆",
+    "due_soon": "{days} 天內到期：{count} 筆",
+    "item": "{supplier}：{amount}（付款期限 {date}）",
+    "item_invoice": "{supplier}：{amount}（付款期限 {date}，發票 {invoice}）",
+    "action": "查看應付貨款",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
   "food_hygiene_digest": {
     "subject": "{organizationName}：{count} 位員工的健康檢查或衛生訓練需要處理",
     "title": "健康檢查與衛生訓練提醒",
@@ -570,8 +582,9 @@
   },
   "marketing": {
     "salutation": "謝謝，<br>{productName} 團隊",
+    "test_subject": "[測試] {subject}",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。",
-    "unsubscribe_hint": "您收到這封信，是因為您訂閱了我們的 Email 消息。不想再收到的話，可在個人資料設定取消訂閱：",
+    "unsubscribe_hint": "您收到這封信，是因為您訂閱了我們的 Email 消息。不想再收到的話，可以直接取消，不用登入：",
     "unsubscribe": "取消訂閱"
   },
   "invoice_filing_reminder": {

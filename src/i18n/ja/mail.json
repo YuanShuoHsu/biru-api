@@ -427,6 +427,18 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "supplier_bill_digest": {
+    "subject": "{organizationName}：支払期限切れまたは {days} 日以内に期限の仕入代金 {count} 件",
+    "title": "仕入代金の支払いのお知らせ",
+    "intro": "{organizationName} には支払期限切れまたは {days} 日以内に期限の仕入代金が {count} 件あります。支払い後、買掛金ページで支払済みにしてください。",
+    "overdue": "期限切れ：{count} 件",
+    "due_soon": "{days} 日以内に期限：{count} 件",
+    "item": "{supplier}：{amount}（支払期限 {date}）",
+    "item_invoice": "{supplier}：{amount}（支払期限 {date}、インボイス {invoice}）",
+    "action": "買掛金を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "food_hygiene_digest": {
     "subject": "{organizationName}：健康診断または衛生教育の対応が必要な従業員 {count} 名",
     "title": "健康診断と衛生教育のお知らせ",
@@ -570,8 +582,9 @@
   },
   "marketing": {
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "test_subject": "[テスト] {subject}",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。",
-    "unsubscribe_hint": "このメールは、メール配信を登録されている方にお送りしています。配信停止はプロフィール設定から行えます：",
+    "unsubscribe_hint": "このメールは、メール配信を登録されている方にお送りしています。配信停止はログインせずにこちらから行えます：",
     "unsubscribe": "配信を停止する"
   },
   "invoice_filing_reminder": {
