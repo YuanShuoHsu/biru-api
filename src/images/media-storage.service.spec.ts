@@ -171,6 +171,28 @@ describe('MediaStorageService', () => {
     });
   });
 
+  it('單一媒體只在換了檔案時才讀儲存空間檢查', async () => {
+    const service = createService();
+    const requireUploaded = vi
+      .spyOn(service, 'requireUploaded')
+      .mockResolvedValue();
+    const video = {
+      mediaType: 'video',
+      mediaUrl: storedMediaUrl('video'),
+    } as const;
+
+    expect(await service.requireSingleMedia({}, video)).toEqual({});
+    expect(await service.requireSingleMedia(video, video)).toEqual(video);
+    expect(requireUploaded).not.toHaveBeenCalled();
+
+    const replaced = { ...video, mediaUrl: storedMediaUrl('video', 1) };
+    expect(await service.requireSingleMedia(replaced, video)).toEqual(replaced);
+    expect(requireUploaded).toHaveBeenCalledExactlyOnceWith(
+      'video',
+      replaced.mediaUrl,
+    );
+  });
+
   it('簽發的網址綁定檔案類型、10 分鐘內有效，不簽 checksum', async () => {
     const { uploadUrl } = await createService().createUpload('video', 1);
     const { searchParams } = new URL(uploadUrl);
