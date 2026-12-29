@@ -68,6 +68,10 @@ export class MyReferralDto {
   canBind: boolean;
   @ApiProperty({ description: '要先用 LINE 驗證才能綁定' })
   verificationRequired: boolean;
+  @ApiProperty({
+    description: '已有沒用過的新客優惠；和首單券只能擇一使用，綁定前要提醒',
+  })
+  holdsNewCustomerOffer: boolean;
 }
 
 export class MyReferralResponseDto {

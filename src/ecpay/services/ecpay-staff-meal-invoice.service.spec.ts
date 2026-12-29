@@ -126,6 +126,31 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
     ]);
   });
 
+  it('招待券抵掉的品項退掉一部分後，照剩下的比例重開，之後不再列為待更正', async () => {
+    await client.exec(
+      `delete from order_item where id <> 'paid';
+       update order_item set order_quantity = 3, unit_price = 40, treat_discount = 100 where id = 'paid';
+       update invoice set deemed_sale_amount = 100 where id = 'deemed';`,
+    );
+    await invoices.handleOrderPaid({ orderId: 'order' });
+    issueInvoice.mockClear();
+    await refundOf('paid', 1);
+    await staffMeals.handleRefundSettled({ orderId: 'order' } as never);
+
+    expect(issueInvoice.mock.calls[0][1]).toMatchObject({
+      Items: [{ ItemAmount: 66.67, ItemCount: 1, ItemName: '餅乾' }],
+      SalesAmount: 67,
+    });
+
+    await client.exec(
+      `update invoice set updated_at = now() - interval '1 hour'`,
+    );
+    issueInvoice.mockClear();
+    invalidInvoice.mockClear();
+    await staffMeals.retry();
+    expect(invalidInvoice).not.toHaveBeenCalled();
+  });
+
   it('退掉部分免費份數後，作廢並照剩下的份數重開；重跑不會再開一次', async () => {
     await invoices.handleOrderPaid({ orderId: 'order' });
     issueInvoice.mockClear();
@@ -145,7 +170,7 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
         status: 'voided',
         buyer: '12345675',
         amount: '440.00',
-        reason: '員工餐取消',
+        reason: '免費供餐取消',
       },
       { status: 'issued', buyer: '12345675', amount: '340.00', reason: null },
     ]);
@@ -209,7 +234,7 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
     await staffMeals.retry();
 
     expect(await rows()).toMatchObject([
-      { status: 'voided', reason: '員工餐取消' },
+      { status: 'voided', reason: '免費供餐取消' },
     ]);
     expect(invalidInvoice).not.toHaveBeenCalled();
   });
