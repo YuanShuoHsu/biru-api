@@ -52,6 +52,7 @@ import type {
 } from '../generated/i18n.generated.js';
 import { getRefundChannel } from '../orders/order-transitions.js';
 import type { PayrollDataIssue } from '../payroll/payroll-rules.service.js';
+import { YEARLY_PAYROLL_ITEM_URLS } from '../payroll/rule-source.js';
 import { AMOUNT_PER_POINT } from '../points/point-rate.js';
 import type { InvoicePeriodReportResponseDto } from '../reports/dto/invoice-period-report.dto.js';
 import { GROUP_PARTY_SIZE } from '../reservations/reservation-rules.js';
@@ -2550,28 +2551,38 @@ export class MailsService {
                     options,
                   ),
                   url: `${adminUrl}${payrollData.path}`,
-                  items: payrollData.issues.map((issue) => {
-                    switch (issue.kind) {
-                      case 'rulesUnchecked':
-                        return this.i18n.t(
-                          'mail.platform_daily_digest.payroll_rules_unchecked',
-                          options,
-                        );
-                      case 'minimumWageUnconfirmed':
-                        return this.i18n.t(
-                          'mail.platform_daily_digest.minimum_wage_unconfirmed',
-                          {
-                            args: { periods: list.format(issue.periods) },
-                            lang,
-                          },
-                        );
-                      case 'holidaysMissing':
-                        return this.i18n.t(
-                          'mail.platform_daily_digest.holidays_missing',
-                          { args: { years: list.format(issue.years) }, lang },
-                        );
-                    }
-                  }),
+                  items: payrollData.issues.flatMap(
+                    (issue): DigestItem | DigestItem[] => {
+                      switch (issue.kind) {
+                        case 'rulesUnchecked':
+                          return this.i18n.t(
+                            'mail.platform_daily_digest.payroll_rules_unchecked',
+                            options,
+                          );
+                        case 'minimumWageUnconfirmed':
+                          return this.i18n.t(
+                            'mail.platform_daily_digest.minimum_wage_unconfirmed',
+                            {
+                              args: { periods: list.format(issue.periods) },
+                              lang,
+                            },
+                          );
+                        case 'holidaysMissing':
+                          return this.i18n.t(
+                            'mail.platform_daily_digest.holidays_missing',
+                            { args: { years: list.format(issue.years) }, lang },
+                          );
+                        case 'yearlyItemsOutdated':
+                          return issue.items.map((item) => ({
+                            text: this.i18n.t(
+                              `mail.platform_daily_digest.yearly_payroll_items.${item}`,
+                              { args: { year: issue.year }, lang },
+                            ),
+                            url: YEARLY_PAYROLL_ITEM_URLS[item],
+                          }));
+                      }
+                    },
+                  ),
                 }
               : [],
           ),
