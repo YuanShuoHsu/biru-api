@@ -1,5 +1,5 @@
 {
-  "id": "2946b92f-e772-4230-a3bf-5cc99cfb24eb",
+  "id": "3c9726d1-2f8e-4107-a356-d79393f80912",
   "prevId": "5522e688-7289-4b05-b15f-02da17bc923c",
   "version": "7",
   "dialect": "postgresql",
@@ -10059,6 +10059,30 @@
           "primaryKey": false,
           "notNull": false
         },
+        "held_at": {
+          "name": "held_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "held_by": {
+          "name": "held_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "held_quantity": {
+          "name": "held_quantity",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hold_reason": {
+          "name": "hold_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "ingredient_id": {
           "name": "ingredient_id",
           "type": "text",
@@ -10163,6 +10187,21 @@
           "method": "btree",
           "with": {}
         },
+        "inventoryLot_heldBy_idx": {
+          "name": "inventoryLot_heldBy_idx",
+          "columns": [
+            {
+              "expression": "held_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "inventoryLot_openedBy_idx": {
           "name": "inventoryLot_openedBy_idx",
           "columns": [
@@ -10225,6 +10264,19 @@
         }
       },
       "foreignKeys": {
+        "inventory_lot_held_by_user_id_fk": {
+          "name": "inventory_lot_held_by_user_id_fk",
+          "tableFrom": "inventory_lot",
+          "tableTo": "user",
+          "columnsFrom": [
+            "held_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "inventory_lot_ingredient_id_ingredient_id_fk": {
           "name": "inventory_lot_ingredient_id_ingredient_id_fk",
           "tableFrom": "inventory_lot",
@@ -10298,6 +10350,10 @@
         "inventoryLot_remaining_check": {
           "name": "inventoryLot_remaining_check",
           "value": "\"inventory_lot\".\"remaining\" >= 0"
+        },
+        "inventoryLot_held_check": {
+          "name": "inventoryLot_held_check",
+          "value": "(\"inventory_lot\".\"held_at\" is null) = (\"inventory_lot\".\"held_quantity\" is null)"
         }
       },
       "isRLSEnabled": true
@@ -10645,6 +10701,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "lot_hold": {
+          "name": "lot_hold",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "note": {
           "name": "note",
           "type": "text",
@@ -10678,6 +10741,12 @@
         },
         "receipt_id": {
           "name": "receipt_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supplier_lot_number": {
+          "name": "supplier_lot_number",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -25065,300 +25134,6 @@
         }
       },
       "isRLSEnabled": true
-    },
-    "public.order_label_job": {
-      "name": "order_label_job",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_item_id": {
-          "name": "order_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "part": {
-          "name": "part",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "unit": {
-          "name": "unit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "copy": {
-          "name": "copy",
-          "type": "print_copy",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "print_job_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'queued'"
-        },
-        "error_code": {
-          "name": "error_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "orderLabelJob_organizationId_status_idx": {
-          "name": "orderLabelJob_organizationId_status_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "orderLabelJob_orderId_idx": {
-          "name": "orderLabelJob_orderId_idx",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "orderLabelJob_original_idx": {
-          "name": "orderLabelJob_original_idx",
-          "columns": [
-            {
-              "expression": "order_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "part",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "unit",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"order_label_job\".\"copy\" = 'original'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "orderLabelJob_reprint_inFlight_idx": {
-          "name": "orderLabelJob_reprint_inFlight_idx",
-          "columns": [
-            {
-              "expression": "order_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "part",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "unit",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"order_label_job\".\"copy\" = 'reprint' and \"order_label_job\".\"status\" in ('queued', 'sent')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "order_label_job_organization_id_organization_id_fk": {
-          "name": "order_label_job_organization_id_organization_id_fk",
-          "tableFrom": "order_label_job",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "order_label_job_order_id_order_id_fk": {
-          "name": "order_label_job_order_id_order_id_fk",
-          "tableFrom": "order_label_job",
-          "tableTo": "order",
-          "columnsFrom": [
-            "order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "order_label_job_order_item_id_order_item_id_fk": {
-          "name": "order_label_job_order_item_id_order_item_id_fk",
-          "tableFrom": "order_label_job",
-          "tableTo": "order_item",
-          "columnsFrom": [
-            "order_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.order_label_setting": {
-      "name": "order_label_setting",
-      "schema": "",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "auto_print": {
-          "name": "auto_print",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "width_mm": {
-          "name": "width_mm",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "height_mm": {
-          "name": "height_mm",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "order_label_setting_organization_id_organization_id_fk": {
-          "name": "order_label_setting_organization_id_organization_id_fk",
-          "tableFrom": "order_label_setting",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -25772,6 +25547,7 @@
         "spilled",
         "madeWrong",
         "damaged",
+        "unsafe",
         "other"
       ]
     },
@@ -26000,8 +25776,7 @@
       "name": "printer_purpose",
       "schema": "public",
       "values": [
-        "invoice",
-        "label"
+        "invoice"
       ]
     },
     "public.push_subscription_app": {

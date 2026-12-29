@@ -219,6 +219,27 @@ describe('InventoryReportService', () => {
     ]);
   });
 
+  it('停用中的量仍在店裡：停用不改變期初、期末，也不算盤點調整', async () => {
+    const before = await service.getInventoryReport('org', range);
+    await client.exec(
+      `insert into inventory_transaction (id, ingredient_id, organization_id, quantity, lot_hold, created_at)
+         values ('oat-hold', 'oatmilk', 'org', -40, true, '2026-10-01T05:00:00Z'::timestamptz at time zone 'UTC');
+       insert into inventory_lot (id, ingredient_id, organization_id, quantity, remaining, held_at, held_quantity)
+         values ('oat-lot', 'oatmilk', 'org', 40, 0, now(), 40);
+       update ingredient set inventory_level = inventory_level - 40 where id = 'oatmilk';`,
+    );
+
+    try {
+      expect(await service.getInventoryReport('org', range)).toEqual(before);
+    } finally {
+      await client.exec(
+        `delete from inventory_lot where id = 'oat-lot';
+         delete from inventory_transaction where id = 'oat-hold';
+         update ingredient set inventory_level = inventory_level + 40 where id = 'oatmilk';`,
+      );
+    }
+  });
+
   it('不含其他店家的食材、異動與配方', async () => {
     const { rows } = await service.getInventoryReport('other', range);
 
