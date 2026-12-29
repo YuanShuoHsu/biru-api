@@ -578,6 +578,16 @@
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "staff_meal_limit_reminder": {
+    "subject": "{organizationName}：{month} 有 {count} 位員工的伙食超過 {limit}",
+    "title": "員工伙食超過上限",
+    "intro": "{organizationName} 有員工 {month} 的免費員工餐與飲料，成本超過每人每月 {limit} 的上限。超過的部分在營所稅申報時不可列為費用，員工仍可照常點餐，薪資也不受影響。",
+    "employees": "超過上限的員工",
+    "item": "{name}：成本 {cost}，超過 {excess}",
+    "action": "查看員工伙食",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
   "checklist_reminder": {
     "subject": "{organizationName}：檢查表還沒填完",
     "title": "檢查表還沒填完",

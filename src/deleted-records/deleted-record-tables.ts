@@ -134,6 +134,7 @@ export const RESTORE_PERMISSIONS: Partial<
   purchase_order_item: { inventory: ['create'] },
   recipe: { inventory: ['create'] },
   recipe_ingredient: { inventory: ['create'] },
+  staff_meal_limit_reminder: { employee: ['create'] },
   supplier: { purchasing: ['create'] },
   takeaway_packaging: { inventory: ['create'] },
   team: { team: ['create'] },

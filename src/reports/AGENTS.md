@@ -19,7 +19,7 @@
 
 - 來源是 `staff_meal_signature`（電子簽章）對應訂單中有 `staff_benefit` 的列，依簽章時間歸月，扣掉已確認退款的份數；取消、未付款與全額退款的訂單不列。
 - 成本與損益兩平同樣是目前食材價格的食譜成本，含包材與不加價的客製；加購與加價客製由員工付費，不計入。成本未知的份數列在 `unpricedServings`，不用猜的。
-- 每人每月 3,000 元（`MONTHLY_STAFF_MEAL_LIMIT`）只用來標示 `nonDeductible`，不轉成薪資，也不擋點餐。85 折的員工折扣不計入。
+- 每人每月 3,000 元（`MONTHLY_STAFF_MEAL_LIMIT`）只用來標示 `nonDeductible` 與寄信提醒 owner（`StaffMealNotificationsService`，每天檢查當月，月初 7 天內補查上個月），不轉成薪資，也不擋點餐。85 折的員工折扣不計入。
 
 ## 發票期別（Invoice Period）
 

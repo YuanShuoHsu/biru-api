@@ -17,6 +17,7 @@ export const findStoreMembers = (
   db
     .select({
       organizationId: member.organizationId,
+      userId: member.userId,
       role: member.role,
       email: user.email,
       lang: user.lang,
