@@ -297,6 +297,12 @@
       "intro": "您在 {organizationName} 的订位没有报到入座，桌位已释出。",
       "action": "查看订位"
     },
+    "noShowCorrected": {
+      "subject": "{organizationName}：未到记录已更正",
+      "title": "未到记录已更正",
+      "intro": "您在 {organizationName} 的订位先前被误记为未到，现在已更正为已入座。给您带来不便，敬请谅解。",
+      "action": "查看订位"
+    },
     "details": {
       "party_size": "人数",
       "party_size_value": "{partySize} 位",
@@ -312,7 +318,9 @@
       "store": "门店说明：{note}"
     },
     "penalty": {
+      "available": "您可以照常线上订位。",
       "counted": "这次记 {points} 次未到，最近 12 个月累计 {score} 次。",
+      "removed": "这次已不计入未到，最近 12 个月累计 {score} 次。",
       "rules": "累计满 2 次会暂停线上订位 1 个月，满 3 次以上每次暂停 3 个月。现场候位与点餐不受影响。",
       "suspended": "您的线上订位暂停到 {suspendedUntil}。现场候位与点餐不受影响。"
     },

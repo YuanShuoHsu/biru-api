@@ -955,6 +955,56 @@ describe('MailsService 語系', () => {
     ]);
   });
 
+  it('當天只有買預購券的訂單時，兩份摘要都不列尖峰時段', async () => {
+    const sales = {
+      current: { orders: 1, revenue: 500 },
+      peakHour: { hour: 0, orders: 0 },
+      previous: { orders: 0, revenue: 0 },
+      refundedOrders: 0,
+      topItems: [],
+    };
+    const digest = {
+      date: new Date('2026-10-21T16:00:00Z'),
+      path: '/dashboard',
+      recipient: { email: 'owner@example.com', lang: 'zh-TW' as const },
+    };
+
+    await service.sendDailySalesDigest({
+      ...digest,
+      ...sales,
+      currency: 'TWD',
+      lowReviews: [],
+      organizationName: 'Biru',
+      pointAdjustments: [],
+      reviewsPath: '/orders/reviews?organization=biru',
+    });
+    await service.sendPlatformDailyDigest({
+      ...digest,
+      payrollData: { issues: [], path: '/payroll-rule-sets' },
+      stores: [
+        {
+          currency: 'TWD',
+          expired: [],
+          expiringToday: [],
+          lowReviews: [],
+          lowStock: [],
+          organizationName: 'Biru',
+          path: '/dashboard',
+          pointAdjustments: [],
+          reviewsPath: '/orders/reviews?organization=biru',
+          sales,
+        },
+      ],
+      sweptImages: 0,
+    });
+
+    expect(sent).toHaveLength(2);
+    for (const { html } of sent) {
+      expect(html).toContain('訂單：1 筆');
+      expect(html).not.toContain('尖峰時段');
+    }
+  });
+
   it('門市摘要的低分回饋最多列 10 則、留言最多 100 字，其餘以則數提示', async () => {
     const longComment = `${'太'.repeat(99)}👍🏽多出來的字`;
     await service.sendDailySalesDigest({
@@ -2143,15 +2193,16 @@ describe('MailsService 語系', () => {
             lang,
             storeNote: '颱風停業',
           });
-        for (const suspendedUntil of [null, penalty.suspendedUntil])
-          await service.sendReservationNotification({
-            ...notice,
-            kind: 'noShow',
-            lang,
-            penalty: { ...penalty, suspendedUntil },
-          });
+        for (const kind of ['noShow', 'noShowCorrected'] as const)
+          for (const suspendedUntil of [null, penalty.suspendedUntil])
+            await service.sendReservationNotification({
+              ...notice,
+              kind,
+              lang,
+              penalty: { ...penalty, suspendedUntil },
+            });
 
-        expect(sent).toHaveLength(11);
+        expect(sent).toHaveLength(13);
         for (const { html, subject } of sent) {
           const text = `${subject}${html.replace(/<style[\s\S]*?<\/style>/g, '')}`;
           expect(text).not.toMatch(/reservation_notification|\{\w+\}/);
@@ -2193,6 +2244,27 @@ describe('MailsService 語系', () => {
       expect(sent[1].html).not.toContain('遲到');
       expect(sent[1].html).toContain('最近 12 個月累計 1 次');
       expect(sent[1].html).toContain('累計滿 2 次會暫停線上訂位 1 個月');
+    });
+
+    it('更正未到的信寫明不計入與更正後的累計，仍在暫停中才寫期限', async () => {
+      for (const suspendedUntil of [
+        null,
+        new Date('2027-02-15T12:00:00+08:00'),
+      ])
+        await service.sendReservationNotification({
+          ...notice,
+          kind: 'noShowCorrected',
+          penalty: { points: 0, score: 1, suspendedUntil },
+        });
+
+      expect(sent[0].subject).toBe('<i>Biru</i>：未到紀錄已更正');
+      expect(sent[0].html).toContain(
+        '這次已不計入未到，最近 12 個月累計 1 次。',
+      );
+      expect(sent[0].html).toContain('您可以照常線上訂位。');
+      expect(sent[0].html).not.toContain('桌號');
+      expect(sent[1].html).not.toContain('您可以照常線上訂位。');
+      expect(sent[1].html).toContain('您的線上訂位暫停到 2027年2月15日');
     });
   });
 });
