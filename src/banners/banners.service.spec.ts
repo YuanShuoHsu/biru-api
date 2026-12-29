@@ -7,7 +7,9 @@ import { I18nContext } from 'nestjs-i18n';
 
 import {
   FakeImageStorageService,
+  FakeMediaStorageService,
   storedImageUrl,
+  storedMediaUrl,
 } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
@@ -28,6 +30,7 @@ describe('BannersService', () => {
     service = new BannersService(
       db as unknown as DrizzleDB,
       new FakeImageStorageService(),
+      new FakeMediaStorageService(),
     );
   }, 60_000);
 
@@ -90,7 +93,14 @@ describe('BannersService', () => {
     });
 
     expect(await service.findAllActive('en')).toEqual([
-      { id, imageUrl, alt: 'Autumn specials', url: '/order' },
+      {
+        id,
+        imageUrl,
+        mediaType: 'image',
+        mediaUrl: null,
+        alt: 'Autumn specials',
+        url: '/order',
+      },
       expect.objectContaining({ id: plainId, alt: '', url: null }),
     ]);
     expect((await service.findAllActive('ja'))[0].alt).toBe('秋季新品');
@@ -436,6 +446,68 @@ describe('BannersService', () => {
       await service.reorder([crypto.randomUUID(), id]);
 
       expect(await sortOrders()).toEqual([{ id, sort_order: 0 }]);
+    });
+  });
+
+  describe('影片與 3D 模型', () => {
+    const image = storedImageUrl('banner', 'preview');
+    const video = {
+      mediaType: 'video',
+      mediaUrl: storedMediaUrl('video'),
+    } as const;
+    const model = {
+      mediaType: 'model',
+      mediaUrl: storedMediaUrl('model'),
+    } as const;
+
+    it('新增時存下檔案與預覽圖，前台與後台都回傳；沒帶時是圖片', async () => {
+      const plain = await service.create({ image });
+      expect(plain).toMatchObject({ mediaType: 'image', mediaUrl: null });
+      const created = await service.create({ image, ...video });
+
+      expect(created).toMatchObject({ imageUrl: image, ...video });
+      expect((await service.findAll()).data).toContainEqual(created);
+      expect(await service.findAllActive('zh-TW')).toContainEqual(
+        expect.objectContaining({ id: created.id, imageUrl: image, ...video }),
+      );
+    });
+
+    it('只換預覽圖或其他欄位時保留影片，改回圖片時清掉網址', async () => {
+      const { id } = await service.create({ image, ...video });
+
+      expect(
+        await service.update(id, { image: storedImageUrl('banner', 'new') }),
+      ).toMatchObject(video);
+      expect(await service.update(id, { isActive: false })).toMatchObject(
+        video,
+      );
+      expect(await service.update(id, model)).toMatchObject(model);
+      expect(
+        await service.update(id, { image, mediaType: 'image' }),
+      ).toMatchObject({ mediaType: 'image', mediaUrl: null });
+    });
+
+    it('類型與網址沒有成對時拒絕，資料不變', async () => {
+      const { id } = await service.create({ image, ...video });
+
+      for (const fields of [
+        { mediaType: 'video' },
+        { mediaType: 'video', mediaUrl: null },
+        { mediaType: 'image', mediaUrl: video.mediaUrl },
+        { mediaUrl: video.mediaUrl },
+        { mediaUrl: null },
+      ] as const) {
+        const rejected = { response: { code: 'mediaUrlNotAllowed' } };
+        await expect(
+          service.create({ image, ...fields }),
+        ).rejects.toMatchObject(rejected);
+        await expect(service.update(id, fields)).rejects.toMatchObject(
+          rejected,
+        );
+      }
+      expect(
+        (await service.findAll()).data.find((row) => row.id === id),
+      ).toMatchObject(video);
     });
   });
 });

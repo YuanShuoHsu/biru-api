@@ -2941,6 +2941,13 @@
       "when": 1798197823033,
       "tag": "0419_referrals",
       "breakpoints": true
+    },
+    {
+      "idx": 420,
+      "version": "7",
+      "when": 1798522809838,
+      "tag": "0420_banner_store_photo_media",
+      "breakpoints": true
     }
   ]
 }
