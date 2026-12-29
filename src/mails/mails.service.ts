@@ -1092,20 +1092,32 @@ export class MailsService {
     organizationName,
     path,
     period,
+    previousPeriod,
     shiftCount,
   }: {
-    announcement?: 'open_shifts_available' | 'shifts_published';
+    announcement?:
+      | 'open_shifts_available'
+      | 'shift_rescheduled'
+      | 'shifts_cancelled'
+      | 'shifts_published';
     recipient: { email: string; lang: Language };
     organizationName: string;
     path: string;
     period: string;
+    previousPeriod?: string;
     shiftCount: string;
   }): Promise<void> {
     const productName = PRODUCT_NAME;
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
     const options = { lang };
     const translate = {
-      args: { organizationName, period, productName, shiftCount },
+      args: {
+        organizationName,
+        period,
+        previousPeriod,
+        productName,
+        shiftCount,
+      },
       lang,
     };
 

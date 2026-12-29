@@ -1572,6 +1572,18 @@ export type I18nTranslations = {
             "intro": string;
             "action": string;
         };
+        "shifts_cancelled": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
+        "shift_rescheduled": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
         "open_shifts_available": {
             "subject": string;
             "title": string;
@@ -2176,6 +2188,14 @@ export type I18nTranslations = {
             "body": string;
         };
         "attendance_shifts_published": {
+            "title": string;
+            "body": string;
+        };
+        "shifts_cancelled": {
+            "title": string;
+            "body": string;
+        };
+        "shift_rescheduled": {
             "title": string;
             "body": string;
         };

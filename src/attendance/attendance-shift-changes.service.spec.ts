@@ -1,5 +1,5 @@
 import type { PGlite } from '@electric-sql/pglite';
-import type { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -100,7 +100,7 @@ describe('換班、讓班與認領（PGlite）', () => {
     const db = drizzle(client, { schema }) as unknown as DrizzleDB;
     await migrate(db as never, { migrationsFolder: './drizzle' });
     const events = { emit } as unknown as EventEmitter2;
-    shifts = new AttendanceShiftsService(db);
+    shifts = new AttendanceShiftsService(db, new EventEmitter2());
     requests = new AttendanceRequestsService(
       db,
       shifts,
