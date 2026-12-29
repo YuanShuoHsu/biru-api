@@ -108,6 +108,17 @@ describe('EventsGateway prepEstimateUpdated', () => {
     expect(emit).toHaveBeenCalledWith('orderBoardUpdated');
   });
 
+  it('桌邊呼叫只通知該門市的客人與看板', () => {
+    const { emit, gateway, to } = setup([]);
+
+    gateway.handleServiceCallUpdated({ organizationId: 'org', tableNumber: 3 });
+
+    expect(to.mock.calls).toEqual([['org:org']]);
+    expect(emit).toHaveBeenCalledWith('tableServiceCallsUpdated', {
+      tableNumber: 3,
+    });
+  });
+
   it('沒有訂閱者的店不重算', async () => {
     const { findByOrganizationId, gateway } = setup(['org:other']);
 

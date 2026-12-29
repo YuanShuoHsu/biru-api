@@ -214,6 +214,19 @@
     "parentCatalogSectionOwnerMismatch": "親カテゴリはブランドのカテゴリか、同じ店舗の限定カテゴリである必要があります",
     "parentCatalogSectionSelf": "カテゴリを自身の親カテゴリに設定できません"
   },
+  "bulletin": {
+    "announcementChanged": "このお知らせは開いた後に更新されました。再読み込みして新しい内容を読んでから確認してください。",
+    "announcementEndRequired": "既読の確認が不要なお知らせには、終了日を入力してください。",
+    "announcementInvalidPeriod": "終了日は開始日より前にできません。",
+    "announcementNotFound": "お知らせが見つかりません。削除されたか、終了した可能性があります。",
+    "announcementTeamNotFound": "選択したチームが見つかりません。削除された可能性があります。更新してからもう一度お試しください。",
+    "handbookChanged": "開いた後にスタッフ規則の新しい版が公開されました。再読み込みして新しい内容を読んでから確認してください。",
+    "handbookDraftModified": "規則の下書きは開いた後に変更されました。再読み込みして内容を確認してから、もう一度編集してください。",
+    "handbookNotFound": "確認が必要なスタッフ規則はありません。",
+    "handbookSectionNotFound": "更新する規則の項目が見つかりません。再読み込みしてからもう一度お試しください。",
+    "handbookUnchanged": "下書きは現在の版と同じため、公開する内容がありません。",
+    "handoverNoteNotFound": "引き継ぎ事項が見つかりません。削除されたか、削除する権限がない可能性があります。"
+  },
   "checklists": {
     "checklistActionNoteRequired": "範囲外の数値は、対応内容を入力してから保存してください。",
     "checklistBusinessDateChanged": "営業日が切り替わりました。最新のチェックリストを読み込んだので、もう一度入力してください。",
@@ -358,6 +371,10 @@
     "ingredientNotFound": "食材が見つかりません。削除された可能性があります",
     "inventoryTransactionExportTooLarge": "条件に一致する在庫の入出庫が {max} 件を超えています。絞り込み（日時など）を狭めてから再度エクスポートしてください",
     "labelsOnSourcedIngredient": "元レシピから作る食材には原産地・遺伝子組換え・アレルゲン・ベジタリアンの表示を設定できません。レシピから算出されます",
+    "lotAlreadyHeld": "このロットはすでに使用停止中です",
+    "lotEmpty": "このロットは使い切っているため、使用停止にする量がありません",
+    "lotNotFound": "ロットが見つかりません",
+    "lotNotHeld": "このロットは使用停止になっていません。ページを再読み込みしてください",
     "modifierRecipeYieldNotOne": "オプションに紐づけるレシピの出来高は 1 にしてください",
     "noUnopenedLot": "開封できる未開封の在庫がありません",
     "openPackageMissing": "先にこの食材の包装規格を設定してください",
@@ -456,6 +473,8 @@
     "supplierHasBills": "この仕入先には請求が登録されているため削除できません",
     "supplierNotFound": "仕入先が見つかりません。削除された可能性があります",
     "takeawayPackagingRecipeBound": "持ち帰り資材には、品目・オプション・自家製食材に紐づいていないレシピだけを選べます",
+    "unitCodeWithHeldLot": "使用停止中のロットがあるため単位を変更できません。先に停止を解除するか廃棄してください",
+    "unlimitedStockHold": "在庫制限なしの食材は在庫を引かないため、ロットを使用停止にできません",
     "unlimitedStockOpen": "在庫制限なしの食材は賞味期限を管理しないため、開封は不要です",
     "unlimitedStockWaste": "在庫制限なしの食材は在庫を引かないため、廃棄を登録できません。先に「在庫制限なし」を解除して棚卸ししてください",
     "wasteRecipeMissing": "この品目と選択したオプションには在庫を管理するレシピ食材がないため、廃棄できません"
@@ -597,6 +616,14 @@
     "total": "合計",
     "totalAfterRefund": "返金後の金額"
   },
+  "orderLabels": {
+    "cupSeals": {
+      "lid": "フタ",
+      "film": "シール"
+    },
+    "ownCup": "マイカップ",
+    "pickupTime": "{time} 受取"
+  },
   "orderModes": {
     "counter": "店頭お持ち帰り",
     "dineIn": "店内",
@@ -615,6 +642,8 @@
     "invalidTable": "テーブルの QR コードが無効です。テーブルの QR コードを読み取り直してください",
     "invoicePrinterNotConfigured": "インボイスプリンターが設定されていないため、印刷できません",
     "invoicePrinterOffline": "インボイスプリンターがオフラインです。電源とネットワークを確認してからもう一度お試しください",
+    "labelPrinterNotConfigured": "ラベルプリンターが設定されていません",
+    "labelPrinterOffline": "ラベルプリンターがオフラインのため、カップラベルを印刷できません",
     "memberEligibleQuantityExceeded": "「{name}」はお一人様1日 {maxValue} 個までです。本日はすでに {purchased} 個ご購入済みのため、あと {remaining} 個ご購入いただけます",
     "menuChanged": "メニューが更新されました。カートの内容をご確認ください",
     "menuItemInsufficientStock": "「{name}」の残りが足りません。数量を減らすか、別の品目をお選びください",
@@ -633,6 +662,7 @@
     "orderDetailNotPrintable": "明細を印刷できるのは支払い済みの注文のみです",
     "orderExportTooLarge": "条件に一致する注文が {max} 件を超えています。絞り込み（作成日時など）を狭めてから再度エクスポートしてください",
     "orderItemNotFound": "この注文にその品目が見つかりません",
+    "orderLabelsNotPrintable": "この注文のカップラベルは現在印刷できません",
     "orderNotDelivered": "フィードバックは注文の完了後にのみ送信できます",
     "orderNotFound": "この注文が見つかりません",
     "orderQrSecretNeverRotated": "QR コードはまだ再発行されていないため、元に戻せる以前のバージョンはありません",
@@ -1032,7 +1062,9 @@
       "batch": "仕込み",
       "consume": "注文消費",
       "count": "棚卸",
+      "hold": "ロットの使用停止",
       "receive": "入荷",
+      "release": "使用停止の解除",
       "restore": "返品戻し",
       "waste": "廃棄"
     },
@@ -1147,7 +1179,8 @@
       "expired": "期限切れ",
       "madeWrong": "作り間違い",
       "other": "その他",
-      "spilled": "こぼした"
+      "spilled": "こぼした",
+      "unsafe": "問題のある食材"
     }
   },
   "reservations": {
@@ -1162,6 +1195,14 @@
     "reservationTableTaken": "このテーブルは同じ時間に別の予約があります。別のテーブルを選んでください",
     "reservationTableUnknown": "このテーブル番号はありません。先にテーブル設定で追加してください",
     "reservationTransitionInvalid": "この予約の状態が変わりました。ページを再読み込みしてください"
+  },
+  "serviceCalls": {
+    "serviceCallAlreadyAccepted": "すでに別のスタッフが対応しています",
+    "serviceCallCooldown": "スタッフが対応したばかりです。1 分ほど待ってからもう一度お呼びください",
+    "serviceCallEnded": "この呼び出しは終了しています",
+    "serviceCallNotFound": "この呼び出しが見つかりません",
+    "serviceCallStoreClosed": "営業時間外のため、スタッフを呼び出せません",
+    "serviceCallTableRequired": "テーブルの QR コードをもう一度読み取ってから、スタッフをお呼びください"
   },
   "sharedCarts": {
     "anonymousNickname": "匿名の{animal}",

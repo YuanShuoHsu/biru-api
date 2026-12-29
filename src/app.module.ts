@@ -22,6 +22,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { runWithAuthHookState } from './auth/hooks.js';
 import { createAuthI18n } from './auth/i18n.js';
 import { BannersModule } from './banners/banners.module.js';
+import { BulletinModule } from './bulletin/bulletin.module.js';
 import { CashDevicesModule } from './cash-devices/cash-devices.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ChecklistsModule } from './checklists/checklists.module.js';
@@ -59,6 +60,7 @@ import { MailsService } from './mails/mails.service.js';
 import { RolesGuard } from './menus/guards/roles.guard.js';
 import { MenusModule } from './menus/menus.module.js';
 import { OperatingCostsModule } from './operating-costs/operating-costs.module.js';
+import { OrderLabelsModule } from './order-labels/order-labels.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
@@ -71,6 +73,7 @@ import { QuantModule } from './quant/quant.module.js';
 import { ReferralsModule } from './referrals/referrals.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { ReservationsModule } from './reservations/reservations.module.js';
+import { ServiceCallsModule } from './service-calls/service-calls.module.js';
 import { SharedCartsModule } from './shared-carts/shared-carts.module.js';
 import { StoreLayoutModule } from './store-layout/store-layout.module.js';
 import { StorePhotosModule } from './store-photos/store-photos.module.js';
@@ -127,6 +130,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
         },
       },
     }),
+    BulletinModule,
     CashDevicesModule,
     CatalogModule,
     ChecklistsModule,
@@ -170,6 +174,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     MemberTiersModule,
     MenusModule,
     OperatingCostsModule,
+    OrderLabelsModule,
     OrdersModule,
     OrganizationsModule,
     PayrollModule,
@@ -183,6 +188,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     ReportsModule,
     ScheduleModule.forRoot(),
     ReservationsModule,
+    ServiceCallsModule,
     SharedCartsModule,
     StoreLayoutModule,
     StorePhotosModule,

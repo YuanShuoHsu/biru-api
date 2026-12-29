@@ -109,7 +109,8 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/tasks/`：排程工作：保存期限清除、通知、資料匯入
 - `src/inventory/`：供應商、應付貨款、食材、配方、庫存異動、低庫存提醒
 - `src/waitlist/`：候位狀態與號碼牌
-- `src/printers/`：發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態，以及手動列印便條；一種用途可註冊多個列印來源
+- `src/order-labels/`：外帶杯貼：內容與圖片、列印佇列、補印與門市設定；標籤機（Star CloudPRNT）的連線與帳密
+- `src/printers/`：印表機的帳密與在線狀態（發票機與標籤機共用），Epson Server Direct Print 的連線，以及手動列印便條；一種用途可註冊多個列印來源
 - `src/store-layout/`：各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）
 - `src/audit/`：異動紀錄：`audit_log` 與 `attendance_audit` 的聯集
 - `src/deleted-records/`：`deleted_record` 的擷取、列表與還原
@@ -118,10 +119,12 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/push/`：Web Push 訂閱；`NotificationsService`（`NotificationsModule`，由各通知模組 import）
 - `src/health/`：`GET /api/health`（Terminus）：用 `select 1` 檢查資料庫
 - `src/checklists/`：例行檢查表：各門市的檢查表模板與執行紀錄
+- `src/bulletin/`：店內公告、交接事項與全品牌員工守則，以及員工自己的已讀紀錄
 - `src/cash-devices/`：現金自助繳費機台：各門市的現金機台與其事件帳
 - `src/equipment/`：門市設備：各門市的設備、保養項目與完成保養的紀錄
 - `src/operating-costs/`：固定成本：各門市依生效月份的每月固定成本（租金、水電、人事估算…）
 - `src/kitchen-stations/`：各門市的工作站（製作畫面依它分流）：列表、新增、改名與刪除
+- `src/service-calls/`：桌邊呼叫店員：客人以桌上 QR code 的簽章 cookie 呼叫，店員在訂單看板接手與完成
 - `src/tablets/`：門市平板：以平板上的一次性代碼綁定（RFC 8628 式輪詢），憑證走 site cookie，平板不登入帳號
 - `src/member-barcodes/`：會員條碼：會員出示條碼或用手機核准，讓點餐平板取得會員授權
 

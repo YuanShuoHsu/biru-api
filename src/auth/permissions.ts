@@ -8,6 +8,7 @@ import {
 
 const statement = {
   ...defaultStatements,
+  announcement: ['create', 'read', 'update', 'delete'],
   attendanceRequest: ['read', 'update'],
   attendanceSetting: ['read', 'update'],
   auditLog: ['read'],
@@ -18,6 +19,7 @@ const statement = {
   diningTable: ['create', 'read', 'update', 'delete'],
   employee: ['create', 'read', 'update', 'delete'],
   equipment: ['create', 'read', 'update', 'delete', 'maintain'],
+  handoverNote: ['delete'],
   inventory: ['create', 'update', 'delete', 'read'],
   inventoryTransaction: ['create', 'read'],
   invoice: ['void'],
@@ -51,6 +53,7 @@ export const ac = createAccessControl(statement);
 
 export const owner = ac.newRole({
   ...ownerAc.statements,
+  announcement: ['create', 'read', 'update', 'delete'],
   attendanceRequest: ['read', 'update'],
   attendanceSetting: ['read', 'update'],
   auditLog: ['read'],
@@ -61,6 +64,7 @@ export const owner = ac.newRole({
   diningTable: ['create', 'read', 'update', 'delete'],
   employee: ['create', 'read', 'update', 'delete'],
   equipment: ['create', 'read', 'update', 'delete', 'maintain'],
+  handoverNote: ['delete'],
   inventory: ['create', 'update', 'delete', 'read'],
   inventoryTransaction: ['create', 'read'],
   invoice: ['void'],
@@ -92,6 +96,7 @@ export const owner = ac.newRole({
 
 export const admin = ac.newRole({
   ...adminAc.statements,
+  announcement: ['create', 'read', 'update', 'delete'],
   attendanceRequest: ['read', 'update'],
   auditLog: ['read'],
   cashDevice: ['create', 'read', 'update', 'delete', 'refill', 'collection'],
@@ -99,6 +104,7 @@ export const admin = ac.newRole({
   diningTable: ['create', 'read', 'update', 'delete'],
   employee: ['create', 'read', 'update', 'delete'],
   equipment: ['create', 'read', 'update', 'delete', 'maintain'],
+  handoverNote: ['delete'],
   inventory: ['create', 'update', 'delete', 'read'],
   inventoryTransaction: ['create', 'read'],
   invoice: ['void'],
