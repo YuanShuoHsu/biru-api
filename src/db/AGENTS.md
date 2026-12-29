@@ -59,7 +59,7 @@ Postgres `integer` 欄位的 DTO 上限，必須替會累加到儲存值上的�
 
 ## Migration 撞號（Renumbering Migrations）
 
-兩支 PR 都帶 migration 時，先 merge 的不用動，另一支在自己的分支執行：
+兩支 PR 都帶 migration 時，先 merge 的不用動，另一支由 `.github/workflows/renumber-migrations.yml` 在 `develop` 的 `drizzle/` 更新後自動合併 `develop`、重編並推回分支（需要 repo secret `MIGRATION_SYNC_TOKEN`；自己的 push 被拒時先拉回它推的 commit）。它的執行摘要寫著要手動處理時，在自己的分支執行：
 
 ```bash
 git fetch origin develop && git merge --no-commit origin/develop

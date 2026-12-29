@@ -1,0 +1,76 @@
+# 見 src/db/AGENTS.md「Migration 撞號」
+name: Renumber migrations
+
+on:
+  push:
+    branches: [develop]
+    paths: ['drizzle/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renumber-migrations
+  cancel-in-progress: false
+
+jobs:
+  renumber:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      HAS_TOKEN: ${{ secrets.MIGRATION_SYNC_TOKEN != '' }}
+    steps:
+      - if: env.HAS_TOKEN != 'true'
+        run: echo "::notice::MIGRATION_SYNC_TOKEN is not set, so conflicting migrations are left alone"
+      # 用 github.token 推的 commit 不會自動跑檢查
+      # https://docs.github.com/en/actions/concepts/security/github_token
+      - if: env.HAS_TOKEN == 'true'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.MIGRATION_SYNC_TOKEN }}
+      - if: env.HAS_TOKEN == 'true'
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@24
+          install: false
+      - if: env.HAS_TOKEN == 'true'
+        name: Renumber the migrations of conflicting pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # 不執行 PR 分支裡的程式
+          cp scripts/renumber-migrations.ts "$RUNNER_TEMP/renumber-migrations.mts"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=develop&per_page=100" \
+            --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | "\(.number) \(.head.ref)"' > "$RUNNER_TEMP/pulls"
+          report() { echo "- #$number: $1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          while read -r number branch; do
+            git reset -q --hard
+            git clean -qfd
+            git fetch -q origin "refs/heads/$branch" || { report 'branch not found'; continue; }
+            git checkout -q --detach FETCH_HEAD
+            if git merge -q --no-commit --no-ff origin/develop; then
+              report 'no conflicts'
+              continue
+            fi
+            if ! node "$RUNNER_TEMP/renumber-migrations.mts" > "$RUNNER_TEMP/log" 2>&1; then
+              report 'needs a manual merge'
+              cat "$RUNNER_TEMP/log"
+              continue
+            fi
+            cat "$RUNNER_TEMP/log"
+            if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
+              report 'other files conflict too, needs a manual merge'
+              continue
+            fi
+            git commit -q -m "Merge remote-tracking branch 'origin/develop' into $branch"
+            if git push -q origin "HEAD:refs/heads/$branch"; then
+              report "renumbered: $(grep -E '^[0-9]+_.* -> ' "$RUNNER_TEMP/log" | paste -sd ';')"
+            else
+              report 'push rejected'
+            fi
+          done < "$RUNNER_TEMP/pulls"
