@@ -2966,15 +2966,50 @@
     {
       "idx": 423,
       "version": "7",
-      "when": 1798535373642,
-      "tag": "0423_order_labels",
+      "when": 1798527983669,
+      "tag": "0423_partners",
       "breakpoints": true
     },
     {
       "idx": 424,
       "version": "7",
+      "when": 1798536883256,
+      "tag": "0424_partner_code_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 425,
+      "version": "7",
+      "when": 1798536888439,
+      "tag": "0425_partner_settlements",
+      "breakpoints": true
+    },
+    {
+      "idx": 426,
+      "version": "7",
+      "when": 1798536893495,
+      "tag": "0426_partner_results_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 427,
+      "version": "7",
+      "when": 1798536898702,
+      "tag": "0427_partner_treats",
+      "breakpoints": true
+    },
+    {
+      "idx": 428,
+      "version": "7",
+      "when": 1798536898703,
+      "tag": "0428_order_labels",
+      "breakpoints": true
+    },
+    {
+      "idx": 429,
+      "version": "7",
       "when": 1798537665538,
-      "tag": "0424_label_printer_status",
+      "tag": "0429_label_printer_status",
       "breakpoints": true
     }
   ]

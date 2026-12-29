@@ -86,8 +86,7 @@ describe('Google 登入失敗時導回的頁面', () => {
     );
   });
 
-  it('state 還在時，仍回到發起登入的頁面', async () => {
-    const errorCallbackURL = `${BASE_URL}/en/auth/sign-in?oauth=google`;
+  const startSignIn = async (errorCallbackURL: string) => {
     const signIn = await request('/sign-in/social', {
       body: {
         provider: 'google',
@@ -96,11 +95,19 @@ describe('Google 登入失敗時導回的頁面', () => {
       },
     });
     const { url } = (await signIn.json()) as { url: string };
-    const state = new URL(url).searchParams.get('state')!;
-    const cookie = signIn.headers
-      .getSetCookie()
-      .map((value) => value.split(';')[0])
-      .join('; ');
+
+    return {
+      state: new URL(url).searchParams.get('state')!,
+      cookie: signIn.headers
+        .getSetCookie()
+        .map((value) => value.split(';')[0])
+        .join('; '),
+    };
+  };
+
+  it('state 還在時，仍回到發起登入的頁面', async () => {
+    const errorCallbackURL = `${BASE_URL}/en/auth/sign-in?oauth=google`;
+    const { cookie, state } = await startSignIn(errorCallbackURL);
 
     const response = await request(
       `/callback/google?error=access_denied&state=${state}`,
@@ -111,4 +118,30 @@ describe('Google 登入失敗時導回的頁面', () => {
       `${errorCallbackURL}&error=access_denied`,
     );
   });
+
+  it.each([
+    ['後台', NEXT_ADMIN_URL],
+    ['前台', NEXT_URL],
+  ])(
+    '從%s登入、停太久讓 state 過期時，回到發起登入的頁面',
+    async (_, origin) => {
+      const errorCallbackURL = `${origin}/ja/auth/sign-in?redirectTo=%2Forders%3Fpage%3D2&oauth=google`;
+      const { cookie, state } = await startSignIn(errorCallbackURL);
+      await client.query(
+        `update verification set expires_at = now() - interval '1 minute',
+       value = jsonb_set(value::jsonb, '{expiresAt}', '0')::text`,
+      );
+      await request('/callback/google?code=code&state=gone', {});
+
+      const response = await request(
+        `/callback/google?code=code&state=${state}`,
+        { cookie },
+      );
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get('location')).toBe(
+        `${errorCallbackURL}&error=state_mismatch`,
+      );
+    },
+  );
 });

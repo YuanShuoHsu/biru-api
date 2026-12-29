@@ -908,6 +908,9 @@ export const createAuth = (
         },
       },
     },
+    // https://better-auth.com/docs/reference/options#verification
+    // 過期的 OAuth state 被清掉後讀不到 errorCallbackURL，從後台登入會被導到前台；過期資料由每日清理排程刪除
+    verification: { disableCleanup: true },
   });
 
 export type Auth = ReturnType<typeof createAuth>;

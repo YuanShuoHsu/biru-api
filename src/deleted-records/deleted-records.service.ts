@@ -232,6 +232,8 @@ const AUDIT_TARGETS: Partial<
   equipment_maintenance_task: { resource: 'equipmentMaintenanceTask' },
   kitchen_station: { resource: 'kitchenStation' },
   operating_cost: { resource: 'operatingCost' },
+  partner: { resource: 'partner' },
+  partner_commission_plan: { resource: 'partnerCommissionPlan' },
   prepaid_plan: { resource: 'prepaidPlan' },
   promotion: { resource: 'promotion' },
   catalog_item: { resource: 'catalogItem' },

@@ -65,6 +65,7 @@ import { OrganizationsModule } from './organizations/organizations.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
 import { PointsModule } from './points/points.module.js';
 import { PrepaidPlansModule } from './prepaid-plans/prepaid-plans.module.js';
+import { PartnersModule } from './partners/partners.module.js';
 import { PromotionsModule } from './promotions/promotions.module.js';
 import { PushModule } from './push/push.module.js';
 import { QuantModule } from './quant/quant.module.js';
@@ -176,6 +177,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     PayrollModule,
     PointsModule,
     PrepaidPlansModule,
+    PartnersModule,
     PromotionsModule,
     PushModule,
     QuantModule,

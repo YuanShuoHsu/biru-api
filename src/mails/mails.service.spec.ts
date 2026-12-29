@@ -1184,6 +1184,22 @@ describe('MailsService 語系', () => {
     expect(sent[0].html).toContain('查看員工伙食');
   });
 
+  it('合作碼用量異常通知列出昨天的次數與平常的平均', async () => {
+    await service.sendPartnerUsageAlert({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: null,
+      path: '/partners/list/amy',
+      date: new Date('2027-01-30T16:00:00Z'),
+      codes: [{ average: 1.25, code: 'AMY', partnerName: '小美', uses: 12 }],
+    });
+
+    expect(sent[0].subject).toBe(
+      'Biru Coffee：2027年1月31日 合作碼的用量異常暴增',
+    );
+    expect(sent[0].html).toContain('AMY（小美）：12 次，平常每天平均 1.3 次');
+    expect(sent[0].html).toContain('查看合作成效');
+  });
+
   it('發票申報提醒列出上一期的摘要與最多 10 筆異常（沒有訂單編號時印取餐號碼），主旨帶期別與台灣時間的申報期限', async () => {
     await service.sendInvoiceFilingReminder({
       closedInSystem: false,

@@ -24,14 +24,11 @@ import {
 } from '../common/constants/timezone.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import {
-  openingCalendar,
-  specialHoursOn,
-} from '../common/utils/opening-hours.js';
-import {
   findSpecialHours,
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
 import { pgErrorCode } from '../common/utils/pg-errors.js';
+import { storeClosure } from '../common/utils/store-closure.js';
 import { order } from '../db/schema/orders.js';
 import {
   organization,
@@ -49,8 +46,8 @@ import { getRefundChannel } from '../orders/order-transitions.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { pickupHoursError } from '../orders/pickup-hours.js';
 import { AdminReservationsService } from '../reservations/admin-reservations.service.js';
+import { reservationClosure } from '../reservations/reservation-closure.js';
 import { BOOKING_HORIZON_DAYS } from '../reservations/reservation-rules.js';
-import { closedBySpecialHours } from '../reservations/special-hours-closure.js';
 import { WaitlistService } from '../waitlist/waitlist.service.js';
 import {
   formatTicketNumber,
@@ -101,16 +98,17 @@ const codeOf = (error: unknown): string | undefined => {
 
 type SpecialHoursRows = Awaited<ReturnType<typeof findSpecialHours>>;
 
-const closedPickup = (
+const pickupClosure = (
   org: AffectingOrganization,
   specialHours: SpecialHoursRows,
 ) => {
-  const calendar = openingCalendar(org.openingHours, specialHours);
+  const closedBy = storeClosure(org.openingHours, specialHours);
 
   return (pickupTime: Date) =>
-    [pickupTime, new Date(pickupTime.getTime() - DAY_MS)].some(
-      (date) => specialHoursOn(specialHours, platformDateString(date)).length,
-    ) && !!pickupHoursError(calendar, pickupTime);
+    closedBy(
+      pickupTime,
+      (calendar) => !!pickupHoursError(calendar, pickupTime),
+    );
 };
 
 interface SpecialHoursRange {
@@ -335,7 +333,7 @@ export class SpecialHoursService {
     });
 
     return cancelled?.pickupTime &&
-      closedPickup(org, specialHours)(cancelled.pickupTime)
+      pickupClosure(org, specialHours)(cancelled.pickupTime)
       ? 'cancelled'
       : 'skipped';
   }
@@ -466,8 +464,6 @@ export class SpecialHoursService {
     now: Date,
     reservationId?: string,
   ): Promise<SpecialHoursAffectedReservationDto[]> {
-    if (!specialHours.length) return [];
-
     const booked = await this.db.query.reservation.findMany({
       where: and(
         eq(reservation.organizationId, org.id),
@@ -487,14 +483,20 @@ export class SpecialHoursService {
       orderBy: asc(reservation.startAt),
     });
 
-    return booked
-      .filter(closedBySpecialHours(org.openingHours, specialHours))
-      .map(({ tables, ...found }) => ({
+    const closure = reservationClosure(org.openingHours, specialHours);
+
+    return booked.flatMap(({ tables, ...found }) => {
+      const closedBy = closure(found);
+      if (!closedBy) return [];
+
+      return {
         ...found,
+        closedBy,
         tableNumbers: tables
           .map(({ tableNumber }) => tableNumber)
           .toSorted((a, b) => a - b),
-      }));
+      };
+    });
   }
 
   private async findAffectedOrders(
@@ -508,7 +510,6 @@ export class SpecialHoursService {
       refundOrders: [] as SpecialHoursAffectedOrderDto[],
       unpaidOrders: [] as SpecialHoursAffectedOrderDto[],
     };
-    if (!specialHours.length) return affected;
 
     const pickups = await this.db.query.order.findMany({
       where: and(
@@ -552,10 +553,13 @@ export class SpecialHoursService {
       orderBy: asc(order.pickupTime),
     });
 
-    const closed = closedPickup(org, specialHours);
+    const closure = pickupClosure(org, specialHours);
 
-    for (const pickup of pickups) {
-      if (!pickup.pickupTime || !closed(pickup.pickupTime)) continue;
+    for (const found of pickups) {
+      const closedBy = found.pickupTime && closure(found.pickupTime);
+      if (!closedBy) continue;
+
+      const pickup = { ...found, closedBy };
 
       if (pickup.orderStatus === 'OrderPaymentDue')
         affected.unpaidOrders.push(pickup);

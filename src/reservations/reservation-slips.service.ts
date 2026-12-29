@@ -41,10 +41,10 @@ import {
 } from '../printers/server-direct-print.js';
 
 import type { ReservationSlipStatus } from './dto/admin-reservation.dto.js';
+import { reservationClosure } from './reservation-closure.js';
 import { conflictError, notFoundError } from './reservation-errors.js';
 import { LATE_HOLD_MINUTES, maskName } from './reservation-rules.js';
 import { createReservationSlips } from './reservation-slip.js';
-import { closedBySpecialHours } from './special-hours-closure.js';
 
 const isPrintable = (
   {
@@ -197,7 +197,7 @@ export class ReservationSlipsService implements PrintJobSource {
             .openingIntervals(Date.parse(found.serviceDate) / DAY_MS)
             .some(
               ({ closesAt, opensAt }) => opensAt <= now && now < closesAt,
-            ) && !closedBySpecialHours(openingHours, special)(found)
+            ) && !reservationClosure(openingHours, special)(found)
         );
       },
     );

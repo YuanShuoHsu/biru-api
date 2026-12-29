@@ -35,3 +35,26 @@ describe('CRON_ENABLED', () => {
     ).toBe(false);
   });
 });
+
+describe('TICKET_CRON_ENABLED', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['', 'Test', '', false],
+    ['', 'Test', 'k'.repeat(16), true],
+    ['', 'Production', '', true],
+    ['false', 'Test', 'k'.repeat(16), false],
+  ])(
+    'CRON_ENABLED=%s, %s, ticket key "%s" → %s',
+    async (cron, mode, key, expected) => {
+      vi.stubEnv('CRON_ENABLED', cron);
+      vi.stubEnv('ECPAY_OPERATION_MODE', mode);
+      vi.stubEnv('ECPAY_TICKET_HASH_KEY', key);
+      vi.resetModules();
+
+      expect((await import('./cron.js')).TICKET_CRON_ENABLED).toBe(expected);
+    },
+  );
+});
