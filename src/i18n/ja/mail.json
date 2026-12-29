@@ -269,7 +269,7 @@
       "intro": {
         "customer": "{organizationName} のご予約をキャンセルしました。",
         "staff": "{organizationName} がお客様のご予約をキャンセルしました。お食事をご希望の場合は、再度ご予約いただくか、店頭で順番待ちをご利用ください。",
-        "storeClosed": "{organizationName} は当日、特別営業時間のため営業しておりません。ご予約はキャンセルとなりました。ご不便をおかけして申し訳ございません。"
+        "storeClosed": "{organizationName} はご予約の時間に営業しておりません。ご予約はキャンセルとなりました。ご不便をおかけして申し訳ございません。"
       },
       "action": "予約を確認する"
     },
@@ -591,6 +591,16 @@
     "employees": "上限を超えた従業員",
     "item": "{name}：原価 {cost}、超過 {excess}",
     "action": "従業員の食事を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "partner_usage_alert": {
+    "subject": "{organizationName}：{date} にコラボコードの利用が急増しました",
+    "title": "コラボコードの利用が急増しています",
+    "intro": "{date}、{organizationName} でコラボコードの利用がふだんの数倍になりました。投稿の反響の可能性もありますが、コードが流出した可能性もあります。流出していた場合は、プラットフォーム管理者にコードの停止と新しいコードの発行を依頼してください。古いコードの実績は残ります。",
+    "codes": "利用が急増したコード",
+    "item": "{code}（{partnerName}）：{uses} 回、ふだんは 1 日平均 {average} 回",
+    "action": "提携の実績を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },

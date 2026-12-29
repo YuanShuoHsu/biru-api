@@ -73,6 +73,7 @@ import {
   noShowScore,
   noShowSuspendedUntil,
 } from './no-show-penalty.js';
+import { reservationClosure } from './reservation-closure.js';
 import {
   badRequestError,
   conflictError,
@@ -92,7 +93,6 @@ import {
   reservationSlots,
 } from './reservation-rules.js';
 import { voidReservationSlips } from './reservation-slips.service.js';
-import { closedBySpecialHours } from './special-hours-closure.js';
 import {
   assignTables,
   maxReservablePartySize,
@@ -652,7 +652,7 @@ export class ReservationsService {
       });
   }
 
-  private async findClosedBySpecialHours(
+  private async findStoreClosed(
     rows: (Pick<
       Reservation,
       'endAt' | 'id' | 'organizationId' | 'partySize' | 'startAt'
@@ -672,7 +672,7 @@ export class ReservationsService {
     return new Set(
       rows
         .filter(({ organization: { openingHours }, organizationId, ...row }) =>
-          closedBySpecialHours(
+          reservationClosure(
             openingHours,
             specialHours.get(organizationId) ?? [],
           )(row),
@@ -727,7 +727,7 @@ export class ReservationsService {
     id: string,
   ): Promise<ReservationResponseDto> {
     const row = await this.findRow(id, userId, organizationSlug);
-    const closed = await this.findClosedBySpecialHours(
+    const closed = await this.findStoreClosed(
       row.status === 'booked' ? [row] : [],
     );
 
@@ -748,7 +748,7 @@ export class ReservationsService {
       }),
       this.findSuspendedUntil(this.db, userId, now),
     ]);
-    const closed = await this.findClosedBySpecialHours(
+    const closed = await this.findStoreClosed(
       upcoming.filter(({ status }) => status === 'booked'),
     );
 
@@ -772,7 +772,7 @@ export class ReservationsService {
     // 過了保留時間由店員確認後標記未到，客人不能改用取消少記點
     if (now >= heldUntil(startAt))
       throw conflictError('reservationTransitionInvalid');
-    const closed = await this.findClosedBySpecialHours(
+    const closed = await this.findStoreClosed(
       change === 'cancelled' ? [row] : [],
     );
 
@@ -932,7 +932,7 @@ export class ReservationsService {
     });
     if (!due.length) return [];
 
-    const closed = await this.findClosedBySpecialHours(due);
+    const closed = await this.findStoreClosed(due);
     const ids = due.map(({ id }) => id).filter((id) => !closed.has(id));
     if (!ids.length) return [];
 

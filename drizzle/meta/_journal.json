@@ -2973,8 +2973,36 @@
     {
       "idx": 424,
       "version": "7",
-      "when": 1798532602151,
-      "tag": "0424_inventory_lot_hold",
+      "when": 1798536883256,
+      "tag": "0424_partner_code_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 425,
+      "version": "7",
+      "when": 1798536888439,
+      "tag": "0425_partner_settlements",
+      "breakpoints": true
+    },
+    {
+      "idx": 426,
+      "version": "7",
+      "when": 1798536893495,
+      "tag": "0426_partner_results_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 427,
+      "version": "7",
+      "when": 1798536898702,
+      "tag": "0427_partner_treats",
+      "breakpoints": true
+    },
+    {
+      "idx": 428,
+      "version": "7",
+      "when": 1798536898703,
+      "tag": "0428_inventory_lot_hold",
       "breakpoints": true
     }
   ]

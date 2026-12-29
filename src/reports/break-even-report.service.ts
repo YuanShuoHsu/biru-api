@@ -41,9 +41,8 @@ import {
 } from '../common/utils/organizations.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { menuItemPriceSql, recipeCostSql } from '../inventory/pricing.js';
-import { itemPackagingSql } from '../inventory/takeaway-packaging.js';
+import { soldItemCostSql } from '../inventory/sold-item-cost.js';
 import { localize } from '../menus/menus-public.service.js';
-import { storeModifiersSql } from '../menus/store-modifier-sql.js';
 import {
   COUNTED_AT,
   isCountedOrder,
@@ -595,75 +594,14 @@ export class BreakEvenReportService {
       key: string;
       cost: string | null;
       grossCost: string | null;
-    }>(sql`
-      WITH movements AS (${orderItemMovements(organizationId, start, end)}),
-      recipe_cost AS (${recipeCostSql(organizationId)}),
-      store_modifier AS (${storeModifiersSql(organizationId)}),
-      sold AS (
-        SELECT
-          ${orderItem.menuItemId} AS menu_item_id,
-          ${orderItem.modifiers} AS modifiers,
-          ${orderItem.addOns} AS add_ons,
-          ${orderItem.servingTemperatureLevel} AS serving_temperature_level,
-          ${orderItem.cupSeal} AS cup_seal,
-          movements.quantity,
-          jsonb_path_exists(COALESCE(${orderItem.addOns}, '[]'::jsonb), '$[*].comboGroupId') AS is_combo
-        FROM movements
-        JOIN ${orderItem} ON ${orderItem.id} = movements.order_item_id
-        JOIN ${order} ON ${order.id} = ${orderItem.orderId}
-        WHERE ${filter ?? sql`true`}
+    }>(
+      soldItemCostSql(
+        organizationId,
+        orderItemMovements(organizationId, start, end),
+        'menuItem',
+        filter,
       ),
-      part AS (
-        SELECT
-          menu_item_id AS owner,
-          menu_item_id,
-          NULL::text AS modifier_id,
-          NULL::text AS packaging_recipe_id,
-          quantity,
-          is_combo
-        FROM sold
-        UNION ALL
-        SELECT menu_item_id, NULL, modifier.value ->> 'modifierId', NULL, quantity, is_combo
-        FROM sold
-        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(modifiers, '[]'::jsonb)) AS modifier
-        UNION ALL
-        SELECT add_on.value ->> 'menuItemId', add_on.value ->> 'menuItemId', NULL, NULL, quantity, false
-        FROM sold
-        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(add_ons, '[]'::jsonb)) AS add_on
-        UNION ALL
-        SELECT add_on.value ->> 'menuItemId', NULL, modifier.value ->> 'modifierId', NULL, quantity, false
-        FROM sold
-        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(add_ons, '[]'::jsonb)) AS add_on
-        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(add_on.value -> 'modifiers', '[]'::jsonb)) AS modifier
-        UNION ALL
-        SELECT packaging.menu_item_id, NULL, NULL, packaging.recipe_id, quantity, false
-        FROM sold
-        CROSS JOIN LATERAL (${itemPackagingSql(organizationId, {
-          addOns: sql`sold.add_ons`,
-          cupSeal: sql`sold.cup_seal`,
-          menuItemId: sql`sold.menu_item_id`,
-          modifiers: sql`sold.modifiers`,
-          servingTemperatureLevel: sql`sold.serving_temperature_level`,
-        })}) AS packaging
-      )
-      SELECT
-        part.owner AS key,
-        CASE WHEN bool_and(recipe_cost.cost IS NOT NULL OR (part.modifier_id IS NOT NULL AND recipe_cost.modifier_id IS NULL))
-          THEN ROUND(SUM(part.quantity * COALESCE(recipe_cost.cost, 0)), 2)::text
-        END AS cost,
-        CASE WHEN bool_and(recipe_cost.cost IS NOT NULL OR (part.modifier_id IS NOT NULL AND recipe_cost.modifier_id IS NULL))
-          THEN ROUND(SUM(part.quantity * COALESCE(recipe_cost.gross_cost, 0)), 2)::text
-        END AS "grossCost"
-      FROM part
-      LEFT JOIN store_modifier ON store_modifier.catalog_modifier_id = part.modifier_id
-      LEFT JOIN recipe_cost ON CASE
-        WHEN part.packaging_recipe_id IS NOT NULL THEN recipe_cost.recipe_id = part.packaging_recipe_id
-        WHEN part.modifier_id IS NULL THEN recipe_cost.menu_item_id = part.menu_item_id
-        ELSE recipe_cost.modifier_id = store_modifier.id
-      END
-      WHERE NOT (part.is_combo AND recipe_cost.menu_item_id IS NULL AND recipe_cost.modifier_id IS NULL)
-      GROUP BY 1
-    `);
+    );
 
     const numberOrNull = (value: string | null) =>
       value === null ? null : Number(value);
