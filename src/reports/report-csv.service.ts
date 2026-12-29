@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { I18nContext, I18nService } from 'nestjs-i18n';
 
 import { toPlatformTime } from '../common/constants/timezone.js';
+import type { Language } from '../db/schema/enums.js';
 import type { OrderMode, PaymentMethod } from '../db/schema/orders.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
@@ -20,7 +21,11 @@ import type { BreakEvenReportQueryDto } from './dto/break-even-report.dto.js';
 import type { CustomerReportQueryDto } from './dto/customer-report.dto.js';
 import type { MenuEngineeringRowDto } from './dto/menu-engineering-report.dto.js';
 import type { ReportRangeQueryDto } from './dto/report-range-query.dto.js';
-import type { SalesReportQueryDto } from './dto/sales-report.dto.js';
+import type {
+  SalesReportQueryDto,
+  SalesReportRowDto,
+  SalesReportTotalsDto,
+} from './dto/sales-report.dto.js';
 import { InputInvoiceReportService } from './input-invoice-report.service.js';
 import { InventoryReportService } from './inventory-report.service.js';
 import {
@@ -32,6 +37,10 @@ import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { PromotionReportService } from './promotion-report.service.js';
 import { SalesReportService, isItemGroupBy } from './sales-report.service.js';
 import { StaffMealReportService } from './staff-meal-report.service.js';
+import {
+  type RevenueStore,
+  StoreSalesReportService,
+} from './store-sales-report.service.js';
 
 type CsvCell = string | number | null | undefined;
 export type CsvColumn = keyof I18nTranslations['common']['reports']['csv'];
@@ -50,6 +59,11 @@ const csvCell = (value: CsvCell): string => {
     text = `="${text}"`;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
+
+const SALES_AMOUNTS = ['revenue', 'discount', 'refunded', 'net'] as const;
+
+const salesAmounts = (row: SalesReportTotalsDto) =>
+  SALES_AMOUNTS.map((field) => row[field]);
 
 export const dollars = (cents: string) => Number(cents) / 100;
 
@@ -79,6 +93,7 @@ export class ReportCsvService {
     private readonly promotionReportService: PromotionReportService,
     private readonly salesReportService: SalesReportService,
     private readonly staffMealReportService: StaffMealReportService,
+    private readonly storeSalesReportService: StoreSalesReportService,
   ) {}
 
   async sales(
@@ -90,35 +105,6 @@ export class ReportCsvService {
     const { lang, t } = csvTranslator(this.i18n);
     const isItem = isItemGroupBy(groupBy);
 
-    const label = (key: string, name: Parameters<typeof localize>[0]) => {
-      switch (groupBy) {
-        case 'mode':
-          return this.i18n.t(`common.orderModes.${key as OrderMode}`, {
-            lang,
-          });
-        case 'paymentMethod':
-          return this.i18n.t(
-            `common.reports.paymentMethods.${key as PaymentMethod}`,
-            {
-              lang,
-            },
-          );
-        case 'menuItem':
-        case 'category':
-          return localize(name, lang) ?? key;
-        case 'hour':
-          return `${key.padStart(2, '0')}:00`;
-        default:
-          return key;
-      }
-    };
-    const amounts = (row: typeof totals) => [
-      row.revenue,
-      row.discount,
-      row.refunded,
-      row.net,
-    ];
-
     return toCsv([
       [
         t(groupBy),
@@ -126,18 +112,15 @@ export class ReportCsvService {
         ...(isItem
           ? [t('quantity'), t('refundedQuantity'), t('likes'), t('dislikes')]
           : []),
-        t('revenue'),
-        t('discount'),
-        t('refunded'),
-        t('net'),
+        ...SALES_AMOUNTS.map(t),
       ],
       ...rows.map((row) => [
-        label(row.key, row.name),
+        this.salesGroupLabel(groupBy, row, lang),
         row.orders,
         ...(isItem
           ? [row.quantity, row.refundedQuantity, row.likes, row.dislikes]
           : []),
-        ...amounts(row),
+        ...salesAmounts(row),
       ]),
       ...(
         [
@@ -150,8 +133,73 @@ export class ReportCsvService {
           t(key),
           row.orders,
           ...(isItem ? [null, null, null, null] : []),
-          ...amounts(row),
+          ...salesAmounts(row),
         ]),
+    ]);
+  }
+
+  private salesGroupLabel(
+    groupBy: SalesReportQueryDto['groupBy'],
+    { key, name }: Pick<SalesReportRowDto, 'key' | 'name'>,
+    lang: Language,
+  ): string {
+    switch (groupBy) {
+      case 'mode':
+        return this.i18n.t(`common.orderModes.${key as OrderMode}`, { lang });
+      case 'paymentMethod':
+        return this.i18n.t(
+          `common.reports.paymentMethods.${key as PaymentMethod}`,
+          { lang },
+        );
+      case 'menuItem':
+      case 'category':
+        return localize(name, lang) ?? key;
+      case 'hour':
+        return `${key.padStart(2, '0')}:00`;
+      default:
+        return key;
+    }
+  }
+
+  async storeSales(
+    viewableStores: RevenueStore[],
+    query: SalesReportQueryDto,
+  ): Promise<string> {
+    const { groupBy, rows, stores, totals } =
+      await this.storeSalesReportService.getStoreSalesReport(
+        viewableStores,
+        query,
+      );
+    const { lang, t } = csvTranslator(this.i18n);
+    const quantities = isItemGroupBy(groupBy)
+      ? (['quantity', 'refundedQuantity'] as const)
+      : [];
+    const names = new Map(stores.map(({ id, name }) => [id, name]));
+
+    return toCsv([
+      [
+        t(groupBy),
+        t('store'),
+        t('orders'),
+        ...quantities.map(t),
+        ...SALES_AMOUNTS.map(t),
+      ],
+      ...rows.flatMap((row) =>
+        row.stores.map((cell) => [
+          this.salesGroupLabel(groupBy, row, lang),
+          names.get(cell.organizationId),
+          cell.orders,
+          ...quantities.map((field) => cell[field]),
+          ...salesAmounts(cell),
+        ]),
+      ),
+      ...[...stores, { ...totals, name: null }].map((store) => [
+        t('total'),
+        store.name,
+        store.orders,
+        ...quantities.map(() => null),
+        ...salesAmounts(store),
+      ]),
     ]);
   }
 
