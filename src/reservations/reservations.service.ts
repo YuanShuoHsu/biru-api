@@ -357,6 +357,16 @@ export class ReservationsService {
     return noShowSuspendedUntil(await this.findIncidents(db, userId, now), now);
   }
 
+  async findNoShowRecord(userId: string) {
+    const now = new Date();
+    const incidents = await this.findIncidents(this.db, userId, now);
+
+    return {
+      score: noShowScore(incidents, now),
+      suspendedUntil: noShowSuspendedUntil(incidents, now),
+    };
+  }
+
   /** 這筆訂位記了幾次未到、目前累計與暫停到何時；沒有記點時為 null */
   async findPenalty(userId: string, reservationId: string) {
     const now = new Date();

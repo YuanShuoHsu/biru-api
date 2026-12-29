@@ -1747,6 +1747,12 @@ export type I18nTranslations = {
                 "intro": string;
                 "action": string;
             };
+            "noShowCorrected": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
             "details": {
                 "party_size": string;
                 "party_size_value": string;
@@ -1762,7 +1768,9 @@ export type I18nTranslations = {
                 "store": string;
             };
             "penalty": {
+                "available": string;
                 "counted": string;
+                "removed": string;
                 "rules": string;
                 "suspended": string;
             };

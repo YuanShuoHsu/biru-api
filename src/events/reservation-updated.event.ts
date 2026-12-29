@@ -7,6 +7,7 @@ export type ReservationChange =
   | 'kept'
   | 'moved'
   | 'noShow'
+  | 'noShowCorrected'
   | 'overdue'
   | 'rescheduled'
   | 'restored'
