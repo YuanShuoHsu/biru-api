@@ -125,7 +125,7 @@ describe('AttendanceAutoScheduleService', () => {
     service = new AttendanceAutoScheduleService(
       db,
       new AttendanceStaffingService(db),
-      new AttendanceAvailabilityService(db),
+      new AttendanceAvailabilityService(db, new EventEmitter2()),
     );
     drafts = new AttendanceShiftDraftsService(
       db,

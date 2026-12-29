@@ -1,4 +1,5 @@
 import type { PGlite } from '@electric-sql/pglite';
+import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -13,6 +14,7 @@ import {
   AttendanceAvailabilityService,
   normalizeAvailability,
 } from './attendance-availability.service.js';
+import { AVAILABILITY_REQUESTED_EVENT } from './attendance-notification.events.js';
 
 const amy: AttendanceActor = {
   organizationId: 'org',
@@ -34,7 +36,11 @@ const codeOf = (run: () => unknown) => {
 };
 
 const handler = (
-  method: 'myAvailability' | 'saveMyAvailability' | 'availability',
+  method:
+    | 'myAvailability'
+    | 'saveMyAvailability'
+    | 'availability'
+    | 'remindAvailability',
 ) =>
   Object.getOwnPropertyDescriptor(
     AttendanceAvailabilityController.prototype,
@@ -51,6 +57,12 @@ describe('AttendanceAvailabilityController', () => {
     ).toEqual({ organizationParam: 'organizationSlug' });
     expect(Reflect.getMetadata(ROLES_KEY, handler('availability'))).toEqual({
       action: { shift: ['read'] },
+      organizationParam: 'organizationSlug',
+    });
+    expect(
+      Reflect.getMetadata(ROLES_KEY, handler('remindAvailability')),
+    ).toEqual({
+      action: { shift: ['create'] },
       organizationParam: 'organizationSlug',
     });
   });
@@ -181,12 +193,16 @@ describe('AttendanceAvailabilityService', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: AttendanceAvailabilityService;
+  const emit = vi.fn();
 
   beforeAll(async () => {
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new AttendanceAvailabilityService(db as unknown as DrizzleDB);
+    service = new AttendanceAvailabilityService(
+      db as unknown as DrizzleDB,
+      { emit } as unknown as EventEmitter2,
+    );
 
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
@@ -212,6 +228,7 @@ describe('AttendanceAvailabilityService', () => {
 
   afterEach(async () => {
     vi.useRealTimers();
+    emit.mockReset();
     await db.delete(schema.attendanceAvailability);
     await db.delete(schema.attendanceAvailabilityException);
     await db.delete(schema.attendanceAudit);
@@ -368,5 +385,27 @@ describe('AttendanceAvailabilityService', () => {
     expect(
       await service.availability(owner, { employeeId: 'emp-amy-other' }),
     ).toEqual([]);
+  });
+
+  it('只提醒在職且什麼時段都沒填的員工', async () => {
+    const ids = ['emp-amy', 'emp-ben', 'emp-cat', 'emp-amy-other'];
+
+    expect(await service.remind(owner, ids)).toEqual(
+      expect.arrayContaining([{ id: 'emp-amy' }, { id: 'emp-ben' }]),
+    );
+    expect(emit).toHaveBeenCalledExactlyOnceWith(AVAILABILITY_REQUESTED_EVENT, {
+      organizationId: 'org',
+      employeeIds: expect.toSatisfy(
+        (sent: string[]) => sent.toSorted().join() === 'emp-amy,emp-ben',
+      ),
+    });
+
+    emit.mockReset();
+    await service.saveMyAvailability(amy, {
+      weekly: [],
+      exceptions: [{ date: '2026-12-24' }],
+    });
+    expect(await service.remind({ ...owner, userId: 'ben' }, ids)).toEqual([]);
+    expect(emit).not.toHaveBeenCalled();
   });
 });

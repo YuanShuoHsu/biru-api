@@ -1204,6 +1204,7 @@ export class MailsService {
     shiftCount,
   }: {
     announcement?:
+      | 'availability_requested'
       | 'open_shifts_available'
       | 'shift_rescheduled'
       | 'shifts_cancelled'
@@ -1211,9 +1212,9 @@ export class MailsService {
     recipient: { email: string; lang: Language };
     organizationName: string;
     path: string;
-    period: string;
+    period?: string;
     previousPeriod?: string;
-    shiftCount: string;
+    shiftCount?: string;
   }): Promise<void> {
     const productName = PRODUCT_NAME;
     const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
