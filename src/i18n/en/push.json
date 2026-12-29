@@ -34,6 +34,10 @@
     "title": "{organizationName}: invoice printer offline",
     "body": "The invoice printer isn't responding. Check its power and network."
   },
+  "staff_label_printer_offline": {
+    "title": "{organizationName}: label printer offline",
+    "body": "The label printer isn't responding, so cup labels can't print. Check its power and network."
+  },
   "staff_invoice_failed": {
     "title": "{organizationName}: invoice not issued",
     "body": "ECPay didn't return a result for the invoice of order {orderNumber}. The system checks with ECPay every 10 minutes. Invoices not issued: {unissued}.",
@@ -126,6 +130,22 @@
     "title": "{organizationName}: a payment needs a refund",
     "body_manual": "Order {orderNumber} received {amount} by {paymentMethod} that can't be applied. Refund it on that platform, then mark it refunded in the admin.",
     "body_failed": "Order {orderNumber} received {amount} that can't be applied, and ECPay rejected the automatic refund. Refund it in ECPay, then mark it refunded in the admin."
+  },
+  "staff_service_call_assistance": {
+    "title": "{organizationName}: table {tableNumber} needs help",
+    "body": "A guest called staff from the table. Please go and check."
+  },
+  "staff_service_call_assistance_reminder": {
+    "title": "{organizationName}: table {tableNumber} is still waiting",
+    "body": "A guest needs help and has waited over 3 minutes."
+  },
+  "staff_service_call_cleaning": {
+    "title": "{organizationName}: table {tableNumber} needs cleaning",
+    "body": "A guest asked for the table to be cleaned. Please go and check."
+  },
+  "staff_service_call_cleaning_reminder": {
+    "title": "{organizationName}: table {tableNumber} is still waiting",
+    "body": "A guest needs cleaning and has waited over 3 minutes."
   },
   "staff_reservation_table_in_use": {
     "title": "{organizationName}: A reserved table is still in use",

@@ -214,6 +214,19 @@
     "parentCatalogSectionOwnerMismatch": "上層分類必須是品牌分類，或同一門市的獨家分類",
     "parentCatalogSectionSelf": "分類不能設為自己的上層分類"
   },
+  "bulletin": {
+    "announcementChanged": "這則公告在您開啟後已更新，請重新載入、看過新內容後再確認。",
+    "announcementEndRequired": "不需要按已讀的公告，請填結束日期。",
+    "announcementInvalidPeriod": "結束日期不能早於開始日期。",
+    "announcementNotFound": "找不到這則公告，可能已被刪除或已結束。",
+    "announcementTeamNotFound": "找不到選擇的組別，可能已被刪除。請重新整理後再試。",
+    "handbookChanged": "員工守則在您開啟後已有新版本，請重新載入、看過新內容後再確認。",
+    "handbookDraftModified": "守則草稿在您開啟後已被修改，請重新載入、確認內容後再修改一次。",
+    "handbookNotFound": "目前沒有需要您確認的員工守則。",
+    "handbookSectionNotFound": "找不到要更新的守則段落，請重新載入後再試。",
+    "handbookUnchanged": "草稿和目前版本相同，沒有需要發布的內容。",
+    "handoverNoteNotFound": "找不到這則交接事項，可能已被刪除，或您沒有權限刪除。"
+  },
   "checklists": {
     "checklistActionNoteRequired": "數值超出範圍時，請填寫處置說明後再儲存。",
     "checklistBusinessDateChanged": "營業日已更新，已重新載入今天的檢查表，請再填寫一次。",
@@ -254,6 +267,7 @@
     "notGrantable": "此優惠券非貴店專屬，無法發放",
     "notYetValid": "優惠碼尚未生效",
     "organizationClosed": "所選店家已停業，無法設為適用店家",
+    "partnerManaged": "這張券是合作對象的合作碼，請到「合作對象」頁面修改",
     "perUserLimitReached": "您已使用過此優惠碼",
     "percentageTooHigh": "百分比折扣不能超過 100",
     "pointsOnly": "此優惠碼需以貓罐頭兌換後才能使用",
@@ -287,6 +301,14 @@
   "donateCodes": {
     "listUnavailable": "目前無法取得捐贈碼清單，請稍後再試，或改選其他發票類型"
   },
+  "emailCampaigns": {
+    "actionIncomplete": "按鈕文字和連結要一起填寫，或都留空",
+    "contentIncomplete": "繁體中文的主旨與內文必填；其他語言要填就要把主旨、內文與按鈕文字都填完",
+    "notCancellable": "這封通知信已經寄完或已取消，不能再取消",
+    "notDraft": "只有草稿可以修改、刪除或寄出",
+    "notFound": "找不到這封通知信，可能已被刪除",
+    "scheduledInPast": "預約寄送的時間必須晚於現在"
+  },
   "equipment": {
     "equipmentMaintenanceInFuture": "保養完成時間不能晚於現在",
     "equipmentMaintenanceIntervalRequired": "請設定保養的天數週期、出餐份數週期，或兩者都設定",
@@ -302,14 +324,17 @@
     "forbidden": "你沒有權限存取此資料",
     "internalServerError": "內部伺服器錯誤",
     "organizationClosed": "此門市已停止營業",
+    "organizationComingSoon": "此門市尚未開幕",
     "organizationHasOpenWork": "尚有 {orders} 筆未完成的訂單、{unreconciledOrders} 筆仍在向綠界確認付款結果的異常訂單、{tickets} 張候位中的號碼牌、{reservations} 筆還沒開始的訂位，請先完成或取消訂單、號碼牌與訂位，並等付款結果確認完畢後再停業",
     "organizationNotFound": "找不到此門市。",
     "organizationReadOnly": "此門市已停業，菜單、庫存、優惠券、候位與店家設定僅供查看",
     "returnUrlNotAllowed": "不允許使用此返回網址",
+    "serverBusy": "目前系統忙碌，請稍候再試",
     "smtpTestFailed": "測試郵件寄送失敗，請檢查 SMTP 設定後再試一次",
     "statsSinceNotMonthStart": "開始時間必須是平台時區的月初",
     "tooManyRequests": "請求過多",
-    "twoFactorRequired": "請先啟用兩步驟驗證，並以驗證器應用程式、備用碼或通行金鑰登入後再使用後台；電子郵件驗證碼不適用於後台"
+    "twoFactorRequired": "請先啟用兩步驟驗證，並以驗證器應用程式、備用碼或通行金鑰登入後再使用後台；電子郵件驗證碼不適用於後台",
+    "unsubscribeLinkInvalid": "取消訂閱的連結不完整或已失效，請從信件重新開啟，或到個人資料設定取消"
   },
   "gcis": {
     "companyNotFound": "找不到這個統一編號的公司或商業登記資料，請手動填寫名稱與地址",
@@ -357,6 +382,10 @@
     "ingredientNotFound": "找不到這項食材，可能已被刪除",
     "inventoryTransactionExportTooLarge": "符合條件的庫存異動超過 {max} 筆，請縮小篩選範圍（例如時間）後再匯出",
     "labelsOnSourcedIngredient": "由來源食譜製成的食材不能自行設定產地、基改、過敏原或素食標示，會由食譜推算",
+    "lotAlreadyHeld": "這批食材已經停用",
+    "lotEmpty": "這批食材已經用完，沒有可以停用的量",
+    "lotNotFound": "找不到這批食材",
+    "lotNotHeld": "這批食材沒有停用，請重新整理",
     "modifierRecipeYieldNotOne": "綁定選項的食譜份量必須為 1",
     "noUnopenedLot": "目前沒有未開封的庫存可以開封",
     "openPackageMissing": "請先設定這項食材的包裝規格",
@@ -444,8 +473,19 @@
     "sourceRecipeRequired": "這項食材沒有來源食譜，無法製作批次",
     "sourceRecipeUnitIncompatible": "食譜產量單位與食材庫存單位不相容",
     "sourceRecipeYieldMissing": "請先設定食譜的產量與單位，才能作為食材的來源食譜",
+    "supplierBillDueOnMissing": "請填寫付款期限；這家供應商沒有設定付款條件，或沒有進貨單與發票日期可以推算",
+    "supplierBillFilingPeriodInvalid": "申報期別不能早於發票日期所在的期別，且最晚為發票日期起十年內",
+    "supplierBillInvoiceDuplicated": "這家供應商同一年已經登記過這個發票號碼",
+    "supplierBillInvoiceIncomplete": "發票號碼與發票日期必須一起填寫",
+    "supplierBillInvoiceRequired": "沒有發票號碼的帳單不能扣抵進項稅額",
+    "supplierBillNotFound": "找不到這張帳單，可能已被刪除",
+    "supplierBillReceiptUnavailable": "有進貨單不屬於這家供應商，或已經登記在其他帳單，請重新整理後再試",
+    "supplierBillTaxExceedsTotal": "稅額不能大於含稅金額",
+    "supplierHasBills": "這家供應商已有應付帳單，無法刪除",
     "supplierNotFound": "找不到這個供應商，可能已被刪除",
     "takeawayPackagingRecipeBound": "外帶包材只能選沒有綁定品項、選項或自製食材的食譜",
+    "unitCodeWithHeldLot": "有停用中的批次時不能更換計量單位，請先解除停用或報廢",
+    "unlimitedStockHold": "不限量的食材不扣庫存，無法停用批次",
     "unlimitedStockOpen": "不限量的食材不追蹤效期，不需要開封",
     "unlimitedStockWaste": "不限量的食材不扣庫存，無法登記報廢。如需報廢，請先取消「不限量」並重新盤點",
     "wasteRecipeMissing": "這個品項與所選的選項沒有需要扣庫存的食譜食材，無法報廢"
@@ -587,6 +627,14 @@
     "total": "總計",
     "totalAfterRefund": "退款後金額"
   },
+  "orderLabels": {
+    "cupSeals": {
+      "lid": "杯蓋",
+      "film": "封膜"
+    },
+    "ownCup": "自備杯",
+    "pickupTime": "{time} 取餐"
+  },
   "orderModes": {
     "counter": "現場外帶",
     "dineIn": "內用",
@@ -605,6 +653,8 @@
     "invalidTable": "桌號 QR code 無效，請重新掃描桌上的 QR code",
     "invoicePrinterNotConfigured": "尚未設定發票印表機，無法列印",
     "invoicePrinterOffline": "發票印表機離線，請確認電源與網路後再試一次",
+    "labelPrinterNotConfigured": "尚未設定標籤機",
+    "labelPrinterOffline": "標籤機離線，無法列印杯貼",
     "memberEligibleQuantityExceeded": "「{name}」每人每日限購 {maxValue} 份，你今天已買 {purchased} 份，還可以買 {remaining} 份",
     "menuChanged": "菜單已更新，請重新確認購物車內容",
     "menuItemInsufficientStock": "「{name}」剩餘數量不足，請減少數量或改點其他品項",
@@ -623,6 +673,7 @@
     "orderDetailNotPrintable": "付款完成的訂單才能列印明細",
     "orderExportTooLarge": "符合條件的訂單超過 {max} 筆，請縮小篩選範圍（例如建立時間）後再匯出",
     "orderItemNotFound": "這筆訂單裡找不到這個品項",
+    "orderLabelsNotPrintable": "這筆訂單目前不能列印杯貼",
     "orderNotDelivered": "訂單完成後才能填寫回饋",
     "orderNotFound": "找不到這筆訂單",
     "orderQrSecretNeverRotated": "QR code 尚未更換過，沒有可還原的舊版",
@@ -655,6 +706,8 @@
   "organizations": {
     "memberNotFound": "找不到這位組織成員。",
     "notJoinedAsPlatformAdmin": "這位成員不是以平台管理員身分加入的擁有者。",
+    "openingDateRequiresComingSoon": "尚未開幕才能設定開幕日",
+    "openingHasReservations": "開幕日前還有 {count} 筆訂位，請先取消這些訂位，再更改開幕日",
     "showcaseJoinedAsPlatformAdmin": "以平台管理員身分加入的成員不能在團隊介紹公開顯示。",
     "showcaseOpenSelfOnly": "只有成員本人能開啟在團隊介紹的公開顯示。",
     "specialHoursEnded": "不能新增或改成已經結束的特殊營業日。",
@@ -662,6 +715,27 @@
     "specialHoursNotFound": "找不到這個特殊營業日，可能已被刪除。",
     "specialHoursOverlap": "這段期間和已設定的特殊營業日（{validFrom}～{validThrough}）重疊。",
     "specialHoursTooLong": "特殊營業日最長只能設定一年。"
+  },
+  "partners": {
+    "alreadyPaid": "這一期已經登記付款",
+    "codeNotFound": "找不到這組合作碼，可能已被刪除",
+    "commissionPlanInUse": "還有合作對象套用這個分潤方案，請先改用其他方案再刪除",
+    "commissionPlanNotFound": "找不到這個分潤方案，可能已被刪除",
+    "fixedValueNotInteger": "每單固定金額必須是整數",
+    "hasCodes": "這位合作對象還有合作碼，不能刪除；請改為停用合作碼",
+    "notFound": "找不到這位合作對象，可能已被刪除",
+    "nothingToPay": "這一期沒有要付的金額，不用登記付款",
+    "notPaid": "這一期還沒登記付款",
+    "paidOnInFuture": "付款日期不能晚於今天",
+    "payeeTypes": {
+      "company": "公司行號",
+      "nonResidentIndividual": "非境內居住者",
+      "residentIndividual": "境內居住者"
+    },
+    "payrollRuleSetMissing": "沒有付款當月的扣繳與健保費率，請先到薪資規則匯入",
+    "percentageTooHigh": "分潤百分比不能超過 100",
+    "resultsLinkInvalid": "這個連結已失效，請向我們索取新的連結",
+    "settlementNotFound": "找不到這一期結算，可能已被刪除"
   },
   "points": {
     "adjustInsufficient": "本店發出且未過期的貓罐頭只剩 {available} 個，最多只能扣 {available} 個",
@@ -850,6 +924,7 @@
       "customerTelephone": "顧客電話",
       "day": "日期",
       "dayKind": "日期類型",
+      "deductibleTax": "可扣抵稅額",
       "deduction": "應扣金額",
       "discount": "折扣",
       "dislikes": "倒讚",
@@ -872,6 +947,8 @@
       "holidayName": "節日",
       "hour": "小時",
       "ingredient": "食材",
+      "inputTotal": "進項合計",
+      "invoiceDate": "發票日期",
       "invoiceNumber": "發票號碼",
       "invoiceType": "發票類型",
       "issuedAt": "開立時間",
@@ -902,6 +979,16 @@
       "outOfRange": "超出範圍",
       "paidOn": "發薪日",
       "paidPercent": "給薪比例（%）",
+      "partner": "合作對象",
+      "partnerCarriedOver": "前期結轉",
+      "partnerClawback": "退款扣回",
+      "partnerCommission": "分潤",
+      "partnerHealthSupplement": "補充保險費",
+      "partnerNetPay": "實付金額",
+      "partnerPaidOn": "付款日",
+      "partnerPayable": "應付金額",
+      "partnerPayeeType": "受款人身分",
+      "partnerWithholdingTax": "扣繳稅額",
       "paymentDate": "付款時間",
       "paymentMethod": "付款方式",
       "periodEndsAt": "期間結束",
@@ -921,6 +1008,7 @@
       "revenue": "營收",
       "revenueExcludingTax": "未稅營收",
       "reviewReason": "審核說明",
+      "sellerIdentifier": "賣方統一編號",
       "serial": "顧客序號",
       "settlement": "未休處理",
       "shiftEndsAt": "班次結束",
@@ -936,6 +1024,7 @@
       "store": "門市",
       "substituteDate": "補假日",
       "subtotal": "小計",
+      "supplier": "供應商",
       "tableNumber": "桌號",
       "tax": "稅額",
       "team": "團隊",
@@ -946,6 +1035,7 @@
       "unitCost": "單位成本",
       "unitGrossProfit": "每份毛利",
       "unpricedServings": "未計成本的份數",
+      "untaxedAmount": "未稅金額",
       "unused": "未休額度",
       "unusedLeavePay": "特休未休工資",
       "used": "已用額度",
@@ -985,7 +1075,9 @@
       "batch": "製作批次",
       "consume": "訂單耗用",
       "count": "人工盤點",
+      "hold": "停用批次",
       "receive": "進貨",
+      "release": "解除停用",
       "restore": "退單回補",
       "waste": "報廢"
     },
@@ -1100,7 +1192,8 @@
       "expired": "過期",
       "madeWrong": "做錯",
       "other": "其他",
-      "spilled": "打翻"
+      "spilled": "打翻",
+      "unsafe": "問題食材"
     }
   },
   "reservations": {
@@ -1115,6 +1208,14 @@
     "reservationTableTaken": "這張桌在這個時段有其他訂位，請換另一張",
     "reservationTableUnknown": "沒有這個桌號，請先到桌位設定新增",
     "reservationTransitionInvalid": "這筆訂位的狀態已經改變，請重新整理"
+  },
+  "serviceCalls": {
+    "serviceCallAlreadyAccepted": "已經有其他店員去處理了",
+    "serviceCallCooldown": "店員剛處理完，請過一分鐘再呼叫",
+    "serviceCallEnded": "這個呼叫已經結束",
+    "serviceCallNotFound": "找不到這個呼叫",
+    "serviceCallStoreClosed": "現在不是營業時間，無法呼叫店員",
+    "serviceCallTableRequired": "請重新掃描桌上的 QR code，再呼叫店員"
   },
   "sharedCarts": {
     "anonymousNickname": "匿名{animal}",

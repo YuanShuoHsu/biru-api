@@ -287,7 +287,7 @@
       "intro": {
         "customer": "{organizationName} 예약을 취소하셨습니다.",
         "staff": "{organizationName}에서 예약을 취소했습니다. 식사를 원하시면 다시 예약하시거나 매장에서 대기 등록을 해 주세요.",
-        "storeClosed": "{organizationName}은(는) 해당 시간에 특별 영업시간으로 영업하지 않아 예약이 취소되었습니다. 불편을 드려 죄송합니다."
+        "storeClosed": "{organizationName}은(는) 예약하신 시간에 영업하지 않아 예약이 취소되었습니다. 불편을 드려 죄송합니다."
       },
       "action": "예약 보기"
     },
@@ -430,6 +430,18 @@
     "item": "{equipment}: {task} (기한 {date})",
     "item_servings": "{equipment}: {task} (지난 점검 후 {servings}잔 제공, 주기 {interval}잔)",
     "action": "설비 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "supplier_bill_digest": {
+    "subject": "{organizationName}: 기한이 지났거나 {days}일 이내에 기한인 매입 대금 {count}건",
+    "title": "매입 대금 결제 알림",
+    "intro": "{organizationName}에 기한이 지났거나 {days}일 이내에 기한인 매입 대금이 {count}건 있습니다. 결제 후 미지급 대금 페이지에서 결제 완료로 표시하세요.",
+    "overdue": "기한 지남: {count}건",
+    "due_soon": "{days}일 이내 기한: {count}건",
+    "item": "{supplier}: {amount} (결제 기한 {date})",
+    "item_invoice": "{supplier}: {amount} (결제 기한 {date}, 세금계산서 {invoice})",
+    "action": "미지급 대금 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
@@ -576,8 +588,9 @@
   },
   "marketing": {
     "salutation": "감사합니다.<br>{productName} 팀",
+    "test_subject": "[테스트] {subject}",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요.",
-    "unsubscribe_hint": "이 이메일은 이메일 수신에 동의하신 분께 발송됩니다. 더 이상 받지 않으려면 프로필 설정에서 수신을 거부할 수 있습니다:",
+    "unsubscribe_hint": "이 이메일은 이메일 수신에 동의하신 분께 발송됩니다. 더 이상 받지 않으려면 로그인 없이 여기에서 수신을 거부할 수 있습니다:",
     "unsubscribe": "수신 거부"
   },
   "invoice_filing_reminder": {
@@ -609,6 +622,16 @@
     "employees": "한도를 넘은 직원",
     "item": "{name}: 원가 {cost}, 초과 {excess}",
     "action": "직원 식사 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "partner_usage_alert": {
+    "subject": "{organizationName}: {date} 제휴 코드 사용량 급증",
+    "title": "제휴 코드 사용량이 비정상적으로 늘었습니다",
+    "intro": "{date} {organizationName}에서 제휴 코드 사용 횟수가 평소의 몇 배로 늘었습니다. 게시물 반응일 수도 있고 코드가 유출되었을 수도 있습니다. 유출이 확인되면 플랫폼 관리자에게 코드 중지와 새 코드 발급을 요청하세요. 이전 코드의 성과는 유지됩니다.",
+    "codes": "사용량이 급증한 코드",
+    "item": "{code} ({partnerName}): {uses}회, 평소 하루 평균 {average}회",
+    "action": "제휴 성과 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },

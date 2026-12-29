@@ -114,7 +114,8 @@ import {
   withoutInvoiceBuyer,
   withPrintJob,
 } from '../common/utils/invoices.js';
-import { organizationClosedError } from '../common/utils/organization-closure.js';
+import { assertOrganizationServing } from '../common/utils/organization-closure.js';
+import { isComingSoon } from '../common/utils/organization-opening.js';
 import {
   findSpecialHours,
   organizationNotFoundError,
@@ -186,6 +187,7 @@ import {
   sharedCartOrderOf,
   type SharedCartCookies,
 } from '../shared-carts/shared-carts.service.js';
+import { recordPartnerOrder } from '../partners/partner-orders.js';
 import { syncReferralRewards } from '../referrals/referral-rewards.js';
 import { assertTabletFor } from '../tablets/assert-tablet-for.js';
 import type { PairedTablet } from '../tablets/tablets.service.js';
@@ -255,7 +257,7 @@ import { verifyOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 import { orderTotalsOf } from './order-totals.js';
 import { staffDiscountOf } from './staff-discount.js';
-import { recordStaffMeals } from './staff-meals.js';
+import { insertDeemedSaleInvoice, recordStaffMeals } from './staff-meals.js';
 import {
   CANCEL_UNPAID_ORDER,
   findTransition,
@@ -993,7 +995,7 @@ export class OrdersService {
         : null;
     if (replayed) return this.findOrderReceipt(org.id, replayed.id);
 
-    if (org.closedAt) throw organizationClosedError();
+    assertOrganizationServing(org);
 
     const unavailableReason = paymentUnavailableReason(dto.payment, {
       cashCollector:
@@ -1090,11 +1092,7 @@ export class OrdersService {
     let offerStockChanged = false;
     const result = await this.db
       .transaction(async (tx) => {
-        await tx
-          .select({ id: organization.id })
-          .from(organization)
-          .where(eq(organization.id, org.id))
-          .for('update');
+        await this.lockOrganization(tx, org.id);
 
         const duplicate =
           idempotencyKey && idempotencyFingerprint
@@ -1171,6 +1169,12 @@ export class OrdersService {
             userCouponId: applied.userCouponId,
             userId: memberId,
           });
+        if (applied && memberId)
+          await recordPartnerOrder(tx, {
+            coupon: applied.coupon,
+            orderId,
+            userId: memberId,
+          });
 
         const items = await tx
           .insert(orderItem)
@@ -1191,6 +1195,9 @@ export class OrdersService {
               promotions: i.promotions.length ? i.promotions : null,
               staffBenefit: i.staffBenefit,
               staffBenefitUnitPrice: i.staffBenefitUnitPrice,
+              treatDiscount: applied?.treatBuyerTaxId
+                ? applied.itemDiscounts[index].toFixed(2)
+                : null,
               servingTemperatureLevel: i.servingTemperatureLevel,
               sweetnessLevel: i.sweetnessLevel,
               unitPrice: i.unitPrice,
@@ -1209,6 +1216,14 @@ export class OrdersService {
             employeeId: staffDiscount.employeeId,
             ipAddress: mealSigner?.ipAddress ?? null,
             items: orderItemsData,
+            orderId,
+          });
+
+        if (applied?.treatBuyerTaxId)
+          await insertDeemedSaleInvoice(tx, {
+            buyerName: org.name,
+            buyerTaxId: applied.treatBuyerTaxId,
+            items,
             orderId,
           });
 
@@ -1247,7 +1262,7 @@ export class OrdersService {
         organizationId: org.id,
       });
       // 沒有要付的錢就不會有付款事件，視為銷售的發票由這裡觸發開立
-      if (staffDiscount?.mealClaim && total <= 0)
+      if ((staffDiscount?.mealClaim || applied?.treatBuyerTaxId) && total <= 0)
         this.eventEmitter.emit(ORDER_PAID_EVENT, { orderId: result.id });
       if (sharedCartOrder)
         this.eventEmitter.emit(SHARED_CART_UPDATED_EVENT, {
@@ -1276,6 +1291,20 @@ export class OrdersService {
         ),
       );
     return found?.id ?? null;
+  }
+
+  // Supavisor 的 transaction mode 會忽略連線參數、不保留 SET，逾時只能在 transaction 內設
+  // https://supabase.com/docs/guides/database/connecting-to-postgres#transaction-mode-limitations
+  private async lockOrganization(
+    tx: Pick<DrizzleDB, 'execute' | 'select'>,
+    organizationId: string,
+  ): Promise<void> {
+    await tx.execute(sql`set local lock_timeout = '5s'`);
+    await tx
+      .select({ id: organization.id })
+      .from(organization)
+      .where(eq(organization.id, organizationId))
+      .for('update');
   }
 
   // 要在鎖住門市列的 transaction 內呼叫，兩張訂單才不會拿到同一號
@@ -1323,11 +1352,7 @@ export class OrdersService {
       : null;
 
     const created = await this.db.transaction(async (tx) => {
-      await tx
-        .select({ id: organization.id })
-        .from(organization)
-        .where(eq(organization.id, organizationId))
-        .for('update');
+      await this.lockOrganization(tx, organizationId);
 
       const duplicate =
         idempotencyKey && idempotencyFingerprint
@@ -2637,7 +2662,9 @@ export class OrdersService {
     const [found] = await tx
       .select({
         closedAt: organization.closedAt,
+        comingSoon: organization.comingSoon,
         mode: order.mode,
+        openingDate: organization.openingDate,
         openingHours: organization.openingHours,
         pickupTime: order.pickupTime,
         prepaidPlanId: order.prepaidPlanId,
@@ -2647,9 +2674,11 @@ export class OrdersService {
       .innerJoin(organization, eq(organization.id, order.sellerId))
       .where(eq(order.id, orderId));
     if (!found || found.closedAt) return false;
-    if (found.prepaidPlanId) return true;
 
     const now = new Date();
+    if (isComingSoon(found, now)) return false;
+    if (found.prepaidPlanId) return true;
+
     if (found.mode === 'pickup') {
       if (!found.pickupTime || found.pickupTime <= now) return false;
     } else {

@@ -214,6 +214,19 @@
     "parentCatalogSectionOwnerMismatch": "The parent section must be a brand section or a section exclusive to the same store",
     "parentCatalogSectionSelf": "A section can't be its own parent"
   },
+  "bulletin": {
+    "announcementChanged": "This announcement changed after you opened it. Reload, read the new content and confirm again.",
+    "announcementEndRequired": "Enter an end date for announcements that don't need to be marked as read.",
+    "announcementInvalidPeriod": "The end date can't be earlier than the start date.",
+    "announcementNotFound": "The announcement wasn't found. It may have been deleted or have ended.",
+    "announcementTeamNotFound": "A selected team wasn't found. It may have been deleted. Refresh and try again.",
+    "handbookChanged": "A new version of the staff handbook was published after you opened it. Reload, read the new content and confirm again.",
+    "handbookDraftModified": "The handbook draft changed after you opened it. Reload, check the contents and make your changes once more.",
+    "handbookNotFound": "There is no staff handbook for you to confirm.",
+    "handbookSectionNotFound": "A handbook section to update wasn't found. Reload and try again.",
+    "handbookUnchanged": "The draft is the same as the current version, so there is nothing to publish.",
+    "handoverNoteNotFound": "The handover note wasn't found. It may have been deleted, or you don't have permission to delete it."
+  },
   "checklists": {
     "checklistActionNoteRequired": "Enter what was done about the out-of-range value before saving.",
     "checklistBusinessDateChanged": "Today's checklist has moved to a new business day. The latest list has been loaded; fill in the item again.",
@@ -254,6 +267,7 @@
     "notGrantable": "This coupon is not exclusive to your store and cannot be granted",
     "notYetValid": "This promo code is not yet valid",
     "organizationClosed": "The selected store is closed and can't be set as an applicable store",
+    "partnerManaged": "This coupon is a partner code. Edit it on the Partners page",
     "perUserLimitReached": "You have already used this promo code",
     "percentageTooHigh": "A percentage discount can't exceed 100",
     "pointsOnly": "This promo code must be redeemed with Cat Treats before use",
@@ -287,6 +301,14 @@
   "donateCodes": {
     "listUnavailable": "The donation code list is unavailable right now. Please try again later or choose another invoice type."
   },
+  "emailCampaigns": {
+    "actionIncomplete": "Fill in both the button text and its link, or leave both empty",
+    "contentIncomplete": "The Traditional Chinese subject and body are required. For any other language you add, fill in the subject, body and button text",
+    "notCancellable": "This email has already finished sending or was cancelled",
+    "notDraft": "Only drafts can be edited, deleted or sent",
+    "notFound": "This email was not found. It may have been deleted",
+    "scheduledInPast": "The scheduled time must be in the future"
+  },
   "equipment": {
     "equipmentMaintenanceInFuture": "The maintenance completion time can't be later than now.",
     "equipmentMaintenanceIntervalRequired": "Set a maintenance interval in days, servings, or both.",
@@ -302,14 +324,17 @@
     "forbidden": "You do not have permission to access this",
     "internalServerError": "Internal server error",
     "organizationClosed": "This store is closed.",
+    "organizationComingSoon": "This store has not opened yet.",
     "organizationHasOpenWork": "There are still {orders} unfinished orders, {unreconciledOrders} failed-payment orders whose payment result is still being checked with ECPay, {tickets} active waitlist tickets, and {reservations} upcoming reservations. Complete or cancel the orders, tickets, and reservations, and wait for the payment checks to finish, before closing the store.",
     "organizationNotFound": "The store wasn't found.",
     "organizationReadOnly": "This store is closed. Menus, inventory, coupons, waitlist, and store settings are read-only.",
     "returnUrlNotAllowed": "This return URL is not allowed",
+    "serverBusy": "The system is busy right now. Please try again in a moment.",
     "smtpTestFailed": "The test email could not be sent. Check the SMTP settings and try again.",
     "statsSinceNotMonthStart": "The start time must be the first day of a month in the platform time zone.",
     "tooManyRequests": "Too many requests",
-    "twoFactorRequired": "Turn on two-step verification, then sign in with your authenticator app, a backup code, or a passkey to use the admin. Email codes aren't accepted for the admin."
+    "twoFactorRequired": "Turn on two-step verification, then sign in with your authenticator app, a backup code, or a passkey to use the admin. Email codes aren't accepted for the admin.",
+    "unsubscribeLinkInvalid": "This unsubscribe link is incomplete or no longer valid. Open it from the email again, or unsubscribe in your profile settings"
   },
   "gcis": {
     "companyNotFound": "No company or business registration was found for this tax ID number. Please enter the name and address.",
@@ -357,6 +382,10 @@
     "ingredientNotFound": "The ingredient wasn't found. It may have been deleted",
     "inventoryTransactionExportTooLarge": "More than {max} stock movements match. Narrow the filters (for example, by time) and export again.",
     "labelsOnSourcedIngredient": "An ingredient made from a source recipe can't have its own origin, GMO, allergen or vegetarian labels; they come from the recipe",
+    "lotAlreadyHeld": "This lot is already on hold",
+    "lotEmpty": "This lot is used up, so there's nothing to put on hold",
+    "lotNotFound": "The lot wasn't found",
+    "lotNotHeld": "This lot isn't on hold. Refresh the page",
     "modifierRecipeYieldNotOne": "A recipe linked to an option must have a yield of 1",
     "noUnopenedLot": "There's no unopened stock to open right now",
     "openPackageMissing": "Set this ingredient's package size first",
@@ -444,8 +473,19 @@
     "sourceRecipeRequired": "This ingredient has no source recipe, so it can't be made in batches",
     "sourceRecipeUnitIncompatible": "The recipe's yield unit isn't compatible with the ingredient's stock unit",
     "sourceRecipeYieldMissing": "Set the recipe's yield quantity and unit before using it as an ingredient's source recipe",
+    "supplierBillDueOnMissing": "Enter a due date. This supplier has no payment terms, or there is no receipt or invoice date to work it out from",
+    "supplierBillFilingPeriodInvalid": "The filing period cannot be before the invoice date’s period and must be within ten years of the invoice date",
+    "supplierBillInvoiceDuplicated": "This invoice number is already registered for this supplier in the same year",
+    "supplierBillInvoiceIncomplete": "Enter the invoice number and invoice date together",
+    "supplierBillInvoiceRequired": "A bill without an invoice number cannot be used to deduct input tax",
+    "supplierBillNotFound": "The bill wasn’t found. It may have been deleted",
+    "supplierBillReceiptUnavailable": "A receipt belongs to another supplier or is already on another bill. Refresh and try again",
+    "supplierBillTaxExceedsTotal": "Tax cannot be greater than the total",
+    "supplierHasBills": "This supplier has bills and cannot be deleted",
     "supplierNotFound": "The supplier wasn't found. It may have been deleted",
     "takeawayPackagingRecipeBound": "Takeaway packaging can only use a recipe that isn't linked to a menu item, an option or a house-made ingredient",
+    "unitCodeWithHeldLot": "The unit can't be changed while a lot is on hold. Release or discard the lot first",
+    "unlimitedStockHold": "Stock isn't deducted for an ingredient with unlimited stock, so its lots can't be put on hold",
     "unlimitedStockOpen": "Ingredients with unlimited stock don't track expiry, so they don't need opening",
     "unlimitedStockWaste": "Stock isn't deducted for an ingredient with unlimited stock, so waste can't be recorded. Turn off unlimited stock and count the stock first",
     "wasteRecipeMissing": "This item and the selected options have no recipe ingredients that track stock, so there is nothing to waste"
@@ -587,6 +627,14 @@
     "total": "Total",
     "totalAfterRefund": "Total after refund"
   },
+  "orderLabels": {
+    "cupSeals": {
+      "lid": "Lid",
+      "film": "Sealed film"
+    },
+    "ownCup": "Own cup",
+    "pickupTime": "Pickup {time}"
+  },
   "orderModes": {
     "counter": "In-store takeout",
     "dineIn": "Dine-in",
@@ -605,6 +653,8 @@
     "invalidTable": "This table QR code is invalid. Please scan the QR code on your table again.",
     "invoicePrinterNotConfigured": "No invoice printer is set up, so this can't be printed",
     "invoicePrinterOffline": "The invoice printer is offline. Check its power and network, then try again",
+    "labelPrinterNotConfigured": "No label printer has been set up",
+    "labelPrinterOffline": "The label printer is offline, so cup labels cannot be printed",
     "memberEligibleQuantityExceeded": "\"{name}\" is limited to {maxValue} per member per day. You've bought {purchased} today and can buy {remaining} more",
     "menuChanged": "The menu has changed. Please review your cart",
     "menuItemInsufficientStock": "Not enough \"{name}\" left. Please order fewer or choose another item",
@@ -623,6 +673,7 @@
     "orderDetailNotPrintable": "Only paid orders can have their details printed",
     "orderExportTooLarge": "More than {max} orders match. Narrow the filters (for example, by created time) and export again.",
     "orderItemNotFound": "This item could not be found in the order.",
+    "orderLabelsNotPrintable": "Cup labels cannot be printed for this order right now",
     "orderNotDelivered": "Feedback can only be left once the order is completed.",
     "orderNotFound": "This order could not be found.",
     "orderQrSecretNeverRotated": "The QR codes have never been regenerated, so there is no previous version to restore.",
@@ -655,6 +706,8 @@
   "organizations": {
     "memberNotFound": "That organization member was not found.",
     "notJoinedAsPlatformAdmin": "This member is not an owner who joined as a platform admin.",
+    "openingDateRequiresComingSoon": "An opening date can only be set for a store that has not opened yet",
+    "openingHasReservations": "There are {count} reservations before the opening date. Cancel them first, then change the opening date",
     "showcaseJoinedAsPlatformAdmin": "Members who joined as a platform admin can't be shown on the public team section.",
     "showcaseOpenSelfOnly": "Only the member themselves can show their profile on the public team section.",
     "specialHoursEnded": "Special hours cannot be added or changed to a period that has already ended.",
@@ -662,6 +715,27 @@
     "specialHoursNotFound": "Special hours not found. They may have been deleted.",
     "specialHoursOverlap": "These dates overlap existing special hours ({validFrom} – {validThrough}).",
     "specialHoursTooLong": "Special hours can cover at most one year."
+  },
+  "partners": {
+    "alreadyPaid": "This settlement is already marked as paid",
+    "codeNotFound": "This partner code was not found. It may have been deleted",
+    "commissionPlanInUse": "Partners still use this commission plan. Move them to another plan before deleting it",
+    "commissionPlanNotFound": "This commission plan was not found. It may have been deleted",
+    "fixedValueNotInteger": "The fixed amount per order must be a whole number",
+    "hasCodes": "This partner still has partner codes and can't be deleted. Disable the codes instead",
+    "notFound": "This partner was not found. It may have been deleted",
+    "nothingToPay": "There is nothing to pay for this settlement",
+    "notPaid": "This settlement is not marked as paid yet",
+    "paidOnInFuture": "The payment date cannot be later than today",
+    "payeeTypes": {
+      "company": "Company",
+      "nonResidentIndividual": "Non-resident individual",
+      "residentIndividual": "Resident individual"
+    },
+    "payrollRuleSetMissing": "There are no withholding and health insurance rates for the payment month. Import the payroll rules first",
+    "percentageTooHigh": "The commission percentage cannot exceed 100",
+    "resultsLinkInvalid": "This link no longer works. Ask us for a new one",
+    "settlementNotFound": "This settlement was not found. It may have been deleted"
   },
   "points": {
     "adjustInsufficient": "You can deduct up to {available} of the Cat Treats this store gave this member. The rest are used, expired or from other stores.",
@@ -850,6 +924,7 @@
       "customerTelephone": "Customer phone",
       "day": "Date",
       "dayKind": "Day classification",
+      "deductibleTax": "Deductible tax",
       "deduction": "Deductions",
       "discount": "Discount",
       "dislikes": "Dislikes",
@@ -872,6 +947,8 @@
       "holidayName": "Holiday name",
       "hour": "Hour",
       "ingredient": "Ingredient",
+      "inputTotal": "Input total",
+      "invoiceDate": "Invoice date",
       "invoiceNumber": "Invoice number",
       "invoiceType": "Invoice type",
       "issuedAt": "Issued at",
@@ -902,6 +979,16 @@
       "outOfRange": "Out of range",
       "paidOn": "Pay date",
       "paidPercent": "Paid percentage (%)",
+      "partner": "Partner",
+      "partnerCarriedOver": "Carried over",
+      "partnerClawback": "Refund clawback",
+      "partnerCommission": "Commission",
+      "partnerHealthSupplement": "NHI supplementary premium",
+      "partnerNetPay": "Net payment",
+      "partnerPaidOn": "Paid on",
+      "partnerPayable": "Payable",
+      "partnerPayeeType": "Payee type",
+      "partnerWithholdingTax": "Withholding tax",
       "paymentDate": "Payment date",
       "paymentMethod": "Payment method",
       "periodEndsAt": "Period end",
@@ -921,6 +1008,7 @@
       "revenue": "Revenue",
       "revenueExcludingTax": "Revenue excl. tax",
       "reviewReason": "Review reason",
+      "sellerIdentifier": "Seller tax ID",
       "serial": "Customer number",
       "settlement": "Unused leave",
       "shiftEndsAt": "Shift end",
@@ -936,6 +1024,7 @@
       "store": "Store",
       "substituteDate": "Substitute day off",
       "subtotal": "Subtotal",
+      "supplier": "Supplier",
       "tableNumber": "Table",
       "tax": "Tax",
       "team": "Team",
@@ -946,6 +1035,7 @@
       "unitCost": "Unit cost",
       "unitGrossProfit": "Gross profit per unit",
       "unpricedServings": "Servings without a cost",
+      "untaxedAmount": "Amount (tax excluded)",
       "unused": "Unused",
       "unusedLeavePay": "Unused annual leave pay",
       "used": "Used",
@@ -985,7 +1075,9 @@
       "batch": "Batch made",
       "consume": "Order usage",
       "count": "Stock count",
+      "hold": "Lot put on hold",
       "receive": "Delivery received",
+      "release": "Hold released",
       "restore": "Order refund",
       "waste": "Waste"
     },
@@ -1100,7 +1192,8 @@
       "expired": "Expired",
       "madeWrong": "Made wrong",
       "other": "Other",
-      "spilled": "Spilled"
+      "spilled": "Spilled",
+      "unsafe": "Unsafe ingredient"
     }
   },
   "reservations": {
@@ -1115,6 +1208,14 @@
     "reservationTableTaken": "This table has another reservation at that time. Please choose another table",
     "reservationTableUnknown": "There is no such table. Please add it in the table settings first",
     "reservationTransitionInvalid": "This reservation has changed. Please refresh the page"
+  },
+  "serviceCalls": {
+    "serviceCallAlreadyAccepted": "Another staff member is already on the way",
+    "serviceCallCooldown": "Staff have just been here. Please wait a minute before calling again",
+    "serviceCallEnded": "This call has already ended",
+    "serviceCallNotFound": "This call could not be found",
+    "serviceCallStoreClosed": "The store is closed, so staff cannot be called right now",
+    "serviceCallTableRequired": "Scan the QR code on your table again to call staff"
   },
   "sharedCarts": {
     "anonymousNickname": "Anonymous {animal}",

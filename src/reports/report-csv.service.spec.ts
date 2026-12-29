@@ -98,6 +98,7 @@ describe('ReportCsvService', () => {
     breakEvenReportService as unknown as BreakEvenReportService,
     customerReportService as unknown as CustomerReportService,
     i18n,
+    {} as never,
     inventoryReportService as unknown as InventoryReportService,
     invoicePeriodReportService as unknown as InvoicePeriodReportService,
     menuEngineeringReportService as unknown as MenuEngineeringReportService,

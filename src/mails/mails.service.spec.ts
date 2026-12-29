@@ -36,6 +36,7 @@ describe('MailsService 語系', () => {
   let sendMail: MailerService['sendMail'];
 
   beforeAll(async () => {
+    vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
     client = createPGlite();
     db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
@@ -54,6 +55,7 @@ describe('MailsService 語系', () => {
           isGlobal: true,
           load: [
             () => ({
+              BETTER_AUTH_URL: 'http://localhost:3001',
               FALLBACK_LANGUAGE: 'zh-TW',
               MAIL_PREVIEW: 'true',
               MAIL_USER: 'smtp-user',
@@ -123,6 +125,7 @@ describe('MailsService 語系', () => {
   }, 60_000);
 
   afterAll(async () => {
+    vi.unstubAllEnvs();
     await client.close();
   });
 
@@ -667,15 +670,99 @@ describe('MailsService 語系', () => {
       );
     });
 
-    it('寫還差的點數與約當消費，附個人資料設定頁的取消訂閱連結', async () => {
+    it('寫還差的點數與約當消費，附免登入取消訂閱連結', async () => {
       await expect(remind('tier-subscribed')).resolves.toBe(true);
 
       expect(sent[0].subject).toBe('再獲得 30 個貓罐頭，即可保留成貓資格');
       expect(sent[0].html).toContain('2027年1月21日');
       expect(sent[0].html).toContain('約消費 $1,500');
       expect(sent[0].html).toMatch(
-        /href="http:\/\/localhost:3000\/zh-TW\/auth\/settings"[^>]*>取消訂閱</,
+        /href="http:\/\/localhost:3000\/zh-TW\/unsubscribe\?token=[^"]+"[^>]*>取消訂閱</,
       );
+    });
+
+    it('附信箱一鍵取消訂閱的標頭，連結取消的就是收件的會員', async () => {
+      await remind('tier-subscribed');
+
+      const { headers } = vi.mocked(sendMail).mock.lastCall![0] as {
+        headers: Record<string, string>;
+      };
+      expect(headers['List-Unsubscribe-Post']).toBe(
+        'List-Unsubscribe=One-Click',
+      );
+      const url = new URL(headers['List-Unsubscribe'].slice(1, -1));
+      expect(url.origin + url.pathname).toBe(
+        'http://localhost:3001/api/email-subscriptions/unsubscribe',
+      );
+
+      await service.unsubscribe(url.searchParams.get('token')!);
+      await expect(remind('tier-subscribed')).resolves.toBe(false);
+      await service.unsubscribe(url.searchParams.get('token')!);
+
+      await db
+        .update(schema.user)
+        .set({ emailSubscribed: true })
+        .where(eq(schema.user.id, 'tier-subscribed'));
+    });
+
+    it('連結被改過時不動任何會員', async () => {
+      await expect(
+        service.unsubscribe(
+          `${Buffer.from('tier-subscribed').toString('base64url')}.x`,
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'unsubscribeLinkInvalid' },
+      });
+      await expect(remind('tier-subscribed')).resolves.toBe(true);
+    });
+
+    describe('會員通知信', () => {
+      const campaign = {
+        actionLabel: { ja: 'メニュー', 'zh-TW': '看菜單' },
+        actionPath: '/order/pickup/dayuan',
+        body: { ja: '開店しました', 'zh-TW': '大園店開幕了\n\n<b>歡迎</b>' },
+        subject: { ja: '開店のお知らせ', 'zh-TW': '開幕通知' },
+      };
+      const self = { email: 'admin@example.com', id: 'admin' };
+
+      it('依會員語言寄，內文逐行成段並跳脫 HTML', async () => {
+        await expect(
+          service.sendEmailCampaign('tier-subscribed', campaign),
+        ).resolves.toBe(true);
+
+        expect(sent[0].subject).toBe('開幕通知');
+        expect(sent[0].html).toMatch(/<p[^>]*>\s*大園店開幕了\s*<\/p>/);
+        expect(sent[0].html).toContain('&lt;b&gt;歡迎&lt;/b&gt;');
+        expect(sent[0].html).toContain(
+          'http://localhost:3000/zh-TW/order/pickup/dayuan',
+        );
+        expect(sent[0].html).toContain('看菜單');
+      });
+
+      it.each(['tier-unsubscribed', 'tier-unverified', 'tier-banned'])(
+        '%s 不寄',
+        async (userId) => {
+          await expect(
+            service.sendEmailCampaign(userId, campaign),
+          ).resolves.toBe(false);
+          expect(sent).toEqual([]);
+        },
+      );
+
+      it('測試信標明是測試，沒寫的語言用繁體中文', async () => {
+        await service.sendEmailCampaignTest(self, campaign, 'ja');
+        await service.sendEmailCampaignTest(
+          self,
+          { ...campaign, actionLabel: null, actionPath: null },
+          'en',
+        );
+
+        expect(sent[0].subject).toContain('開店のお知らせ');
+        expect(sent[0].subject).not.toBe('開店のお知らせ');
+        expect(sent[1].subject).toContain('開幕通知');
+        expect(sent[1].html).toContain('大園店開幕了');
+        expect(sent[1].html).not.toContain('看菜單');
+      });
     });
 
     it.each(['tier-unsubscribed', 'tier-unverified', 'tier-banned'])(
@@ -1124,6 +1211,41 @@ describe('MailsService 語系', () => {
     ]);
   });
 
+  it('應付貨款提醒把已逾期與即將到期分組，列出供應商、金額、付款期限與發票', async () => {
+    await service.sendSupplierBillDigest({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      currency: 'TWD',
+      path: '/inventory/supplier-bills?organization=biru',
+      overdue: [
+        {
+          supplierName: '牧場',
+          invoiceNumber: 'AB12345678',
+          totalAmount: '1050.00',
+          dueOn: '2026-12-01',
+        },
+      ],
+      dueSoon: [
+        {
+          supplierName: '麵粉廠',
+          invoiceNumber: null,
+          totalAmount: '300.00',
+          dueOn: '2026-12-12',
+        },
+      ],
+    });
+
+    expect(sent[0].subject).toBe('Biru：2 筆貨款已逾期或將在 3 天內到期');
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual([
+      '牧場：$1,050（付款期限 2026年12月1日，發票 AB12345678）',
+      '麵粉廠：$300（付款期限 2026年12月12日）',
+    ]);
+  });
+
   it('健康檢查與衛生訓練提醒只列員工與過去未滿的年度，不寫健康檢查的日期', async () => {
     const amy = { name: '王小美', email: 'amy@example.com' };
     await service.sendFoodHygieneDigest({
@@ -1182,6 +1304,22 @@ describe('MailsService 語系', () => {
     ).toEqual(['王小美：成本 $3,120.50，超過 $120.50']);
     expect(sent[0].html).toContain('營所稅申報時不可列為費用');
     expect(sent[0].html).toContain('查看員工伙食');
+  });
+
+  it('合作碼用量異常通知列出昨天的次數與平常的平均', async () => {
+    await service.sendPartnerUsageAlert({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: null,
+      path: '/partners/list/amy',
+      date: new Date('2027-01-30T16:00:00Z'),
+      codes: [{ average: 1.25, code: 'AMY', partnerName: '小美', uses: 12 }],
+    });
+
+    expect(sent[0].subject).toBe(
+      'Biru Coffee：2027年1月31日 合作碼的用量異常暴增',
+    );
+    expect(sent[0].html).toContain('AMY（小美）：12 次，平常每天平均 1.3 次');
+    expect(sent[0].html).toContain('查看合作成效');
   });
 
   it('發票申報提醒列出上一期的摘要與最多 10 筆異常（沒有訂單編號時印取餐號碼），主旨帶期別與台灣時間的申報期限', async () => {

@@ -1,4 +1,12 @@
-import { getTableColumns, getTableName, inArray } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  getTableName,
+  inArray,
+  sql,
+} from 'drizzle-orm';
 import type { AnyPgTable, PgColumn } from 'drizzle-orm/pg-core';
 
 import type {
@@ -8,6 +16,7 @@ import type {
   AuditResourceLabel,
 } from '../../db/schema/audit.js';
 import { banner } from '../../db/schema/banners.js';
+import { announcement } from '../../db/schema/bulletin.js';
 import { cashDevice, cashDeviceEvent } from '../../db/schema/cash-devices.js';
 import {
   catalogItem,
@@ -31,6 +40,7 @@ import {
   customerReward,
   customerRewardSetting,
 } from '../../db/schema/customer-rewards.js';
+import { deletedRecord } from '../../db/schema/deleted-records.js';
 import {
   diningTable,
   diningTableCombination,
@@ -52,6 +62,7 @@ import {
   recipe,
   recipeIngredient,
   supplier,
+  supplierBill,
   takeawayPackaging,
 } from '../../db/schema/inventory.js';
 import { invoice } from '../../db/schema/invoices.js';
@@ -77,8 +88,16 @@ import {
   organizationWifi,
   team,
 } from '../../db/schema/organizations.js';
+import { orderLabelSetting } from '../../db/schema/order-labels.js';
+import {
+  partner,
+  partnerCode,
+  partnerCommissionPlan,
+  partnerSettlement,
+} from '../../db/schema/partners.js';
 import { pointSetting, pointTransaction } from '../../db/schema/points.js';
 import { prepaidPlan } from '../../db/schema/prepaid-plans.js';
+import { emailCampaign } from '../../db/schema/email-campaigns.js';
 import { promotion } from '../../db/schema/promotions.js';
 import { printer } from '../../db/schema/printers.js';
 import { referralSetting } from '../../db/schema/referrals.js';
@@ -147,9 +166,14 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   catalogItemComboGroup,
   prepaidPlan,
   promotion,
+  emailCampaign,
   reservation,
   customerRewardSetting,
   referralSetting,
+  partner,
+  partnerCommissionPlan,
+  announcement,
+  supplierBill,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -170,8 +194,11 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   offer,
   operatingType: organizationOperatingType,
   orderItem,
+  orderLabelSetting,
   orderQrSecret: organizationQrSecret,
   organizationWifi,
+  partnerCode,
+  partnerSettlement,
   paymentMerchant: organizationPaymentMerchant,
   printer,
   purchaseOrderItem,
@@ -186,14 +213,17 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
 export const AUDIT_KEY_COLUMNS: Partial<Record<AuditLabelScope, string>> = {
   invoiceSetting: 'organizationId',
   operatingType: 'organizationId',
+  orderLabelSetting: 'organizationId',
   orderQrSecret: 'organizationId',
   organizationWifi: 'organizationId',
+  partnerCode: 'couponId',
   paymentMerchant: 'organizationId',
   storeLayout: 'organizationId',
 };
 
 export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
   {
+    announcement: ['createdBy', 'createdByEmail', 'createdByName'],
     cashDevice: ['lastSeenAt'],
     cashDeviceEvent: ['createdBy', 'deviceId', 'occurredAt'],
     equipmentMaintenanceLog: ['performedBy', 'taskId'],
@@ -211,6 +241,9 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     order: ['heldModifierStock', 'heldOfferStock', 'pointsSettledAt'],
     orderQrSecret: ['previousSecret', 'secret'],
     orderReview: ['replyNotifiedAt'],
+    partner: ['resultsTokenHash'],
+    partnerCode: ['partnerId'],
+    partnerSettlement: ['partnerId'],
     printer: ['digestHa1', 'lastSeenAt', 'pollGapsMs'],
     refund: [
       'ecpayRtnCode',
@@ -221,6 +254,7 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     ],
     reservation: ['remindedAt', 'tableInUseNotifiedAt'],
     reservationTable: ['endAt', 'reservationId', 'startAt', 'status'],
+    supplierBill: ['createdBy', 'dueNotifiedAt', 'overdueNotifiedAt'],
     tablet: ['createdBy', 'credentialHash', 'lastSeenAt'],
     team: ['memberCount'],
     waitlistTicket: ['idempotencyFingerprint', 'queuedAfter', 'rejoinedAt'],
@@ -238,6 +272,8 @@ export const AUDIT_IDENTITY_COLUMNS: Partial<
   customerReward: ['board', 'maxRank', 'milestoneSerial'],
   diningTable: ['tableNumber'],
   diningTableCombination: ['tableNumbers'],
+  partnerCode: ['couponId'],
+  partnerSettlement: ['month'],
   purchaseOrderItem: ['ingredientId'],
   recipeIngredient: ['ingredientId'],
   specialHours: ['validFrom', 'validThrough'],
@@ -271,6 +307,9 @@ const MODIFIER_OVERRIDE_LABEL = {
 const FK_LABEL_SOURCES: Partial<
   Record<AuditLabelScope, Record<string, LabelSource>>
 > = {
+  announcement: {
+    teamIds: { table: team, column: 'name' },
+  },
   menuSection: {
     catalogSectionId: { table: catalogSection, column: 'name' },
     kitchenStationId: { table: kitchenStation, column: 'name' },
@@ -358,6 +397,12 @@ const FK_LABEL_SOURCES: Partial<
   customerReward: {
     couponId: { table: coupon, column: 'code' },
   },
+  partner: {
+    commissionPlanId: { table: partnerCommissionPlan, column: 'name' },
+  },
+  partnerCode: {
+    couponId: { table: coupon, column: 'code' },
+  },
   userCoupon: {
     couponId: { table: coupon, column: 'code' },
     grantedBy: { table: user, column: 'name' },
@@ -377,6 +422,9 @@ const FK_LABEL_SOURCES: Partial<
     ingredientId: { table: ingredient, column: 'name' },
   },
   purchaseOrder: {
+    supplierId: { table: supplier, column: 'name' },
+  },
+  supplierBill: {
     supplierId: { table: supplier, column: 'name' },
   },
   purchaseOrderItem: {
@@ -444,10 +492,30 @@ const selectLabelsByIds = async (
 ): Promise<Map<string, AuditResourceLabel>> => {
   if (!ids.length) return new Map();
 
-  const rows = await db
-    .select({ id: table.id, value: getTableColumns(table)[column] })
+  const valueColumn = getTableColumns(table)[column];
+  const rows: { id: unknown; value: unknown }[] = await db
+    .select({ id: table.id, value: valueColumn })
     .from(table)
     .where(inArray(table.id, ids));
+  const found = new Set(rows.map(({ id }) => id));
+  const missingIds = ids.filter((id) => !found.has(id));
+  // 刪除的異動紀錄在刪完後才取名稱
+  if (missingIds.length)
+    rows.push(
+      ...(await db
+        .select({
+          id: deletedRecord.recordId,
+          value: sql<unknown>`${deletedRecord.data} -> ${valueColumn.name}`,
+        })
+        .from(deletedRecord)
+        .where(
+          and(
+            eq(deletedRecord.tableName, getTableName(table)),
+            inArray(deletedRecord.recordId, missingIds),
+          ),
+        )
+        .orderBy(asc(deletedRecord.id))),
+    );
   const linkedLabels = linked
     ? await selectLabelsByIds(
         db,
@@ -628,6 +696,11 @@ export const resolveAuditLabels = async (
           ];
         case 'pointTransaction':
           return [resourceId, { resourceLabel: null, ancestorIds: [] }];
+        case 'announcement':
+          return [
+            resourceId,
+            { resourceLabel: asLabel(row.title), ancestorIds: [] },
+          ];
         case 'banner':
         case 'storePhoto':
           return [
@@ -669,6 +742,14 @@ export const resolveAuditLabels = async (
             {
               resourceLabel: asLabel(row.invoiceNumber),
               ancestorIds: compact(asId(row.orderId)),
+            },
+          ];
+        case 'supplierBill':
+          return [
+            resourceId,
+            {
+              resourceLabel: asLabel(row.invoiceNumber),
+              ancestorIds: compact(asId(row.supplierId)),
             },
           ];
         default:

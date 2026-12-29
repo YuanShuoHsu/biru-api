@@ -287,7 +287,7 @@
       "intro": {
         "customer": "您已取消在 {organizationName} 的订位。",
         "staff": "{organizationName} 已取消您的订位。如需用餐，欢迎重新订位或到现场候位。",
-        "storeClosed": "{organizationName} 当天因特殊营业时间不营业，您的订位已取消，给您带来不便，敬请谅解。"
+        "storeClosed": "{organizationName} 在您订位的时间不营业，您的订位已取消，给您带来不便，敬请谅解。"
       },
       "action": "查看订位"
     },
@@ -430,6 +430,18 @@
     "item": "{equipment}：{task}（到期日 {date}）",
     "item_servings": "{equipment}：{task}（上次保养后已出餐 {servings} 份，周期 {interval} 份）",
     "action": "查看设备",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "supplier_bill_digest": {
+    "subject": "{organizationName}：{count} 笔货款已逾期或将在 {days} 天内到期",
+    "title": "应付货款提醒",
+    "intro": "{organizationName} 有 {count} 笔货款已逾期或将在 {days} 天内到期，付款后请到应付货款页标记已付款。",
+    "overdue": "已逾期：{count} 笔",
+    "due_soon": "{days} 天内到期：{count} 笔",
+    "item": "{supplier}：{amount}（付款期限 {date}）",
+    "item_invoice": "{supplier}：{amount}（付款期限 {date}，发票 {invoice}）",
+    "action": "查看应付货款",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
@@ -576,8 +588,9 @@
   },
   "marketing": {
     "salutation": "谢谢，<br>{productName} 团队",
+    "test_subject": "[测试] {subject}",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。",
-    "unsubscribe_hint": "您收到这封邮件，是因为您订阅了我们的 Email 消息。如果不想再收到，可在个人资料设置中取消订阅：",
+    "unsubscribe_hint": "您收到这封邮件，是因为您订阅了我们的 Email 消息。如果不想再收到，可以直接取消，无需登录：",
     "unsubscribe": "取消订阅"
   },
   "invoice_filing_reminder": {
@@ -609,6 +622,16 @@
     "employees": "超过上限的员工",
     "item": "{name}：成本 {cost}，超过 {excess}",
     "action": "查看员工伙食",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
+  "partner_usage_alert": {
+    "subject": "{organizationName}：{date} 合作码的用量异常暴增",
+    "title": "合作码的用量异常",
+    "intro": "{date} 有合作码在 {organizationName} 的使用次数是平常的好几倍，可能是帖子带来的人潮，也可能是代码外流。确定外流时，请平台管理员停用这组码并换发新码，旧码的成效会保留。",
+    "codes": "用量暴增的合作码",
+    "item": "{code}（{partnerName}）：{uses} 次，平常每天平均 {average} 次",
+    "action": "查看合作成效",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },

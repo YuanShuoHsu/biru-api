@@ -287,7 +287,7 @@
       "intro": {
         "customer": "您已取消在 {organizationName} 的訂位。",
         "staff": "{organizationName} 已取消您的訂位。如需用餐，歡迎重新訂位或到現場候位。",
-        "storeClosed": "{organizationName} 當天因特殊營業時間不營業，您的訂位已取消，造成不便，敬請見諒。"
+        "storeClosed": "{organizationName} 在您訂位的時間不營業，您的訂位已取消，造成不便，敬請見諒。"
       },
       "action": "查看訂位"
     },
@@ -430,6 +430,18 @@
     "item": "{equipment}：{task}（到期日 {date}）",
     "item_servings": "{equipment}：{task}（上次保養後已出餐 {servings} 份，週期 {interval} 份）",
     "action": "查看設備",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
+  "supplier_bill_digest": {
+    "subject": "{organizationName}：{count} 筆貨款已逾期或將在 {days} 天內到期",
+    "title": "應付貨款提醒",
+    "intro": "{organizationName} 有 {count} 筆貨款已逾期或將在 {days} 天內到期，付款後請到應付貨款頁標記已付款。",
+    "overdue": "已逾期：{count} 筆",
+    "due_soon": "{days} 天內到期：{count} 筆",
+    "item": "{supplier}：{amount}（付款期限 {date}）",
+    "item_invoice": "{supplier}：{amount}（付款期限 {date}，發票 {invoice}）",
+    "action": "查看應付貨款",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
@@ -576,8 +588,9 @@
   },
   "marketing": {
     "salutation": "謝謝，<br>{productName} 團隊",
+    "test_subject": "[測試] {subject}",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。",
-    "unsubscribe_hint": "您收到這封信，是因為您訂閱了我們的 Email 消息。不想再收到的話，可在個人資料設定取消訂閱：",
+    "unsubscribe_hint": "您收到這封信，是因為您訂閱了我們的 Email 消息。不想再收到的話，可以直接取消，不用登入：",
     "unsubscribe": "取消訂閱"
   },
   "invoice_filing_reminder": {
@@ -609,6 +622,16 @@
     "employees": "超過上限的員工",
     "item": "{name}：成本 {cost}，超過 {excess}",
     "action": "查看員工伙食",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
+  "partner_usage_alert": {
+    "subject": "{organizationName}：{date} 合作碼的用量異常暴增",
+    "title": "合作碼的用量異常",
+    "intro": "{date} 有合作碼在 {organizationName} 的使用次數是平常的好幾倍，可能是貼文帶來的人潮，也可能是代碼外流。確定外流時，請平台管理員停用這組碼並換發新碼，舊碼的成效會保留。",
+    "codes": "用量暴增的合作碼",
+    "item": "{code}（{partnerName}）：{uses} 次，平常每天平均 {average} 次",
+    "action": "查看合作成效",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },

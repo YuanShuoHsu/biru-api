@@ -34,6 +34,10 @@
     "title": "{organizationName}：發票機離線",
     "body": "發票機沒有回應，請檢查電源與網路。"
   },
+  "staff_label_printer_offline": {
+    "title": "{organizationName}：標籤機離線",
+    "body": "標籤機沒有回應，杯貼印不出來，請檢查電源與網路。"
+  },
   "staff_invoice_failed": {
     "title": "{organizationName}：發票沒有開出來",
     "body": "訂單 {orderNumber} 的發票送出後沒有收到綠界的結果，系統每 10 分鐘會向綠界查證。目前共有 {unissued} 張未開立。",
@@ -126,6 +130,22 @@
     "title": "{organizationName}：有一筆款項要退回",
     "body_manual": "訂單 {orderNumber} 收到不能認列的 {amount}（{paymentMethod}），請到該平台退款後在後台按已退款。",
     "body_failed": "訂單 {orderNumber} 收到不能認列的 {amount}，自動退刷被綠界拒絕，請到綠界後台退刷後在後台按已退款。"
+  },
+  "staff_service_call_assistance": {
+    "title": "{organizationName}：{tableNumber} 桌需要協助",
+    "body": "客人在桌邊呼叫店員，請過去看看。"
+  },
+  "staff_service_call_assistance_reminder": {
+    "title": "{organizationName}：{tableNumber} 桌還沒人處理",
+    "body": "客人需要協助，已經等了 3 分鐘以上。"
+  },
+  "staff_service_call_cleaning": {
+    "title": "{organizationName}：{tableNumber} 桌需要清潔",
+    "body": "客人在桌邊請店員清潔，請過去看看。"
+  },
+  "staff_service_call_cleaning_reminder": {
+    "title": "{organizationName}：{tableNumber} 桌還沒人處理",
+    "body": "客人需要清潔，已經等了 3 分鐘以上。"
   },
   "staff_reservation_table_in_use": {
     "title": "{organizationName}：訂位桌還有其他客人",

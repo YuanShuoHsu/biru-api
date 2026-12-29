@@ -11,7 +11,7 @@ const ownOrganizationId = (data: Record<string, unknown>) =>
   sql`${data.organization_id}`;
 
 export const SET_NULL_REFERENCES: Record<
-  'kitchen_station' | 'menu_item' | 'supplier',
+  'kitchen_station' | 'menu_item' | 'supplier' | 'supplier_bill',
   {
     column: string;
     columnByTable?: Record<string, string>;
@@ -53,6 +53,13 @@ export const SET_NULL_REFERENCES: Record<
       // 由來源食譜製成的食材不能有供應商
       ingredient: sql`CASE WHEN r.recipe_id IS NULL THEN r.organization_id END`,
       ingredient_price_history: sql`(SELECT organization_id FROM ingredient WHERE id = r.ingredient_id)`,
+      inventory_receipt: organizationId,
+    },
+  },
+  supplier_bill: {
+    column: 'supplier_bill_id',
+    parentOrganizationId: ownOrganizationId,
+    organizationIdByTable: {
       inventory_receipt: organizationId,
     },
   },

@@ -242,6 +242,24 @@ describe('RolesGuard', () => {
     ).resolves.toBe(true);
   });
 
+  it.each([
+    [['settle'], true],
+    [['create'], false],
+  ])(
+    'lets a closed organization settle supplier bills but not purchase (%s)',
+    async (actions, allowed) => {
+      const { context } = contextFor({ purchasing: actions }, 'POST');
+      const attempt = guardFor({
+        userRole: 'user',
+        memberRole: 'admin',
+        closed: true,
+      }).canActivate(context);
+
+      if (allowed) await expect(attempt).resolves.toBe(true);
+      else await expect(attempt).rejects.toThrow();
+    },
+  );
+
   it('still lets a closed organization record a cash device collection', async () => {
     const { context } = contextFor({ cashDevice: ['collection'] }, 'POST');
 

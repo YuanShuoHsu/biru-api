@@ -32,6 +32,7 @@ import {
   InventoryReportPageQueryDto,
   InventoryReportResponseDto,
 } from './dto/inventory-report.dto.js';
+import { InputInvoiceReportResponseDto } from './dto/input-invoice-report.dto.js';
 import {
   InvoicePeriodReportQueryDto,
   InvoicePeriodReportResponseDto,
@@ -62,6 +63,7 @@ import {
   StaffMealReportResponseDto,
   StaffMealRosterQueryDto,
 } from './dto/staff-meal-report.dto.js';
+import { InputInvoiceReportService } from './input-invoice-report.service.js';
 import { InventoryReportService } from './inventory-report.service.js';
 import { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
@@ -86,6 +88,7 @@ export class ReportsController {
   constructor(
     private readonly breakEvenReportService: BreakEvenReportService,
     private readonly customerReportService: CustomerReportService,
+    private readonly inputInvoiceReportService: InputInvoiceReportService,
     private readonly inventoryReportService: InventoryReportService,
     private readonly invoicePeriodReportService: InvoicePeriodReportService,
     private readonly menuEngineeringReportService: MenuEngineeringReportService,
@@ -303,6 +306,42 @@ export class ReportsController {
     );
 
     return csvFile(csv, `invoices-${query.period}.csv`);
+  }
+
+  @Get('input-invoices')
+  @Roles({ purchasing: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary:
+      '查詢進項發票清單：依統一編號彙總在這一期申報的供應商發票，以及還沒登記發票的進貨單',
+  })
+  @ApiOkResponse({ type: InputInvoiceReportResponseDto })
+  async findInputInvoices(
+    @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
+    @Query() query: InvoicePeriodReportQueryDto,
+  ): Promise<InputInvoiceReportResponseDto> {
+    return this.inputInvoiceReportService.getInputInvoiceReport(
+      await this.taxpayerStores(organizationId, session),
+      query.period,
+    );
+  }
+
+  @Get('input-invoices/export.csv')
+  @Roles({ purchasing: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出進項發票清單 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportInputInvoices(
+    @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
+    @Query() query: InvoicePeriodReportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv = await this.reportCsvService.inputInvoices(
+      await this.taxpayerStores(organizationId, session),
+      query.period,
+    );
+
+    return csvFile(csv, `input-invoices-${query.period}.csv`);
   }
 
   private taxpayerStores(organizationId: string, { user }: UserSession) {

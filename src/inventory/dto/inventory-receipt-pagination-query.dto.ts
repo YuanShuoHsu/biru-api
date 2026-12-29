@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsISO8601,
   IsNotEmpty,
@@ -23,15 +25,20 @@ export const INVENTORY_RECEIPT_DATE_FILTER_FIELDS = [
   'receivedAt',
   'createdAt',
 ] as const;
+export const INVENTORY_RECEIPT_BOOLEAN_FILTER_FIELDS = [
+  'invoiceMissing',
+] as const;
 const INVENTORY_RECEIPT_ALL_FILTER_FIELDS = [
   ...INVENTORY_RECEIPT_STRING_FILTER_FIELDS,
   ...INVENTORY_RECEIPT_NUMBER_FILTER_FIELDS,
   ...INVENTORY_RECEIPT_DATE_FILTER_FIELDS,
+  ...INVENTORY_RECEIPT_BOOLEAN_FILTER_FIELDS,
 ] as const;
 
 export const INVENTORY_RECEIPT_PURCHASING_FIELDS: readonly string[] = [
   'supplierName',
   'totalCost',
+  'invoiceMissing',
 ];
 
 type InventoryReceiptFilterField =
@@ -62,6 +69,14 @@ export class InventoryReceiptPaginationQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsString()
   supplierId?: string;
+
+  @ApiPropertyOptional({
+    description: '只列還沒登記供應商帳單的進貨單；需要 purchasing 讀取權限',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  unbilled?: boolean;
 
   @ApiPropertyOptional({
     description: '到貨時間起（含），須帶時區',

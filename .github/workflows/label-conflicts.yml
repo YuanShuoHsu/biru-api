@@ -1,0 +1,46 @@
+# https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
+# https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target
+name: Label conflicts
+
+on:
+  push:
+    branches: [develop]
+  # 有衝突的 PR 不會觸發 pull_request。這裡有寫入權限，絕不 checkout PR 的程式碼
+  pull_request_target:
+    branches: [develop]
+    types: [synchronize]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: label-conflicts-${{ github.event.pull_request.number || 'develop' }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    if: ${{ github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, '有衝突') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LABEL: 有衝突
+      NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - run: |
+          pulls="repos/$GITHUB_REPOSITORY/pulls"
+          for number in ${NUMBER:-$(gh api "$pulls?state=open&base=develop&per_page=100" --jq '.[].number')}; do
+            # GitHub 在背景計算能不能合併，還沒算完時是 null
+            for _ in $(seq 10); do
+              read -r mergeable labeled < <(gh api "$pulls/$number" --jq '"\(.mergeable) \(any(.labels[]; .name == env.LABEL))"')
+              [ "$mergeable" = null ] || break
+              sleep 5
+            done
+            labels="repos/$GITHUB_REPOSITORY/issues/$number/labels"
+            if [ "$mergeable" = false ] && [ "$labeled" = false ]; then
+              gh api "$labels" -f "labels[]=$LABEL" --silent
+            elif [ "$mergeable" = true ] && [ "$labeled" = true ]; then
+              gh api -X DELETE "$labels/$(jq -rn 'env.LABEL | @uri')" --silent
+            fi
+          done

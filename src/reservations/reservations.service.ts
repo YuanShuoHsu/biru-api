@@ -25,7 +25,11 @@ import {
   platformDayNumber,
 } from '../common/constants/timezone.js';
 import { openingCalendar } from '../common/utils/opening-hours.js';
-import { organizationClosedError } from '../common/utils/organization-closure.js';
+import {
+  organizationClosedError,
+  organizationComingSoonError,
+} from '../common/utils/organization-closure.js';
+import { closedBeforeOpening } from '../common/utils/organization-opening.js';
 import {
   findSpecialHours,
   findSpecialHoursByOrganization,
@@ -37,7 +41,7 @@ import {
   diningTable,
   diningTableCombination,
 } from '../db/schema/dining-tables.js';
-import { organization } from '../db/schema/organizations.js';
+import { organization, type Organization } from '../db/schema/organizations.js';
 import {
   RESERVATION_ACTIVE_STATUSES,
   type Reservation,
@@ -73,6 +77,7 @@ import {
   noShowScore,
   noShowSuspendedUntil,
 } from './no-show-penalty.js';
+import { reservationClosure } from './reservation-closure.js';
 import {
   badRequestError,
   conflictError,
@@ -92,7 +97,6 @@ import {
   reservationSlots,
 } from './reservation-rules.js';
 import { voidReservationSlips } from './reservation-slips.service.js';
-import { closedBySpecialHours } from './special-hours-closure.js';
 import {
   assignTables,
   maxReservablePartySize,
@@ -102,11 +106,10 @@ import {
 type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
 type Db = Pick<DrizzleDB, 'query' | 'select'>;
 
-type BookingOrganization = {
-  closedAt: Date | null;
-  id: string;
-  openingHours: string | null;
-};
+type BookingOrganization = Pick<
+  Organization,
+  'closedAt' | 'comingSoon' | 'id' | 'openingDate' | 'openingHours'
+>;
 
 const PERSONAL_DATA_RETENTION_MS = 30 * DAY_MS;
 const LONGEST_MONTH_MS = 31 * DAY_MS;
@@ -127,7 +130,13 @@ export class ReservationsService {
   private async findOrganization(slug: string): Promise<BookingOrganization> {
     const org = await this.db.query.organization.findFirst({
       where: eq(organization.slug, slug),
-      columns: { closedAt: true, id: true, openingHours: true },
+      columns: {
+        closedAt: true,
+        comingSoon: true,
+        id: true,
+        openingDate: true,
+        openingHours: true,
+      },
     });
     if (!org) throw organizationNotFoundError();
 
@@ -151,14 +160,14 @@ export class ReservationsService {
 
   private async calendarOf(
     db: Db,
-    { id, openingHours }: BookingOrganization,
+    org: BookingOrganization,
     from: Date,
     through: Date,
   ) {
-    return openingCalendar(
-      openingHours,
-      await findSpecialHours(db, id, from, through),
-    );
+    return openingCalendar(org.openingHours, [
+      ...closedBeforeOpening(org),
+      ...(await findSpecialHours(db, org.id, from, through)),
+    ]);
   }
 
   private async findTables(db: Db, organizationId: string) {
@@ -496,6 +505,8 @@ export class ReservationsService {
       if (replayed) return { created: false, id: replayed.id };
 
       if (org.closedAt) throw organizationClosedError();
+      if (org.comingSoon && !org.openingDate)
+        throw organizationComingSoonError();
 
       const now = new Date();
       const suspendedUntil = await this.findSuspendedUntil(tx, userId, now);
@@ -652,7 +663,7 @@ export class ReservationsService {
       });
   }
 
-  private async findClosedBySpecialHours(
+  private async findStoreClosed(
     rows: (Pick<
       Reservation,
       'endAt' | 'id' | 'organizationId' | 'partySize' | 'startAt'
@@ -672,7 +683,7 @@ export class ReservationsService {
     return new Set(
       rows
         .filter(({ organization: { openingHours }, organizationId, ...row }) =>
-          closedBySpecialHours(
+          reservationClosure(
             openingHours,
             specialHours.get(organizationId) ?? [],
           )(row),
@@ -727,7 +738,7 @@ export class ReservationsService {
     id: string,
   ): Promise<ReservationResponseDto> {
     const row = await this.findRow(id, userId, organizationSlug);
-    const closed = await this.findClosedBySpecialHours(
+    const closed = await this.findStoreClosed(
       row.status === 'booked' ? [row] : [],
     );
 
@@ -741,6 +752,7 @@ export class ReservationsService {
         where: and(
           eq(reservation.userId, userId),
           inArray(reservation.status, [...RESERVATION_ACTIVE_STATUSES]),
+          isNull(reservation.endedAt),
           gt(reservation.endAt, now),
         ),
         with: responseRelations,
@@ -748,7 +760,7 @@ export class ReservationsService {
       }),
       this.findSuspendedUntil(this.db, userId, now),
     ]);
-    const closed = await this.findClosedBySpecialHours(
+    const closed = await this.findStoreClosed(
       upcoming.filter(({ status }) => status === 'booked'),
     );
 
@@ -772,7 +784,7 @@ export class ReservationsService {
     // 過了保留時間由店員確認後標記未到，客人不能改用取消少記點
     if (now >= heldUntil(startAt))
       throw conflictError('reservationTransitionInvalid');
-    const closed = await this.findClosedBySpecialHours(
+    const closed = await this.findStoreClosed(
       change === 'cancelled' ? [row] : [],
     );
 
@@ -932,7 +944,7 @@ export class ReservationsService {
     });
     if (!due.length) return [];
 
-    const closed = await this.findClosedBySpecialHours(due);
+    const closed = await this.findStoreClosed(due);
     const ids = due.map(({ id }) => id).filter((id) => !closed.has(id));
     if (!ids.length) return [];
 

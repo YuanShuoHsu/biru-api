@@ -10,6 +10,8 @@ import { currentI18n } from '../common/utils/i18n-literal-args.js';
 export const organizationErrorCodes = [
   'memberNotFound',
   'notJoinedAsPlatformAdmin',
+  'openingDateRequiresComingSoon',
+  'openingHasReservations',
   'showcaseJoinedAsPlatformAdmin',
   'showcaseOpenSelfOnly',
   'specialHoursEnded',

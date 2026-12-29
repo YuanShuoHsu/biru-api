@@ -40,6 +40,10 @@ import {
 } from './dto/attendance-annual-leave-notice-pagination-query.dto.js';
 import { AttendanceAnnualLeaveNoticesResponseDto } from './dto/attendance-annual-leave-notice-response.dto.js';
 import {
+  AttendanceEmployeeLeavePaginationQueryDto,
+  AttendanceEmployeeLeavesResponseDto,
+} from './dto/attendance-employee-leave.dto.js';
+import {
   AttendanceLeaveBalanceExportQueryDto,
   AttendanceLeaveBalancePaginationQueryDto,
 } from './dto/attendance-leave-balance-pagination-query.dto.js';
@@ -331,6 +335,22 @@ export class AttendanceLeavesController {
       type: 'text/csv; charset=utf-8',
       disposition: 'attachment; filename="attendance-annual-leave-notices.csv"',
     });
+  }
+
+  @Get('employee-leaves')
+  @Roles({ leaveBalance: ['read'], leaveCase: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '在職員工的假別總覽，每人一列',
+  })
+  employeeLeaves(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceEmployeeLeavePaginationQueryDto,
+  ): Promise<AttendanceEmployeeLeavesResponseDto> {
+    return this.attendanceLeavesService.employeeLeaves(
+      actor(req, session),
+      query,
+    );
   }
 
   @Get('leave-balances')

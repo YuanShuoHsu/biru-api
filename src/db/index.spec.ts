@@ -41,3 +41,7 @@ describe('資料庫連線中斷', () => {
     expect(client.listenerCount('error')).toBe(0);
   });
 });
+
+it('等不到空出的連線時逾時，不會無限期等待', () => {
+  expect(db.$client.options.connectionTimeoutMillis).toBeGreaterThan(0);
+});

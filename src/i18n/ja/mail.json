@@ -287,7 +287,7 @@
       "intro": {
         "customer": "{organizationName} のご予約をキャンセルしました。",
         "staff": "{organizationName} がお客様のご予約をキャンセルしました。お食事をご希望の場合は、再度ご予約いただくか、店頭で順番待ちをご利用ください。",
-        "storeClosed": "{organizationName} は当日、特別営業時間のため営業しておりません。ご予約はキャンセルとなりました。ご不便をおかけして申し訳ございません。"
+        "storeClosed": "{organizationName} はご予約の時間に営業しておりません。ご予約はキャンセルとなりました。ご不便をおかけして申し訳ございません。"
       },
       "action": "予約を確認する"
     },
@@ -430,6 +430,18 @@
     "item": "{equipment}：{task}（期限 {date}）",
     "item_servings": "{equipment}：{task}（前回のメンテナンス後 {servings} 杯提供、周期 {interval} 杯）",
     "action": "設備を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "supplier_bill_digest": {
+    "subject": "{organizationName}：支払期限切れまたは {days} 日以内に期限の仕入代金 {count} 件",
+    "title": "仕入代金の支払いのお知らせ",
+    "intro": "{organizationName} には支払期限切れまたは {days} 日以内に期限の仕入代金が {count} 件あります。支払い後、買掛金ページで支払済みにしてください。",
+    "overdue": "期限切れ：{count} 件",
+    "due_soon": "{days} 日以内に期限：{count} 件",
+    "item": "{supplier}：{amount}（支払期限 {date}）",
+    "item_invoice": "{supplier}：{amount}（支払期限 {date}、インボイス {invoice}）",
+    "action": "買掛金を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
@@ -576,8 +588,9 @@
   },
   "marketing": {
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "test_subject": "[テスト] {subject}",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。",
-    "unsubscribe_hint": "このメールは、メール配信を登録されている方にお送りしています。配信停止はプロフィール設定から行えます：",
+    "unsubscribe_hint": "このメールは、メール配信を登録されている方にお送りしています。配信停止はログインせずにこちらから行えます：",
     "unsubscribe": "配信を停止する"
   },
   "invoice_filing_reminder": {
@@ -609,6 +622,16 @@
     "employees": "上限を超えた従業員",
     "item": "{name}：原価 {cost}、超過 {excess}",
     "action": "従業員の食事を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "partner_usage_alert": {
+    "subject": "{organizationName}：{date} にコラボコードの利用が急増しました",
+    "title": "コラボコードの利用が急増しています",
+    "intro": "{date}、{organizationName} でコラボコードの利用がふだんの数倍になりました。投稿の反響の可能性もありますが、コードが流出した可能性もあります。流出していた場合は、プラットフォーム管理者にコードの停止と新しいコードの発行を依頼してください。古いコードの実績は残ります。",
+    "codes": "利用が急増したコード",
+    "item": "{code}（{partnerName}）：{uses} 回、ふだんは 1 日平均 {average} 回",
+    "action": "提携の実績を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
