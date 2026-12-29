@@ -150,6 +150,57 @@ describe('PionexBroker', () => {
     expect(again).toEqual([]);
   });
 
+  it('市價單已收單但查不到結果時留著掛單，之後對帳帶回成交', async () => {
+    const { broker, signed } = createBroker({
+      fills: [exchangeFill({})],
+      order: exchangeOrder({
+        filledSize: '0.1',
+        status: 'CLOSED',
+        type: 'MARKET',
+      }),
+    });
+    signed
+      .mockImplementationOnce(() => Promise.resolve({ orderId: '42' }))
+      .mockImplementationOnce(() => Promise.reject(new Error('timeout')));
+    const order = submitted({ amount: 20, type: 'MARKET' });
+
+    await expect(broker.submit(order)).resolves.toEqual([]);
+    expect(order).toMatchObject({ exchangeOrderId: '42', status: 'open' });
+
+    await expect(broker.sync(order, new Set())).resolves.toMatchObject({
+      fills: [{ id: 'pionex:1' }],
+      order: { status: 'filled' },
+    });
+  });
+
+  it('下單沒收到回覆時以自訂單號查詢，單已成立就當作送出', async () => {
+    const { broker, signed } = createBroker();
+    signed.mockImplementationOnce(() => Promise.reject(new Error('timeout')));
+    const order = submitted({ price: 1, size: 1 });
+
+    await expect(broker.submit(order)).resolves.toEqual([]);
+    expect(order.exchangeOrderId).toBe('42');
+  });
+
+  it('下單沒收到回覆也查不到單，或被交易所拒絕時丟出原本的錯誤', async () => {
+    const { broker, signed } = createBroker();
+    const order = submitted({ price: 1, size: 1 });
+
+    signed
+      .mockImplementationOnce(() => Promise.reject(new Error('timeout')))
+      .mockImplementationOnce(() =>
+        Promise.reject(new PionexApiError('TRADE_ORDER_NOT_FOUND', 'gone')),
+      );
+    await expect(broker.submit(order)).rejects.toThrow('timeout');
+
+    signed.mockClear();
+    signed.mockImplementationOnce(() =>
+      Promise.reject(new PionexApiError('TRADE_REJECTED', 'no balance')),
+    );
+    await expect(broker.submit(order)).rejects.toThrow('no balance');
+    expect(signed).toHaveBeenCalledTimes(1);
+  });
+
   it('限價單部分成交後關閉視為已撤銷', async () => {
     const { broker } = createBroker({
       fills: [exchangeFill({})],
