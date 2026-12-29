@@ -587,6 +587,14 @@
     "total": "Total",
     "totalAfterRefund": "Total after refund"
   },
+  "orderLabels": {
+    "cupSeals": {
+      "lid": "Lid",
+      "film": "Sealed film"
+    },
+    "ownCup": "Own cup",
+    "pickupTime": "Pickup {time}"
+  },
   "orderModes": {
     "counter": "In-store takeout",
     "dineIn": "Dine-in",
@@ -605,6 +613,8 @@
     "invalidTable": "This table QR code is invalid. Please scan the QR code on your table again.",
     "invoicePrinterNotConfigured": "No invoice printer is set up, so this can't be printed",
     "invoicePrinterOffline": "The invoice printer is offline. Check its power and network, then try again",
+    "labelPrinterNotConfigured": "No label printer has been set up",
+    "labelPrinterOffline": "The label printer is offline, so cup labels cannot be printed",
     "memberEligibleQuantityExceeded": "\"{name}\" is limited to {maxValue} per member per day. You've bought {purchased} today and can buy {remaining} more",
     "menuChanged": "The menu has changed. Please review your cart",
     "menuItemInsufficientStock": "Not enough \"{name}\" left. Please order fewer or choose another item",
@@ -623,6 +633,7 @@
     "orderDetailNotPrintable": "Only paid orders can have their details printed",
     "orderExportTooLarge": "More than {max} orders match. Narrow the filters (for example, by created time) and export again.",
     "orderItemNotFound": "This item could not be found in the order.",
+    "orderLabelsNotPrintable": "Cup labels cannot be printed for this order right now",
     "orderNotDelivered": "Feedback can only be left once the order is completed.",
     "orderNotFound": "This order could not be found.",
     "orderQrSecretNeverRotated": "The QR codes have never been regenerated, so there is no previous version to restore.",

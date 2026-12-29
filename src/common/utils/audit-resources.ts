@@ -77,6 +77,7 @@ import {
   organizationWifi,
   team,
 } from '../../db/schema/organizations.js';
+import { orderLabelSetting } from '../../db/schema/order-labels.js';
 import { pointSetting, pointTransaction } from '../../db/schema/points.js';
 import { prepaidPlan } from '../../db/schema/prepaid-plans.js';
 import { promotion } from '../../db/schema/promotions.js';
@@ -170,6 +171,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   offer,
   operatingType: organizationOperatingType,
   orderItem,
+  orderLabelSetting,
   orderQrSecret: organizationQrSecret,
   organizationWifi,
   paymentMerchant: organizationPaymentMerchant,
@@ -186,6 +188,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
 export const AUDIT_KEY_COLUMNS: Partial<Record<AuditLabelScope, string>> = {
   invoiceSetting: 'organizationId',
   operatingType: 'organizationId',
+  orderLabelSetting: 'organizationId',
   orderQrSecret: 'organizationId',
   organizationWifi: 'organizationId',
   paymentMerchant: 'organizationId',

@@ -587,6 +587,14 @@
     "total": "합계",
     "totalAfterRefund": "환불 후 금액"
   },
+  "orderLabels": {
+    "cupSeals": {
+      "lid": "뚜껑",
+      "film": "실링"
+    },
+    "ownCup": "개인 컵",
+    "pickupTime": "{time} 픽업"
+  },
   "orderModes": {
     "counter": "매장 포장",
     "dineIn": "매장 식사",
@@ -605,6 +613,8 @@
     "invalidTable": "테이블 QR 코드가 유효하지 않습니다. 테이블의 QR 코드를 다시 스캔하세요",
     "invoicePrinterNotConfigured": "세금계산서 프린터가 설정되지 않아 인쇄할 수 없습니다",
     "invoicePrinterOffline": "세금계산서 프린터가 오프라인입니다. 전원과 네트워크를 확인한 후 다시 시도하세요",
+    "labelPrinterNotConfigured": "라벨 프린터가 설정되지 않았습니다",
+    "labelPrinterOffline": "라벨 프린터가 오프라인이라 컵 라벨을 인쇄할 수 없습니다",
     "memberEligibleQuantityExceeded": "'{name}'은(는) 1인당 하루 {maxValue}개까지 구매할 수 있습니다. 오늘 이미 {purchased}개를 구매하여 {remaining}개 더 구매할 수 있습니다",
     "menuChanged": "메뉴가 변경되었습니다. 장바구니를 다시 확인해 주세요",
     "menuItemInsufficientStock": "'{name}'의 남은 수량이 부족합니다. 수량을 줄이거나 다른 메뉴를 선택해 주세요",
@@ -623,6 +633,7 @@
     "orderDetailNotPrintable": "결제가 완료된 주문만 내역을 인쇄할 수 있습니다",
     "orderExportTooLarge": "조건에 맞는 주문이 {max}건을 초과합니다. 필터 범위(예: 생성 시간)를 좁힌 뒤 다시 내보내 주세요",
     "orderItemNotFound": "이 주문에서 해당 품목을 찾을 수 없습니다",
+    "orderLabelsNotPrintable": "이 주문은 지금 컵 라벨을 인쇄할 수 없습니다",
     "orderNotDelivered": "피드백은 주문이 완료된 후에만 남길 수 있습니다",
     "orderNotFound": "이 주문을 찾을 수 없습니다",
     "orderQrSecretNeverRotated": "QR 코드를 재발급한 적이 없어 되돌릴 이전 버전이 없습니다",

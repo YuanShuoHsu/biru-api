@@ -704,6 +704,14 @@ export type I18nTranslations = {
             "total": string;
             "totalAfterRefund": string;
         };
+        "orderLabels": {
+            "cupSeals": {
+                "lid": string;
+                "film": string;
+            };
+            "ownCup": string;
+            "pickupTime": string;
+        };
         "orderModes": {
             "counter": string;
             "dineIn": string;
@@ -722,6 +730,8 @@ export type I18nTranslations = {
             "invalidTable": string;
             "invoicePrinterNotConfigured": string;
             "invoicePrinterOffline": string;
+            "labelPrinterNotConfigured": string;
+            "labelPrinterOffline": string;
             "memberEligibleQuantityExceeded": string;
             "menuChanged": string;
             "menuItemInsufficientStock": string;
@@ -740,6 +750,7 @@ export type I18nTranslations = {
             "orderDetailNotPrintable": string;
             "orderExportTooLarge": string;
             "orderItemNotFound": string;
+            "orderLabelsNotPrintable": string;
             "orderNotDelivered": string;
             "orderNotFound": string;
             "orderQrSecretNeverRotated": string;

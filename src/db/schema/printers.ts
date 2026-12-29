@@ -14,7 +14,10 @@ import { timestamps } from './columns.helpers.js';
 import { kitchenStation } from './kitchen-stations.js';
 import { organization } from './organizations.js';
 
-export const printerPurposeEnum = pgEnum('printer_purpose', ['invoice']);
+export const printerPurposeEnum = pgEnum('printer_purpose', [
+  'invoice',
+  'label',
+]);
 export type PrinterPurpose = (typeof printerPurposeEnum.enumValues)[number];
 
 export const printCopyEnum = pgEnum('print_copy', ['original', 'reprint']);

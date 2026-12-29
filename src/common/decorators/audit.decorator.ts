@@ -34,6 +34,7 @@ export type AuditSubTable =
   | 'offer'
   | 'operatingType'
   | 'orderItem'
+  | 'orderLabelSetting'
   | 'orderQrSecret'
   | 'organizationWifi'
   | 'paymentMerchant'

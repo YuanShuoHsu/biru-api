@@ -587,6 +587,14 @@
     "total": "合計",
     "totalAfterRefund": "返金後の金額"
   },
+  "orderLabels": {
+    "cupSeals": {
+      "lid": "フタ",
+      "film": "シール"
+    },
+    "ownCup": "マイカップ",
+    "pickupTime": "{time} 受取"
+  },
   "orderModes": {
     "counter": "店頭お持ち帰り",
     "dineIn": "店内",
@@ -605,6 +613,8 @@
     "invalidTable": "テーブルの QR コードが無効です。テーブルの QR コードを読み取り直してください",
     "invoicePrinterNotConfigured": "インボイスプリンターが設定されていないため、印刷できません",
     "invoicePrinterOffline": "インボイスプリンターがオフラインです。電源とネットワークを確認してからもう一度お試しください",
+    "labelPrinterNotConfigured": "ラベルプリンターが設定されていません",
+    "labelPrinterOffline": "ラベルプリンターがオフラインのため、カップラベルを印刷できません",
     "memberEligibleQuantityExceeded": "「{name}」はお一人様1日 {maxValue} 個までです。本日はすでに {purchased} 個ご購入済みのため、あと {remaining} 個ご購入いただけます",
     "menuChanged": "メニューが更新されました。カートの内容をご確認ください",
     "menuItemInsufficientStock": "「{name}」の残りが足りません。数量を減らすか、別の品目をお選びください",
@@ -623,6 +633,7 @@
     "orderDetailNotPrintable": "明細を印刷できるのは支払い済みの注文のみです",
     "orderExportTooLarge": "条件に一致する注文が {max} 件を超えています。絞り込み（作成日時など）を狭めてから再度エクスポートしてください",
     "orderItemNotFound": "この注文にその品目が見つかりません",
+    "orderLabelsNotPrintable": "この注文のカップラベルは現在印刷できません",
     "orderNotDelivered": "フィードバックは注文の完了後にのみ送信できます",
     "orderNotFound": "この注文が見つかりません",
     "orderQrSecretNeverRotated": "QR コードはまだ再発行されていないため、元に戻せる以前のバージョンはありません",

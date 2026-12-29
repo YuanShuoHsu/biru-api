@@ -587,6 +587,14 @@
     "total": "总计",
     "totalAfterRefund": "退款后金额"
   },
+  "orderLabels": {
+    "cupSeals": {
+      "lid": "杯盖",
+      "film": "封膜"
+    },
+    "ownCup": "自备杯",
+    "pickupTime": "{time} 取餐"
+  },
   "orderModes": {
     "counter": "现场外带",
     "dineIn": "堂食",
@@ -605,6 +613,8 @@
     "invalidTable": "桌号二维码无效，请重新扫描桌上的二维码",
     "invoicePrinterNotConfigured": "尚未设置发票打印机，无法打印",
     "invoicePrinterOffline": "发票打印机离线，请确认电源与网络后再试一次",
+    "labelPrinterNotConfigured": "尚未设置标签机",
+    "labelPrinterOffline": "标签机离线，无法打印杯贴",
     "memberEligibleQuantityExceeded": "「{name}」每人每日限购 {maxValue} 份，你今天已买 {purchased} 份，还可以买 {remaining} 份",
     "menuChanged": "菜单已更新，请重新确认购物车内容",
     "menuItemInsufficientStock": "「{name}」剩余数量不足，请减少数量或改点其他品项",
@@ -623,6 +633,7 @@
     "orderDetailNotPrintable": "付款完成的订单才能打印明细",
     "orderExportTooLarge": "符合条件的订单超过 {max} 笔，请缩小筛选范围（例如创建时间）后再导出",
     "orderItemNotFound": "这笔订单里找不到这个品项",
+    "orderLabelsNotPrintable": "这笔订单目前不能打印杯贴",
     "orderNotDelivered": "订单完成后才能填写反馈",
     "orderNotFound": "找不到这笔订单",
     "orderQrSecretNeverRotated": "二维码尚未更换过，没有可还原的旧版",

@@ -27,6 +27,7 @@ export * from './menus.js';
 export * from './new-customer-identities.js';
 export * from './operating-costs.js';
 export * from './order-detail-prints.js';
+export * from './order-labels.js';
 export * from './order-reviews.js';
 export * from './orders.js';
 export * from './organizations.js';

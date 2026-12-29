@@ -26,6 +26,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `staff-meals.ts` — `staffMealSignature`（員工用免費額度點餐即對就食名單的電子簽章，每張訂單一列；內容雜湊的格式見 `recordStaffMeals`，改格式會讓舊簽章無法核對）、`staffMealLimitReminder`（每位員工、每月、每個 owner 一列＝已寄伙食超額提醒，寄信失敗會連同這列一起 rollback）。免費的份數在 `order_item` 自成一列：`staff_benefit` 有值，`staff_benefit_unit_price` 是每份時價，`unit_price` 只剩加價
 - `refunds.ts` — `refund`（`reason_code` 為 `customerSelfCancelled`：下單者在開始製作前自行取消預約自取，只由取消端點寫入；結果不明而對帳確認沒退成時會再退一次，不會刪掉紀錄讓訂單恢復製作）
 - `order-detail-prints.ts` — `orderDetailPrintJob`（客人要才印的消費明細，和發票共用發票印表機；排隊 5 分鐘沒印就取消）
+- `order-labels.ts` — `orderLabelSetting`（一間門市一列，沒有列就是預設值）、`orderLabelJob`（外帶訂單每一份一張；`original` 在標籤機來取單時才排入，每張只有一列，重新開火也不重印；`unknown` 是可能已印出，不自動重印，由店員補印；開火 30 分鐘沒印就取消）
 - `qr-card-prints.ts` — `qrCardPrintJob`（內用桌卡、現場外帶、貓速通與候位的 58×90 mm QR 小單，一張一列，和發票共用發票印表機；`lang` 是按下列印時的語系，內容在印表機來拉時才產生；排隊 30 分鐘沒印就取消）
 - `manual-prints.ts` — `manualPrintJob`（店員手動輸入的純文字便條，和發票共用發票印表機；一張工作印 `copies` 份，排隊 5 分鐘沒印就取消）
 - `ecpay-merchants.ts` — `organizationInvoiceSetting`（統編、稅籍日期與現在用哪個發票特店）、`organizationPaymentMerchant`（門市現在用哪個金流特店）、`ecpayPaymentMerchant` 與 `ecpayInvoiceMerchant`（每個金流、發票特店編號一份金鑰，多間門市可以共用；門市換掉或移除特店時不刪，之前收的款要靠它驗通知與退款，開過的發票要靠它作廢與折讓；金流的 `encrypted_credit_check_code` 選填，沒填就不查信用卡關帳狀態）：`HashKey`／`HashIV` 與商家檢查碼以 `encryptField(…, 'ecpayMerchant')` 加密，只有平台管理員能寫入，API 絕不回傳
@@ -34,7 +35,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `waitlist.ts` — `waitlistTicket`；自取與候位的時間、人數分組規則是全品牌常數（`src/common/constants/pickup.ts`、`src/waitlist/waitlist-rules.ts`），不要加回門市欄位（#842）；過號報到會改變排隊位置（#745），排隊順序一律用 `queueOrder`（`src/waitlist/waitlist.service.ts`），不要直接比 `createdAt`
 - `dining-tables.ts` — `diningTable`（哪些桌號存在、各坐幾人的唯一來源，桌號不一定連續，一律用 `findTableNumbers`（`src/dining-tables/table-numbers.ts`）讀；`organization.dine_in_table_count` 只剩給舊畫面看的最大桌號，由 `DiningTablesService` 同步，不要再讀它，兩個前端上線後刪除，見 #66）、`diningTableCombination`（`table_numbers` 由小到大存，可以併在一起坐的桌號）
 - `reservations.ts` — `reservation`（`user_id` 必填；`ended_at` 是取消或標記未到的時間）、`reservationTable`（訂位占用的桌與時段，併桌有多列；未到後桌位又被訂走、再補入座的，`end_at` 會早於 `reservation.end_at`，甚至等於 `start_at`；`status` 由複合外鍵的 `ON UPDATE CASCADE` 跟著 `reservation` 走，不要自己更新；migration 裡手寫的 `reservation_table_no_overlap` 只擋 `booked`／`seated` 的重疊）、`reservationPrintJob`（預約小單，和發票共用發票印表機）
-- `printers.ts` — `printer`（`purpose` 目前只有發票，`name`、`is_default`、`kitchen_station_id` 留給 #696 的標籤印表機；`offline_notified_at`：這次離線已推播，之後有輪詢就清回 null）
+- `printers.ts` — `printer`（`purpose` 的 `label` 是標籤機，連線與註冊還沒接，`name`、`is_default`、`kitchen_station_id` 留給它，見 #696；`offline_notified_at`：這次離線已推播，之後有輪詢就清回 null）
 - `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item` 的 `kitchen_station_id` 指向它，刪除時設為 null，還原時由 `src/deleted-records/set-null-references.ts` 接回仍為 null 的列，`supplier` 與 `menuItem` 亦同）：製作畫面依品項的工作站分流，品項沒設就沿分類往上找，都沒有則每個工作站都列；訂單不印工作單，製作只看螢幕（#695）
 - `push.ts` — `pushSubscription`（以 endpoint 唯一）、`pushSubscriptionTarget`（一個訂閱可綁多個訂單與候位號碼牌）
 - `cash-devices.ts` — `cashDevice`、`cashDeviceEvent`（`(device_id, idempotency_key)` unique；重試的寫入必須沿用它的 key）

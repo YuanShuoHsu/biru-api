@@ -587,6 +587,14 @@
     "total": "總計",
     "totalAfterRefund": "退款後金額"
   },
+  "orderLabels": {
+    "cupSeals": {
+      "lid": "杯蓋",
+      "film": "封膜"
+    },
+    "ownCup": "自備杯",
+    "pickupTime": "{time} 取餐"
+  },
   "orderModes": {
     "counter": "現場外帶",
     "dineIn": "內用",
@@ -605,6 +613,8 @@
     "invalidTable": "桌號 QR code 無效，請重新掃描桌上的 QR code",
     "invoicePrinterNotConfigured": "尚未設定發票印表機，無法列印",
     "invoicePrinterOffline": "發票印表機離線，請確認電源與網路後再試一次",
+    "labelPrinterNotConfigured": "尚未設定標籤機",
+    "labelPrinterOffline": "標籤機離線，無法列印杯貼",
     "memberEligibleQuantityExceeded": "「{name}」每人每日限購 {maxValue} 份，你今天已買 {purchased} 份，還可以買 {remaining} 份",
     "menuChanged": "菜單已更新，請重新確認購物車內容",
     "menuItemInsufficientStock": "「{name}」剩餘數量不足，請減少數量或改點其他品項",
@@ -623,6 +633,7 @@
     "orderDetailNotPrintable": "付款完成的訂單才能列印明細",
     "orderExportTooLarge": "符合條件的訂單超過 {max} 筆，請縮小篩選範圍（例如建立時間）後再匯出",
     "orderItemNotFound": "這筆訂單裡找不到這個品項",
+    "orderLabelsNotPrintable": "這筆訂單目前不能列印杯貼",
     "orderNotDelivered": "訂單完成後才能填寫回饋",
     "orderNotFound": "找不到這筆訂單",
     "orderQrSecretNeverRotated": "QR code 尚未更換過，沒有可還原的舊版",
