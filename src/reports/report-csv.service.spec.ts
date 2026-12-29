@@ -117,14 +117,37 @@ describe('ReportCsvService', () => {
     refunded: 50,
     net: 250,
   };
+  const staffSales = {
+    orders: 1,
+    revenue: 85,
+    discount: 0,
+    refunded: 0,
+    net: 85,
+  };
 
   beforeEach(() => vi.clearAllMocks());
+
+  it('leaves out the staff sales row when no staff ordered or were refunded', async () => {
+    salesReportService.getSalesReport.mockResolvedValue({
+      groupBy: 'mode',
+      rows: [],
+      totals,
+      staffSales: { orders: 0, revenue: 0, discount: 0, refunded: 0, net: 0 },
+    });
+
+    await expect(
+      service.sales('org', { ...range, groupBy: 'mode' }),
+    ).resolves.toBe(
+      '\uFEFF點餐方式,訂單數,營收,折扣,退款,淨額\r\n合計,3,300,10,50,250\r\n',
+    );
+  });
 
   it('labels order modes and appends the totals row', async () => {
     salesReportService.getSalesReport.mockResolvedValue({
       groupBy: 'mode',
       rows: [{ key: 'dineIn', ...totals }],
       totals,
+      staffSales,
     });
 
     await expect(
@@ -132,7 +155,8 @@ describe('ReportCsvService', () => {
     ).resolves.toBe(
       '\uFEFF點餐方式,訂單數,營收,折扣,退款,淨額\r\n' +
         '內用,3,300,10,50,250\r\n' +
-        '合計,3,300,10,50,250\r\n',
+        '合計,3,300,10,50,250\r\n' +
+        '其中員工銷售,1,85,0,0,85\r\n',
     );
     expect(salesReportService.getSalesReport).toHaveBeenCalledWith('org', {
       ...range,
@@ -321,6 +345,7 @@ describe('ReportCsvService', () => {
         { key: '14', ...totals },
       ],
       totals,
+      staffSales,
     });
 
     await expect(
@@ -329,7 +354,8 @@ describe('ReportCsvService', () => {
       '\uFEFF小時,訂單數,營收,折扣,退款,淨額\r\n' +
         '09:00,3,300,10,50,250\r\n' +
         '14:00,3,300,10,50,250\r\n' +
-        '合計,3,300,10,50,250\r\n',
+        '合計,3,300,10,50,250\r\n' +
+        '其中員工銷售,1,85,0,0,85\r\n',
     );
   });
 
@@ -341,6 +367,7 @@ describe('ReportCsvService', () => {
         { key: 'TWQR', ...totals },
       ],
       totals,
+      staffSales,
     });
 
     await expect(
@@ -349,7 +376,8 @@ describe('ReportCsvService', () => {
       '\uFEFF付款方式,訂單數,營收,折扣,退款,淨額\r\n' +
         '信用卡,3,300,10,50,250\r\n' +
         '行動支付,3,300,10,50,250\r\n' +
-        '合計,3,300,10,50,250\r\n',
+        '合計,3,300,10,50,250\r\n' +
+        '其中員工銷售,1,85,0,0,85\r\n',
     );
   });
 
@@ -377,6 +405,7 @@ describe('ReportCsvService', () => {
         },
       ],
       totals,
+      staffSales,
     });
 
     await expect(
@@ -385,7 +414,8 @@ describe('ReportCsvService', () => {
       '\uFEFF分類,訂單數,份數,退款份數,讚,倒讚,營收,折扣,退款,淨額\r\n' +
         '咖啡,3,4,1,3,1,300,10,50,250\r\n' +
         '未分類,3,1,0,0,0,300,10,50,250\r\n' +
-        '合計,3,,,,,300,10,50,250\r\n',
+        '合計,3,,,,,300,10,50,250\r\n' +
+        '其中員工銷售,1,,,,,85,0,0,85\r\n',
     );
   });
 

@@ -17,6 +17,7 @@ import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { maskName } from '../leaderboards/leaderboard-identity.js';
 import { OrderPricingService } from '../orders/order-pricing.service.js';
 import { orderTotalsOf } from '../orders/order-totals.js';
+import { PointsService } from '../points/points.service.js';
 import type { MemberGrantCart } from '../tablets/member-grant-cart.js';
 import { hashSecret, randomSecret } from '../tablets/tablet-credentials.js';
 import { notFoundError } from '../tablets/tablet-errors.js';
@@ -45,6 +46,7 @@ export class TabletMemberApprovalsService {
     private readonly configService: ConfigService,
     private readonly couponsService: CouponsService,
     private readonly orderPricingService: OrderPricingService,
+    private readonly pointsService: PointsService,
   ) {}
 
   async create(
@@ -145,13 +147,16 @@ export class TabletMemberApprovalsService {
     token: string,
   ): Promise<TabletApprovalResponseDto> {
     const { cart, organizationId, ...approval } = await this.findWaiting(token);
-    const items = await this.orderPricingService.resolveOrderItems(
-      organizationId,
-      cart.items,
-      cart.mode,
-      new Date(),
-      userId,
-    );
+    const [items, { balance, redeemableCoupons }] = await Promise.all([
+      this.orderPricingService.resolveOrderItems(
+        organizationId,
+        cart.items,
+        cart.mode,
+        new Date(),
+        userId,
+      ),
+      this.pointsService.findRedeemableAt(organizationId, userId),
+    ]);
 
     return {
       ...approval,
@@ -162,6 +167,8 @@ export class TabletMemberApprovalsService {
         amount: (Number(unitPrice) * orderQuantity).toFixed(2),
       })),
       total: orderTotalsOf(items).total.toFixed(2),
+      pointsBalance: balance,
+      redeemableCoupons,
     };
   }
 
