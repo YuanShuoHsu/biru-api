@@ -74,6 +74,22 @@
     "title": "{organizationName}: 식재료 재고가 마이너스입니다",
     "body": "장부 재고가 마이너스가 되었습니다: {ingredients}. 입고 등록이 누락되었거나 분량이 다를 수 있습니다. 입고를 등록하거나 재고를 실사해 주세요."
   },
+  "staff_transfer_sent": {
+    "title": "{organizationName}: 검수할 식자재가 있습니다",
+    "body": "{storeName}에서 식자재 {itemCount}개 항목을 보냈습니다. 도착하면 검수해 주세요."
+  },
+  "staff_transfer_short": {
+    "title": "{organizationName}: 이동한 식자재가 부족하게 도착했습니다",
+    "body": "{storeName}의 수령량이 출고량보다 적어 차이를 재고로 되돌리거나 폐기로 기록했습니다. 이동 내역을 확인해 주세요."
+  },
+  "staff_transfer_cancelled": {
+    "title": "{organizationName}: 매장 간 이동이 취소되었습니다",
+    "body": "{storeName}에서 이동을 취소했습니다. 검수하지 않아도 됩니다."
+  },
+  "staff_transfer_held": {
+    "title": "{organizationName}: 이동받은 식자재에 문제가 있습니다",
+    "body": "{storeName}에서 보낸 {ingredient}의 사용을 중지했습니다. 사용하지 말고 로트를 확인해 주세요."
+  },
   "attendance_submitted": {
     "title": "{organizationName}: {requestName} 신청 검토 대기",
     "body": "{employeeName} 님이 {requestName} 신청을 제출했습니다. 기간: {period}."

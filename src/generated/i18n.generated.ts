@@ -498,6 +498,7 @@ export type I18nTranslations = {
             "incidentActionRequired": string;
             "incidentNotFound": string;
             "incidentTargetRequired": string;
+            "ingredientInTransit": string;
             "ingredientInUse": string;
             "ingredientNotFound": string;
             "inventoryTransactionExportTooLarge": string;
@@ -605,9 +606,21 @@ export type I18nTranslations = {
             "supplierHasBills": string;
             "supplierNotFound": string;
             "takeawayPackagingRecipeBound": string;
+            "transferIdempotencyConflict": string;
+            "transferIngredientRequired": string;
+            "transferItemsIncomplete": string;
+            "transferLotInsufficient": string;
+            "transferNotFound": string;
+            "transferNotInTransit": string;
+            "transferQuantityExceeded": string;
+            "transferSameStore": string;
+            "transferShortageReasonRequired": string;
+            "transferStoreUnavailable": string;
+            "transferUnitMismatch": string;
             "unitCodeWithHeldLot": string;
             "unlimitedStockHold": string;
             "unlimitedStockOpen": string;
+            "unlimitedStockTransfer": string;
             "unlimitedStockWaste": string;
             "wasteRecipeMissing": string;
         };
@@ -1126,6 +1139,8 @@ export type I18nTranslations = {
                 "quantityChange": string;
                 "reason": string;
                 "received": string;
+                "transferredIn": string;
+                "transferredOut": string;
                 "receivedAt": string;
                 "refunded": string;
                 "refundedQuantity": string;
@@ -1207,6 +1222,9 @@ export type I18nTranslations = {
                 "receive": string;
                 "release": string;
                 "restore": string;
+                "transferIn": string;
+                "transferOut": string;
+                "transferReturn": string;
                 "waste": string;
             };
             "invoiceDocuments": {
@@ -2279,6 +2297,22 @@ export type I18nTranslations = {
             "body": string;
         };
         "staff_ingredient_oversold": {
+            "title": string;
+            "body": string;
+        };
+        "staff_transfer_sent": {
+            "title": string;
+            "body": string;
+        };
+        "staff_transfer_short": {
+            "title": string;
+            "body": string;
+        };
+        "staff_transfer_cancelled": {
+            "title": string;
+            "body": string;
+        };
+        "staff_transfer_held": {
             "title": string;
             "body": string;
         };

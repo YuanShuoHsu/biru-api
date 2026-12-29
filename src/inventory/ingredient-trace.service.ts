@@ -53,6 +53,11 @@ import { notFoundError } from './inventory-errors.js';
 import { QUANTITY_TOLERANCE } from './menu-stock.service.js';
 import { loadOrderItemIngredientIds } from './order-item-ingredients.js';
 import { sameLotsCondition } from './same-lots.js';
+import {
+  isTransferIn,
+  loadLotTransfers,
+  transferredFrom,
+} from './transfer-sql.js';
 
 const TRACE_EXPORT_PAGE = 1000;
 
@@ -76,6 +81,7 @@ const LOT_COLUMNS = {
   remaining: inventoryLot.remaining,
   supplierLotNumber: inventoryTransaction.supplierLotNumber,
   supplierName: supplier.name,
+  transferredFrom,
   unitCode: ingredient.unitCode,
 };
 
@@ -110,6 +116,7 @@ export class IngredientTraceService {
       gt(inventoryTransaction.quantity, '0'),
       or(
         isNotNull(inventoryTransaction.receiptId),
+        isTransferIn,
         exists(
           this.db
             .select({ id: inventoryLot.id })
@@ -160,6 +167,7 @@ export class IngredientTraceService {
           remaining: lotSum(inventoryLot.remaining),
           supplierLotNumber: inventoryTransaction.supplierLotNumber,
           supplierName: supplier.name,
+          transferredFrom,
           unitCode: ingredient.unitCode,
         })
         .from(inventoryTransaction)
@@ -215,12 +223,17 @@ export class IngredientTraceService {
       lotId,
       canReadPurchasing,
     );
-    const [untrackedIngredients, { data, total }] = await Promise.all([
-      this.findUntracked(lots),
-      this.findOrders(organizationId, lots, scope, { limit, offset }),
-    ]);
+    const [untrackedIngredients, transfers, { data, total }] =
+      await Promise.all([
+        this.findUntracked(lots),
+        loadLotTransfers(
+          this.db,
+          lots.map(({ id }) => id),
+        ),
+        this.findOrders(organizationId, lots, scope, { limit, offset }),
+      ]);
 
-    return { data, lots, total, untrackedIngredients };
+    return { data, lots, total, transfers, untrackedIngredients };
   }
 
   async traceLotForExport(

@@ -62,6 +62,10 @@ import { order, orderItem } from '../db/schema/orders.js';
 import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
+  INVENTORY_TRANSFER_EVENT,
+  type InventoryTransferEvent,
+} from '../events/inventory-transfer.event.js';
+import {
   LOW_STOCK_REACHED_EVENT,
   type LowStockReachedEvent,
 } from '../events/low-stock-reached.event.js';
@@ -139,9 +143,14 @@ import {
   receivedStatusOf,
 } from './purchase-order-receipts.js';
 import { sameLotsCondition } from './same-lots.js';
+import {
+  isTransferIn,
+  loadLotTransfers,
+  transferredFrom,
+} from './transfer-sql.js';
 import { packagingKey, takeawayPackagingKey } from './takeaway-packaging.js';
 
-type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
+export type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
 
 export type StockSource = { menuItemId: string } | { modifierId: string };
 
@@ -151,13 +160,17 @@ type LotSource = Pick<
 > &
   Partial<
     Pick<InventoryTransaction, 'productionBatchId' | 'receiptId' | 'unitCost'>
-  > & { expiresOn?: string | null };
+  > & {
+    expiresOn?: string | null;
+    openedAt?: Date | null;
+    openedBy?: string | null;
+  };
 
 const holder = alias(user, 'holder');
 
-type ReturnableLot = { lotId: string; quantity: number };
+export type ReturnableLot = { lotId: string; quantity: number };
 
-const shortfallOf = (used: number, inventoryLevel: string) =>
+export const shortfallOf = (used: number, inventoryLevel: string) =>
   Math.min(used, used - Math.max(0, Number(inventoryLevel)));
 
 const expiryDateOf = (madeAt: Date, shelfLifeDays: number | null) =>
@@ -167,7 +180,7 @@ const expiryDateOf = (madeAt: Date, shelfLifeDays: number | null) =>
       )
     : null;
 
-const LOT_CONSUMPTION_ORDER = [
+export const LOT_CONSUMPTION_ORDER = [
   asc(inventoryLot.expiresOn),
   asc(inventoryLot.openedAt),
   asc(inventoryLot.createdAt),
@@ -186,8 +199,9 @@ const toOpenedLot = ({
   remaining,
 });
 
-const toMilli = (value: string | number) => Math.round(Number(value) * 1000);
-const fromMilli = (milli: number) => (milli / 1000).toFixed(3);
+export const toMilli = (value: string | number) =>
+  Math.round(Number(value) * 1000);
+export const fromMilli = (milli: number) => (milli / 1000).toFixed(3);
 
 export class InsufficientStockError extends Error {
   constructor(readonly source: StockSource) {
@@ -317,6 +331,9 @@ export class InventoryTransactionsService {
       when ${inventoryTransaction.productionBatchId} is not null then 'batch'
       when ${inventoryTransaction.wasteReason} is not null then 'waste'
       when ${inventoryTransaction.receiptId} is not null then 'receive'
+      when ${inventoryTransaction.transferItemId} is not null and ${inventoryTransaction.quantity} <= 0 then 'transferOut'
+      when ${isTransferIn} then 'transferIn'
+      when ${inventoryTransaction.transferItemId} is not null then 'transferReturn'
       when ${inventoryTransaction.orderId} is null then 'count'
       when ${inventoryTransaction.quantity} <= 0 then 'consume'
       else 'restore'
@@ -838,6 +855,7 @@ export class InventoryTransactionsService {
         receiptId: inventoryLot.receiptId,
         remaining: inventoryLot.remaining,
         supplierLotNumber: inventoryTransaction.supplierLotNumber,
+        transferredFrom,
         unitCost: inventoryLot.unitCost,
       })
       .from(inventoryLot)
@@ -870,7 +888,7 @@ export class InventoryTransactionsService {
     { reason }: HoldLotDto,
     heldBy: string,
   ): Promise<void> {
-    const { lowStock, organizationId } = await this.db.transaction(
+    const { lotIds, lowStock, organizationId } = await this.db.transaction(
       async (tx) => {
         const { organizationId, unlimitedStock } = await this.lockIngredient(
           tx,
@@ -883,37 +901,68 @@ export class InventoryTransactionsService {
         if (target.heldAt) throw conflictError('lotAlreadyHeld');
         if (!Number(target.remaining)) throw badRequestError('lotEmpty');
 
-        const lowStock: LowStockReachedEvent['ingredients'] = [];
-        for (const { heldAt, id, remaining } of lots) {
-          if (heldAt || !Number(remaining)) continue;
-          const held = await this.record(
-            [{ ingredientId, quantity: -Number(remaining) }],
-            {
-              createdBy: heldBy,
-              drawnLotId: id,
-              lotHold: true,
-              note: reason,
-              organizationId,
-            },
-            tx,
-          );
-          await tx
-            .update(inventoryLot)
-            .set({
-              heldAt: new Date(),
-              heldBy,
-              heldQuantity: remaining,
-              holdReason: reason,
-            })
-            .where(eq(inventoryLot.id, id));
-          lowStock.push(...held.lowStock);
-        }
+        const lowStock = await this.holdLots(
+          tx,
+          lots.filter(({ heldAt }) => !heldAt),
+          { heldBy, reason },
+        );
 
-        return { lowStock, organizationId };
+        return { lotIds: lots.map(({ id }) => id), lowStock, organizationId };
       },
     );
 
     this.notifyLowStock(organizationId, lowStock);
+    await this.notifyTransferredLotsHeld(lotIds);
+  }
+
+  private async notifyTransferredLotsHeld(lotIds: string[]): Promise<void> {
+    const transfers = await loadLotTransfers(this.db, lotIds);
+    for (const [transferId, { ingredientName, organizationId }] of new Map(
+      transfers.map((transfer) => [transfer.transferId, transfer]),
+    ))
+      this.eventEmitter.emit(INVENTORY_TRANSFER_EVENT, {
+        ingredientName,
+        kind: 'held',
+        organizationId,
+        transferId,
+      } satisfies InventoryTransferEvent);
+  }
+
+  async holdLots(
+    tx: Tx,
+    lots: Pick<
+      typeof inventoryLot.$inferSelect,
+      'id' | 'ingredientId' | 'organizationId' | 'remaining'
+    >[],
+    { heldBy, reason }: { heldBy: string | null; reason: string | null },
+  ): Promise<LowStockReachedEvent['ingredients']> {
+    const lowStock: LowStockReachedEvent['ingredients'] = [];
+    for (const { id, ingredientId, organizationId, remaining } of lots) {
+      if (!Number(remaining)) continue;
+      const held = await this.record(
+        [{ ingredientId, quantity: -Number(remaining) }],
+        {
+          createdBy: heldBy ?? undefined,
+          drawnLotId: id,
+          lotHold: true,
+          note: reason,
+          organizationId,
+        },
+        tx,
+      );
+      await tx
+        .update(inventoryLot)
+        .set({
+          heldAt: new Date(),
+          heldBy,
+          heldQuantity: remaining,
+          holdReason: reason,
+        })
+        .where(eq(inventoryLot.id, id));
+      lowStock.push(...held.lowStock);
+    }
+
+    return lowStock;
   }
 
   async releaseLot(
@@ -1027,7 +1076,7 @@ export class InventoryTransactionsService {
     );
   }
 
-  private async holdReturnedLots(lotIds: string[], tx: Tx): Promise<void> {
+  async holdReturnedLots(lotIds: string[], tx: Tx): Promise<void> {
     if (!lotIds.length) return;
     const returned = await tx
       .select()
@@ -2580,10 +2629,12 @@ export class InventoryTransactionsService {
     return true;
   }
 
-  private async record(
+  async record(
     entries: {
       expiresOn?: string | null;
       ingredientId: string;
+      openedAt?: Date | null;
+      openedBy?: string | null;
       quantity: number;
       supplierLotNumber?: string | null;
       unitCost?: string | null;
@@ -2598,6 +2649,7 @@ export class InventoryTransactionsService {
       organizationId,
       receiptId,
       returnableLots,
+      transferItemId,
       wasteBatchId,
       wasteMenuItemId,
       wasteReason,
@@ -2612,6 +2664,7 @@ export class InventoryTransactionsService {
       organizationId: string;
       receiptId?: string;
       returnableLots?: Map<string, ReturnableLot[]>;
+      transferItemId?: string;
       wasteBatchId?: string;
       wasteMenuItemId?: string;
       wasteReason?: WasteReason;
@@ -2654,6 +2707,7 @@ export class InventoryTransactionsService {
         quantity: String(quantity),
         receiptId,
         supplierLotNumber,
+        transferItemId,
         unitCost,
         wasteBatchId,
         wasteMenuItemId,
@@ -2669,7 +2723,7 @@ export class InventoryTransactionsService {
     const lowStock: LowStockReachedEvent['ingredients'] = [];
     for (const [
       index,
-      { expiresOn, ingredientId, quantity },
+      { expiresOn, ingredientId, openedAt, openedBy, quantity },
     ] of entries.entries()) {
       const [updated] = await tx
         .update(ingredient)
@@ -2684,7 +2738,7 @@ export class InventoryTransactionsService {
 
       const lotCost = await this.syncLots(
         tx,
-        { ...values[index], expiresOn },
+        { ...values[index], expiresOn, openedAt, openedBy },
         updated.inventoryLevel,
         returnableLots?.get(ingredientId),
         drawnLotId,
@@ -2786,6 +2840,8 @@ export class InventoryTransactionsService {
         id: randomUUID(),
         expiresOn: source.expiresOn,
         ingredientId: source.ingredientId,
+        openedAt: source.openedAt,
+        openedBy: source.openedBy,
         organizationId: source.organizationId,
         productionBatchId: source.productionBatchId,
         quantity: fromMilli(-excess),

@@ -5,7 +5,12 @@ import { IsIn, IsOptional, IsString } from 'class-validator';
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
 import type { LocalizedText } from '../../db/schema/enums.js';
-import { unitCodeEnum, type UnitCode } from '../../db/schema/inventory.js';
+import {
+  inventoryTransferStatusEnum,
+  unitCodeEnum,
+  type InventoryTransferStatus,
+  type UnitCode,
+} from '../../db/schema/inventory.js';
 import {
   orderModeEnum,
   orderStatusEnum,
@@ -67,6 +72,12 @@ class LotSourceDto {
   @ApiProperty({ description: '到貨、製作或入帳時間' }) receivedAt: Date;
   @ApiProperty({ nullable: true, type: String })
   productionBatchId: string | null;
+  @ApiProperty({
+    description: '從哪間門市調撥來的；不是調撥來的為 null',
+    nullable: true,
+    type: String,
+  })
+  transferredFrom: string | null;
 }
 
 export class IngredientLotEntryDto extends LotSourceDto {
@@ -149,12 +160,35 @@ export class TracedOrderDto {
   items: TracedOrderItemDto[];
 }
 
+export class LotTransferDto {
+  @ApiProperty() transferId: string;
+  @ApiProperty() itemId: string;
+  @ApiProperty() organizationId: string;
+  @ApiProperty({ description: '調入的門市' }) organizationName: string;
+  @ApiProperty({ type: LocalizedTextDto }) ingredientName: LocalizedText;
+  @ApiProperty({ enum: unitCodeEnum.enumValues, enumName: 'UnitCode' })
+  unitCode: UnitCode;
+  @ApiProperty({ description: '調出的量（基準單位），已扣除退回的量' })
+  quantity: string;
+  @ApiProperty() sentAt: Date;
+  @ApiProperty({
+    enum: inventoryTransferStatusEnum.enumValues,
+    enumName: 'InventoryTransferStatus',
+  })
+  status: InventoryTransferStatus;
+}
+
 export class LotTraceResponseDto {
   @ApiProperty({
     description: '同一批的所有批次，以及用它做出來的自製食材批次',
     type: [TracedLotDto],
   })
   lots: TracedLotDto[];
+  @ApiProperty({
+    description: '這些批次調撥到哪些門市；那邊用在哪些訂單要到該門市查',
+    type: [LotTransferDto],
+  })
+  transfers: LotTransferDto[];
   @ApiProperty({
     description: '沒有扣料紀錄、因此查不到訂單的食材',
     type: [UntrackedIngredientDto],

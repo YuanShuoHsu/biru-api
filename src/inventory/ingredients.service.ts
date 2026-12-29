@@ -40,6 +40,8 @@ import type { LocalizedText } from '../db/schema/enums.js';
 import {
   ingredient,
   inventoryLot,
+  inventoryTransfer,
+  inventoryTransferItem,
   LABELED_ANIMALS,
   recipe,
   recipeIngredient,
@@ -526,6 +528,8 @@ export class IngredientsService {
         (await this.hasHeldLot(tx, row.id))
       )
         throw conflictError('unitCodeWithHeldLot');
+      if (existing.unitCode !== row.unitCode)
+        await this.assertNotInTransit(tx, row.id);
       if (PURCHASED_FIELDS.some((field) => dto[field] !== undefined))
         await this.ingredientPriceHistoryService.record(tx, row, createdBy);
       const unitPrice = await unitPriceOf(tx, row.id);
@@ -568,6 +572,7 @@ export class IngredientsService {
   }
 
   async remove(ingredientId: string): Promise<void> {
+    await this.assertNotInTransit(this.db, ingredientId);
     const deleted = await this.guardInUse(() =>
       this.db
         .delete(ingredient)
@@ -580,6 +585,7 @@ export class IngredientsService {
   async removeMany(organizationId: string, ids: string[]): Promise<void> {
     await this.db.transaction(async (tx) => {
       for (const id of ids) {
+        await this.assertNotInTransit(tx, id);
         await startDeletedRecordBatch(tx);
         const deleted = await this.guardInUse(() =>
           tx
@@ -613,6 +619,27 @@ export class IngredientsService {
       .limit(1);
 
     return held.length > 0;
+  }
+
+  private async assertNotInTransit(
+    db: Pick<DrizzleDB, 'select'>,
+    ingredientId: string,
+  ): Promise<void> {
+    const [inTransit] = await db
+      .select({ id: inventoryTransferItem.id })
+      .from(inventoryTransferItem)
+      .innerJoin(
+        inventoryTransfer,
+        eq(inventoryTransfer.id, inventoryTransferItem.transferId),
+      )
+      .where(
+        and(
+          eq(inventoryTransferItem.ingredientId, ingredientId),
+          eq(inventoryTransfer.status, 'inTransit'),
+        ),
+      )
+      .limit(1);
+    if (inTransit) throw conflictError('ingredientInTransit');
   }
 
   private async guardInUse<T>(write: () => Promise<T>): Promise<T> {

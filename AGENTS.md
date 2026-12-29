@@ -108,7 +108,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/attendance/`：員工、班表、打卡、請假申請與餘額
 - `src/payroll/`：薪資條件、薪資單，以及官方規則集的匯入
 - `src/tasks/`：排程工作：保存期限清除、通知、資料匯入
-- `src/inventory/`：供應商、應付貨款、食材、配方、庫存異動、低庫存提醒
+- `src/inventory/`：供應商、應付貨款、食材、配方、庫存異動、門市間調撥、低庫存提醒
 - `src/waitlist/`：候位狀態與號碼牌
 - `src/order-labels/`：外帶杯貼：內容與圖片、列印佇列、補印與門市設定；標籤機（Star CloudPRNT）的連線與帳密
 - `src/printers/`：印表機的帳密與在線狀態（發票機與標籤機共用），Epson Server Direct Print 的連線，以及手動列印便條；一種用途可註冊多個列印來源

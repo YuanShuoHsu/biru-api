@@ -3053,6 +3053,13 @@
       "when": 1798549638890,
       "tag": "0435_ingredient_incident",
       "breakpoints": true
+    },
+    {
+      "idx": 436,
+      "version": "7",
+      "when": 1798560838864,
+      "tag": "0436_inventory_transfer",
+      "breakpoints": true
     }
   ]
 }

@@ -23,6 +23,12 @@ export class IngredientLotResponseDto {
   })
   supplierLotNumber: string | null;
   @ApiProperty({
+    description: '從哪間門市調撥來的；不是調撥來的為 null',
+    nullable: true,
+    type: String,
+  })
+  transferredFrom: string | null;
+  @ApiProperty({
     description: '停用時間；未停用為 null',
     nullable: true,
     type: Date,

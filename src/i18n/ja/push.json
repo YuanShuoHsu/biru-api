@@ -74,6 +74,22 @@
     "title": "{organizationName}：食材の在庫がマイナスです",
     "body": "{ingredients}の帳簿在庫がマイナスになりました。入荷の登録漏れか分量の誤差が考えられます。入荷を登録するか、棚卸をしてください。"
   },
+  "staff_transfer_sent": {
+    "title": "{organizationName}：検収する食材があります",
+    "body": "{storeName}から食材 {itemCount} 品目が移動されました。届いたら検収してください。"
+  },
+  "staff_transfer_short": {
+    "title": "{organizationName}：移動した食材に不足があります",
+    "body": "{storeName}の受取数量が出庫数量より少なく、差分は在庫に戻すか廃棄として記録しました。移動の詳細を確認してください。"
+  },
+  "staff_transfer_cancelled": {
+    "title": "{organizationName}：店舗間移動が取り消されました",
+    "body": "{storeName}が移動を取り消しました。検収は不要です。"
+  },
+  "staff_transfer_held": {
+    "title": "{organizationName}：移動で届いた食材に問題があります",
+    "body": "{storeName}が、こちらに移動した{ingredient}を使用停止にしました。使用を控え、ロットを確認してください。"
+  },
   "attendance_submitted": {
     "title": "{organizationName}：{requestName}申請の承認待ち",
     "body": "{employeeName} さんが{requestName}申請を送信しました（期間：{period}）。"
