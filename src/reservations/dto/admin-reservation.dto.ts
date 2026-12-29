@@ -11,6 +11,10 @@ import {
   Min,
 } from 'class-validator';
 
+import {
+  STORE_CLOSED_BY,
+  type StoreClosedBy,
+} from '../../common/utils/store-closure.js';
 import { MAX_COMBINED_TABLES } from '../../dining-tables/dto/dining-table.dto.js';
 import { DATE_PATTERN } from '../../organizations/dto/special-hours.dto.js';
 import {
@@ -64,9 +68,13 @@ export class AdminReservationDto extends OmitType(ReservationResponseDto, [
   overdue: boolean;
 
   @ApiProperty({
-    description: '特殊營業日讓這個時間不營業，還沒取消並通知客人',
+    description:
+      '這個時間不營業的原因（openingHours 每週營業時間、specialHours 特殊營業日），還沒取消並通知客人；有營業時為 null',
+    enum: STORE_CLOSED_BY,
+    enumName: 'StoreClosedBy',
+    nullable: true,
   })
-  closedBySpecialHours: boolean;
+  closedBy: StoreClosedBy | null;
 
   @ApiProperty({
     description:

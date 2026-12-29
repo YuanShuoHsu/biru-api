@@ -269,7 +269,7 @@
       "intro": {
         "customer": "{organizationName} のご予約をキャンセルしました。",
         "staff": "{organizationName} がお客様のご予約をキャンセルしました。お食事をご希望の場合は、再度ご予約いただくか、店頭で順番待ちをご利用ください。",
-        "storeClosed": "{organizationName} は当日、特別営業時間のため営業しておりません。ご予約はキャンセルとなりました。ご不便をおかけして申し訳ございません。"
+        "storeClosed": "{organizationName} はご予約の時間に営業しておりません。ご予約はキャンセルとなりました。ご不便をおかけして申し訳ございません。"
       },
       "action": "予約を確認する"
     },
