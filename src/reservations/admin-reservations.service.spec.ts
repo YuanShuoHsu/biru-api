@@ -10,7 +10,7 @@ import { AdminReservationsService } from './admin-reservations.service.js';
 import { ReservationSlipsService } from './reservation-slips.service.js';
 
 const DATE = '2026-12-20';
-const at = (time: string) => new Date(`${DATE}T${time}:00+08:00`);
+const at = (time: string, date = DATE) => new Date(`${date}T${time}:00+08:00`);
 
 describe('AdminReservationsService（PGlite）', () => {
   let client: PGlite;
@@ -23,18 +23,20 @@ describe('AdminReservationsService（PGlite）', () => {
     from: string,
     to: string,
     tableNumbers: number[],
-    { status = 'booked', userId = 'u1' } = {},
+    { date = DATE, status = 'booked', userId = 'u1' } = {},
   ) => {
+    const startAt = at(from, date);
+    const endAt = at(to, date);
     await client.query(
       `insert into reservation (id, organization_id, user_id, service_date, start_at, end_at, party_size, name, phone_number, status, ended_at)
        values ($1, 'org', $2, $3, $4, $5, 2, '王小明', '+886912345678', $6, null)`,
-      [id, userId, DATE, at(from), at(to), status],
+      [id, userId, date, startAt, endAt, status],
     );
     for (const tableNumber of tableNumbers)
       await client.query(
         `insert into reservation_table (id, reservation_id, organization_id, table_number, start_at, end_at, status)
          values ($1, $2, 'org', $3, $4, $5, $6)`,
-        [`${id}-${tableNumber}`, id, tableNumber, at(from), at(to), status],
+        [`${id}-${tableNumber}`, id, tableNumber, startAt, endAt, status],
       );
   };
   const order = (id: string, tableNumber: number, userId: string | null) =>
@@ -123,6 +125,62 @@ describe('AdminReservationsService（PGlite）', () => {
     });
     await expect(service.findDay('other')).resolves.toMatchObject({
       reservations: [],
+    });
+  });
+
+  describe('前幾天沒處理的訂位', () => {
+    it('依營業日列出逾時的筆數，已處理、今天與別間門市的不算', async () => {
+      await book('r1', '11:00', '13:00', [1], { date: '2026-12-17' });
+      await book('r2', '11:00', '13:00', [1], { date: '2026-12-19' });
+      await book('r3', '12:00', '14:00', [2], { date: '2026-12-19' });
+      await book('seated', '11:00', '13:00', [3], {
+        date: '2026-12-19',
+        status: 'seated',
+      });
+      await book('noShow', '11:00', '13:00', [4], {
+        date: '2026-12-18',
+        status: 'noShow',
+      });
+      await book('today', '11:00', '13:00', [1]);
+
+      await expect(service.findOverdueDays('org')).resolves.toEqual([
+        { count: 1, date: '2026-12-17' },
+        { count: 2, date: '2026-12-19' },
+      ]);
+      await expect(service.findOverdueDays('other')).resolves.toEqual([]);
+
+      await service.transition('org', 'r1', 'noShow');
+      await service.transition('org', 'r2', 'seated');
+      await expect(service.findOverdueDays('org')).resolves.toEqual([
+        { count: 1, date: '2026-12-19' },
+      ]);
+    });
+
+    it('門市那天不營業的不算，因為不能標記未到', async () => {
+      await book('r1', '11:00', '13:00', [1], { date: '2026-12-18' });
+      await book('r2', '11:00', '13:00', [1], { date: '2026-12-19' });
+      await client.exec(`
+        insert into organization_special_hours (id, organization_id, valid_from, valid_through, opening_hours)
+        values ('closed', 'org', '2026-12-18', '2026-12-18', null);
+      `);
+
+      await expect(service.findOverdueDays('org')).resolves.toEqual([
+        { count: 1, date: '2026-12-19' },
+      ]);
+    });
+
+    it('剛過午夜、還在遲到保留時間內的不算', async () => {
+      await client.exec(
+        `update organization set opening_hours = 'Mo-Su 00:00-00:00' where id = 'org'`,
+      );
+      await book('r1', '23:55', '23:59', [1], { date: '2026-12-19' });
+
+      vi.setSystemTime(at('00:04'));
+      await expect(service.findOverdueDays('org')).resolves.toEqual([]);
+      vi.setSystemTime(at('00:05'));
+      await expect(service.findOverdueDays('org')).resolves.toEqual([
+        { count: 1, date: '2026-12-19' },
+      ]);
     });
   });
 

@@ -118,6 +118,16 @@ export class AdminReservationsResponseDto {
   reservations: AdminReservationDto[];
 }
 
+export class OverdueReservationDayDto {
+  @ApiProperty({ description: '營業日', example: '2027-01-15' }) date: string;
+
+  @ApiProperty({
+    description: '逾時後還沒標記入座、未到或取消的訂位筆數',
+    example: 2,
+  })
+  count: number;
+}
+
 export class SeatedReservationDto extends PickType(ReservationResponseDto, [
   'id',
   'name',
