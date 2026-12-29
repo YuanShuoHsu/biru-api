@@ -26,6 +26,11 @@ export class OccupationalIndustryRateResponseDto {
   rateMicros: number;
 }
 
+class ConfirmedYearsResponseDto {
+  @ApiPropertyOptional() employmentInsuredWageCap?: number;
+  @ApiPropertyOptional() healthRates?: number;
+}
+
 class TaiwanRuleSetResponseDto {
   @ApiProperty() laborPercentBp: number;
   @ApiProperty() employmentPercentBp: number;
@@ -48,6 +53,11 @@ class TaiwanRuleSetResponseDto {
     description: '就保月投保薪資上限；沒有值的期別與勞保相同',
   })
   employmentInsuredWageCap?: number;
+  @ApiPropertyOptional({
+    description: '沒有可匯入資料集的項目，已依官方公告確認到哪一年',
+    type: ConfirmedYearsResponseDto,
+  })
+  confirmedYears?: ConfirmedYearsResponseDto;
   @ApiProperty({ type: [Number] }) occupationalGrades: number[];
   @ApiProperty({ type: [Number] }) pensionGrades: number[];
   @ApiProperty({ type: [Number] }) healthGrades: number[];

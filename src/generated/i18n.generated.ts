@@ -1807,6 +1807,12 @@ export type I18nTranslations = {
             "payroll_rules_unchecked": string;
             "minimum_wage_unconfirmed": string;
             "holidays_missing": string;
+            "yearly_payroll_items": {
+                "withholdingTable": string;
+                "employmentInsuredWageCap": string;
+                "healthRates": string;
+                "healthGrades": string;
+            };
             "action": string;
             "salutation": string;
             "trouble_hint": string;
