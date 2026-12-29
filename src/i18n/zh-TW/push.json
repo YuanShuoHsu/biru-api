@@ -74,6 +74,22 @@
     "title": "{organizationName}：食材庫存變負數",
     "body": "{ingredients}帳上已為負數，可能漏登進貨或份量有誤，請補登進貨或盤點。"
   },
+  "staff_transfer_sent": {
+    "title": "{organizationName}：有食材要點收",
+    "body": "{storeName}調撥了 {itemCount} 項食材過來，收到後請點收。"
+  },
+  "staff_transfer_short": {
+    "title": "{organizationName}：調撥的食材沒有收齊",
+    "body": "{storeName}實收比調出少，差額已退回庫存或記為報廢，請查看調撥單。"
+  },
+  "staff_transfer_cancelled": {
+    "title": "{organizationName}：調撥已取消",
+    "body": "{storeName}取消了調撥，不用點收。"
+  },
+  "staff_transfer_held": {
+    "title": "{organizationName}：調撥來的食材有問題",
+    "body": "{storeName}停用了調撥給您的{ingredient}，請先不要使用，並檢查批次。"
+  },
   "attendance_submitted": {
     "title": "{organizationName}：{requestName}申請待審核",
     "body": "{employeeName} 送出了{requestName}申請，期間 {period}。"

@@ -49,6 +49,8 @@ describe('InventoryReportService', () => {
     unitCode,
     opening: '0.000',
     received: '0.000',
+    transferredIn: '0.000',
+    transferredOut: '0.000',
     consumed: '0.000',
     wasted: '0.000',
     wastedCost: '0.00',

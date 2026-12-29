@@ -3081,6 +3081,13 @@
       "when": 1798559394746,
       "tag": "0439_dining_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 440,
+      "version": "7",
+      "when": 1798560838864,
+      "tag": "0440_inventory_transfer",
+      "breakpoints": true
     }
   ]
 }

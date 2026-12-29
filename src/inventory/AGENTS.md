@@ -6,6 +6,8 @@
 
 問題食材追查（`IngredientTraceService`）依 `inventory_lot_allocation` 的淨額（退回的扣掉）推算，經 `production_batch_id` 往下查到自製食材，結果一律只能說「可能用到」；品項是用現在的食譜對出來的（`loadOrderItemIngredientIds`），食譜已改而對不到時列出整筆訂單，不要當成沒用到。沒有扣料紀錄或對不到批次的食材要放進 `untrackedIngredients`，不能默默漏掉。匯出的 CSV 會交給供應商或主管機關，不放顧客個資。只有平台管理員的 `GET /api/ingredient-lots` 能跨門市查詢。
 
+門市間調撥（`InventoryTransfersService`）：調出時立即以 `transferOut` 扣調出門市的批次，調入門市點收後才依調出時的 `inventory_lot_allocation` 逐批入庫，沿用到期日、供應商批號、開封狀態與進價，途中的量不在任何一間門市的庫存。實收較少時差額一律先退回原批次，`damaged` 再記為調出門市的報廢，所以調出門市的淨調出量等於對方的實收量，庫存報表兩邊才對得上。調撥造成的異動都帶 `inventory_transaction.transfer_item_id`；同一品項的異動分屬兩間門市，要分清是哪一邊時用 `isTransferIn`（`transfer-sql.ts`），不要只看正負號。調撥來的批次沒有 `receipt_id` 與 `production_batch_id`（那些屬於調出門市），來源看 `transferredFrom`。途中的食材不能刪除或換計量單位，否則退不回原批次。停用批次不會連帶停用已調撥到別店的量，只通知對方；點收時原批次已停用的會一併停用。同公司門市間調撥供銷售的貨物免開發票（財政部 75 年 4 月 23 日台財稅第 7537919 號函），不同公司（例如加盟店）視為銷售要開發票（80 年 5 月 13 日台財稅第 800681431 號函），系統只提醒、不開立。
+
 訂單消耗也會扣除外帶包材：每個存有封口方式的品項與加購，依其供應溫度（`SERVING_TEMPERATURE_OF_LEVEL`）、其客製選項 snapshot 帶的 `cupSize`（下單時從 `catalog_modifier` 複製；預設 `12oz`）與該封口方式找到對應的 `takeaway_packaging` 列，得到一個每份消耗一次的配方，和其他配方一樣。封口方式只在下單時決定一次（`OrderPricingService`），存在 `order_item.cup_seal` 與加購 snapshot 的 `cupSeal`：取 `cupSeal` 客製選項，否則取全品牌預設（`DEFAULT_CUP_SEAL`：封膜，依供應溫度的包材列，熱飲為紙膜、冰飲為塑膠膜），所以顧客只有在例外時才選封口方式（杯蓋，或自備杯）。沒有 `takeaway_packaging` 列的門市沒有預設，只用客製選項帶的封口方式（每張訂單查一次）。內用訂單、沒有供應溫度的品項與 `customerProvidedCup` 品項沒有封口方式。消耗與訂單回應都讀儲存的封口方式，絕不重新計算，所以沒有封口方式的品項（包括儲存它之前下的每張訂單）不扣任何東西；找不到對應列時也一樣。外帶時不用紙杯裝的品項（例如瓶裝飲料）因此不設供應溫度。包材列由 `TakeawayPackagingService` 整組取代；庫存報表的理論耗用與損益兩平的成本用 `itemPackagingSql`，它和扣庫存的 `takeawayPackagingKey`（皆在 `src/inventory/takeaway-packaging.ts`）是同一條規則，改其中一個就要一起改。
 
 有 `unlimitedStock` 的食材永遠不扣除：訂單消耗、批次生產原料與低庫存檢查都會跳過它，對它記錄耗損會在 service 中以 `unlimitedStockWaste` 拒絕，而不只是在後台 UI 隱藏。

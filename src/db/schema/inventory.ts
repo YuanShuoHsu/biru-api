@@ -93,6 +93,21 @@ export const supplierPaymentMethodEnum = pgEnum('supplier_payment_method', [
 export type SupplierPaymentMethod =
   (typeof supplierPaymentMethodEnum.enumValues)[number];
 
+export const inventoryTransferStatusEnum = pgEnum('inventory_transfer_status', [
+  'inTransit',
+  'received',
+  'cancelled',
+]);
+export type InventoryTransferStatus =
+  (typeof inventoryTransferStatusEnum.enumValues)[number];
+
+export const transferShortageReasonEnum = pgEnum('transfer_shortage_reason', [
+  'notSent',
+  'damaged',
+]);
+export type TransferShortageReason =
+  (typeof transferShortageReasonEnum.enumValues)[number];
+
 // https://schema.org/Organization
 export const supplier = pgTable(
   'supplier',
@@ -400,6 +415,101 @@ export const purchaseOrderItem = pgTable(
   ],
 ).enableRLS();
 
+export const inventoryTransfer = pgTable(
+  'inventory_transfer',
+  {
+    id: text('id').primaryKey(),
+    cancelledAt: timestamp('cancelled_at'),
+    cancelledBy: text('cancelled_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    fromOrganizationId: text('from_organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    idempotencyKey: text('idempotency_key'),
+    idempotencyFingerprint: text('idempotency_fingerprint'),
+    note: text('note'),
+    receivedAt: timestamp('received_at'),
+    receivedBy: text('received_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    receivedNote: text('received_note'),
+    sentAt: timestamp('sent_at').notNull(),
+    sentBy: text('sent_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    status: inventoryTransferStatusEnum('status')
+      .notNull()
+      .default('inTransit'),
+    toOrganizationId: text('to_organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    ...timestamps,
+  },
+  (table) => [
+    index('inventoryTransfer_cancelledBy_idx').on(table.cancelledBy),
+    uniqueIndex('inventoryTransfer_fromOrganizationId_idempotencyKey_uidx').on(
+      table.fromOrganizationId,
+      table.idempotencyKey,
+    ),
+    index('inventoryTransfer_receivedBy_idx').on(table.receivedBy),
+    index('inventoryTransfer_sentBy_idx').on(table.sentBy),
+    index('inventoryTransfer_toOrganizationId_idx').on(table.toOrganizationId),
+    check(
+      'inventoryTransfer_organizations_check',
+      sql`${table.fromOrganizationId} <> ${table.toOrganizationId}`,
+    ),
+    check(
+      'inventoryTransfer_status_check',
+      sql`(${table.receivedAt} is not null) = (${table.status} = 'received') and (${table.cancelledAt} is not null) = (${table.status} = 'cancelled')`,
+    ),
+  ],
+).enableRLS();
+
+export type InventoryTransfer = typeof inventoryTransfer.$inferSelect;
+
+export const inventoryTransferItem = pgTable(
+  'inventory_transfer_item',
+  {
+    id: text('id').primaryKey(),
+    cost: numeric('cost', { precision: 12, scale: 2 }),
+    ingredientId: text('ingredient_id').references(() => ingredient.id, {
+      onDelete: 'set null',
+    }),
+    ingredientName: jsonb('ingredient_name').notNull().$type<LocalizedText>(),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    receivedIngredientId: text('received_ingredient_id').references(
+      () => ingredient.id,
+      { onDelete: 'set null' },
+    ),
+    receivedQuantity: numeric('received_quantity', { precision: 12, scale: 3 }),
+    shortageReason: transferShortageReasonEnum('shortage_reason'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    transferId: text('transfer_id')
+      .notNull()
+      .references(() => inventoryTransfer.id, { onDelete: 'cascade' }),
+    unitCode: unitCodeEnum('unit_code').notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    index('inventoryTransferItem_ingredientId_idx').on(table.ingredientId),
+    index('inventoryTransferItem_receivedIngredientId_idx').on(
+      table.receivedIngredientId,
+    ),
+    index('inventoryTransferItem_transferId_idx').on(table.transferId),
+    check(
+      'inventoryTransferItem_quantity_check',
+      sql`${table.quantity} > 0 and ${table.receivedQuantity} between 0 and ${table.quantity}`,
+    ),
+    check(
+      'inventoryTransferItem_shortage_check',
+      sql`(${table.shortageReason} is not null) = coalesce(${table.receivedQuantity} < ${table.quantity}, false)`,
+    ),
+  ],
+).enableRLS();
+
+export type InventoryTransferItem = typeof inventoryTransferItem.$inferSelect;
+
 export const inventoryTransaction = pgTable(
   'inventory_transaction',
   {
@@ -421,6 +531,9 @@ export const inventoryTransaction = pgTable(
     quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
     receiptId: text('receipt_id').references(() => inventoryReceipt.id),
     supplierLotNumber: text('supplier_lot_number'),
+    transferItemId: text('transfer_item_id').references(
+      () => inventoryTransferItem.id,
+    ),
     unitCost: numeric('unit_cost', { precision: 16, scale: 6 }),
     wasteBatchId: text('waste_batch_id'),
     wasteMenuItemId: text('waste_menu_item_id').references(() => menuItem.id, {
@@ -441,6 +554,7 @@ export const inventoryTransaction = pgTable(
     ),
     index('inventoryTransaction_orderId_idx').on(table.orderId),
     index('inventoryTransaction_receiptId_idx').on(table.receiptId),
+    index('inventoryTransaction_transferItemId_idx').on(table.transferItemId),
     index('inventoryTransaction_wasteMenuItemId_idx').on(table.wasteMenuItemId),
   ],
 ).enableRLS();
