@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PickType,
+} from '@nestjs/swagger';
 
 import {
   ArrayMaxSize,
@@ -60,6 +65,16 @@ export class AdminReservationDto extends OmitType(ReservationResponseDto, [
   @ApiProperty({ enum: STAFF_RESERVATION_STATUSES, isArray: true })
   availableTransitions: StaffReservationStatus[];
 
+  @ApiProperty({ description: '客人已入座，可以標記已離席' })
+  canDepart: boolean;
+
+  @ApiProperty({
+    description: '標記已離席、釋出桌位的時間；此時 status 仍為 seated',
+    nullable: true,
+    type: Date,
+  })
+  departedAt: Date | null;
+
   @ApiProperty({ description: '超過遲到保留時間還沒入座' })
   overdue: boolean;
 
@@ -93,6 +108,13 @@ export class AdminReservationsResponseDto {
   reservations: AdminReservationDto[];
 }
 
+export class SeatedReservationDto extends PickType(ReservationResponseDto, [
+  'id',
+  'name',
+  'startAt',
+  'tableNumbers',
+] as const) {}
+
 export class ReservedTableDto {
   @ApiProperty() tableNumber: number;
   @ApiProperty() minPartySize: number;
@@ -111,6 +133,13 @@ export class ReservedTableDto {
     type: Date,
   })
   seatedUntil: Date | null;
+
+  @ApiProperty({
+    description: '現在用這張桌的訂位，可以標記已離席',
+    nullable: true,
+    type: SeatedReservationDto,
+  })
+  seatedReservation: SeatedReservationDto | null;
 
   @ApiProperty({
     description:

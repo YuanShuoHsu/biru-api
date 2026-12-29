@@ -277,6 +277,18 @@ describe('ReservationsService（PGlite）', () => {
   });
 
   describe('查詢與修改', () => {
+    it('已提早離席的不再列為還沒結束的訂位', async () => {
+      const { id } = await book('2026-12-21T12:00');
+      await client.query(
+        "update reservation set status = 'seated', ended_at = now() where id = $1",
+        [id],
+      );
+
+      await expect(service.findMine('u1')).resolves.toMatchObject({
+        upcoming: [],
+      });
+    });
+
     it('別人的訂位、別間門市的網址都找不到', async () => {
       const { id } = await book('2026-12-21T12:00');
 

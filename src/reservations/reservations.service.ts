@@ -707,6 +707,7 @@ export class ReservationsService {
         where: and(
           eq(reservation.userId, userId),
           inArray(reservation.status, [...RESERVATION_ACTIVE_STATUSES]),
+          isNull(reservation.endedAt),
           gt(reservation.endAt, now),
         ),
         with: responseRelations,

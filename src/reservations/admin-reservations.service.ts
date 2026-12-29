@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { and, asc, eq, gt, inArray, isNull, lt, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lt, lte, ne } from 'drizzle-orm';
 
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import {
@@ -52,6 +52,7 @@ import {
   voidReservationSlips,
 } from './reservation-slips.service.js';
 import {
+  canDepart,
   isOverdue,
   type StaffReservationStatus,
   staffTransitions,
@@ -139,9 +140,11 @@ export class AdminReservationsService {
 
         return {
           availableTransitions: staffTransitions(row, now),
+          canDepart: canDepart(row, now),
           cancelReason: row.cancelReason,
           checkInOpensAt: checkInOpensAt(row.startAt),
           closedBySpecialHours: row.status === 'booked' && closed(row),
+          departedAt: row.status === 'seated' ? row.endedAt : null,
           endAt: row.endAt,
           heldUntil: heldUntil(row.startAt),
           id: row.id,
@@ -175,6 +178,9 @@ export class AdminReservationsService {
       this.db
         .select({
           endAt: reservationTable.endAt,
+          name: reservation.name,
+          reservationId: reservation.id,
+          reservedAt: reservation.startAt,
           serviceDate: reservation.serviceDate,
           startAt: reservationTable.startAt,
           status: reservationTable.status,
@@ -202,12 +208,24 @@ export class AdminReservationsService {
       );
       const nextStartAt =
         own.find(({ status }) => status === 'booked')?.startAt ?? null;
-      const seatedUntil =
-        own.find(({ status }) => status === 'seated')?.endAt ?? null;
+      const seated = own.find(({ status }) => status === 'seated');
+      const seatedUntil = seated?.endAt ?? null;
 
       return {
         ...table,
         nextStartAt,
+        seatedReservation: seated
+          ? {
+              id: seated.reservationId,
+              name: seated.name,
+              startAt: seated.reservedAt,
+              tableNumbers: sortedTableNumbers(
+                reserved.filter(
+                  ({ reservationId }) => reservationId === seated.reservationId,
+                ),
+              ),
+            }
+          : null,
         seatedUntil,
         walkIn: seatedUntil
           ? 'unavailable'
@@ -255,9 +273,11 @@ export class AdminReservationsService {
     const rebooked = await tx.query.reservationTable.findMany({
       where: and(
         eq(reservationTable.organizationId, organizationId),
+        ne(reservationTable.reservationId, id),
         inArray(reservationTable.status, [...RESERVATION_ACTIVE_STATUSES]),
         lt(reservationTable.startAt, endAt),
         gt(reservationTable.endAt, startAt),
+        lt(reservationTable.startAt, reservationTable.endAt),
       ),
       columns: { endAt: true, startAt: true, tableNumber: true },
       orderBy: asc(reservationTable.startAt),
@@ -268,13 +288,13 @@ export class AdminReservationsService {
         (other) => other.tableNumber === tableNumber,
       );
       // 下一組正在用這張桌時不縮短，留給 EXCLUDE 擋下，請店員先幫那一組換桌
-      if (others.some((other) => other.startAt <= now && now < other.endAt))
-        continue;
-
-      const until = others[0]?.startAt ?? endAt;
+      const inUse = others.some(
+        (other) => other.startAt <= now && now < other.endAt,
+      );
+      const until = (inUse ? null : others[0]?.startAt) ?? endAt;
       await tx
         .update(reservationTable)
-        .set({ endAt: until < startAt ? startAt : until })
+        .set({ endAt: until < startAt ? startAt : until, startAt })
         .where(eq(reservationTable.id, tableId));
     }
   }
@@ -295,7 +315,7 @@ export class AdminReservationsService {
           status === 'cancelled' || status === 'noShow'
             ? await voidReservationSlips(tx, id)
             : null;
-        if (locked.status === 'noShow')
+        if (locked.status === 'noShow' || locked.endedAt)
           await this.yieldRebookedTables(tx, locked, now);
 
         await tx
@@ -306,9 +326,8 @@ export class AdminReservationsService {
             endedAt: status === 'cancelled' || status === 'noShow' ? now : null,
             seatedAt:
               status === 'seated'
-                ? now < locked.endAt
-                  ? now
-                  : locked.startAt
+                ? (locked.seatedAt ??
+                  (now < locked.endAt ? now : locked.startAt))
                 : null,
             status,
           })
@@ -323,6 +342,26 @@ export class AdminReservationsService {
       id,
       organizationId,
     });
+  }
+
+  async depart(organizationId: string, id: string): Promise<void> {
+    const now = new Date();
+    await this.db.transaction(async (tx) => {
+      const locked = await this.lock(tx, organizationId, id);
+      if (!canDepart(locked, now))
+        throw conflictError('reservationTransitionInvalid');
+
+      await tx
+        .update(reservationTable)
+        .set({ endAt: now, startAt: now })
+        .where(eq(reservationTable.reservationId, id));
+      await tx
+        .update(reservation)
+        .set({ endedAt: now })
+        .where(eq(reservation.id, id));
+    });
+
+    this.emit('departed', { id, organizationId });
   }
 
   /** 臨時公休取消訂位，客人不記點；已經不是已訂位時回傳 false */
@@ -366,13 +405,14 @@ export class AdminReservationsService {
   ): Promise<void> {
     const { moved, slipVoided } = await this.db
       .transaction(async (tx) => {
-        const { endAt, startAt, status } = await this.lock(
+        const { endAt, endedAt, startAt, status } = await this.lock(
           tx,
           organizationId,
           id,
         );
         if (
           (status !== 'booked' && status !== 'seated') ||
+          endedAt ||
           endAt.getTime() <= Date.now()
         )
           throw conflictError('reservationTransitionInvalid');
