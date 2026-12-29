@@ -5,6 +5,7 @@ import { IsOptional, IsString } from 'class-validator';
 import {
   IsLocalizedText,
   IsCompleteLocalizedText,
+  MaxLocalizedTextLength,
 } from '../../common/decorators/is-localized-text.decorator.js';
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import { emptyLocalizedTextToNull } from '../../common/utils/localized-text.js';
@@ -19,12 +20,28 @@ export class CreateMenuDto {
   @IsCompleteLocalizedText()
   name: LocalizedText;
 
-  @ApiPropertyOptional({ type: LocalizedTextDto, nullable: true })
+  @ApiPropertyOptional({
+    type: LocalizedTextDto,
+    nullable: true,
+    description: '門市自己寫的用餐須知；null 時用品牌的',
+  })
   @IsOptional()
   @IsLocalizedText()
   @IsCompleteLocalizedText()
   @Transform(({ value }: { value: unknown }) => emptyLocalizedTextToNull(value))
   description?: LocalizedText | null;
+
+  @ApiPropertyOptional({
+    type: LocalizedTextDto,
+    nullable: true,
+    description: '用品牌的用餐須知時，這間門市另外加在最後的規定',
+  })
+  @IsOptional()
+  @IsLocalizedText()
+  @IsCompleteLocalizedText()
+  @MaxLocalizedTextLength(500)
+  @Transform(({ value }: { value: unknown }) => emptyLocalizedTextToNull(value))
+  extraDiningRules?: LocalizedText | null;
 
   @ApiPropertyOptional({ nullable: true, type: String })
   @IsOptional()
