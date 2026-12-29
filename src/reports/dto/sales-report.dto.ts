@@ -183,4 +183,11 @@ export class SalesReportResponseDto {
     description: '整份報表的合計，不受篩選與分頁影響',
   })
   totals: SalesReportTotalsDto;
+
+  @ApiProperty({
+    type: SalesReportTotalsDto,
+    description:
+      '員工銷售：totals 中屬於員工本人點餐的訂單，已包含在 totals 內。金額是員工實付（85 折與加購等），免費份數為 0；orders 含全額免費的訂單',
+  })
+  staffSales: SalesReportTotalsDto;
 }

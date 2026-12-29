@@ -9,6 +9,7 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { CreateOrderItemDto } from '../orders/dto/create-order.dto.js';
 import { OrderPricingService } from '../orders/order-pricing.service.js';
+import { PointsService } from '../points/points.service.js';
 import { hashSecret } from '../tablets/tablet-credentials.js';
 import { findTabletMemberGrant } from '../tablets/tablet-member-grant.js';
 
@@ -26,6 +27,7 @@ describe('TabletMemberApprovalsService（PGlite）', () => {
   let client: PGlite;
   let db: DrizzleDB;
   let service: TabletMemberApprovalsService;
+  let points: PointsService;
 
   const cart = {
     items: [
@@ -50,11 +52,13 @@ describe('TabletMemberApprovalsService（PGlite）', () => {
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
     const pricing = new OrderPricingService(db);
+    points = new PointsService(db, {} as never, {} as never);
     service = new TabletMemberApprovalsService(
       db,
       { getOrThrow: () => 'http://store.test' } as unknown as ConfigService,
       new CouponsService(db, pricing),
       pricing,
+      points,
     );
   }, 60_000);
 
@@ -123,6 +127,30 @@ describe('TabletMemberApprovalsService（PGlite）', () => {
     await expect(service.status('tablet-2', id)).rejects.toMatchObject(
       notFound,
     );
+  });
+
+  it('核准前可以用點數兌換這間門市的優惠券，並用在這張單', async () => {
+    await client.exec(`
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+        ('elsewhere', '別店', 'elsewhere', now(), 'TW', '桃園市', '大園區', '中正東路二段');
+      insert into coupon (id, code, discount_type, discount_value, is_claimable, points_cost, applicable_organization_ids) values
+        ('redeemable', 'REDEEM', 'fixed', 50, false, 15, null),
+        ('elsewhere', 'ELSEWHERE', 'fixed', 50, false, 15, '{elsewhere}');
+      insert into point_transaction (id, organization_id, user_id, points, remaining_points, type) values
+        ('amy-points', 'org', 'amy', 20, 20, 'earn');
+    `);
+    const { id, token } = await request();
+    const before = await service.find('amy', token);
+    expect(before.pointsBalance).toBe(20);
+    expect(before.redeemableCoupons).toMatchObject([
+      { id: 'redeemable', pointsCost: 15 },
+    ]);
+
+    await points.redeem('amy', 'redeemable', 15);
+
+    expect((await service.find('amy', token)).pointsBalance).toBe(5);
+    await service.approve('amy', token, { couponCode: 'REDEEM' });
+    expect((await service.status('tablet', id)).couponCode).toBe('REDEEM');
   });
 
   it('只能核准一次，同時核准也只有一次成功', async () => {
