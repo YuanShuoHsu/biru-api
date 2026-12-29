@@ -55,6 +55,7 @@ const PUBLIC = [
   'GET /organizations/:organizationSlug/orders/payment-methods',
   'GET /organizations/:organizationSlug/orders/prep-estimate',
   'POST /organizations/:organizationSlug/orders/quote',
+  'GET /organizations/:organizationSlug/orders/trial-access',
   'GET /organizations/:organizationSlug/prepaid-plans',
   'GET /organizations/:organizationSlug/reservations/availability',
   'GET /organizations/:organizationSlug/reservations/dates',

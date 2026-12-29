@@ -47,6 +47,7 @@ export const loadHourlyOrders = (
           : eq(order.sellerId, organizationId),
         gte(at, new Date(fromDay * DAY_MS - PLATFORM_UTC_OFFSET_MS)),
         lt(at, new Date(throughDay * DAY_MS - PLATFORM_UTC_OFFSET_MS)),
+        eq(order.isTrial, false),
         where,
       ),
     )
