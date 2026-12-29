@@ -1,12 +1,12 @@
 # https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
-# https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target
+# https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request
 name: Label conflicts
 
 on:
   push:
     branches: [develop]
-  # 有衝突的 PR 不會觸發 pull_request。這裡有寫入權限，絕不 checkout PR 的程式碼
-  pull_request_target:
+  # 有衝突的 PR 不會觸發 pull_request，所以這裡只會在衝突解掉後拿掉標籤
+  pull_request:
     branches: [develop]
     types: [synchronize]
 
