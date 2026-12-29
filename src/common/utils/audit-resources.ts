@@ -57,6 +57,7 @@ import {
 } from '../../db/schema/equipment.js';
 import {
   ingredient,
+  ingredientIncident,
   purchaseOrder,
   purchaseOrderItem,
   recipe,
@@ -174,6 +175,7 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   partnerCommissionPlan,
   announcement,
   supplierBill,
+  ingredientIncident,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -688,6 +690,11 @@ export const resolveAuditLabels = async (
               resourceLabel: asLabel(row.confirmationNumber),
               ancestorIds: [],
             },
+          ];
+        case 'ingredientIncident':
+          return [
+            resourceId,
+            { resourceLabel: asLabel(row.ingredientName), ancestorIds: [] },
           ];
         case 'coupon':
           return [

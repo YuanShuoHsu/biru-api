@@ -10,6 +10,9 @@ import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const inventoryErrorCodes = [
   'idempotencyConflict',
+  'incidentActionRequired',
+  'incidentNotFound',
+  'incidentTargetRequired',
   'ingredientInUse',
   'ingredientNotFound',
   'inventoryTransactionExportTooLarge',
@@ -27,6 +30,7 @@ export const inventoryErrorCodes = [
   'packageUnitIncompatible',
   'pieceUnitNotGram',
   'pieceUnpaired',
+  'orderNotFound',
   'priceHistoryNotFound',
   'purchaseFieldsOnSourcedIngredient',
   'purchaseOrderEmailFailed',

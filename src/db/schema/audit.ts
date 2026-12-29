@@ -64,6 +64,7 @@ export const auditResourceEnum = pgEnum('audit_resource', [
   'announcement',
   'supplierBill',
   'emailCampaign',
+  'ingredientIncident',
 ]);
 export type AuditResource = (typeof auditResourceEnum.enumValues)[number];
 
