@@ -47,6 +47,7 @@ export const orderErrorCodes = [
   'orderReviewNotFound',
   'orderReviewReplyChanged',
   'orderReviewReplyExpired',
+  'orderTotalChanged',
   'orderTotalTooLarge',
   'paymentAttemptsExhausted',
   'paymentContactRequired',
@@ -81,8 +82,10 @@ export const badRequestError = (
 ) =>
   new BadRequestException({ error: 'Bad Request', ...errorBody(code, args) });
 
-export const conflictError = (code: OrderErrorCode) =>
-  new ConflictException({ error: 'Conflict', ...errorBody(code) });
+export const conflictError = (
+  code: OrderErrorCode,
+  args?: Record<string, unknown>,
+) => new ConflictException({ error: 'Conflict', ...errorBody(code, args) });
 
 export const notFoundError = (code: OrderErrorCode) =>
   new NotFoundException({ error: 'Not Found', ...errorBody(code) });

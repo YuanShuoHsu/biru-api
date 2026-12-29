@@ -446,6 +446,24 @@ describe('OrdersService.createOrder from a shared cart', () => {
     ).toBe(1);
   });
 
+  it('keeps the cart and its lock when the total is not the one shown', async () => {
+    const host = await startCart();
+    await addItems(host, [item('latte')]);
+    const { cart } = await lock(host);
+
+    await expect(
+      submit(host, dtoOf({ expectedTotal: '90.00' })),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'orderTotalChanged' },
+    });
+    expect(await cartItems()).toMatchObject([{ orderId: null }]);
+
+    await expect(
+      submit(host, dtoOf({ expectedTotal: cart.subtotal })),
+    ).resolves.toMatchObject({ total: '100.00' });
+  });
+
   it('rejects an empty cart and a caller outside any cart', async () => {
     const host = await startCart();
     await lock(host);

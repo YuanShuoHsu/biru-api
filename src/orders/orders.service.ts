@@ -980,8 +980,10 @@ export class OrdersService {
     )
       throw badRequestError('inStoreQrCodeRequired');
 
+    const { expectedTotal, ...requested } = dto;
+    // 沒收到回應的訂單重送時，畫面上的金額可能已經更新，仍要認得是同一張
     const idempotencyFingerprint = idempotencyKey
-      ? createHash('sha256').update(JSON.stringify(dto)).digest('hex')
+      ? createHash('sha256').update(JSON.stringify(requested)).digest('hex')
       : null;
 
     const replayed =
@@ -1104,6 +1106,12 @@ export class OrdersService {
               )
             : null;
         if (duplicate) return duplicate;
+
+        if (expectedTotal !== undefined && Number(expectedTotal) !== total)
+          throw conflictError('orderTotalChanged', {
+            currency: org.currency,
+            total,
+          });
 
         if (memberGrant) await consumeTabletMemberGrant(tx, memberGrant.id);
 
