@@ -83,7 +83,7 @@
     "maternalNightWork": "妊娠中または授乳中の従業員は午後 10 時から午前 6 時まで勤務できません。",
     "medicalCertificateRequired": "承認前に医療証明を確認してください。",
     "medicalLeaveInterval": "医療休暇の期間が無効です。日時と残りの付与枠を確認してください。",
-    "memberNotFound": "該当する組織メンバーが見つかりません。",
+    "memberNotFound": "該当する店舗メンバーが見つかりません。",
     "menstrualDayLimit": "生理休暇は月に 1 暦日までです。",
     "monthlyOvertimeExceeded": "当月の残業上限（通常 46 時間、延長期間は 54 時間）を超えます。",
     "noShifts": "対象月にシフトがありません。",
@@ -715,7 +715,7 @@
     "tableNumberOutOfRange": "この番号の店内テーブルは店舗にありません"
   },
   "organizations": {
-    "memberNotFound": "該当する組織メンバーが見つかりません。",
+    "memberNotFound": "該当する店舗メンバーが見つかりません。",
     "notJoinedAsPlatformAdmin": "このメンバーはプラットフォーム管理者として参加したオーナーではありません。",
     "openingDateRequiresComingSoon": "オープン日は、まだオープンしていない店舗にのみ設定できます",
     "openingHasReservations": "オープン日より前の予約が {count} 件あります。先に予約をキャンセルしてから、オープン日を変更してください",

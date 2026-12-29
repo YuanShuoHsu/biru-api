@@ -83,7 +83,7 @@
     "maternalNightWork": "妊娠或哺乳期間不得於晚上 10 點至早上 6 點工作。",
     "medicalCertificateRequired": "核准前請先查驗醫療證明。",
     "medicalLeaveInterval": "醫療假期間不符合規則，請確認起訖時間與申請額度。",
-    "memberNotFound": "找不到這位組織成員。",
+    "memberNotFound": "找不到這位門市成員。",
     "menstrualDayLimit": "生理假每月限一個曆日，請確認日期。",
     "monthlyOvertimeExceeded": "加班時數將超過當月上限（一般 46 小時，同意延長期間 54 小時）。",
     "noShifts": "此月份沒有班表。",
@@ -715,7 +715,7 @@
     "tableNumberOutOfRange": "門市沒有這個桌號的內用桌"
   },
   "organizations": {
-    "memberNotFound": "找不到這位組織成員。",
+    "memberNotFound": "找不到這位門市成員。",
     "notJoinedAsPlatformAdmin": "這位成員不是以平台管理員身分加入的擁有者。",
     "openingDateRequiresComingSoon": "尚未開幕才能設定開幕日",
     "openingHasReservations": "開幕日前還有 {count} 筆訂位，請先取消這些訂位，再更改開幕日",

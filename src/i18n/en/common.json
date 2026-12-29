@@ -83,7 +83,7 @@
     "maternalNightWork": "Employees who are pregnant or nursing may not work between 10 PM and 6 AM.",
     "medicalCertificateRequired": "Verify medical documentation before approval.",
     "medicalLeaveInterval": "The medical leave interval is invalid. Check dates and available entitlement.",
-    "memberNotFound": "That organization member was not found.",
+    "memberNotFound": "That store member was not found.",
     "menstrualDayLimit": "Menstrual leave is limited to one calendar day per month.",
     "monthlyOvertimeExceeded": "This would exceed the monthly overtime limit (46 hours, or 54 hours in an approved extension period).",
     "noShifts": "No shifts exist for this month.",
@@ -715,7 +715,7 @@
     "tableNumberOutOfRange": "The store has no dine-in table with this number."
   },
   "organizations": {
-    "memberNotFound": "That organization member was not found.",
+    "memberNotFound": "That store member was not found.",
     "notJoinedAsPlatformAdmin": "This member is not an owner who joined as a platform admin.",
     "openingDateRequiresComingSoon": "An opening date can only be set for a store that has not opened yet",
     "openingHasReservations": "There are {count} reservations before the opening date. Cancel them first, then change the opening date",

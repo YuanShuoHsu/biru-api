@@ -83,7 +83,7 @@
     "maternalNightWork": "妊娠或哺乳期间不得于晚上 10 点至早上 6 点工作。",
     "medicalCertificateRequired": "核准前请先查验医疗证明。",
     "medicalLeaveInterval": "医疗假期间不符合规则，请确认起讫时间与申请额度。",
-    "memberNotFound": "找不到这位组织成员。",
+    "memberNotFound": "找不到这位门店成员。",
     "menstrualDayLimit": "生理假每月限一个日历日，请确认日期。",
     "monthlyOvertimeExceeded": "加班时数将超过当月上限（一般 46 小时，同意延长期间 54 小时）。",
     "noShifts": "此月份没有班表。",
@@ -715,7 +715,7 @@
     "tableNumberOutOfRange": "门店没有这个桌号的堂食桌"
   },
   "organizations": {
-    "memberNotFound": "找不到这位组织成员。",
+    "memberNotFound": "找不到这位门店成员。",
     "notJoinedAsPlatformAdmin": "这位成员不是以平台管理员身份加入的所有者。",
     "openingDateRequiresComingSoon": "尚未开业才能设置开业日期",
     "openingHasReservations": "开业日期前还有 {count} 笔订位，请先取消这些订位，再更改开业日期",
