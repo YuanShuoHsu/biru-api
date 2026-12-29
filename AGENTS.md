@@ -119,7 +119,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/reports/`：銷售、庫存、人事成本、損益兩平、進項發票與顧客排行報表，以及其 CSV 匯出
 - `src/push/`：Web Push 訂閱；`NotificationsService`（`NotificationsModule`，由各通知模組 import）
 - `src/health/`：`GET /api/health`（Terminus）：用 `select 1` 檢查資料庫
-- `src/checklists/`：例行檢查表：各門市的檢查表模板與執行紀錄
+- `src/checklists/`：例行檢查表：品牌共用與各門市的檢查表範本、執行紀錄
 - `src/bulletin/`：店內公告、交接事項與全品牌員工守則，以及員工自己的已讀紀錄
 - `src/cash-devices/`：現金自助繳費機台：各門市的現金機台與其事件帳
 - `src/equipment/`：門市設備：各門市的設備、保養項目與完成保養的紀錄
