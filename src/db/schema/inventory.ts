@@ -519,6 +519,49 @@ export const inventoryLotAllocation = pgTable(
   ],
 ).enableRLS();
 
+export const ingredientIncident = pgTable(
+  'ingredient_incident',
+  {
+    id: text('id').primaryKey(),
+    action: text('action'),
+    createdBy: text('created_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    discoveredAt: timestamp('discovered_at').notNull(),
+    ingredientName: jsonb('ingredient_name').$type<LocalizedText>(),
+    lotId: text('lot_id').references(() => inventoryLot.id, {
+      onDelete: 'set null',
+    }),
+    orderId: text('order_id').references(() => order.id, {
+      onDelete: 'set null',
+    }),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    reason: text('reason').notNull(),
+    resolvedAt: timestamp('resolved_at'),
+    resolvedBy: text('resolved_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    supplierLotNumber: text('supplier_lot_number'),
+    ...timestamps,
+  },
+  (table) => [
+    index('ingredientIncident_createdBy_idx').on(table.createdBy),
+    index('ingredientIncident_lotId_idx').on(table.lotId),
+    index('ingredientIncident_orderId_idx').on(table.orderId),
+    index('ingredientIncident_organizationId_discoveredAt_idx').on(
+      table.organizationId,
+      table.discoveredAt,
+    ),
+    index('ingredientIncident_resolvedBy_idx').on(table.resolvedBy),
+    check(
+      'ingredientIncident_resolved_check',
+      sql`${table.resolvedAt} is null or ${table.action} is not null`,
+    ),
+  ],
+).enableRLS();
+
 // https://schema.org/Recipe
 export const recipe = pgTable(
   'recipe',

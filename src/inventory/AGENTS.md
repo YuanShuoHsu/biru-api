@@ -4,6 +4,8 @@
 
 停用一批食材（`holdLot`）把該批的 `remaining` 移到 `held_quantity`，同時記一筆 `lot_hold` 異動扣 `inventory_level`，所以上面的恆等式不變，低庫存、叫貨、扣料、開封與到期報廢都不必另外排除停用的批次；要列出停用中的批次時看 `held_at`，不要只看 `remaining`。停用、解除與報廢以「同一批」為單位：同一筆入庫異動（含拆出的已開封批）加上同食材、相同供應商批號的批次。訂單取消退回停用中的批次時，`holdReturnedLots` 把退回的量再停用。庫存報表把停用中的量視為仍在店裡，不計 `lot_hold` 異動。供應商批號存在 `inventory_transaction.supplier_lot_number`，不存在批次上：進貨全部拿去沖銷負庫存時不會建批，批號仍要留下。
 
+問題食材追查（`IngredientTraceService`）依 `inventory_lot_allocation` 的淨額（退回的扣掉）推算，經 `production_batch_id` 往下查到自製食材，結果一律只能說「可能用到」；品項是用現在的食譜對出來的（`loadOrderItemIngredientIds`），食譜已改而對不到時列出整筆訂單，不要當成沒用到。沒有扣料紀錄或對不到批次的食材要放進 `untrackedIngredients`，不能默默漏掉。匯出的 CSV 會交給供應商或主管機關，不放顧客個資。只有平台管理員的 `GET /api/ingredient-lots` 能跨門市查詢。
+
 訂單消耗也會扣除外帶包材：每個存有封口方式的品項與加購，依其供應溫度（`SERVING_TEMPERATURE_OF_LEVEL`）、其客製選項 snapshot 帶的 `cupSize`（下單時從 `catalog_modifier` 複製；預設 `12oz`）與該封口方式找到對應的 `takeaway_packaging` 列，得到一個每份消耗一次的配方，和其他配方一樣。封口方式只在下單時決定一次（`OrderPricingService`），存在 `order_item.cup_seal` 與加購 snapshot 的 `cupSeal`：取 `cupSeal` 客製選項，否則取全品牌預設（`DEFAULT_CUP_SEAL`：封膜，依供應溫度的包材列，熱飲為紙膜、冰飲為塑膠膜），所以顧客只有在例外時才選封口方式（杯蓋，或自備杯）。沒有 `takeaway_packaging` 列的門市沒有預設，只用客製選項帶的封口方式（每張訂單查一次）。內用訂單、沒有供應溫度的品項與 `customerProvidedCup` 品項沒有封口方式。消耗與訂單回應都讀儲存的封口方式，絕不重新計算，所以沒有封口方式的品項（包括儲存它之前下的每張訂單）不扣任何東西；找不到對應列時也一樣。外帶時不用紙杯裝的品項（例如瓶裝飲料）因此不設供應溫度。包材列由 `TakeawayPackagingService` 整組取代；庫存報表的理論耗用與損益兩平的成本用 `itemPackagingSql`，它和扣庫存的 `takeawayPackagingKey`（皆在 `src/inventory/takeaway-packaging.ts`）是同一條規則，改其中一個就要一起改。
 
 有 `unlimitedStock` 的食材永遠不扣除：訂單消耗、批次生產原料與低庫存檢查都會跳過它，對它記錄耗損會在 service 中以 `unlimitedStockWaste` 拒絕，而不只是在後台 UI 隱藏。

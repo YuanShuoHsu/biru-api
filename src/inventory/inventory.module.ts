@@ -4,7 +4,14 @@ import { ImagesModule } from '../images/images.module.js';
 import { MailsModule } from '../mails/mails.module.js';
 
 import { IngredientImportService } from './ingredient-import.service.js';
+import { IngredientIncidentsService } from './ingredient-incidents.service.js';
 import { IngredientPriceHistoryService } from './ingredient-price-history.service.js';
+import {
+  AdminIngredientTraceController,
+  IngredientTraceController,
+} from './ingredient-trace.controller.js';
+import { IngredientTraceCsvService } from './ingredient-trace-csv.service.js';
+import { IngredientTraceService } from './ingredient-trace.service.js';
 import { IngredientsController } from './ingredients.controller.js';
 import { IngredientsService } from './ingredients.service.js';
 import { InventoryImportsController } from './inventory-imports.controller.js';
@@ -34,6 +41,8 @@ import { TakeawayPackagingService } from './takeaway-packaging.service.js';
 @Module({
   imports: [ImagesModule, MailsModule],
   controllers: [
+    AdminIngredientTraceController,
+    IngredientTraceController,
     OrganizationInventoryController,
     IngredientsController,
     InventoryImportsController,
@@ -46,7 +55,10 @@ import { TakeawayPackagingService } from './takeaway-packaging.service.js';
   ],
   providers: [
     IngredientImportService,
+    IngredientIncidentsService,
     IngredientPriceHistoryService,
+    IngredientTraceCsvService,
+    IngredientTraceService,
     IngredientsService,
     InventoryNotificationsService,
     InventoryTransactionCsvService,
