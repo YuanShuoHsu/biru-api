@@ -1,4 +1,5 @@
 import type { PGlite } from '@electric-sql/pglite';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -30,7 +31,10 @@ describe('AttendanceShiftsService.createShifts 整批排班失敗', () => {
     client = createPGlite();
     const db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
-    service = new AttendanceShiftsService(db as unknown as DrizzleDB);
+    service = new AttendanceShiftsService(
+      db as unknown as DrizzleDB,
+      new EventEmitter2(),
+    );
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('org', '碧露', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');

@@ -214,6 +214,19 @@
     "parentCatalogSectionOwnerMismatch": "上層分類必須是品牌分類，或同一門市的獨家分類",
     "parentCatalogSectionSelf": "分類不能設為自己的上層分類"
   },
+  "bulletin": {
+    "announcementChanged": "這則公告在您開啟後已更新，請重新載入、看過新內容後再確認。",
+    "announcementEndRequired": "不需要按已讀的公告，請填結束日期。",
+    "announcementInvalidPeriod": "結束日期不能早於開始日期。",
+    "announcementNotFound": "找不到這則公告，可能已被刪除或已結束。",
+    "announcementTeamNotFound": "找不到選擇的組別，可能已被刪除。請重新整理後再試。",
+    "handbookChanged": "員工守則在您開啟後已有新版本，請重新載入、看過新內容後再確認。",
+    "handbookDraftModified": "守則草稿在您開啟後已被修改，請重新載入、確認內容後再修改一次。",
+    "handbookNotFound": "目前沒有需要您確認的員工守則。",
+    "handbookSectionNotFound": "找不到要更新的守則段落，請重新載入後再試。",
+    "handbookUnchanged": "草稿和目前版本相同，沒有需要發布的內容。",
+    "handoverNoteNotFound": "找不到這則交接事項，可能已被刪除，或您沒有權限刪除。"
+  },
   "checklists": {
     "checklistActionNoteRequired": "數值超出範圍時，請填寫處置說明後再儲存。",
     "checklistBusinessDateChanged": "營業日已更新，已重新載入今天的檢查表，請再填寫一次。",
@@ -358,6 +371,10 @@
     "ingredientNotFound": "找不到這項食材，可能已被刪除",
     "inventoryTransactionExportTooLarge": "符合條件的庫存異動超過 {max} 筆，請縮小篩選範圍（例如時間）後再匯出",
     "labelsOnSourcedIngredient": "由來源食譜製成的食材不能自行設定產地、基改、過敏原或素食標示，會由食譜推算",
+    "lotAlreadyHeld": "這批食材已經停用",
+    "lotEmpty": "這批食材已經用完，沒有可以停用的量",
+    "lotNotFound": "找不到這批食材",
+    "lotNotHeld": "這批食材沒有停用，請重新整理",
     "modifierRecipeYieldNotOne": "綁定選項的食譜份量必須為 1",
     "noUnopenedLot": "目前沒有未開封的庫存可以開封",
     "openPackageMissing": "請先設定這項食材的包裝規格",
@@ -447,6 +464,8 @@
     "sourceRecipeYieldMissing": "請先設定食譜的產量與單位，才能作為食材的來源食譜",
     "supplierNotFound": "找不到這個供應商，可能已被刪除",
     "takeawayPackagingRecipeBound": "外帶包材只能選沒有綁定品項、選項或自製食材的食譜",
+    "unitCodeWithHeldLot": "有停用中的批次時不能更換計量單位，請先解除停用或報廢",
+    "unlimitedStockHold": "不限量的食材不扣庫存，無法停用批次",
     "unlimitedStockOpen": "不限量的食材不追蹤效期，不需要開封",
     "unlimitedStockWaste": "不限量的食材不扣庫存，無法登記報廢。如需報廢，請先取消「不限量」並重新盤點",
     "wasteRecipeMissing": "這個品項與所選的選項沒有需要扣庫存的食譜食材，無法報廢"
@@ -588,6 +607,14 @@
     "total": "總計",
     "totalAfterRefund": "退款後金額"
   },
+  "orderLabels": {
+    "cupSeals": {
+      "lid": "杯蓋",
+      "film": "封膜"
+    },
+    "ownCup": "自備杯",
+    "pickupTime": "{time} 取餐"
+  },
   "orderModes": {
     "counter": "現場外帶",
     "dineIn": "內用",
@@ -606,6 +633,8 @@
     "invalidTable": "桌號 QR code 無效，請重新掃描桌上的 QR code",
     "invoicePrinterNotConfigured": "尚未設定發票印表機，無法列印",
     "invoicePrinterOffline": "發票印表機離線，請確認電源與網路後再試一次",
+    "labelPrinterNotConfigured": "尚未設定標籤機",
+    "labelPrinterOffline": "標籤機離線，無法列印杯貼",
     "memberEligibleQuantityExceeded": "「{name}」每人每日限購 {maxValue} 份，你今天已買 {purchased} 份，還可以買 {remaining} 份",
     "menuChanged": "菜單已更新，請重新確認購物車內容",
     "menuItemInsufficientStock": "「{name}」剩餘數量不足，請減少數量或改點其他品項",
@@ -624,6 +653,7 @@
     "orderDetailNotPrintable": "付款完成的訂單才能列印明細",
     "orderExportTooLarge": "符合條件的訂單超過 {max} 筆，請縮小篩選範圍（例如建立時間）後再匯出",
     "orderItemNotFound": "這筆訂單裡找不到這個品項",
+    "orderLabelsNotPrintable": "這筆訂單目前不能列印杯貼",
     "orderNotDelivered": "訂單完成後才能填寫回饋",
     "orderNotFound": "找不到這筆訂單",
     "orderQrSecretNeverRotated": "QR code 尚未更換過，沒有可還原的舊版",
@@ -1017,7 +1047,9 @@
       "batch": "製作批次",
       "consume": "訂單耗用",
       "count": "人工盤點",
+      "hold": "停用批次",
       "receive": "進貨",
+      "release": "解除停用",
       "restore": "退單回補",
       "waste": "報廢"
     },
@@ -1132,7 +1164,8 @@
       "expired": "過期",
       "madeWrong": "做錯",
       "other": "其他",
-      "spilled": "打翻"
+      "spilled": "打翻",
+      "unsafe": "問題食材"
     }
   },
   "reservations": {

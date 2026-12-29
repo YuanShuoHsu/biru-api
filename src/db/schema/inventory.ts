@@ -54,6 +54,7 @@ export const wasteReasonEnum = pgEnum('waste_reason', [
   'spilled',
   'madeWrong',
   'damaged',
+  'unsafe',
   'other',
 ]);
 export type WasteReason = (typeof wasteReasonEnum.enumValues)[number];
@@ -311,6 +312,7 @@ export const inventoryTransaction = pgTable(
     ingredientId: text('ingredient_id')
       .notNull()
       .references(() => ingredient.id, { onDelete: 'cascade' }),
+    lotHold: boolean('lot_hold').notNull().default(false),
     note: text('note'),
     openingStock: boolean('opening_stock').notNull().default(false),
     orderId: text('order_id').references(() => order.id, {
@@ -321,6 +323,7 @@ export const inventoryTransaction = pgTable(
       .references(() => organization.id, { onDelete: 'cascade' }),
     quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
     receiptId: text('receipt_id').references(() => inventoryReceipt.id),
+    supplierLotNumber: text('supplier_lot_number'),
     unitCost: numeric('unit_cost', { precision: 16, scale: 6 }),
     wasteBatchId: text('waste_batch_id'),
     wasteMenuItemId: text('waste_menu_item_id').references(() => menuItem.id, {
@@ -352,6 +355,12 @@ export const inventoryLot = pgTable(
   {
     id: text('id').primaryKey(),
     expiresOn: date('expires_on'),
+    heldAt: timestamp('held_at'),
+    heldBy: text('held_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    heldQuantity: numeric('held_quantity', { precision: 12, scale: 3 }),
+    holdReason: text('hold_reason'),
     ingredientId: text('ingredient_id')
       .notNull()
       .references(() => ingredient.id, { onDelete: 'cascade' }),
@@ -380,11 +389,16 @@ export const inventoryLot = pgTable(
     index('inventoryLot_ingredientId_expiresOn_createdAt_idx')
       .on(table.ingredientId, table.expiresOn, table.createdAt)
       .where(sql`"remaining" > 0`),
+    index('inventoryLot_heldBy_idx').on(table.heldBy),
     index('inventoryLot_openedBy_idx').on(table.openedBy),
     index('inventoryLot_organizationId_idx').on(table.organizationId),
     index('inventoryLot_receiptId_idx').on(table.receiptId),
     index('inventoryLot_transactionId_idx').on(table.transactionId),
     check('inventoryLot_remaining_check', sql`${table.remaining} >= 0`),
+    check(
+      'inventoryLot_held_check',
+      sql`(${table.heldAt} is null) = (${table.heldQuantity} is null)`,
+    ),
   ],
 ).enableRLS();
 

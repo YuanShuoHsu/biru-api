@@ -1034,4 +1034,310 @@ describe('食材庫存批次與先到期先出', () => {
       expect(lot).not.toHaveProperty('unitCost');
     });
   });
+
+  describe('供應商批號與停用批次', () => {
+    const receiveLot = (quantity: string, supplierLotNumber?: string) =>
+      service.receive(
+        ORG,
+        { items: [{ ingredientId: 'milk', quantity, supplierLotNumber }] },
+        null,
+      );
+
+    const milk = async () =>
+      (
+        await db
+          .select({ level: ingredient.inventoryLevel })
+          .from(ingredient)
+          .where(eq(ingredient.id, 'milk'))
+      )[0].level;
+
+    const states = async () =>
+      (await service.findLots('milk', true)).map(
+        ({ heldQuantity, id, remaining }) => ({ heldQuantity, id, remaining }),
+      );
+
+    const hold = (lotId: string, reason = '供應商通知回收') =>
+      service.holdLot('milk', lotId, { reason }, 'staff');
+
+    it('點收時記下的批號出現在進貨明細與批次，庫存為負而沒有建批時也不會遺失', async () => {
+      const receipt = await receiveLot('300', 'L-001');
+      expect(receipt.inventoryTransactions[0].supplierLotNumber).toBe('L-001');
+      expect((await service.findLots('milk', true))[0].supplierLotNumber).toBe(
+        'L-001',
+      );
+
+      await placeOrder('o1', 5);
+      const absorbed = await receiveLot('100', 'L-002');
+      expect(await lots()).toHaveLength(1);
+      expect(absorbed.inventoryTransactions[0].supplierLotNumber).toBe('L-002');
+    });
+
+    it('空白批號存成 null', async () => {
+      const receipt = await receiveLot('300', '');
+      expect(receipt.inventoryTransactions[0].supplierLotNumber).toBeNull();
+    });
+
+    it('停用後不算可用庫存，扣料改用其他批次，並留下操作人與原因', async () => {
+      await receiveLot('300', 'L-001');
+      await receiveLot('500', 'L-002');
+      const [bad, good] = await lots();
+
+      await hold(bad.id);
+
+      expect(await milk()).toBe('500.000');
+      await expectInvariant();
+      expect(await service.findLots('milk', true)).toEqual([
+        expect.objectContaining({ id: good.id, heldAt: null }),
+        expect.objectContaining({
+          id: bad.id,
+          heldAt: expect.any(Date),
+          heldBy: 'staff',
+          heldByEmail: 'staff@example.com',
+          heldByName: 'Staff',
+          heldQuantity: '300.000',
+          holdReason: '供應商通知回收',
+          remaining: '0.000',
+        }),
+      ]);
+      const {
+        data: [transaction],
+      } = await service.findAll('milk');
+      expect(transaction).toMatchObject({
+        createdBy: 'staff',
+        note: '供應商通知回收',
+        quantity: '-300.000',
+        reason: 'hold',
+      });
+
+      await placeOrder('o1', 1);
+      expect((await allocations()).at(-1)).toEqual({
+        lot_id: good.id,
+        quantity: '200.000',
+      });
+      await expectInvariant();
+    });
+
+    it('同一次入庫已開封的部分與相同批號的其他進貨一起停用，其他批號不受影響', async () => {
+      await client.exec(
+        `update ingredient set opened_shelf_life_days = 3 where id = 'milk'`,
+      );
+      await receiveLot('2000', 'L-001');
+      await receiveLot('500', 'l-001');
+      await receiveLot('700', 'L-002');
+      await service.openPackage('milk', 'staff');
+      const other = (await lots()).find(
+        ({ quantity }) => quantity === '700.000',
+      )!;
+      const target = (await lots()).find(
+        ({ quantity }) => quantity === '500.000',
+      )!;
+
+      await hold(target.id);
+
+      expect(await milk()).toBe('700.000');
+      expect(
+        (await states()).filter(({ heldQuantity }) => !heldQuantity),
+      ).toEqual([{ heldQuantity: null, id: other.id, remaining: '700.000' }]);
+      expect(await states()).toHaveLength(4);
+      await expectInvariant();
+    });
+
+    it('不會停用別的食材的批次，即使批號相同', async () => {
+      await client.exec(
+        `insert into ingredient (id, organization_id, name, unit_code, inventory_level)
+           values ('cream', '${ORG}', '{"zh-TW":"鮮奶油"}', 'MLT', 0);`,
+      );
+      await receiveLot('300', 'L-001');
+      await service.receive(
+        ORG,
+        {
+          items: [
+            {
+              ingredientId: 'cream',
+              quantity: '400',
+              supplierLotNumber: 'L-001',
+            },
+          ],
+        },
+        null,
+      );
+      const [bad] = await lots();
+
+      await hold(bad.id);
+
+      expect((await lots('cream'))[0].remaining).toBe('400.000');
+      await expect(
+        service.holdLot('cream', bad.id, { reason: 'x' }, 'staff'),
+      ).rejects.toMatchObject({ response: { code: 'lotNotFound' } });
+    });
+
+    it('停用中的批次不能開封，到期也不自動報廢', async () => {
+      await client.exec(
+        `update ingredient set opened_shelf_life_days = 3 where id = 'milk'`,
+      );
+      await receiveLot('300');
+      const [bad] = await lots();
+      await client.query(
+        `update inventory_lot set expires_on = '2020-01-01' where id = $1`,
+        [bad.id],
+      );
+      await hold(bad.id);
+
+      await expect(service.openPackage('milk', 'staff')).rejects.toMatchObject({
+        response: { code: 'noUnopenedLot' },
+      });
+      expect(await service.wasteExpiredLots()).toEqual([]);
+      expect(await states()).toEqual([
+        { heldQuantity: '300.000', id: bad.id, remaining: '0.000' },
+      ]);
+    });
+
+    it('取消訂單退回停用中的批次時，退回的量也維持停用', async () => {
+      await receiveLot('500');
+      const [bad] = await lots();
+      await placeOrder('o1', 1);
+      await hold(bad.id);
+
+      await db.transaction((tx) => service.restoreAll('o1', tx));
+
+      expect(await milk()).toBe('0.000');
+      expect(await states()).toEqual([
+        { heldQuantity: '500.000', id: bad.id, remaining: '0.000' },
+      ]);
+      await expectInvariant();
+    });
+
+    it('解除停用後量回到原批次', async () => {
+      await receiveLot('300');
+      await receiveLot('200');
+      const [bad] = await lots();
+      await hold(bad.id);
+
+      await service.releaseLot('milk', bad.id, '供應商確認沒問題', 'staff');
+
+      expect(await milk()).toBe('500.000');
+      expect(await states()).toContainEqual({
+        heldQuantity: null,
+        id: bad.id,
+        remaining: '300.000',
+      });
+      expect(await lots()).toHaveLength(2);
+      expect((await service.findAll('milk')).data[0]).toMatchObject({
+        note: '供應商確認沒問題',
+        quantity: '300.000',
+        reason: 'release',
+      });
+      await expectInvariant();
+    });
+
+    it('停用期間超賣時，解除停用先沖銷負數', async () => {
+      await receiveLot('300');
+      const [bad] = await lots();
+      await hold(bad.id);
+      await placeOrder('o1', 1);
+      expect(await milk()).toBe('-200.000');
+
+      await service.releaseLot('milk', bad.id, null, 'staff');
+
+      expect(await milk()).toBe('100.000');
+      expect(await states()).toEqual([
+        { heldQuantity: null, id: bad.id, remaining: '100.000' },
+      ]);
+      await expectInvariant();
+    });
+
+    it('報廢只扣停用的那批，不動先到期的其他批次，成本取自該批進價', async () => {
+      await receiveLot('300');
+      await receiveLot('200');
+      const [bad, good] = await lots();
+      await client.query(
+        `update inventory_lot set unit_cost = 0.5 where id = $1`,
+        [bad.id],
+      );
+      await client.query(
+        `update inventory_lot set expires_on = '2099-01-01' where id = $1`,
+        [good.id],
+      );
+      await hold(bad.id);
+
+      await service.discardLot('milk', bad.id, null, 'staff');
+
+      expect(await milk()).toBe('200.000');
+      expect(await states()).toEqual([
+        { heldQuantity: null, id: good.id, remaining: '200.000' },
+      ]);
+      expect((await service.findAll('milk')).data[0]).toMatchObject({
+        createdBy: 'staff',
+        quantity: '-300.000',
+        reason: 'waste',
+        unitCost: '0.500000',
+        wasteReason: 'unsafe',
+      });
+      await expectInvariant();
+    });
+
+    it('重複停用、停用已用完的批次、處理沒停用的批次與不限量的食材都會拒絕', async () => {
+      await receiveLot('200');
+      const [lot] = await lots();
+
+      await expect(
+        service.releaseLot('milk', lot.id, null, 'staff'),
+      ).rejects.toMatchObject({ response: { code: 'lotNotHeld' } });
+      await expect(
+        service.discardLot('milk', lot.id, null, 'staff'),
+      ).rejects.toMatchObject({ response: { code: 'lotNotHeld' } });
+
+      await client.exec(
+        `update ingredient set unlimited_stock = true where id = 'milk'`,
+      );
+      await expect(hold(lot.id)).rejects.toMatchObject({
+        response: { code: 'unlimitedStockHold' },
+      });
+      await client.exec(
+        `update ingredient set unlimited_stock = false where id = 'milk'`,
+      );
+
+      await hold(lot.id);
+      await expect(hold(lot.id)).rejects.toMatchObject({
+        response: { code: 'lotAlreadyHeld' },
+      });
+      await service.releaseLot('milk', lot.id, null, 'staff');
+      await placeOrder('o1', 1);
+      await expect(hold(lot.id)).rejects.toMatchObject({
+        response: { code: 'lotEmpty' },
+      });
+    });
+
+    it('有停用中的批次時不能更換計量單位', async () => {
+      await receiveLot('200');
+      const [lot] = await lots();
+      await hold(lot.id);
+
+      await expect(
+        ingredients.update('milk', {
+          eligibleQuantity: '1',
+          eligibleQuantityUnitCode: 'H87',
+          inventoryLevel: '0',
+          unitCode: 'H87',
+        }),
+      ).rejects.toMatchObject({ response: { code: 'unitCodeWithHeldLot' } });
+    });
+
+    it('列出直接與經由自製食材用到的品項', async () => {
+      await addFoam();
+      await client.exec(
+        `insert into catalog_item (id, name, sort_order) values ('foamy', '{"zh-TW":"奶蓋茶"}', 1), ('tea', '{"zh-TW":"紅茶"}', 2);
+         insert into menu_item (id, menu_id, catalog_item_id) values ('foamy', 'menu', 'foamy'), ('tea', 'menu', 'tea');
+         insert into recipe (id, organization_id, menu_item_id, name) values ('foamy-recipe', '${ORG}', 'foamy', '{"zh-TW":"奶蓋茶"}'), ('tea-recipe', '${ORG}', 'tea', '{"zh-TW":"紅茶"}');
+         insert into recipe_ingredient (id, recipe_id, ingredient_id, required_quantity) values ('foamy-foam', 'foamy-recipe', 'foam', '30');`,
+      );
+
+      expect(
+        (await service.findMenuItems('milk')).map(({ id, type }) => [type, id]),
+      ).toEqual([
+        ['menuItem', 'latte'],
+        ['menuItem', 'foamy'],
+      ]);
+    });
+  });
 });

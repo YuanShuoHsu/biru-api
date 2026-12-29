@@ -16,6 +16,7 @@ import type {
   AuditResourceLabel,
 } from '../../db/schema/audit.js';
 import { banner } from '../../db/schema/banners.js';
+import { announcement } from '../../db/schema/bulletin.js';
 import { cashDevice, cashDeviceEvent } from '../../db/schema/cash-devices.js';
 import {
   catalogItem,
@@ -86,6 +87,7 @@ import {
   organizationWifi,
   team,
 } from '../../db/schema/organizations.js';
+import { orderLabelSetting } from '../../db/schema/order-labels.js';
 import {
   partner,
   partnerCode,
@@ -167,6 +169,7 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   referralSetting,
   partner,
   partnerCommissionPlan,
+  announcement,
 };
 
 export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
@@ -187,6 +190,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   offer,
   operatingType: organizationOperatingType,
   orderItem,
+  orderLabelSetting,
   orderQrSecret: organizationQrSecret,
   organizationWifi,
   partnerCode,
@@ -205,6 +209,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
 export const AUDIT_KEY_COLUMNS: Partial<Record<AuditLabelScope, string>> = {
   invoiceSetting: 'organizationId',
   operatingType: 'organizationId',
+  orderLabelSetting: 'organizationId',
   orderQrSecret: 'organizationId',
   organizationWifi: 'organizationId',
   partnerCode: 'couponId',
@@ -214,6 +219,7 @@ export const AUDIT_KEY_COLUMNS: Partial<Record<AuditLabelScope, string>> = {
 
 export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
   {
+    announcement: ['createdBy', 'createdByEmail', 'createdByName'],
     cashDevice: ['lastSeenAt'],
     cashDeviceEvent: ['createdBy', 'deviceId', 'occurredAt'],
     equipmentMaintenanceLog: ['performedBy', 'taskId'],
@@ -296,6 +302,9 @@ const MODIFIER_OVERRIDE_LABEL = {
 const FK_LABEL_SOURCES: Partial<
   Record<AuditLabelScope, Record<string, LabelSource>>
 > = {
+  announcement: {
+    teamIds: { table: team, column: 'name' },
+  },
   menuSection: {
     catalogSectionId: { table: catalogSection, column: 'name' },
     kitchenStationId: { table: kitchenStation, column: 'name' },
@@ -679,6 +688,11 @@ export const resolveAuditLabels = async (
           ];
         case 'pointTransaction':
           return [resourceId, { resourceLabel: null, ancestorIds: [] }];
+        case 'announcement':
+          return [
+            resourceId,
+            { resourceLabel: asLabel(row.title), ancestorIds: [] },
+          ];
         case 'banner':
         case 'storePhoto':
           return [

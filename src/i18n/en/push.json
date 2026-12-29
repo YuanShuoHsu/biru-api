@@ -34,6 +34,10 @@
     "title": "{organizationName}: invoice printer offline",
     "body": "The invoice printer isn't responding. Check its power and network."
   },
+  "staff_label_printer_offline": {
+    "title": "{organizationName}: label printer offline",
+    "body": "The label printer isn't responding, so cup labels can't print. Check its power and network."
+  },
   "staff_invoice_failed": {
     "title": "{organizationName}: invoice not issued",
     "body": "ECPay didn't return a result for the invoice of order {orderNumber}. The system checks with ECPay every 10 minutes. Invoices not issued: {unissued}.",
@@ -93,6 +97,14 @@
   "attendance_shifts_published": {
     "title": "{organizationName}: your new schedule is out",
     "body": "{period}. Number of shifts: {shiftCount}."
+  },
+  "shifts_cancelled": {
+    "title": "{organizationName}: your shift was cancelled",
+    "body": "{period}. Number of shifts: {shiftCount}. You don't need to come in."
+  },
+  "shift_rescheduled": {
+    "title": "{organizationName}: your shift time changed",
+    "body": "It was {previousPeriod}. It is now {period}."
   },
   "shift_swap_requested": {
     "title": "{organizationName}: {employeeName} wants to swap shifts with you",

@@ -22,6 +22,7 @@ const credentials = {
 };
 
 const BRAND_MERCHANT_ID = '3085340';
+const TICKET_MERCHANT_ID = '3085676';
 
 describe('EcpayMerchantsService（PGlite）', () => {
   let client: PGlite;
@@ -54,6 +55,7 @@ describe('EcpayMerchantsService（PGlite）', () => {
     await migrate(pglite, { migrationsFolder: './drizzle' });
     db = pglite as unknown as DrizzleDB;
     service = new EcpayMerchantsService(db, {
+      get: () => TICKET_MERCHANT_ID,
       getOrThrow: () => BRAND_MERCHANT_ID,
     } as unknown as ConfigService);
   }, 60_000);
@@ -164,15 +166,23 @@ describe('EcpayMerchantsService（PGlite）', () => {
     ).resolves.toMatchObject({ payment: { creditCheckCodeConfigured: true } });
   });
 
-  it('金流不能填品牌自己的特店編號，否則加盟門市的款項會進品牌帳戶', async () => {
-    await expect(
-      service.setMerchant('org', 'payment', {
-        ...credentials,
-        merchantId: BRAND_MERCHANT_ID,
-      }),
-    ).rejects.toMatchObject({ response: { code: 'brandMerchantNotAllowed' } });
-    expect(await paymentRow()).toBeUndefined();
-  });
+  it.each([
+    ['', BRAND_MERCHANT_ID],
+    ['票券', TICKET_MERCHANT_ID],
+  ])(
+    '金流不能填品牌自己的%s特店編號，否則加盟門市的款項會進品牌帳戶',
+    async (_, merchantId) => {
+      await expect(
+        service.setMerchant('org', 'payment', {
+          ...credentials,
+          merchantId,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'brandMerchantNotAllowed' },
+      });
+      expect(await paymentRow()).toBeUndefined();
+    },
+  );
 
   it('發票特店只更新特店欄位，保留先填的統編與稅籍日期', async () => {
     await client.exec(`

@@ -331,6 +331,19 @@ export type I18nTranslations = {
             "parentCatalogSectionOwnerMismatch": string;
             "parentCatalogSectionSelf": string;
         };
+        "bulletin": {
+            "announcementChanged": string;
+            "announcementEndRequired": string;
+            "announcementInvalidPeriod": string;
+            "announcementNotFound": string;
+            "announcementTeamNotFound": string;
+            "handbookChanged": string;
+            "handbookDraftModified": string;
+            "handbookNotFound": string;
+            "handbookSectionNotFound": string;
+            "handbookUnchanged": string;
+            "handoverNoteNotFound": string;
+        };
         "checklists": {
             "checklistActionNoteRequired": string;
             "checklistBusinessDateChanged": string;
@@ -475,6 +488,10 @@ export type I18nTranslations = {
             "ingredientNotFound": string;
             "inventoryTransactionExportTooLarge": string;
             "labelsOnSourcedIngredient": string;
+            "lotAlreadyHeld": string;
+            "lotEmpty": string;
+            "lotNotFound": string;
+            "lotNotHeld": string;
             "modifierRecipeYieldNotOne": string;
             "noUnopenedLot": string;
             "openPackageMissing": string;
@@ -564,6 +581,8 @@ export type I18nTranslations = {
             "sourceRecipeYieldMissing": string;
             "supplierNotFound": string;
             "takeawayPackagingRecipeBound": string;
+            "unitCodeWithHeldLot": string;
+            "unlimitedStockHold": string;
             "unlimitedStockOpen": string;
             "unlimitedStockWaste": string;
             "wasteRecipeMissing": string;
@@ -705,6 +724,14 @@ export type I18nTranslations = {
             "total": string;
             "totalAfterRefund": string;
         };
+        "orderLabels": {
+            "cupSeals": {
+                "lid": string;
+                "film": string;
+            };
+            "ownCup": string;
+            "pickupTime": string;
+        };
         "orderModes": {
             "counter": string;
             "dineIn": string;
@@ -723,6 +750,8 @@ export type I18nTranslations = {
             "invalidTable": string;
             "invoicePrinterNotConfigured": string;
             "invoicePrinterOffline": string;
+            "labelPrinterNotConfigured": string;
+            "labelPrinterOffline": string;
             "memberEligibleQuantityExceeded": string;
             "menuChanged": string;
             "menuItemInsufficientStock": string;
@@ -741,6 +770,7 @@ export type I18nTranslations = {
             "orderDetailNotPrintable": string;
             "orderExportTooLarge": string;
             "orderItemNotFound": string;
+            "orderLabelsNotPrintable": string;
             "orderNotDelivered": string;
             "orderNotFound": string;
             "orderQrSecretNeverRotated": string;
@@ -1134,7 +1164,9 @@ export type I18nTranslations = {
                 "batch": string;
                 "consume": string;
                 "count": string;
+                "hold": string;
                 "receive": string;
+                "release": string;
                 "restore": string;
                 "waste": string;
             };
@@ -1250,6 +1282,7 @@ export type I18nTranslations = {
                 "madeWrong": string;
                 "other": string;
                 "spilled": string;
+                "unsafe": string;
             };
         };
         "reservations": {
@@ -1575,6 +1608,18 @@ export type I18nTranslations = {
             "action": string;
         };
         "shifts_published": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
+        "shifts_cancelled": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
+        "shift_rescheduled": {
             "subject": string;
             "title": string;
             "intro": string;
@@ -2127,6 +2172,10 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "staff_label_printer_offline": {
+            "title": string;
+            "body": string;
+        };
         "staff_invoice_failed": {
             "title": string;
             "body": string;
@@ -2184,6 +2233,14 @@ export type I18nTranslations = {
             "body": string;
         };
         "attendance_shifts_published": {
+            "title": string;
+            "body": string;
+        };
+        "shifts_cancelled": {
+            "title": string;
+            "body": string;
+        };
+        "shift_rescheduled": {
             "title": string;
             "body": string;
         };

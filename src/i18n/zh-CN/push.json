@@ -34,6 +34,10 @@
     "title": "{organizationName}：发票机离线",
     "body": "发票机没有响应，请检查电源与网络。"
   },
+  "staff_label_printer_offline": {
+    "title": "{organizationName}：标签机离线",
+    "body": "标签机没有响应，杯贴无法打印，请检查电源与网络。"
+  },
   "staff_invoice_failed": {
     "title": "{organizationName}：发票没有开出来",
     "body": "订单 {orderNumber} 的发票送出后没有收到绿界的结果，系统每 10 分钟会向绿界查证。目前共有 {unissued} 张未开立。",
@@ -93,6 +97,14 @@
   "attendance_shifts_published": {
     "title": "{organizationName}：新的班表已发布",
     "body": "{period}，共 {shiftCount} 个班。"
+  },
+  "shifts_cancelled": {
+    "title": "{organizationName}：您的班已取消",
+    "body": "{period}，共 {shiftCount} 个班，不用到班。"
+  },
+  "shift_rescheduled": {
+    "title": "{organizationName}：您的班改时间了",
+    "body": "原本 {previousPeriod}，改为 {period}。"
   },
   "shift_swap_requested": {
     "title": "{organizationName}：{employeeName} 想和您换班",
