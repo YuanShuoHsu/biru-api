@@ -23,6 +23,10 @@ import {
   type MemberRole,
   organization,
 } from '../db/schema/organizations.js';
+import {
+  inventoryTransfer,
+  inventoryTransferItem,
+} from '../db/schema/inventory.js';
 import { diningTable } from '../db/schema/dining-tables.js';
 import { printer } from '../db/schema/printers.js';
 import { serviceCall } from '../db/schema/service-calls.js';
@@ -34,6 +38,10 @@ import {
   type CustomerMilestoneNotice,
 } from '../events/customer-milestone.event.js';
 import { EventsGateway } from '../events/events.gateway.js';
+import {
+  INVENTORY_TRANSFER_EVENT,
+  type InventoryTransferEvent,
+} from '../events/inventory-transfer.event.js';
 import {
   LOW_STOCK_REACHED_EVENT,
   type LowStockReachedEvent,
@@ -396,6 +404,64 @@ export class StaffNotificationsService {
           ttlSeconds: STAFF_PUSH_TTL_SECONDS,
         },
         { inventory: ['read'] },
+      );
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
+  @OnEvent(INVENTORY_TRANSFER_EVENT, { async: true })
+  async onInventoryTransfer({
+    ingredientName,
+    kind,
+    organizationId,
+    transferId,
+  }: InventoryTransferEvent): Promise<void> {
+    try {
+      const [transfer] = await this.db
+        .select({
+          fromOrganizationId: inventoryTransfer.fromOrganizationId,
+          itemCount: this.db.$count(
+            inventoryTransferItem,
+            eq(inventoryTransferItem.transferId, inventoryTransfer.id),
+          ),
+          toOrganizationId: inventoryTransfer.toOrganizationId,
+        })
+        .from(inventoryTransfer)
+        .where(eq(inventoryTransfer.id, transferId));
+      const { fromOrganizationId, itemCount, toOrganizationId } = transfer;
+      const organizations = await this.organizationsById([
+        fromOrganizationId,
+        toOrganizationId,
+      ]);
+      const { name, slug } = organizations.get(organizationId)!;
+      const other = organizations.get(
+        organizationId === toOrganizationId
+          ? fromOrganizationId
+          : toOrganizationId,
+      )!;
+
+      await this.push(
+        organizationId,
+        'onShiftAndManagers',
+        {
+          title: `push.staff_transfer_${kind}.title`,
+          body: `push.staff_transfer_${kind}.body`,
+          args: {
+            itemCount: String(itemCount),
+            organizationName: name,
+            storeName: other.name,
+          },
+          localizedArgs: (lang) => ({
+            ingredient: ingredientName
+              ? (localize(ingredientName, lang) ?? '')
+              : '',
+          }),
+          path: `/inventory/transfers/${transferId}?${organizationQuery(slug)}`,
+          tag: `inventory-transfer-${kind}:${transferId}`,
+          ttlSeconds: DAY_MS / 1000,
+        },
+        { inventoryTransaction: ['create'] },
       );
     } catch (error) {
       this.logger.error(error);

@@ -74,6 +74,22 @@
     "title": "{organizationName}：食材库存变负数",
     "body": "{ingredients}账上已为负数，可能漏登进货或份量有误，请补登进货或盘点。"
   },
+  "staff_transfer_sent": {
+    "title": "{organizationName}：有食材要点收",
+    "body": "{storeName}调拨了 {itemCount} 项食材过来，收到后请点收。"
+  },
+  "staff_transfer_short": {
+    "title": "{organizationName}：调拨的食材没有收齐",
+    "body": "{storeName}实收比调出少，差额已退回库存或记为报废，请查看调拨单。"
+  },
+  "staff_transfer_cancelled": {
+    "title": "{organizationName}：调拨已取消",
+    "body": "{storeName}取消了调拨，不用点收。"
+  },
+  "staff_transfer_held": {
+    "title": "{organizationName}：调拨来的食材有问题",
+    "body": "{storeName}停用了调拨给您的{ingredient}，请先不要使用，并检查批次。"
+  },
   "attendance_submitted": {
     "title": "{organizationName}：{requestName}申请待审核",
     "body": "{employeeName} 提交了{requestName}申请，期间 {period}。"

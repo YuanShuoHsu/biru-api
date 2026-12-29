@@ -217,6 +217,8 @@ export class ReportCsvService {
     const columns = [
       'opening',
       'received',
+      'transferredIn',
+      'transferredOut',
       'consumed',
       'wasted',
       ...(canReadPurchasing ? (['wastedCost'] as const) : []),
