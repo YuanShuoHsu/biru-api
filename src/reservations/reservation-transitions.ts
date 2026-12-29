@@ -15,7 +15,7 @@ export type StaffReservationStatus =
 
 type TransitioningReservation = Pick<
   Reservation,
-  'endAt' | 'serviceDate' | 'startAt' | 'status'
+  'endAt' | 'endedAt' | 'serviceDate' | 'startAt' | 'status'
 >;
 
 export const isOverdue = (
@@ -23,9 +23,14 @@ export const isOverdue = (
   now: Date,
 ): boolean => status === 'booked' && heldUntil(startAt) <= now;
 
-/** 後台可以按的狀態；未到與忘了報到的事後仍可補入座，誤按入座可以退回 */
+export const canDepart = (
+  { endAt, endedAt, status }: Pick<Reservation, 'endAt' | 'endedAt' | 'status'>,
+  now: Date,
+): boolean => status === 'seated' && !endedAt && now < endAt;
+
+/** 後台可以按的狀態；未到與忘了報到的事後仍可補入座，誤按入座或已離席可以退回 */
 export const staffTransitions = (
-  { endAt, serviceDate, startAt, status }: TransitioningReservation,
+  { endAt, endedAt, serviceDate, startAt, status }: TransitioningReservation,
   now: Date,
 ): StaffReservationStatus[] => {
   const arrived = serviceDate <= platformDateString(now);
@@ -40,7 +45,9 @@ export const staffTransitions = (
     case 'noShow':
       return arrived ? ['seated'] : [];
     case 'seated':
-      return now < endAt ? ['booked'] : [];
+      if (now >= endAt) return [];
+
+      return endedAt ? ['seated'] : ['booked'];
     default:
       return [];
   }
