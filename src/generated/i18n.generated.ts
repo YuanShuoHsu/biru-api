@@ -799,6 +799,7 @@ export type I18nTranslations = {
             };
             "payrollRuleSetMissing": string;
             "percentageTooHigh": string;
+            "resultsLinkInvalid": string;
             "settlementNotFound": string;
         };
         "points": {

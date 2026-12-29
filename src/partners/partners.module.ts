@@ -11,6 +11,8 @@ import { OrganizationPartnerReportsController } from './organization-partner-rep
 import { PartnerCodesController } from './partner-codes.controller.js';
 import { PartnerCodesService } from './partner-codes.service.js';
 import { PartnerCommissionPlansService } from './partner-commission-plans.service.js';
+import { PartnerResultsController } from './partner-results.controller.js';
+import { PartnerResultsService } from './partner-results.service.js';
 import { PartnerReportsService } from './partner-reports.service.js';
 import { PartnerSettlementsService } from './partner-settlements.service.js';
 import { PartnersService } from './partners.service.js';
@@ -24,11 +26,13 @@ import { PartnersService } from './partners.service.js';
     AdminPartnersController,
     OrganizationPartnerReportsController,
     PartnerCodesController,
+    PartnerResultsController,
   ],
   providers: [
     PartnerCodesService,
     PartnerCommissionPlansService,
     PartnerReportsService,
+    PartnerResultsService,
     PartnerSettlementsService,
     PartnersService,
   ],

@@ -200,6 +200,10 @@ export class PartnerSettlementsService {
     return this.find(like(partnerSettlement.month, `${year}-%`));
   }
 
+  findByPartner(partnerId: string): Promise<PartnerSettlementDto[]> {
+    return this.find(eq(partnerSettlement.partnerId, partnerId));
+  }
+
   private async findOne(id: string): Promise<PartnerSettlementDto> {
     const [found] = await this.find(eq(partnerSettlement.id, id));
     if (!found) throw notFoundError('settlementNotFound');

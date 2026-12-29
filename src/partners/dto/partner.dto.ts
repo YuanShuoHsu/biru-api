@@ -135,6 +135,12 @@ export class PartnerDto {
   })
   payeeType: PartnerPayeeType;
   @ApiProperty() isHealthSupplementExempt: boolean;
+  @ApiProperty({
+    description: '成效頁連結的產生時間；null = 沒有連結',
+    nullable: true,
+    type: Date,
+  })
+  resultsTokenCreatedAt: Date | null;
   @ApiProperty({ type: PartnerPlanDto }) commissionPlan: PartnerPlanDto;
   @ApiProperty({
     description: '合作碼，新的在前；id 就是優惠券 id',
@@ -143,4 +149,9 @@ export class PartnerDto {
   codes: PartnerCodeDto[];
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
+}
+
+export class PartnerResultsLinkDto {
+  @ApiProperty({ description: '成效頁連結的祕密值，只在產生時回傳這一次' })
+  token: string;
 }

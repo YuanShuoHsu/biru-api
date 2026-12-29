@@ -81,6 +81,9 @@ export const partner = pgTable(
     isHealthSupplementExempt: boolean('is_health_supplement_exempt')
       .default(false)
       .notNull(),
+    // 成效頁的祕密連結只存 SHA-256，產生後查不回原值
+    resultsTokenHash: text('results_token_hash').unique(),
+    resultsTokenCreatedAt: timestamp('results_token_created_at'),
     ...timestamps,
   },
   (table) => [index('partner_commissionPlanId_idx').on(table.commissionPlanId)],

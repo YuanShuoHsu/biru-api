@@ -19,6 +19,7 @@ export const partnerErrorCodes = [
   'paidOnInFuture',
   'payrollRuleSetMissing',
   'percentageTooHigh',
+  'resultsLinkInvalid',
   'settlementNotFound',
 ] as const;
 

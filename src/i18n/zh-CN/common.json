@@ -682,6 +682,7 @@
     },
     "payrollRuleSetMissing": "没有付款当月的扣缴与健保费率，请先到薪资规则导入",
     "percentageTooHigh": "分润百分比不能超过 100",
+    "resultsLinkInvalid": "这个链接已失效，请向我们索取新的链接",
     "settlementNotFound": "找不到这一期结算，可能已被删除"
   },
   "points": {

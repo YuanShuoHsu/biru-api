@@ -231,6 +231,7 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     order: ['heldModifierStock', 'heldOfferStock', 'pointsSettledAt'],
     orderQrSecret: ['previousSecret', 'secret'],
     orderReview: ['replyNotifiedAt'],
+    partner: ['resultsTokenHash'],
     partnerCode: ['partnerId'],
     partnerSettlement: ['partnerId'],
     printer: ['digestHa1', 'lastSeenAt', 'pollGapsMs'],

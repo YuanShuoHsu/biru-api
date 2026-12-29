@@ -682,6 +682,7 @@
     },
     "payrollRuleSetMissing": "There are no withholding and health insurance rates for the payment month. Import the payroll rules first",
     "percentageTooHigh": "The commission percentage cannot exceed 100",
+    "resultsLinkInvalid": "This link no longer works. Ask us for a new one",
     "settlementNotFound": "This settlement was not found. It may have been deleted"
   },
   "points": {

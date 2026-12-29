@@ -682,6 +682,7 @@
     },
     "payrollRuleSetMissing": "支払月の源泉徴収率と健康保険料率がありません。先に給与ルールを取り込んでください",
     "percentageTooHigh": "分配の割合は 100 を超えることはできません",
+    "resultsLinkInvalid": "このリンクは無効です。新しいリンクをお問い合わせください",
     "settlementNotFound": "この精算が見つかりません。削除された可能性があります"
   },
   "points": {

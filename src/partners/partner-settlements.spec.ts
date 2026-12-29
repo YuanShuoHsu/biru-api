@@ -13,6 +13,7 @@ import { PayrollRulesService } from '../payroll/payroll-rules.service.js';
 
 import { PartnerCommissionPlansService } from './partner-commission-plans.service.js';
 import { PartnerReportsService } from './partner-reports.service.js';
+import { PartnerResultsService } from './partner-results.service.js';
 import { PartnerSettlementsService } from './partner-settlements.service.js';
 import { PartnersService } from './partners.service.js';
 
@@ -26,6 +27,7 @@ describe('分潤結算', () => {
   let partners: PartnersService;
   let plans: PartnerCommissionPlansService;
   let reports: PartnerReportsService;
+  let results: PartnerResultsService;
   let settlements: PartnerSettlementsService;
   let partnerId: string;
   let couponId: string;
@@ -49,6 +51,7 @@ describe('分潤結算', () => {
       { t: (key: string) => key } as unknown as I18nService<I18nTranslations>,
       new PayrollRulesService(db),
     );
+    results = new PartnerResultsService(db, settlements);
   }, 60_000);
 
   afterAll(async () => {
@@ -300,5 +303,61 @@ describe('分潤結算', () => {
       month: '2027-01',
       partners: [{ ...store, partnerId, partnerName: 'Amy' }],
     });
+  });
+
+  it('合作對象用祕密連結看自己的彙總，換連結或停用後舊的失效', async () => {
+    const { token } = await partners.createResultsLink(partnerId);
+    await expect(partners.findOne(partnerId)).resolves.not.toHaveProperty(
+      'resultsTokenHash',
+    );
+    await order('january', { isNewCustomer: true });
+    await order('february', { paidAt: '2027-01-31T16:00:00Z' });
+    await client.exec(
+      `insert into partner_code_click (coupon_id, date, clicks) values ('${couponId}', '2027-01-31', 3);`,
+    );
+    await settlements.settlePreviousMonth();
+    await refund('january', 90);
+
+    const page = await results.getResults(token);
+    expect(page).toMatchObject({
+      codes: [{ code: 'BIRU-AMY', isDisabled: false }],
+      partnerName: 'Amy',
+      settlements: [{ month: '2027-01', netPay: 18, paidOn: null }],
+      unsettledCommission: 9,
+    });
+    expect(page.months).toHaveLength(12);
+    expect(page.months.slice(0, 3)).toEqual([
+      {
+        clicks: 0,
+        commission: 18,
+        month: '2027-02',
+        newCustomers: 0,
+        orders: 1,
+      },
+      {
+        clicks: 3,
+        commission: 9,
+        month: '2027-01',
+        newCustomers: 1,
+        orders: 1,
+      },
+      {
+        clicks: 0,
+        commission: 0,
+        month: '2026-12',
+        newCustomers: 0,
+        orders: 0,
+      },
+    ]);
+    expect(page.settlements[0]).not.toHaveProperty('id');
+
+    const { token: next } = await partners.createResultsLink(partnerId);
+    const invalid = refusedWith(404, 'resultsLinkInvalid');
+    await expect(results.getResults(token)).rejects.toMatchObject(invalid);
+    await expect(results.getResults(next)).resolves.toMatchObject({
+      partnerName: 'Amy',
+    });
+    await partners.removeResultsLink(partnerId);
+    await expect(results.getResults(next)).rejects.toMatchObject(invalid);
   });
 });

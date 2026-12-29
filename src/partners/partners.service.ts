@@ -8,14 +8,16 @@ import { isForeignKeyViolation } from '../common/utils/pg-errors.js';
 import { rethrowCodeExists } from '../coupons/coupon-errors.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { coupon } from '../db/schema/coupons.js';
-import { partner, partnerCode } from '../db/schema/partners.js';
+import { type Partner, partner, partnerCode } from '../db/schema/partners.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { hashSecret, randomSecret } from '../tablets/tablet-credentials.js';
 
 import type {
   CreatePartnerCodeDto,
   CreatePartnerDto,
   PartnerCodeDto,
   PartnerDto,
+  PartnerResultsLinkDto,
   UpdatePartnerCodeDto,
   UpdatePartnerDto,
 } from './dto/partner.dto.js';
@@ -40,7 +42,7 @@ export class PartnersService {
 
   private async find(where?: SQL): Promise<PartnerDto[]> {
     const rows = await this.db.query.partner.findMany({
-      columns: { commissionPlanId: false },
+      columns: { commissionPlanId: false, resultsTokenHash: false },
       where,
       orderBy: (table, { asc, desc }) => [desc(table.createdAt), asc(table.id)],
       with: {
@@ -123,6 +125,35 @@ export class PartnersService {
       .catch(rethrowPlanNotFound);
 
     return this.findOne(id);
+  }
+
+  async createResultsLink(id: string): Promise<PartnerResultsLinkDto> {
+    const token = randomSecret();
+    await this.setResultsToken(id, {
+      resultsTokenCreatedAt: new Date(),
+      resultsTokenHash: hashSecret(token),
+    });
+
+    return { token };
+  }
+
+  async removeResultsLink(id: string): Promise<void> {
+    await this.setResultsToken(id, {
+      resultsTokenCreatedAt: null,
+      resultsTokenHash: null,
+    });
+  }
+
+  private async setResultsToken(
+    id: string,
+    values: Pick<Partner, 'resultsTokenCreatedAt' | 'resultsTokenHash'>,
+  ): Promise<void> {
+    const updated = await this.db
+      .update(partner)
+      .set({ ...values, updatedAt: new Date() })
+      .where(eq(partner.id, id))
+      .returning({ id: partner.id });
+    if (!updated.length) throw notFoundError('notFound');
   }
 
   async remove(id: string): Promise<void> {

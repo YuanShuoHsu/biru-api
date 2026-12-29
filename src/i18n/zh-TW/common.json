@@ -682,6 +682,7 @@
     },
     "payrollRuleSetMissing": "沒有付款當月的扣繳與健保費率，請先到薪資規則匯入",
     "percentageTooHigh": "分潤百分比不能超過 100",
+    "resultsLinkInvalid": "這個連結已失效，請向我們索取新的連結",
     "settlementNotFound": "找不到這一期結算，可能已被刪除"
   },
   "points": {
