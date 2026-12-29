@@ -1,4 +1,6 @@
 import type { EcpayIntegration } from '../../db/schema/ecpay-payment-attempts.js';
+import { isChargedInSdk } from '../ecpay-payment-routes.js';
+
 import { ECPAY_TRADE_STATUS } from '../dto/query-trade-info-ecpay.dto.js';
 
 import { QUERY_INTERVAL_MS, sleep, toPaidResult } from '../utils/ecpay.js';
@@ -31,6 +33,9 @@ const UNPAID_GRACE_MS = 15 * 60 * 1000;
 
 // https://developers.ecpay.com.tw/9083/
 const EMBEDDED_BANK_PENDING_MS = 40 * 60 * 1000;
+
+// https://developers.ecpay.com.tw/9040/
+const EMBEDDED_TOKEN_TTL_MS = 30 * 60 * 1000;
 
 const QUERY_API_LABELS: Record<EcpayIntegration, string> = {
   aio: '全方位金流 QueryTradeInfo',
@@ -102,6 +107,7 @@ export class EcpayUnpaidOrderReconcileService {
       confirmationNumber: string;
       id: string;
       paymentDeadline: Date;
+      unpaidSettlesAfterMs: number;
       unqueriedChecks: TradeCheck[];
     }[] = [];
 
@@ -148,6 +154,9 @@ export class EcpayUnpaidOrderReconcileService {
         confirmationNumber,
         id,
         paymentDeadline,
+        unpaidSettlesAfterMs:
+          EMBEDDED_BANK_PENDING_MS +
+          (isChargedInSdk(paymentMethod) ? EMBEDDED_TOKEN_TTL_MS : 0),
         unqueriedChecks,
       });
     }
@@ -169,6 +178,7 @@ export class EcpayUnpaidOrderReconcileService {
       confirmationNumber,
       id,
       paymentDeadline,
+      unpaidSettlesAfterMs,
       unqueriedChecks,
     } of pendingQuery) {
       const budget = QUERY_LIMIT_PER_RUN - queried;
@@ -243,7 +253,7 @@ export class EcpayUnpaidOrderReconcileService {
             tradeStatus: result.TradeStatus,
             unpaidSettlesAt:
               integration === 'embedded' && paymentRequestedAt
-                ? paymentRequestedAt.getTime() + EMBEDDED_BANK_PENDING_MS
+                ? paymentRequestedAt.getTime() + unpaidSettlesAfterMs
                 : 0,
           });
         }
