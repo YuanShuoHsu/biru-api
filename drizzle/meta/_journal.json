@@ -2997,6 +2997,13 @@
       "when": 1798536898702,
       "tag": "0427_partner_treats",
       "breakpoints": true
+    },
+    {
+      "idx": 428,
+      "version": "7",
+      "when": 1798543505529,
+      "tag": "0428_bulletin",
+      "breakpoints": true
     }
   ]
 }
