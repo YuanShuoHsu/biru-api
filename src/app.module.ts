@@ -22,6 +22,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { runWithAuthHookState } from './auth/hooks.js';
 import { createAuthI18n } from './auth/i18n.js';
 import { BannersModule } from './banners/banners.module.js';
+import { BulletinModule } from './bulletin/bulletin.module.js';
 import { CashDevicesModule } from './cash-devices/cash-devices.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ChecklistsModule } from './checklists/checklists.module.js';
@@ -126,6 +127,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
         },
       },
     }),
+    BulletinModule,
     CashDevicesModule,
     CatalogModule,
     ChecklistsModule,

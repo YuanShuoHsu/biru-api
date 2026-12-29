@@ -41,6 +41,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `equipment.ts` — `equipment`、`equipmentMaintenanceTask`（`interval_days`：保養週期天數）、`equipmentMaintenanceLog`（`performed_by`：完成保養的人）
 - `operating-costs.ts` — `operatingCost`（`(organization_id, category, effective_from)` unique，`input_tax_deductible`；見 `src/reports/AGENTS.md`）
 - `checklists.ts` — `checklistTemplate`、`checklistTemplateItem`、`checklistRun`（`started_at` 為 null 即沒有人填過：由 `ChecklistRemindersService` 在提醒時或營業日結束後建立，當天第一次填寫時才寫入並換成範本現況；`reminded_at`：這份已提醒過）、`checklistRunItem`、`checklistSetting`
+- `bulletin.ts` — `announcement`（`organization_id` 為 null 是平台管理員發給所有門市；`version`：要求重新確認時加一；`team_ids` 不因組別刪除而清掉，否則指定組別的公告會變成全店）、`handoverNote`（處理滿 6 個月自動刪除，可能寫到個資所以不記 `audit_log`）、`handbookDraft`（全品牌一列）、`handbookVersion`（每次發布一列的完整快照；`requires_read`：要所有人重新確認）、`staffReadReceipt`（公告與守則共用，一人一版本一列，只能由本人寫入；只代表看過，不能當成同意變更勞動條件。該列入名單的人一律用 `findStoreStaff`（`src/bulletin/store-staff.ts`）查）
 - `store-layout.ts` — `storeLayout`
 - `tablets.ts` — `tabletDevice`（`credential_hash`：裝置憑證的 SHA-256，撤銷後為 null）、`tabletPairing`（綁定代碼與輪詢密鑰的 SHA-256，10 分鐘到期，不留存到 `deleted_record`）
   — 自己發出的高熵隨機憑證只存 SHA-256，以雜湊直接查 unique 欄位（同 better-auth `one-time-token` 的 `storeToken: "hashed"`）；`isSameToken`（`src/orders/order-qr-token.ts`）只用於 HMAC 簽章與已取出那一列的密鑰。低熵代碼（綁定代碼、OTP）另需到期與限流

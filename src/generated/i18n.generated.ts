@@ -331,6 +331,19 @@ export type I18nTranslations = {
             "parentCatalogSectionOwnerMismatch": string;
             "parentCatalogSectionSelf": string;
         };
+        "bulletin": {
+            "announcementChanged": string;
+            "announcementEndRequired": string;
+            "announcementInvalidPeriod": string;
+            "announcementNotFound": string;
+            "announcementTeamNotFound": string;
+            "handbookChanged": string;
+            "handbookDraftModified": string;
+            "handbookNotFound": string;
+            "handbookSectionNotFound": string;
+            "handbookUnchanged": string;
+            "handoverNoteNotFound": string;
+        };
         "checklists": {
             "checklistActionNoteRequired": string;
             "checklistBusinessDateChanged": string;
