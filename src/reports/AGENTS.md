@@ -29,6 +29,10 @@
 - 進項發票清單（`reports/input-invoices`，`InputInvoiceReportService`，`purchasing: ['read']`）用同一組門市，依 `supplier_bill.filing_period` 歸期而不是發票日期：進項憑證可延後申報，以十年為限（[施行細則 §29](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=G0340081&flno=29)）。只有 `input_tax_deductible` 的計入可扣抵稅額：發票沒有載明門市的統一編號就不能扣抵（營業稅法 §19、§33），所以門市登記統編前預設為否。
 - 單數月的申報提醒（`InvoiceNotificationsService`）同樣一位 owner、一個統編寄一封。要不要寄看稅籍日期，不看 `closed_at`：寄到核備停業日所在的那一期，從復業日所在的那一期恢復，註銷稅籍日所在期的下一期起不寄；期內仍有開立、折讓或異常時一律寄（#45）。
 
+## 各店比較（Store Sales）
+
+`GET /api/organizations/:slug/reports/store-sales`（`StoreSalesReportService`，`revenue: ['read']`）只列呼叫者自己可以看營收的門市（平台管理員為全部），不是路由上的那一間。金額口徑與銷售報表共用 `storeOrderRows`／`storeItemRows`；品項依品牌目錄品項合併，因為每間門市的 `menu_item` 不同。
+
 ## 促銷成效與離峰時段（Promotions, Off-Peak Hours）
 
 - `GET /api/organizations/:slug/reports/promotions`（`PromotionReportService`，`revenue: ['read']`）讀 `order_item.promotions` 快照，不從現在的促銷設定回推；份數與折扣用 `orderItemMovements`，退款在退款當期扣回。員工免費的品項不計，因為省下的不是促銷折掉的錢。
