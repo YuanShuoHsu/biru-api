@@ -13,6 +13,7 @@ import { AUDIT_LOG_RETENTION_MONTHS } from '../db/schema/audit.js';
 import * as schema from '../db/schema/index.js';
 import { DeletedRecordsService } from '../deleted-records/deleted-records.service.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { EmailCampaignSenderService } from '../email-campaigns/email-campaign-sender.service.js';
 import { EquipmentNotificationsService } from '../equipment/equipment-notifications.service.js';
 import { GAME_RUN_TTL_MS } from '../game-runs/game-rules.js';
 import { ImageOrphansService } from '../images/image-orphans.service.js';
@@ -87,6 +88,7 @@ export class TasksService {
     private readonly leaderboardSettlementService: LeaderboardSettlementService,
     private readonly customerRewardsService: CustomerRewardsService,
     private readonly staffMealNotificationsService: StaffMealNotificationsService,
+    private readonly emailCampaignSenderService: EmailCampaignSenderService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -169,6 +171,20 @@ export class TasksService {
       if (reminded) this.logger.log(`寄出 ${reminded} 封訂位提醒`);
     } catch (error) {
       this.logger.error('寄送訂位提醒失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE, {
+    disabled: !CRON_ENABLED,
+    waitForCompletion: true,
+  })
+  async handleEmailCampaignsCron() {
+    try {
+      const sent = await this.emailCampaignSenderService.sendDue();
+
+      if (sent) this.logger.log(`寄出 ${sent} 封會員通知信`);
+    } catch (error) {
+      this.logger.error('寄送會員通知信失敗', error);
     }
   }
 

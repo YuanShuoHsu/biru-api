@@ -79,6 +79,7 @@ import {
 } from '../../db/schema/organizations.js';
 import { pointSetting, pointTransaction } from '../../db/schema/points.js';
 import { prepaidPlan } from '../../db/schema/prepaid-plans.js';
+import { emailCampaign } from '../../db/schema/email-campaigns.js';
 import { promotion } from '../../db/schema/promotions.js';
 import { printer } from '../../db/schema/printers.js';
 import { referralSetting } from '../../db/schema/referrals.js';
@@ -147,6 +148,7 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   catalogItemComboGroup,
   prepaidPlan,
   promotion,
+  emailCampaign,
   reservation,
   customerRewardSetting,
   referralSetting,

@@ -404,6 +404,14 @@ export type I18nTranslations = {
         "donateCodes": {
             "listUnavailable": string;
         };
+        "emailCampaigns": {
+            "actionIncomplete": string;
+            "contentIncomplete": string;
+            "notCancellable": string;
+            "notDraft": string;
+            "notFound": string;
+            "scheduledInPast": string;
+        };
         "equipment": {
             "equipmentMaintenanceInFuture": string;
             "equipmentMaintenanceIntervalRequired": string;
@@ -428,6 +436,7 @@ export type I18nTranslations = {
             "statsSinceNotMonthStart": string;
             "tooManyRequests": string;
             "twoFactorRequired": string;
+            "unsubscribeLinkInvalid": string;
         };
         "gcis": {
             "companyNotFound": string;
@@ -772,9 +781,9 @@ export type I18nTranslations = {
         };
         "organizations": {
             "memberNotFound": string;
+            "notJoinedAsPlatformAdmin": string;
             "openingDateRequiresComingSoon": string;
             "openingHasReservations": string;
-            "notJoinedAsPlatformAdmin": string;
             "showcaseJoinedAsPlatformAdmin": string;
             "showcaseOpenSelfOnly": string;
             "specialHoursEnded": string;
@@ -1887,6 +1896,7 @@ export type I18nTranslations = {
         };
         "marketing": {
             "salutation": string;
+            "test_subject": string;
             "trouble_hint": string;
             "unsubscribe_hint": string;
             "unsubscribe": string;

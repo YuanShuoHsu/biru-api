@@ -552,8 +552,9 @@
   },
   "marketing": {
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "test_subject": "[テスト] {subject}",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。",
-    "unsubscribe_hint": "このメールは、メール配信を登録されている方にお送りしています。配信停止はプロフィール設定から行えます：",
+    "unsubscribe_hint": "このメールは、メール配信を登録されている方にお送りしています。配信停止はログインせずにこちらから行えます：",
     "unsubscribe": "配信を停止する"
   },
   "invoice_filing_reminder": {

@@ -92,6 +92,7 @@ const AUDIT_LOG_READ_PERMISSIONS: Record<
   equipmentMaintenanceTask: null,
   ingredient: null,
   invitation: null,
+  emailCampaign: null,
   invoice: null,
   kitchenStation: null,
   member: null,

@@ -552,8 +552,9 @@
   },
   "marketing": {
     "salutation": "謝謝，<br>{productName} 團隊",
+    "test_subject": "[測試] {subject}",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。",
-    "unsubscribe_hint": "您收到這封信，是因為您訂閱了我們的 Email 消息。不想再收到的話，可在個人資料設定取消訂閱：",
+    "unsubscribe_hint": "您收到這封信，是因為您訂閱了我們的 Email 消息。不想再收到的話，可以直接取消，不用登入：",
     "unsubscribe": "取消訂閱"
   },
   "invoice_filing_reminder": {

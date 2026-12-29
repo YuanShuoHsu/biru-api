@@ -89,6 +89,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/referrals/`：推薦好友：推薦碼、綁定（發首單券）、推薦人得獎與收回的判斷、設定與報表；獎勵由 `src/customer-rewards/` 發放
 - `src/points/`：會員點數交易、兌換、全品牌點數規則
 - `src/prepaid-plans/`：預購券（寄杯、餐券）：方案、購買、發行、核銷、退券與綠界票券通知
+- `src/email-campaigns/`：會員通知信（開幕、新品、活動）：平台管理員撰寫、試寄、排程，依每日上限分批寄給訂閱會員
 - `src/promotions/`：自動促銷：平台管理員設定的品項折扣（會員限定、每週時段），門市只能查看
 - `src/member-tiers/`：會員等級（四級，名稱在 i18n）：評定、到期評定、升降級與保級信、`users/me/member-tier`
 - `src/leaderboards/`：會員排行榜（消費金額、來店天數、小遊戲分數；品牌或門市、月份或歷來）、每月結算與 `users/me/leaderboards`
@@ -156,7 +157,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### Email 訂閱（Email Opt-in）
 
-`user.emailSubscribed` 是會員的 email 訂閱意願：註冊時的勾選框，會員可在前台的個人資料設定中變更。關於會員自己帳號的通知（例如點數到期提醒、會員等級升降）不遵守它。行銷信（例如保級提醒）必須遵守它，一律走 `MailsService.sendMarketingMail`：它跳過 `emailSubscribed = false` 的會員，並附個人資料設定頁的取消訂閱連結（個資法 §20，[law.moj.gov.tw](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20)）；絕不在呼叫端各自檢查。
+`user.emailSubscribed` 是會員的 email 訂閱意願：註冊時的勾選框，會員可在前台的個人資料設定中變更。關於會員自己帳號的通知（例如點數到期提醒、會員等級升降）不遵守它。行銷信（例如保級提醒）必須遵守它，一律走 `MailsService.sendMarketingMail`：它跳過 `emailSubscribed = false` 的會員，並附免登入取消訂閱連結與 `List-Unsubscribe` 標頭（個資法 §20，[law.moj.gov.tw](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20)）；絕不在呼叫端各自檢查。
 
 ### 依賴注入模式（Dependency Injection Pattern）
 

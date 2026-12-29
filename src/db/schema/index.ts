@@ -13,6 +13,7 @@ export * from './donate-codes.js';
 export * from './ecpay-callback-logs.js';
 export * from './ecpay-merchants.js';
 export * from './ecpay-payment-attempts.js';
+export * from './email-campaigns.js';
 export * from './enums.js';
 export * from './equipment.js';
 export * from './game-runs.js';

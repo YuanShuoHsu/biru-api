@@ -287,6 +287,14 @@
   "donateCodes": {
     "listUnavailable": "The donation code list is unavailable right now. Please try again later or choose another invoice type."
   },
+  "emailCampaigns": {
+    "actionIncomplete": "Fill in both the button text and its link, or leave both empty",
+    "contentIncomplete": "The Traditional Chinese subject and body are required. For any other language you add, fill in the subject, body and button text",
+    "notCancellable": "This email has already finished sending or was cancelled",
+    "notDraft": "Only drafts can be edited, deleted or sent",
+    "notFound": "This email was not found. It may have been deleted",
+    "scheduledInPast": "The scheduled time must be in the future"
+  },
   "equipment": {
     "equipmentMaintenanceInFuture": "The maintenance completion time can't be later than now.",
     "equipmentMaintenanceIntervalRequired": "Set a maintenance interval in days, servings, or both.",
@@ -310,7 +318,8 @@
     "smtpTestFailed": "The test email could not be sent. Check the SMTP settings and try again.",
     "statsSinceNotMonthStart": "The start time must be the first day of a month in the platform time zone.",
     "tooManyRequests": "Too many requests",
-    "twoFactorRequired": "Turn on two-step verification, then sign in with your authenticator app, a backup code, or a passkey to use the admin. Email codes aren't accepted for the admin."
+    "twoFactorRequired": "Turn on two-step verification, then sign in with your authenticator app, a backup code, or a passkey to use the admin. Email codes aren't accepted for the admin.",
+    "unsubscribeLinkInvalid": "This unsubscribe link is incomplete or no longer valid. Open it from the email again, or unsubscribe in your profile settings"
   },
   "gcis": {
     "companyNotFound": "No company or business registration was found for this tax ID number. Please enter the name and address.",

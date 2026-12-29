@@ -552,8 +552,9 @@
   },
   "marketing": {
     "salutation": "Thanks,<br>The {productName} Team",
+    "test_subject": "[Test] {subject}",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser.",
-    "unsubscribe_hint": "You're receiving this email because you subscribed to our emails. To stop receiving them, unsubscribe in your profile settings:",
+    "unsubscribe_hint": "You're receiving this email because you subscribed to our emails. To stop receiving them, unsubscribe here without signing in:",
     "unsubscribe": "Unsubscribe"
   },
   "invoice_filing_reminder": {

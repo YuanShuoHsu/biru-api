@@ -287,6 +287,14 @@
   "donateCodes": {
     "listUnavailable": "目前无法获取捐赠码列表，请稍后再试，或改选其他发票类型"
   },
+  "emailCampaigns": {
+    "actionIncomplete": "按钮文字和链接要一起填写，或都留空",
+    "contentIncomplete": "繁体中文的主题与正文必填；其他语言要填就要把主题、正文与按钮文字都填完",
+    "notCancellable": "这封通知邮件已经发完或已取消，不能再取消",
+    "notDraft": "只有草稿可以修改、删除或发送",
+    "notFound": "找不到这封通知邮件，可能已被删除",
+    "scheduledInPast": "预约发送的时间必须晚于现在"
+  },
   "equipment": {
     "equipmentMaintenanceInFuture": "保养完成时间不能晚于现在",
     "equipmentMaintenanceIntervalRequired": "请设置保养的天数周期、出餐份数周期，或两者都设置",
@@ -310,7 +318,8 @@
     "smtpTestFailed": "测试邮件发送失败，请检查 SMTP 设置后再试",
     "statsSinceNotMonthStart": "开始时间必须是平台时区的月初",
     "tooManyRequests": "请求过多",
-    "twoFactorRequired": "请先启用两步验证，并以身份验证器应用、备用码或通行密钥登录后再使用后台；电子邮件验证码不适用于后台"
+    "twoFactorRequired": "请先启用两步验证，并以身份验证器应用、备用码或通行密钥登录后再使用后台；电子邮件验证码不适用于后台",
+    "unsubscribeLinkInvalid": "取消订阅的链接不完整或已失效，请从邮件重新打开，或到个人资料设置取消"
   },
   "gcis": {
     "companyNotFound": "找不到这个统一编号的公司或商业登记资料，请手动填写名称与地址",

@@ -5,6 +5,7 @@ import { ChecklistsModule } from '../checklists/checklists.module.js';
 import { CouponsModule } from '../coupons/coupons.module.js';
 import { CustomerRewardsModule } from '../customer-rewards/customer-rewards.module.js';
 import { DeletedRecordsModule } from '../deleted-records/deleted-records.module.js';
+import { EmailCampaignsModule } from '../email-campaigns/email-campaigns.module.js';
 import { EquipmentModule } from '../equipment/equipment.module.js';
 import { ImagesModule } from '../images/images.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
@@ -30,6 +31,7 @@ import { TasksService } from './tasks.service.js';
     CouponsModule,
     CustomerRewardsModule,
     DeletedRecordsModule,
+    EmailCampaignsModule,
     EquipmentModule,
     ImagesModule,
     InventoryModule,
