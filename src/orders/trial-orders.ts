@@ -1,10 +1,15 @@
 import { and, eq, isNotNull, or } from 'drizzle-orm';
 
+import { DAY_MS } from '../common/constants/timezone.js';
 import { assertOrganizationServing } from '../common/utils/organization-closure.js';
 import { isComingSoon } from '../common/utils/organization-opening.js';
+import { openingCalendar } from '../common/utils/opening-hours.js';
+import { findSpecialHours } from '../common/utils/organizations.js';
 import { member, type Organization } from '../db/schema/organizations.js';
 import { user } from '../db/schema/users.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+
+import { badRequestError } from './order-errors.js';
 
 const isStoreStaff = async (
   db: Pick<DrizzleDB, 'select'>,
@@ -61,4 +66,27 @@ export const assertCanOrder = async (
   if (!isTrial) assertOrganizationServing(org);
 
   return { isTrial };
+};
+
+// 店內 QR code 拍下來就能在店外使用，營業時間外只收本店店員與平板送出的訂單
+export const assertOpenForInStoreOrder = async (
+  db: Pick<DrizzleDB, 'query' | 'select'>,
+  org: Pick<Organization, 'id' | 'openingHours'>,
+  { isTablet = false, userId }: Orderer,
+): Promise<void> => {
+  const now = new Date();
+  const specialHours = await findSpecialHours(
+    db,
+    org.id,
+    new Date(now.getTime() - DAY_MS),
+    now,
+  );
+  if (
+    openingCalendar(org.openingHours, specialHours).isOpenAt(now) ||
+    isTablet ||
+    (!!userId && (await isStoreStaff(db, org.id, userId)))
+  )
+    return;
+
+  throw badRequestError('outsideOpeningHours');
 };

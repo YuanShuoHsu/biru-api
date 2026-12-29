@@ -258,7 +258,11 @@ import { OrderQrService } from './order-qr.service.js';
 import { orderTotalsOf } from './order-totals.js';
 import { staffDiscountOf } from './staff-discount.js';
 import { insertDeemedSaleInvoice, recordStaffMeals } from './staff-meals.js';
-import { assertCanOrder, canPlaceTrialOrder } from './trial-orders.js';
+import {
+  assertCanOrder,
+  assertOpenForInStoreOrder,
+  canPlaceTrialOrder,
+} from './trial-orders.js';
 import {
   CANCEL_UNPAID_ORDER,
   findTransition,
@@ -1021,6 +1025,11 @@ export class OrdersService {
       isTablet: !!tablet,
       userId,
     });
+    if (!isPickup && !isTrial)
+      await assertOpenForInStoreOrder(this.db, org, {
+        isTablet: !!tablet,
+        userId,
+      });
 
     const unavailableReason = paymentUnavailableReason(dto.payment, {
       cashCollector:

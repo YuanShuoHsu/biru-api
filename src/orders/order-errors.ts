@@ -49,6 +49,7 @@ export const orderErrorCodes = [
   'orderReviewReplyExpired',
   'orderTotalChanged',
   'orderTotalTooLarge',
+  'outsideOpeningHours',
   'paymentAttemptsExhausted',
   'paymentContactRequired',
   'paymentPageOutdated',

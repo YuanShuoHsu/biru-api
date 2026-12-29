@@ -694,6 +694,7 @@
     "orderReviewReplyExpired": "このゲスト注文は個人情報の保存期間を過ぎており、返信は消去されるため、これ以上返信できません",
     "orderTotalChanged": "金額が {currency} {total} に変わりました。確認してから、もう一度注文してください",
     "orderTotalTooLarge": "注文金額が上限を超えています。商品を減らすか、注文を分けてください",
+    "outsideOpeningHours": "現在は営業時間外です。営業時間内にご注文ください",
     "paymentAttemptsExhausted": "この注文はお支払いの試行回数が上限に達しました。店舗にお問い合わせいただくか、お支払い期限を過ぎて注文が自動キャンセルされるまでお待ちください",
     "paymentContactRequired": "クレジットカード、TWQR でのお支払いには、注文に有効なメールアドレスまたは携帯電話番号が必要です",
     "paymentPageOutdated": "お支払いページが更新されました。再読み込みしてからもう一度お支払いください",

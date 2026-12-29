@@ -811,6 +811,7 @@ export type I18nTranslations = {
             "orderReviewReplyExpired": string;
             "orderTotalChanged": string;
             "orderTotalTooLarge": string;
+            "outsideOpeningHours": string;
             "paymentAttemptsExhausted": string;
             "paymentContactRequired": string;
             "paymentPageOutdated": string;

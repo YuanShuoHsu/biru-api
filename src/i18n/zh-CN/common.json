@@ -694,6 +694,7 @@
     "orderReviewReplyExpired": "这笔访客订单已超过个人信息保存期限，回复会被清除，无法再回复",
     "orderTotalChanged": "金额刚刚有变动，现在是 {currency} {total}，请确认后再下单",
     "orderTotalTooLarge": "订单金额超过上限，请减少品项或分开下单",
+    "outsideOpeningHours": "现在不是营业时间，请在营业时间内点餐",
     "paymentAttemptsExhausted": "这张订单的付款次数已达上限，请咨询门店，或等待订单超时自动取消",
     "paymentContactRequired": "使用信用卡或 TWQR 付款时，订单需要有效的电子邮箱或手机号码",
     "paymentPageOutdated": "付款页面已更新，请刷新后再付款",

@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { createPGlite } from '../../test/pglite.js';
+import { platformDateString } from '../common/constants/timezone.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { findNewCustomerRefusal } from '../coupons/new-customers.js';
 import * as schema from '../db/schema/index.js';
@@ -192,6 +193,39 @@ describe('開幕前試點餐', () => {
     });
     await expect(placeOrder('staff')).resolves.toMatchObject({
       isTrial: false,
+    });
+  });
+
+  describe('營業時間外', () => {
+    beforeEach(async () => {
+      await setOpening(false);
+      const today = platformDateString(new Date());
+      await client.query(
+        `insert into organization_special_hours (id, organization_id, valid_from, valid_through) values ('closed', $1, $2, $2)`,
+        [ORG, today],
+      );
+    });
+
+    afterEach(() => client.exec('delete from organization_special_hours'));
+
+    it.each([
+      ['未登入', null],
+      ['顧客', 'guest'],
+      ['別間門市的員工', 'neighbor'],
+    ])('%s不能用店內 QR code 下單', async (_, userId) => {
+      await expect(placeOrder(userId)).rejects.toMatchObject({
+        response: { code: 'outsideOpeningHours' },
+        status: 400,
+      });
+    });
+
+    it.each([
+      ['店員', 'staff', null],
+      ['店內平板', null, TABLET],
+    ])('%s仍可下單，算一般訂單', async (_, userId, tablet) => {
+      await expect(placeOrder(userId, tablet)).resolves.toMatchObject({
+        isTrial: false,
+      });
     });
   });
 

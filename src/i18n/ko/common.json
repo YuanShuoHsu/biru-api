@@ -694,6 +694,7 @@
     "orderReviewReplyExpired": "이 비회원 주문은 개인정보 보존 기간이 지나 답글이 삭제되므로 더 이상 답글을 달 수 없습니다",
     "orderTotalChanged": "금액이 방금 {currency} {total}(으)로 바뀌었습니다. 확인한 뒤 다시 주문해 주세요",
     "orderTotalTooLarge": "주문 금액이 한도를 초과했습니다. 품목을 줄이거나 주문을 나눠 주세요",
+    "outsideOpeningHours": "지금은 영업시간이 아닙니다. 영업시간에 주문해 주세요",
     "paymentAttemptsExhausted": "이 주문은 결제 시도 횟수 한도에 도달했습니다. 매장에 문의하시거나 결제 기한이 지나 주문이 자동 취소될 때까지 기다려 주세요",
     "paymentContactRequired": "신용카드, TWQR로 결제하려면 주문에 유효한 이메일 주소 또는 휴대전화 번호가 있어야 합니다",
     "paymentPageOutdated": "결제 페이지가 업데이트되었습니다. 새로고침한 후 다시 결제해 주세요",
