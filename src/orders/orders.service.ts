@@ -133,7 +133,10 @@ import {
   type CustomerMilestoneEvent,
 } from '../events/customer-milestone.event.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
-import { paymentIntegrationOf } from '../ecpay/ecpay-payment-routes.js';
+import {
+  isChargedInSdk,
+  paymentIntegrationOf,
+} from '../ecpay/ecpay-payment-routes.js';
 import { hasConsumerContact } from '../ecpay/services/ecpay-embedded.service.js';
 import { findPaymentResolution } from '../ecpay/utils/find-payment-resolution.js';
 import {
@@ -2375,6 +2378,11 @@ export class OrdersService {
         orderId,
         integration,
         merchantId,
+        // SDK 直接扣款的付款方式不會再打建立交易，取得 Token 起就可能扣款
+        paymentRequestedAt:
+          integration === 'embedded' && isChargedInSdk(found.paymentMethod)
+            ? new Date()
+            : null,
         returnUrl,
       });
     });
