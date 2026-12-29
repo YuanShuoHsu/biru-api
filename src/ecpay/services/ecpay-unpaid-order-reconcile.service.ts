@@ -43,6 +43,7 @@ const QUERY_API_LABELS: Record<EcpayIntegration, string> = {
 };
 
 interface TradeCheck {
+  hasPayment: boolean;
   tradeStatus: string;
   unpaidSettlesAt: number;
 }
@@ -134,6 +135,7 @@ export class EcpayUnpaidOrderReconcileService {
           integration === 'aio' || paymentRequestedAt,
       );
       const unqueriedCheck: TradeCheck = {
+        hasPayment: false,
         tradeStatus: ECPAY_TRADE_STATUS.Unpaid,
         unpaidSettlesAt: 0,
       };
@@ -249,6 +251,9 @@ export class EcpayUnpaidOrderReconcileService {
           }
 
           checked.set(merchantTradeNo, {
+            hasPayment:
+              result.TradeStatus === ECPAY_TRADE_STATUS.Paid ||
+              !!result.PaymentDate,
             logId,
             tradeStatus: result.TradeStatus,
             unpaidSettlesAt:
@@ -314,7 +319,7 @@ export class EcpayUnpaidOrderReconcileService {
   }
 
   private shouldCancel(
-    { tradeStatus, unpaidSettlesAt }: TradeCheck,
+    { hasPayment, tradeStatus, unpaidSettlesAt }: TradeCheck,
     paymentDeadline: Date,
   ): boolean {
     if (
@@ -323,7 +328,8 @@ export class EcpayUnpaidOrderReconcileService {
     )
       return true;
 
-    if (tradeStatus !== ECPAY_TRADE_STATUS.Unpaid) return false;
+    // 刷卡失敗會回文件沒列的代碼，不能只認「未付款」，否則訂單永遠不會取消
+    if (hasPayment) return false;
 
     return (
       paymentDeadline.getTime() < Date.now() - UNPAID_GRACE_MS &&
