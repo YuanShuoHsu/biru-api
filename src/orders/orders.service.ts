@@ -256,7 +256,7 @@ import { verifyOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 import { orderTotalsOf } from './order-totals.js';
 import { staffDiscountOf } from './staff-discount.js';
-import { recordStaffMeals } from './staff-meals.js';
+import { insertDeemedSaleInvoice, recordStaffMeals } from './staff-meals.js';
 import {
   CANCEL_UNPAID_ORDER,
   findTransition,
@@ -1198,6 +1198,9 @@ export class OrdersService {
               promotions: i.promotions.length ? i.promotions : null,
               staffBenefit: i.staffBenefit,
               staffBenefitUnitPrice: i.staffBenefitUnitPrice,
+              treatDiscount: applied?.treatBuyerTaxId
+                ? applied.itemDiscounts[index].toFixed(2)
+                : null,
               servingTemperatureLevel: i.servingTemperatureLevel,
               sweetnessLevel: i.sweetnessLevel,
               unitPrice: i.unitPrice,
@@ -1216,6 +1219,14 @@ export class OrdersService {
             employeeId: staffDiscount.employeeId,
             ipAddress: mealSigner?.ipAddress ?? null,
             items: orderItemsData,
+            orderId,
+          });
+
+        if (applied?.treatBuyerTaxId)
+          await insertDeemedSaleInvoice(tx, {
+            buyerName: org.name,
+            buyerTaxId: applied.treatBuyerTaxId,
+            items,
             orderId,
           });
 
@@ -1254,7 +1265,7 @@ export class OrdersService {
         organizationId: org.id,
       });
       // 沒有要付的錢就不會有付款事件，視為銷售的發票由這裡觸發開立
-      if (staffDiscount?.mealClaim && total <= 0)
+      if ((staffDiscount?.mealClaim || applied?.treatBuyerTaxId) && total <= 0)
         this.eventEmitter.emit(ORDER_PAID_EVENT, { orderId: result.id });
       if (sharedCartOrder)
         this.eventEmitter.emit(SHARED_CART_UPDATED_EVENT, {

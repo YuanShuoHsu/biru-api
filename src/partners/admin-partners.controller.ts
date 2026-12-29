@@ -27,6 +27,7 @@ import {
   CreatePartnerDto,
   PartnerCodeDto,
   PartnerDto,
+  PartnerResultsLinkDto,
   UpdatePartnerCodeDto,
   UpdatePartnerDto,
 } from './dto/partner.dto.js';
@@ -87,6 +88,31 @@ export class AdminPartnersController {
   @ApiOperation({ summary: '刪除合作對象；還有合作碼時不能刪除' })
   remove(@Param('partnerId') partnerId: string): Promise<void> {
     return this.partnersService.remove(partnerId);
+  }
+
+  @Post(':partnerId/results-link')
+  @Audit({
+    action: 'update',
+    idSource: { param: 'partnerId' },
+    resource: 'partner',
+  })
+  @ApiOperation({ summary: '產生成效頁連結；舊連結立即失效' })
+  @ApiCreatedResponse({ type: PartnerResultsLinkDto })
+  createResultsLink(
+    @Param('partnerId') partnerId: string,
+  ): Promise<PartnerResultsLinkDto> {
+    return this.partnersService.createResultsLink(partnerId);
+  }
+
+  @Delete(':partnerId/results-link')
+  @Audit({
+    action: 'update',
+    idSource: { param: 'partnerId' },
+    resource: 'partner',
+  })
+  @ApiOperation({ summary: '停用成效頁連結' })
+  removeResultsLink(@Param('partnerId') partnerId: string): Promise<void> {
+    return this.partnersService.removeResultsLink(partnerId);
   }
 
   @Post(':partnerId/codes')

@@ -8,14 +8,16 @@ import { isForeignKeyViolation } from '../common/utils/pg-errors.js';
 import { rethrowCodeExists } from '../coupons/coupon-errors.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { coupon } from '../db/schema/coupons.js';
-import { partner, partnerCode } from '../db/schema/partners.js';
+import { type Partner, partner, partnerCode } from '../db/schema/partners.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import { hashSecret, randomSecret } from '../tablets/tablet-credentials.js';
 
 import type {
   CreatePartnerCodeDto,
   CreatePartnerDto,
   PartnerCodeDto,
   PartnerDto,
+  PartnerResultsLinkDto,
   UpdatePartnerCodeDto,
   UpdatePartnerDto,
 } from './dto/partner.dto.js';
@@ -24,6 +26,8 @@ import {
   conflictError,
   notFoundError,
 } from './partner-errors.js';
+
+const TREAT_LIMITS = { newCustomerOnly: false, totalLimit: 1 };
 
 const rethrowPlanNotFound = (error: unknown): never => {
   if (isForeignKeyViolation(error))
@@ -40,7 +44,7 @@ export class PartnersService {
 
   private async find(where?: SQL): Promise<PartnerDto[]> {
     const rows = await this.db.query.partner.findMany({
-      columns: { commissionPlanId: false },
+      columns: { commissionPlanId: false, resultsTokenHash: false },
       where,
       orderBy: (table, { asc, desc }) => [desc(table.createdAt), asc(table.id)],
       with: {
@@ -57,7 +61,11 @@ export class PartnersService {
 
     return rows.map(({ codes, ...row }) => ({
       ...row,
-      codes: codes.map(({ coupon, disabledAt }) => ({ ...coupon, disabledAt })),
+      codes: codes.map(({ coupon, disabledAt, isTreat }) => ({
+        ...coupon,
+        disabledAt,
+        isTreat,
+      })),
     }));
   }
 
@@ -75,8 +83,10 @@ export class PartnersService {
   async create({
     commissionPlanId,
     contact,
+    isHealthSupplementExempt,
     name,
     note,
+    payeeType,
   }: CreatePartnerDto): Promise<PartnerDto> {
     const id = randomUUID();
     await this.db
@@ -85,8 +95,10 @@ export class PartnersService {
         id,
         commissionPlanId,
         contact: contact || null,
+        isHealthSupplementExempt,
         name,
         note: note || null,
+        payeeType,
       })
       .catch(rethrowPlanNotFound);
 
@@ -95,21 +107,59 @@ export class PartnersService {
 
   async update(
     id: string,
-    { commissionPlanId, contact, name, note }: UpdatePartnerDto,
+    {
+      commissionPlanId,
+      contact,
+      isHealthSupplementExempt,
+      name,
+      note,
+      payeeType,
+    }: UpdatePartnerDto,
   ): Promise<PartnerDto> {
     await this.db
       .update(partner)
       .set({
         commissionPlanId,
         contact: contact === undefined ? undefined : contact || null,
+        isHealthSupplementExempt,
         name,
         note: note === undefined ? undefined : note || null,
+        payeeType,
         updatedAt: new Date(),
       })
       .where(eq(partner.id, id))
       .catch(rethrowPlanNotFound);
 
     return this.findOne(id);
+  }
+
+  async createResultsLink(id: string): Promise<PartnerResultsLinkDto> {
+    const token = randomSecret();
+    await this.setResultsToken(id, {
+      resultsTokenCreatedAt: new Date(),
+      resultsTokenHash: hashSecret(token),
+    });
+
+    return { token };
+  }
+
+  async removeResultsLink(id: string): Promise<void> {
+    await this.setResultsToken(id, {
+      resultsTokenCreatedAt: null,
+      resultsTokenHash: null,
+    });
+  }
+
+  private async setResultsToken(
+    id: string,
+    values: Pick<Partner, 'resultsTokenCreatedAt' | 'resultsTokenHash'>,
+  ): Promise<void> {
+    const updated = await this.db
+      .update(partner)
+      .set({ ...values, updatedAt: new Date() })
+      .where(eq(partner.id, id))
+      .returning({ id: partner.id });
+    if (!updated.length) throw notFoundError('notFound');
   }
 
   async remove(id: string): Promise<void> {
@@ -126,7 +176,11 @@ export class PartnersService {
 
   private async findCode(partnerId: string, couponId: string) {
     const [found] = await this.db
-      .select({ coupon, disabledAt: partnerCode.disabledAt })
+      .select({
+        coupon,
+        disabledAt: partnerCode.disabledAt,
+        isTreat: partnerCode.isTreat,
+      })
       .from(partnerCode)
       .innerJoin(coupon, eq(coupon.id, partnerCode.couponId))
       .where(
@@ -137,22 +191,33 @@ export class PartnersService {
       );
     if (!found) throw notFoundError('codeNotFound');
 
-    return { ...found.coupon, disabledAt: found.disabledAt };
+    return {
+      ...found.coupon,
+      disabledAt: found.disabledAt,
+      isTreat: found.isTreat,
+    };
   }
 
   async createCode(
     partnerId: string,
-    dto: CreatePartnerCodeDto,
+    { isTreat = false, ...dto }: CreatePartnerCodeDto,
   ): Promise<PartnerCodeDto> {
     await this.findOne(partnerId);
-    const values = await this.couponsService.toCreateValues(dto);
+    const values = await this.couponsService.toCreateValues({
+      ...dto,
+      ...(isTreat && TREAT_LIMITS),
+    });
 
     await this.db.transaction(async (tx) => {
       await tx
         .insert(coupon)
         .values({ ...values, issueTrigger: 'partner', perUserLimit: 1 })
         .catch(rethrowCodeExists);
-      await tx.insert(partnerCode).values({ couponId: values.id, partnerId });
+      await tx.insert(partnerCode).values({
+        couponId: values.id,
+        isTreat,
+        partnerId,
+      });
     });
 
     return this.findCode(partnerId, values.id);
@@ -163,8 +228,14 @@ export class PartnersService {
     couponId: string,
     { isDisabled, ...dto }: UpdatePartnerCodeDto,
   ): Promise<PartnerCodeDto> {
-    const { disabledAt, ...found } = await this.findCode(partnerId, couponId);
-    const values = await this.couponsService.toUpdateValues(found, dto);
+    const { disabledAt, isTreat, ...found } = await this.findCode(
+      partnerId,
+      couponId,
+    );
+    const values = await this.couponsService.toUpdateValues(found, {
+      ...dto,
+      ...(isTreat && TREAT_LIMITS),
+    });
 
     await this.db.transaction(async (tx) => {
       await tx

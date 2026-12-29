@@ -2,17 +2,22 @@ import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   index,
+  integer,
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 import { timestamps } from './columns.helpers.js';
 import { coupon } from './coupons.js';
 import { order } from './orders.js';
+import { user } from './users.js';
 
 export const partnerCommissionTypeEnum = pgEnum('partner_commission_type', [
   'fixed',
@@ -53,6 +58,13 @@ export const partnerCommissionPlan = pgTable(
 
 export type PartnerCommissionPlan = typeof partnerCommissionPlan.$inferSelect;
 
+export const partnerPayeeTypeEnum = pgEnum('partner_payee_type', [
+  'company',
+  'nonResidentIndividual',
+  'residentIndividual',
+]);
+export type PartnerPayeeType = (typeof partnerPayeeTypeEnum.enumValues)[number];
+
 export const partner = pgTable(
   'partner',
   {
@@ -63,6 +75,15 @@ export const partner = pgTable(
     commissionPlanId: text('commission_plan_id')
       .notNull()
       .references(() => partnerCommissionPlan.id, { onDelete: 'restrict' }),
+    payeeType: partnerPayeeTypeEnum('payee_type')
+      .default('residentIndividual')
+      .notNull(),
+    isHealthSupplementExempt: boolean('is_health_supplement_exempt')
+      .default(false)
+      .notNull(),
+    // 成效頁的祕密連結只存 SHA-256，產生後查不回原值
+    resultsTokenHash: text('results_token_hash').unique(),
+    resultsTokenCreatedAt: timestamp('results_token_created_at'),
     ...timestamps,
   },
   (table) => [index('partner_commissionPlanId_idx').on(table.commissionPlanId)],
@@ -80,14 +101,49 @@ export const partnerCode = pgTable(
     partnerId: text('partner_id')
       .notNull()
       .references(() => partner.id, { onDelete: 'restrict' }),
+    // 招待券：折抵的金額是招待，不算分潤，要另開視為銷售的發票
+    isTreat: boolean('is_treat').default(false).notNull(),
     // 停用後不能再輸入或領取；已領進帳號的券到期前仍可用，所以不要改用 coupon.is_active
     disabledAt: timestamp('disabled_at'),
+    // 上次通知用量暴增的時間
+    usageAlertedAt: timestamp('usage_alerted_at'),
     ...timestamps,
   },
   (table) => [index('partnerCode_partnerId_idx').on(table.partnerId)],
 ).enableRLS();
 
 export type PartnerCode = typeof partnerCode.$inferSelect;
+
+// 合作連結每天被打開的次數，只供參考，不計分潤
+export const partnerCodeClick = pgTable(
+  'partner_code_click',
+  {
+    couponId: text('coupon_id')
+      .notNull()
+      .references(() => partnerCode.couponId, { onDelete: 'cascade' }),
+    date: date('date').notNull(),
+    clicks: integer('clicks').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.couponId, table.date] })],
+).enableRLS();
+
+// 不符合資格而用不了合作碼的會員，每人每碼一列
+export const partnerCodeRefusal = pgTable(
+  'partner_code_refusal',
+  {
+    couponId: text('coupon_id')
+      .notNull()
+      .references(() => partnerCode.couponId, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.couponId, table.userId] }),
+    index('partnerCodeRefusal_userId_idx').on(table.userId),
+  ],
+).enableRLS();
 
 // 用了合作碼的訂單；分潤方式是下單當下的快照，之後改方案或換方案都不影響
 export const partnerOrder = pgTable(
@@ -111,6 +167,62 @@ export const partnerOrder = pgTable(
 ).enableRLS();
 
 export type PartnerOrder = typeof partnerOrder.$inferSelect;
+
+// 金額都是新台幣整數元；應付 = commission + clawback + carriedOver，負數留到下一期的 carriedOver
+export const partnerSettlement = pgTable(
+  'partner_settlement',
+  {
+    id: text('id').primaryKey(),
+    partnerId: text('partner_id')
+      .notNull()
+      .references(() => partner.id, { onDelete: 'restrict' }),
+    // YYYY-MM
+    month: text('month').notNull(),
+    commission: integer('commission').notNull(),
+    clawback: integer('clawback').notNull(),
+    carriedOver: integer('carried_over').notNull(),
+    // 以下在登記付款時才寫入，依付款當下的身分與費率計算
+    paidOn: date('paid_on'),
+    payeeType: partnerPayeeTypeEnum('payee_type'),
+    withholdingTax: integer('withholding_tax'),
+    healthSupplement: integer('health_supplement'),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('partner_settlement_partner_month_uidx').on(
+      table.partnerId,
+      table.month,
+    ),
+    check(
+      'partner_settlement_signs',
+      sql`${table.commission} >= 0 AND ${table.clawback} <= 0 AND ${table.carriedOver} <= 0`,
+    ),
+    check(
+      'partner_settlement_payment',
+      sql`num_nulls(${table.paidOn}, ${table.payeeType}, ${table.withholdingTax}, ${table.healthSupplement}) IN (0, 4)`,
+    ),
+  ],
+).enableRLS();
+
+export type PartnerSettlement = typeof partnerSettlement.$inferSelect;
+
+// 一張訂單各期結算金額的總和，就是它目前已結算的分潤
+export const partnerSettlementItem = pgTable(
+  'partner_settlement_item',
+  {
+    settlementId: text('settlement_id')
+      .notNull()
+      .references(() => partnerSettlement.id, { onDelete: 'cascade' }),
+    orderId: text('order_id')
+      .notNull()
+      .references(() => partnerOrder.orderId, { onDelete: 'cascade' }),
+    amount: integer('amount').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.settlementId, table.orderId] }),
+    index('partnerSettlementItem_orderId_idx').on(table.orderId),
+  ],
+).enableRLS();
 
 export const partnerRelations = relations(partner, ({ many, one }) => ({
   codes: many(partnerCode),

@@ -88,7 +88,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/customer-serials/`：顧客序號（第幾位顧客）：發號、收回、里程碑（10 的次方）紀錄與 `users/me/customer-serials`
 - `src/customer-rewards/`：排行榜每月名次與里程碑的獎勵：設定、發放、因全額退款收回與通知
 - `src/referrals/`：推薦好友：推薦碼、綁定（發首單券）、推薦人得獎與收回的判斷、設定與報表；獎勵由 `src/customer-rewards/` 發放
-- `src/partners/`：合作對象、分潤方案與合作碼（平台管理員），以及用了合作碼的訂單歸屬
+- `src/partners/`：合作對象、分潤方案與合作碼（平台管理員），用了合作碼的訂單歸屬，用合作連結領券、招待券、用量異常通知，以及每月分潤結算、扣繳、成效報表與合作對象用祕密連結看的成效頁
 - `src/points/`：會員點數交易、兌換、全品牌點數規則
 - `src/prepaid-plans/`：預購券（寄杯、餐券）：方案、購買、發行、核銷、退券與綠界票券通知
 - `src/promotions/`：自動促銷：平台管理員設定的品項折扣（會員限定、每週時段），門市只能查看

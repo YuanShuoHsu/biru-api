@@ -7,13 +7,20 @@ import {
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 
 export const partnerErrorCodes = [
+  'alreadyPaid',
   'codeNotFound',
   'commissionPlanInUse',
   'commissionPlanNotFound',
   'fixedValueNotInteger',
   'hasCodes',
   'notFound',
+  'nothingToPay',
+  'notPaid',
+  'paidOnInFuture',
+  'payrollRuleSetMissing',
   'percentageTooHigh',
+  'resultsLinkInvalid',
+  'settlementNotFound',
 ] as const;
 
 type PartnerErrorCode = (typeof partnerErrorCodes)[number];
