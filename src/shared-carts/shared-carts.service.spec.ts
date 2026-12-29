@@ -521,7 +521,22 @@ describe('SharedCartsService', () => {
       await expect(startPickup()).rejects.toMatchObject({
         response: { code: 'organizationComingSoon' },
       });
+
+      await client.query(
+        `insert into member (id, organization_id, user_id, role, created_at) values ('amy-member', $1, 'amy', 'member', now())`,
+        [ORG],
+      );
+      await expect(
+        service.create(
+          SLUG,
+          { avatar: 'cat', mode: 'pickup', nickname: '小明' },
+          AMY,
+          undefined,
+          {},
+        ),
+      ).resolves.toBeDefined();
     } finally {
+      await client.query(`delete from member where id = 'amy-member'`);
       await client.query(
         `update organization set coming_soon = false where id = $1`,
         [ORG],
