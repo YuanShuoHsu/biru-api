@@ -604,6 +604,14 @@ describe('ReservationsService（PGlite）', () => {
         score: 2.5,
         suspendedUntil: at('2027-01-20T11:30'),
       });
+
+      await client.query(
+        `update reservation set status = 'seated', ended_at = null where id = 'i2'`,
+      );
+      await expect(service.findNoShowRecord('u1')).resolves.toEqual({
+        score: 1.5,
+        suspendedUntil: null,
+      });
     });
   });
 

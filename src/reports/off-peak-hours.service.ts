@@ -42,11 +42,7 @@ export class OffPeakHoursService {
       }),
       findSpecialHours(this.db, organizationId, since, now),
       loadHourlyOrders(this.db, organizationId, fromDay, today, {
-        where: and(
-          isCountedOrder,
-          isNull(order.prepaidPlanId),
-          isNull(order.staffEmployeeId),
-        ),
+        where: and(isCountedOrder, isNull(order.staffEmployeeId)),
       }),
     ]);
     if (!store) throw organizationNotFoundError();

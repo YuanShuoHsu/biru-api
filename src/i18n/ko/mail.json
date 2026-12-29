@@ -297,6 +297,12 @@
       "intro": "{organizationName} 예약에 체크인하지 않으셔서 테이블이 해제되었습니다.",
       "action": "예약 보기"
     },
+    "noShowCorrected": {
+      "subject": "{organizationName}: 미방문 기록이 정정되었습니다",
+      "title": "미방문 기록이 정정되었습니다",
+      "intro": "{organizationName} 예약이 실수로 미방문으로 기록되어 방문하신 것으로 정정했습니다. 불편을 드려 죄송합니다.",
+      "action": "예약 보기"
+    },
     "details": {
       "party_size": "인원",
       "party_size_value": "{partySize}명",
@@ -312,7 +318,9 @@
       "store": "매장 안내: {note}"
     },
     "penalty": {
+      "available": "온라인 예약을 평소처럼 이용하실 수 있습니다.",
       "counted": "이번 예약은 미방문 {points}회로 계산되며, 최근 12개월 합계는 {score}회입니다.",
+      "removed": "이번 예약은 더 이상 미방문으로 계산되지 않으며, 최근 12개월 합계는 {score}회입니다.",
       "rules": "합계가 2회가 되면 온라인 예약이 1개월, 3회 이상이 되면 매번 3개월 동안 중지됩니다. 매장 대기와 주문은 그대로 이용할 수 있습니다.",
       "suspended": "온라인 예약이 {suspendedUntil}까지 중지되었습니다. 매장 대기와 주문은 그대로 이용할 수 있습니다."
     },

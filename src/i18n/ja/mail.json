@@ -297,6 +297,12 @@
       "intro": "{organizationName} のご予約はチェックインがなかったため、テーブルを開放しました。",
       "action": "予約を確認する"
     },
+    "noShowCorrected": {
+      "subject": "{organizationName}：未来店の記録を訂正しました",
+      "title": "未来店の記録を訂正しました",
+      "intro": "{organizationName} のご予約を誤って未来店と記録しておりましたので、ご来店済みに訂正しました。ご迷惑をおかけして申し訳ございません。",
+      "action": "予約を確認する"
+    },
     "details": {
       "party_size": "人数",
       "party_size_value": "{partySize} 名",
@@ -312,7 +318,9 @@
       "store": "店舗からのお知らせ：{note}"
     },
     "penalty": {
+      "available": "オンライン予約は通常どおりご利用いただけます。",
       "counted": "今回は未来店 {points} 回として数えます。直近 12 か月の合計は {score} 回です。",
+      "removed": "今回は未来店として数えません。直近 12 か月の合計は {score} 回です。",
       "rules": "合計が 2 回になるとオンライン予約を 1 か月、3 回以上になるとそのたびに 3 か月停止します。店頭の順番待ちとご注文はご利用いただけます。",
       "suspended": "オンライン予約は {suspendedUntil} まで停止しています。店頭の順番待ちとご注文はご利用いただけます。"
     },

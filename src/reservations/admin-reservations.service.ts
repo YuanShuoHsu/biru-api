@@ -318,7 +318,7 @@ export class AdminReservationsService {
     status: StaffReservationStatus,
   ): Promise<void> {
     const now = new Date();
-    const voided = await this.db
+    const { previousStatus, voided } = await this.db
       .transaction(async (tx) => {
         const locked = await this.lock(tx, organizationId, id);
         const closedBy =
@@ -362,15 +362,18 @@ export class AdminReservationsService {
           })
           .where(eq(reservation.id, id));
 
-        return voided;
+        return { previousStatus: locked.status, voided };
       })
       .catch(rejectTaken);
 
     this.emitSlipVoided(voided);
-    this.emit(status === 'booked' ? 'restored' : status, {
-      id,
-      organizationId,
-    });
+    const change =
+      previousStatus === 'noShow'
+        ? 'noShowCorrected'
+        : status === 'booked'
+          ? 'restored'
+          : status;
+    this.emit(change, { id, organizationId });
   }
 
   async depart(organizationId: string, id: string): Promise<void> {
