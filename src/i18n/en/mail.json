@@ -297,6 +297,12 @@
       "intro": "No one checked in for your reservation at {organizationName}, so the table has been released.",
       "action": "View reservation"
     },
+    "noShowCorrected": {
+      "subject": "{organizationName}: Your missed reservation has been corrected",
+      "title": "Missed reservation corrected",
+      "intro": "Your reservation at {organizationName} was marked as missed by mistake. It now shows that you were seated. We are sorry for the inconvenience.",
+      "action": "View reservation"
+    },
     "details": {
       "party_size": "Party size",
       "party_size_value": "{partySize}",
@@ -312,7 +318,9 @@
       "store": "Message from the store: {note}"
     },
     "penalty": {
+      "available": "You can book online as usual.",
       "counted": "This counts as {points} missed. Your total over the last 12 months is {score}.",
+      "removed": "This no longer counts as missed. Your total over the last 12 months is {score}.",
       "rules": "Online reservations are paused for 1 month when the total reaches 2, and for 3 months each time from 3 onwards. You can still join the waitlist at the store and order.",
       "suspended": "Online reservations are paused for you until {suspendedUntil}. You can still join the waitlist at the store and order."
     },

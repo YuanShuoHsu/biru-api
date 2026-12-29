@@ -2532,12 +2532,14 @@ export class MailsService {
             'mail.daily_sales_digest.refunds',
           ] as const
         )
-          .filter(
-            (key) =>
-              current.orders > 0 ||
-              (key !== 'mail.daily_sales_digest.average' &&
-                key !== 'mail.daily_sales_digest.peak_hour'),
-          )
+          .filter((key) => {
+            if (key === 'mail.daily_sales_digest.average')
+              return current.orders > 0;
+
+            return (
+              key !== 'mail.daily_sales_digest.peak_hour' || peakHour.orders > 0
+            );
+          })
           .map((key) => this.i18n.t(key, translate)),
       },
     ];
@@ -2729,6 +2731,10 @@ export class MailsService {
                                 args: salesArgs,
                                 lang,
                               }),
+                            ]
+                          : []),
+                        ...(salesArgs.peakOrders
+                          ? [
                               this.i18n.t('mail.daily_sales_digest.peak_hour', {
                                 args: salesArgs,
                                 lang,
@@ -3121,7 +3127,13 @@ export class MailsService {
     email: string;
     endAt: Date;
     heldUntil: Date;
-    kind: 'booked' | 'cancelled' | 'noShow' | 'reminded' | 'rescheduled';
+    kind:
+      | 'booked'
+      | 'cancelled'
+      | 'noShow'
+      | 'noShowCorrected'
+      | 'reminded'
+      | 'rescheduled';
     lang: Language;
     organizationName: string;
     partySize: number;
@@ -3170,7 +3182,22 @@ export class MailsService {
       },
       lang,
     };
-    const upcoming = kind !== 'cancelled' && kind !== 'noShow';
+    const upcoming =
+      kind === 'booked' || kind === 'reminded' || kind === 'rescheduled';
+    const penaltyNotes: I18nPath[] =
+      kind === 'noShowCorrected'
+        ? [
+            'mail.reservation_notification.penalty.removed',
+            penalty?.suspendedUntil
+              ? 'mail.reservation_notification.penalty.suspended'
+              : 'mail.reservation_notification.penalty.available',
+          ]
+        : [
+            'mail.reservation_notification.penalty.counted',
+            penalty?.suspendedUntil
+              ? 'mail.reservation_notification.penalty.suspended'
+              : 'mail.reservation_notification.penalty.rules',
+          ];
     const notes: I18nPath[] = upcoming
       ? [
           'mail.reservation_notification.notes.hold',
@@ -3184,14 +3211,7 @@ export class MailsService {
           ...(storeNote
             ? (['mail.reservation_notification.notes.store'] as const)
             : []),
-          ...(penalty
-            ? ([
-                'mail.reservation_notification.penalty.counted',
-                penalty.suspendedUntil
-                  ? 'mail.reservation_notification.penalty.suspended'
-                  : 'mail.reservation_notification.penalty.rules',
-              ] as const)
-            : []),
+          ...(penalty ? penaltyNotes : []),
         ];
 
     await this.send({

@@ -133,7 +133,7 @@ describe('OrderStatsService', () => {
     expect(stats.previous.revenue).toBe(50.2);
   });
 
-  it('買預購券的訂單不算點餐方式，退券也不算退款品項', async () => {
+  it('買預購券的訂單不算點餐方式與尖峰時段，退券也不算退款品項', async () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('prepaid', 'Prepaid', 'prepaid', now(), 'TW', '桃園市', '大園區', '中正東路一段');
@@ -161,6 +161,7 @@ describe('OrderStatsService', () => {
 
     expect(stats.buckets[0].orders).toBe(2);
     expect(stats.modes).toEqual([{ mode: 'counter', orders: 1 }]);
+    expect(stats.hourlyOrders[10]).toBe(1);
     expect(stats.refundedItems).toEqual([
       { menuItemId: 'meal', menuItemName: 'meal', quantity: 2 },
     ]);

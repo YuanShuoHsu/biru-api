@@ -206,7 +206,7 @@ describe('AdminReservationsService（PGlite）', () => {
       expect(rows).toEqual([{ ended_at: null, status: 'booked' }]);
       expect(emit.mock.calls.map(([, { change }]) => change)).toEqual([
         'noShow',
-        'seated',
+        'noShowCorrected',
         'restored',
       ]);
     });
