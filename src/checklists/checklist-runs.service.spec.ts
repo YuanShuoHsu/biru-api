@@ -54,8 +54,6 @@ describe('ChecklistRunsService', () => {
         ('amy', 'Amy', 'amy@example.com', 'Amy'),
         ('bob', 'Bob', 'bob@example.com', 'Bob')
         on conflict (id) do nothing;
-      insert into checklist_setting (organization_id, default_templates_created_at) values
-        ('biru', now()), ('cafe', now());
     `);
   });
 
@@ -73,63 +71,52 @@ describe('ChecklistRunsService', () => {
       )
     ).rows[0].count;
 
-  it('第一次讀取時只建立一次兩份預設範本，刪光後也不會重建', async () => {
-    await client.exec('truncate checklist_setting');
-
-    await Promise.all([
-      service.today('biru'),
-      service.today('biru'),
-      templates.findAllWithDefaults('biru'),
-    ]);
-
-    const created = await templates.findAll('biru');
-    expect(created.map(({ name, timing }) => [name, timing])).toEqual([
-      ['開店', 'opening'],
-      ['打烊', 'closing'],
-    ]);
-
-    for (const { id } of created) await templates.remove('biru', id);
-    await expect(service.today('biru')).resolves.toEqual([]);
-    await expect(templates.findAll('cafe')).resolves.toEqual([]);
-  });
-
-  it('預設的炸油總極性化合物達 25% 時必須填處置說明', async () => {
-    await client.exec('truncate checklist_setting');
-    const templateList = await templates.findAllWithDefaults('biru');
-    const closing = templateList.find(({ timing }) => timing === 'closing')!;
-    const oil = closing.items.find(({ unit }) => unit === '%')!;
-    const fill = (value: number, actionNote?: string) =>
-      service
-        .fill('biru', closing.id, oil.id, { value, actionNote }, amy)
-        .then(({ items }) => items.find(({ id }) => id === oil.id));
-
-    await expect(fill(24.9)).resolves.toMatchObject({ outOfRange: false });
-    await expect(fill(25)).rejects.toMatchObject({
-      response: { code: 'checklistActionNoteRequired' },
+  it('每間門市各填各的品牌共用範本，略過不適用的項目、加上本店的項目', async () => {
+    const brand = await templates.create(null, {
+      name: '打烊',
+      timing: 'closing',
+      items: [temperature, { label: '換炸油', type: 'check' }],
     });
-    await expect(fill(25, '已整鍋換新油')).resolves.toMatchObject({
-      outOfRange: true,
-      actionNote: '已整鍋換新油',
+    const [fridge, oil] = brand.items;
+    const saved = await templates.updateForStore('biru', brand.id, {
+      enabled: true,
+      excludedItemIds: [oil.id],
+      expectedStoreUpdatedAt: null,
+      items: [{ label: '收露台桌椅', type: 'check' }],
+    });
+    const chairs = saved.items.find(({ isStoreItem }) => isStoreItem)!;
+
+    await service.fill('biru', brand.id, fridge.id, { value: 4 }, amy);
+    await expect(
+      service.fill('biru', brand.id, oil.id, { checked: true }, amy),
+    ).rejects.toMatchObject({ response: { code: 'checklistItemNotFound' } });
+    await expect(
+      service.fill('cafe', brand.id, chairs.id, { checked: true }, amy),
+    ).rejects.toMatchObject({ response: { code: 'checklistItemNotFound' } });
+
+    const done = await service.fill(
+      'biru',
+      brand.id,
+      chairs.id,
+      { checked: true },
+      amy,
+    );
+    expect(done).toMatchObject({ filledCount: 2, templateId: brand.id });
+    expect(done.completedAt).not.toBeNull();
+    await expect(service.today('cafe')).resolves.toMatchObject([
+      { id: null, filledCount: 0, items: [{}, {}] },
+    ]);
+
+    await templates.remove(null, brand.id);
+    await expect(service.findRuns('biru', {})).resolves.toMatchObject({
+      data: [{ name: '打烊', templateId: null, filledCount: 2 }],
     });
   });
 
-  it('先自行新增範本的門市之後不會被加上預設範本', async () => {
-    await client.exec('truncate checklist_setting');
+  it('停業門市不能填寫', async () => {
     const template = await createTemplate();
+    await client.exec('update organization set closed_at = now()');
 
-    await expect(service.today('biru')).resolves.toMatchObject([
-      { templateId: template.id },
-    ]);
-  });
-
-  it('停業門市不建立預設範本，也不能填寫', async () => {
-    const template = await createTemplate();
-    await client.exec(`
-      truncate checklist_setting;
-      update organization set closed_at = now();
-    `);
-
-    await expect(templates.findAllWithDefaults('cafe')).resolves.toEqual([]);
     await expect(
       service.fill(
         'biru',
@@ -140,8 +127,6 @@ describe('ChecklistRunsService', () => {
       ),
     ).rejects.toMatchObject({ response: { code: 'organizationReadOnly' } });
     await expect(runCount()).resolves.toBe(0);
-    const { rows } = await client.query('select * from checklist_setting');
-    expect(rows).toEqual([]);
   });
 
   it('尚未開始的範本以範本現況呈現，停用的不列出', async () => {

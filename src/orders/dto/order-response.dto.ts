@@ -241,6 +241,10 @@ export class OrderResponseDto {
   @ApiProperty() id: string;
   @ApiProperty() sellerId: string;
   @ApiPropertyOptional() userId?: string | null;
+  @ApiProperty({
+    description: '門市開幕前由店員或店內平板試點的訂單；不算會員消費',
+  })
+  isTrial: boolean;
   @ApiProperty({ enum: orderModeEnum.enumValues }) mode: OrderMode;
   @ApiProperty() orderNumber: string;
   @ApiProperty({ type: OrderCustomerDto }) customer: OrderCustomerDto;

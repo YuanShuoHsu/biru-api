@@ -32,6 +32,7 @@ import {
   catalogSection,
 } from '../../db/schema/catalog.js';
 import {
+  checklistStoreSetting,
   checklistTemplate,
   checklistTemplateItem,
 } from '../../db/schema/checklists.js';
@@ -186,6 +187,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   catalogMedia,
   catalogModifierRule,
   cashDeviceEvent,
+  checklistStoreSetting,
   checklistTemplateItem,
   customerReward,
   diningTable,
@@ -228,6 +230,8 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     announcement: ['createdBy', 'createdByEmail', 'createdByName'],
     cashDevice: ['lastSeenAt'],
     cashDeviceEvent: ['createdBy', 'deviceId', 'occurredAt'],
+    checklistStoreSetting: ['templateId'],
+    checklistTemplateItem: ['templateId'],
     equipmentMaintenanceLog: ['performedBy', 'taskId'],
     equipmentMaintenanceTask: ['equipmentId'],
     equipmentMaintenanceTaskMenuItem: ['taskId'],
@@ -311,6 +315,9 @@ const FK_LABEL_SOURCES: Partial<
 > = {
   announcement: {
     teamIds: { table: team, column: 'name' },
+  },
+  checklistStoreSetting: {
+    excludedItemIds: { table: checklistTemplateItem, column: 'label' },
   },
   menuSection: {
     catalogSectionId: { table: catalogSection, column: 'name' },

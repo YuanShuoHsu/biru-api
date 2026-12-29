@@ -79,8 +79,11 @@ describe('ChecklistTemplatesService', () => {
       ],
     });
     expect(closing).toMatchObject({ enabled: false, sortOrder: 1, items: [] });
-    await expect(service.findAll('biru')).resolves.toEqual([opening, closing]);
-    await expect(service.findAll('cafe')).resolves.toEqual([]);
+    await expect(service.findForStore('biru')).resolves.toEqual([
+      opening,
+      closing,
+    ]);
+    await expect(service.findForStore('cafe')).resolves.toEqual([]);
   });
 
   it('下限大於上限時拒絕，不寫入範本', async () => {
@@ -96,7 +99,7 @@ describe('ChecklistTemplatesService', () => {
     expect((error as BadRequestException).getResponse()).toMatchObject({
       code: 'checklistItemInvalidRange',
     });
-    await expect(service.findAll('biru')).resolves.toEqual([]);
+    await expect(service.findForStore('biru')).resolves.toEqual([]);
   });
 
   it('更新時不帶 items 就保留；帶上時有 id 的保留 id 並更新、沒有 id 的新增、沒列出的刪除', async () => {
@@ -162,7 +165,7 @@ describe('ChecklistTemplatesService', () => {
       }),
     ).rejects.toThrow(ConflictException);
 
-    await expect(service.findAll('biru')).resolves.toEqual([saved]);
+    await expect(service.findForStore('biru')).resolves.toEqual([saved]);
     await expect(
       service.update('biru', id, {
         expectedUpdatedAt: saved.updatedAt.toISOString(),
@@ -205,7 +208,10 @@ describe('ChecklistTemplatesService', () => {
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
 
-    await expect(service.findAll('biru')).resolves.toEqual([created, other]);
+    await expect(service.findForStore('biru')).resolves.toEqual([
+      created,
+      other,
+    ]);
   });
 
   it('別店的範本更新與刪除都回 404，也不會被改到', async () => {
@@ -221,7 +227,7 @@ describe('ChecklistTemplatesService', () => {
     await expect(service.remove('biru', other.id)).rejects.toMatchObject({
       response: { code: 'checklistTemplateNotFound' },
     });
-    await expect(service.findAll('cafe')).resolves.toEqual([other]);
+    await expect(service.findForStore('cafe')).resolves.toEqual([other]);
   });
 
   it('刪除範本連同項目，保留執行紀錄的快照', async () => {
@@ -238,7 +244,7 @@ describe('ChecklistTemplatesService', () => {
 
     await service.remove('biru', created.id);
 
-    await expect(service.findAll('biru')).resolves.toEqual([]);
+    await expect(service.findForStore('biru')).resolves.toEqual([]);
     const { rows } = await client.query(
       `select template_id, (select count(*)::int from checklist_template_item) as items from checklist_run`,
     );
@@ -259,14 +265,157 @@ describe('ChecklistTemplatesService', () => {
 
     await service.reorder('biru', [third.id, other.id, first.id, second.id]);
 
-    const ordered = await service.findAll('biru');
+    const ordered = await service.findForStore('biru');
     expect(ordered.map(({ id }) => id)).toEqual([
       third.id,
       first.id,
       second.id,
     ]);
-    await expect(service.findAll('cafe')).resolves.toMatchObject([
+    await expect(service.findForStore('cafe')).resolves.toMatchObject([
       { id: other.id, sortOrder: other.sortOrder },
     ]);
+  });
+
+  describe('品牌共用範本', () => {
+    const save = {
+      enabled: true,
+      excludedItemIds: [],
+      expectedStoreUpdatedAt: null,
+      items: [],
+    };
+    const createBrand = () =>
+      service.create(null, {
+        name: '打烊',
+        timing: 'closing',
+        items: [temperature, { label: '換炸油', type: 'check' }],
+      });
+
+    it('所有門市都看得到並排在自己的範本前面，品牌改一次每間店都更新', async () => {
+      const own = await service.create('biru', {
+        name: '本店',
+        timing: 'anytime',
+        items: [temperature],
+      });
+      const brand = await createBrand();
+
+      await service.update(null, brand.id, { name: '打烊（新）' });
+
+      await expect(service.findForStore('biru')).resolves.toMatchObject([
+        { id: brand.id, name: '打烊（新）', organizationId: null },
+        { id: own.id },
+      ]);
+      await expect(service.findForStore('cafe')).resolves.toMatchObject([
+        { id: brand.id, name: '打烊（新）' },
+      ]);
+      await expect(service.findBrand()).resolves.toHaveLength(1);
+    });
+
+    it('門市加的項目與不適用的項目只影響自己，品牌更新項目時不會動到', async () => {
+      const brand = await createBrand();
+      const [fridge, oil] = brand.items;
+
+      await service.updateForStore('biru', brand.id, {
+        ...save,
+        excludedItemIds: [oil.id],
+        items: [{ label: '收露台桌椅', type: 'check' }],
+      });
+      await service.update(null, brand.id, {
+        items: [
+          { ...temperature, id: fridge.id, maxValue: 5 },
+          { id: oil.id, label: '換炸油', type: 'check' },
+          { label: '鎖門', type: 'check' },
+        ],
+      });
+
+      const [inUse] = await service.findInUse('biru');
+      expect(
+        inUse.items.map(({ isStoreItem, label, maxValue }) => [
+          label,
+          maxValue,
+          isStoreItem,
+        ]),
+      ).toEqual([
+        ['冷藏庫溫度', 5, false],
+        ['鎖門', null, false],
+        ['收露台桌椅', null, true],
+      ]);
+      const [cafe] = await service.findInUse('cafe');
+      expect(cafe.items.map(({ label }) => label)).toEqual([
+        '冷藏庫溫度',
+        '換炸油',
+        '鎖門',
+      ]);
+      const [listed] = await service.findBrand();
+      expect(listed.items).toHaveLength(3);
+    });
+
+    it('門市可以不使用；品牌停用後所有門市都不再列出', async () => {
+      const brand = await createBrand();
+      await service.updateForStore('biru', brand.id, {
+        ...save,
+        enabled: false,
+      });
+
+      await expect(service.findInUse('biru')).resolves.toEqual([]);
+      await expect(service.findForStore('biru')).resolves.toMatchObject([
+        { enabled: false },
+      ]);
+      await expect(service.findInUse('cafe')).resolves.toHaveLength(1);
+
+      await service.update(null, brand.id, { enabled: false });
+      await expect(service.findForStore('cafe')).resolves.toEqual([]);
+      await expect(
+        service.updateForStore('cafe', brand.id, save),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('門市不能改寫品牌範本，也不能動到別店或品牌的項目', async () => {
+      const brand = await createBrand();
+      const own = await service.create('biru', {
+        name: '本店',
+        timing: 'anytime',
+        items: [temperature],
+      });
+      const cafe = await service.updateForStore('cafe', brand.id, {
+        ...save,
+        items: [{ label: '咖啡店的', type: 'check' }],
+      });
+
+      await expect(
+        service.update('biru', brand.id, { name: '改名' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.remove('biru', brand.id)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(
+        service.update(null, own.id, { name: '改名' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      for (const { id } of cafe.items)
+        await expect(
+          service.updateForStore('biru', brand.id, {
+            ...save,
+            items: [{ id, label: '改', type: 'check' }],
+          }),
+        ).rejects.toMatchObject({
+          response: { code: 'checklistItemNotFound' },
+        });
+      await expect(service.findForStore('cafe')).resolves.toEqual([cafe]);
+    });
+
+    it('開啟後這間門市的調整已被別人改過時回 409', async () => {
+      const brand = await createBrand();
+      const saved = await service.updateForStore('biru', brand.id, save);
+
+      await expect(
+        service.updateForStore('biru', brand.id, { ...save, enabled: false }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      await expect(
+        service.updateForStore('biru', brand.id, {
+          ...save,
+          enabled: false,
+          expectedStoreUpdatedAt: saved.storeUpdatedAt!.toISOString(),
+        }),
+      ).resolves.toMatchObject({ enabled: false });
+    });
   });
 });

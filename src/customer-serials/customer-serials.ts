@@ -28,6 +28,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { CustomerMilestoneNotice } from '../events/customer-milestone.event.js';
 import {
   isEffectiveOrder,
+  isMemberSpending,
   isNotFullyRefunded,
 } from '../orders/counted-orders.js';
 
@@ -159,9 +160,9 @@ const syncSerial = async (
           : eq(order.sellerId, organizationId),
         isEffectiveOrder,
         isNotFullyRefunded,
-        // 線上買預購券不算來店，到店兌換那筆才算；員工折扣的訂單和排行榜一樣不算
+        // 線上買預購券不算來店，到店兌換那筆才算
         isNull(order.prepaidPlanId),
-        isNull(order.staffEmployeeId),
+        isMemberSpending,
       ),
     );
   const [held] = await tx

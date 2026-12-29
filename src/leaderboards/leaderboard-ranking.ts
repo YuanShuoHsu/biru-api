@@ -30,6 +30,7 @@ import {
   COUNTED_AT,
   isConfirmedRefund,
   isEffectiveOrder,
+  isMemberSpending,
   isNotFullyRefunded,
 } from '../orders/counted-orders.js';
 
@@ -69,7 +70,7 @@ export const rankedOrders = (sellerId: string | null, period: string) => {
   return and(
     isEffectiveOrder,
     isNotFullyRefunded,
-    isNull(order.staffEmployeeId),
+    isMemberSpending,
     notBanned(new Date()),
     sellerId === null ? undefined : eq(order.sellerId, sellerId),
     from && gte(COUNTED_AT, utcTimestampParam(from)),
