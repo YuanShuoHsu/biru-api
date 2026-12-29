@@ -42,7 +42,7 @@ describe('請假、加班與補打卡從申請到核准（PGlite）', () => {
     client = createPGlite();
     const db = drizzle(client, { schema }) as unknown as DrizzleDB;
     await migrate(db as never, { migrationsFolder: './drizzle' });
-    shifts = new AttendanceShiftsService(db);
+    shifts = new AttendanceShiftsService(db, new EventEmitter2());
     parental = new AttendanceParentalService(db, new EventEmitter2());
     leaves = new AttendanceLeavesService(db);
     service = new AttendanceRequestsService(db, shifts, leaves, events);

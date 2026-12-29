@@ -206,6 +206,18 @@
     "intro": "{organizationName} が {period} のあなたのシフトを公開しました（全 {shiftCount} 回）。",
     "action": "自分のシフトを見る"
   },
+  "shifts_cancelled": {
+    "subject": "{organizationName}：{period} のシフトが取り消されました",
+    "title": "シフトが取り消されました",
+    "intro": "{organizationName} が {period} のあなたのシフトを取り消しました（全 {shiftCount} 回）。出勤は不要です。",
+    "action": "自分のシフトを見る"
+  },
+  "shift_rescheduled": {
+    "subject": "{organizationName}：シフトが {period} に変わりました",
+    "title": "シフトの時間が変わりました",
+    "intro": "{organizationName} があなたのシフトを {previousPeriod} から {period} に変更しました。",
+    "action": "自分のシフトを見る"
+  },
   "open_shifts_available": {
     "subject": "{organizationName}：{period} の空きシフトを募集しています",
     "title": "引き受けられる空きシフトがあります",

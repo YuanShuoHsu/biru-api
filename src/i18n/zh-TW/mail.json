@@ -206,6 +206,18 @@
     "intro": "{organizationName} 發布了您 {period} 的班表，共 {shiftCount} 個班。",
     "action": "查看我的班表"
   },
+  "shifts_cancelled": {
+    "subject": "{organizationName}：您 {period} 的班已取消",
+    "title": "您的班已取消",
+    "intro": "{organizationName} 取消了您 {period} 的班，共 {shiftCount} 個班，不用到班。",
+    "action": "查看我的班表"
+  },
+  "shift_rescheduled": {
+    "subject": "{organizationName}：您的班改到 {period}",
+    "title": "您的班改時間了",
+    "intro": "{organizationName} 把您 {previousPeriod} 的班改為 {period}。",
+    "action": "查看我的班表"
+  },
   "open_shifts_available": {
     "subject": "{organizationName}：{period} 有空班可以認領",
     "title": "有空班可以認領",
