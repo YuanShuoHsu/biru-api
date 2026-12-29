@@ -13,7 +13,9 @@ import { InvoiceNotificationsService } from './invoice-notifications.service.js'
 import { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import { InvoiceReconciliationService } from './invoice-reconciliation.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
+import { OffPeakHoursService } from './off-peak-hours.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
+import { PromotionReportService } from './promotion-report.service.js';
 import { ReportCsvService } from './report-csv.service.js';
 import { ReportsController } from './reports.controller.js';
 import { SalesReportService } from './sales-report.service.js';
@@ -32,7 +34,9 @@ import { StaffMealRosterPdfService } from './staff-meal-roster-pdf.service.js';
     InvoicePeriodReportService,
     InvoiceReconciliationService,
     MenuEngineeringReportService,
+    OffPeakHoursService,
     PersonnelCostReportService,
+    PromotionReportService,
     ReportCsvService,
     SalesReportService,
     StaffMealNotificationsService,

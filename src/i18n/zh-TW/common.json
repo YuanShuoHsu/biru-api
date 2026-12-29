@@ -915,6 +915,7 @@
       "personnelCost": "人事成本",
       "pickupNumber": "取餐號碼",
       "pickupTime": "取餐時間",
+      "promotion": "自動促銷",
       "quantity": "份數",
       "quantityChange": "異動量",
       "reason": "原因",

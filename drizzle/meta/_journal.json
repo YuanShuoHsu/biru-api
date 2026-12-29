@@ -2959,8 +2959,15 @@
     {
       "idx": 422,
       "version": "7",
+      "when": 1798527054668,
+      "tag": "0422_banner_store_photo_media",
+      "breakpoints": true
+    },
+    {
+      "idx": 423,
+      "version": "7",
       "when": 1798532602151,
-      "tag": "0422_inventory_lot_hold",
+      "tag": "0423_inventory_lot_hold",
       "breakpoints": true
     }
   ]

@@ -1,5 +1,5 @@
 {
-  "id": "3c9726d1-2f8e-4107-a356-d79393f80912",
+  "id": "932d2072-b43d-4aa6-ba02-6b34a3deea0d",
   "prevId": "3dc18532-e881-4284-8d9e-6bf2d7e90bf0",
   "version": "7",
   "dialect": "postgresql",
@@ -3564,6 +3564,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "media_type": {
+          "name": "media_type",
+          "type": "catalog_media_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'image'"
+        },
+        "media_url": {
+          "name": "media_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "alt": {
           "name": "alt",
           "type": "jsonb",
@@ -3622,7 +3636,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "banner_media_url": {
+          "name": "banner_media_url",
+          "value": "(\"banner\".\"media_type\" = 'image') = (\"banner\".\"media_url\" IS NULL)"
+        }
+      },
       "isRLSEnabled": true
     },
     "public.cash_device": {
@@ -9325,30 +9344,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "held_at": {
-          "name": "held_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "held_by": {
-          "name": "held_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "held_quantity": {
-          "name": "held_quantity",
-          "type": "numeric(12, 3)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hold_reason": {
-          "name": "hold_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "ingredient_id": {
           "name": "ingredient_id",
           "type": "text",
@@ -9453,21 +9448,6 @@
           "method": "btree",
           "with": {}
         },
-        "inventoryLot_heldBy_idx": {
-          "name": "inventoryLot_heldBy_idx",
-          "columns": [
-            {
-              "expression": "held_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "inventoryLot_openedBy_idx": {
           "name": "inventoryLot_openedBy_idx",
           "columns": [
@@ -9530,19 +9510,6 @@
         }
       },
       "foreignKeys": {
-        "inventory_lot_held_by_user_id_fk": {
-          "name": "inventory_lot_held_by_user_id_fk",
-          "tableFrom": "inventory_lot",
-          "tableTo": "user",
-          "columnsFrom": [
-            "held_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "inventory_lot_ingredient_id_ingredient_id_fk": {
           "name": "inventory_lot_ingredient_id_ingredient_id_fk",
           "tableFrom": "inventory_lot",
@@ -9616,10 +9583,6 @@
         "inventoryLot_remaining_check": {
           "name": "inventoryLot_remaining_check",
           "value": "\"inventory_lot\".\"remaining\" >= 0"
-        },
-        "inventoryLot_held_check": {
-          "name": "inventoryLot_held_check",
-          "value": "(\"inventory_lot\".\"held_at\" is null) = (\"inventory_lot\".\"held_quantity\" is null)"
         }
       },
       "isRLSEnabled": true
@@ -9967,13 +9930,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "lot_hold": {
-          "name": "lot_hold",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "note": {
           "name": "note",
           "type": "text",
@@ -10007,12 +9963,6 @@
         },
         "receipt_id": {
           "name": "receipt_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "supplier_lot_number": {
-          "name": "supplier_lot_number",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -22214,6 +22164,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "media_type": {
+          "name": "media_type",
+          "type": "catalog_media_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'image'"
+        },
+        "media_url": {
+          "name": "media_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "alt": {
           "name": "alt",
           "type": "jsonb",
@@ -22254,7 +22218,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "storePhoto_media_url": {
+          "name": "storePhoto_media_url",
+          "value": "(\"store_photo\".\"media_type\" = 'image') = (\"store_photo\".\"media_url\" IS NULL)"
+        }
+      },
       "isRLSEnabled": true
     },
     "public.tablet_device": {
@@ -24042,7 +24011,6 @@
         "spilled",
         "madeWrong",
         "damaged",
-        "unsafe",
         "other"
       ]
     },

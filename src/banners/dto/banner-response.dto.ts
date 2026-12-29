@@ -2,11 +2,10 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import type { LocalizedText } from '../../db/schema/enums.js';
+import { SingleMediaResponseDto } from '../../images/dto/single-media.dto.js';
 
-export class BannerResponseDto {
+export class BannerResponseDto extends SingleMediaResponseDto {
   @ApiProperty() id: string;
-  @ApiProperty({ type: String, nullable: true })
-  imageUrl: string | null;
   @ApiPropertyOptional({ type: LocalizedTextDto, nullable: true })
   alt: LocalizedText | null;
   @ApiPropertyOptional({ nullable: true }) url: string | null;

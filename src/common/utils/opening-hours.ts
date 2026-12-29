@@ -5,9 +5,9 @@ import {
   toPlatformTime,
 } from '../constants/timezone.js';
 
-const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] as const;
+export const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] as const;
 
-type Day = (typeof DAYS)[number];
+export type Day = (typeof DAYS)[number];
 
 const DAYS_SET = new Set<string>(DAYS);
 
@@ -131,7 +131,7 @@ const platformParts = (at: Date) => {
 
 const dayNumberOf = (date: string): number => Date.parse(date) / DAY_MS;
 
-const weekdayOf = (dayNumber: number): Day =>
+export const weekdayOf = (dayNumber: number): Day =>
   DAYS[(((dayNumber + 3) % 7) + 7) % 7];
 
 const timeOn = (dayNumber: number, minutes: number): number =>
