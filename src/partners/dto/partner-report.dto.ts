@@ -17,6 +17,15 @@ class PartnerResultsDto {
   revenue: string;
   @ApiProperty({ description: '分潤，新台幣元' })
   commission: number;
+  @ApiProperty({ description: '用招待券的訂單數，不含在 orders' })
+  treats: number;
+  @ApiProperty({
+    description:
+      '招待券抵掉的餐點依食譜計算的成本，新台幣元；不含沒有成本的品項',
+  })
+  treatCost: number;
+  @ApiProperty({ description: '沒有食譜或食材未定價，算不出成本的招待品項數' })
+  unpricedTreatItems: number;
 }
 
 export class PartnerStoreResultsDto extends PartnerResultsDto {

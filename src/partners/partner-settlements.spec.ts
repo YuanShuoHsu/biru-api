@@ -266,7 +266,9 @@ describe('分潤結算', () => {
        insert into user_coupon (id, coupon_id, user_id, source, created_at) values ('wallet', '${couponId}', 'member', 'claimed', '2027-01-20');`,
     );
 
+    const noTreats = { treatCost: 0, treats: 0, unpricedTreatItems: 0 };
     const store = {
+      ...noTreats,
       commission: 9,
       newCustomers: 1,
       orders: 1,
@@ -276,6 +278,7 @@ describe('分潤結算', () => {
       month: '2027-01',
       partners: [
         {
+          ...noTreats,
           claims: 1,
           clicks: 3,
           commission: 27,
@@ -288,6 +291,7 @@ describe('分潤結算', () => {
           stores: [
             { ...store, organizationId: 'org', organizationName: 'Biru' },
             {
+              ...noTreats,
               commission: 18,
               newCustomers: 0,
               orders: 1,

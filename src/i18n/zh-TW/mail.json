@@ -594,6 +594,16 @@
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "partner_usage_alert": {
+    "subject": "{organizationName}：{date} 合作碼的用量異常暴增",
+    "title": "合作碼的用量異常",
+    "intro": "{date} 有合作碼在 {organizationName} 的使用次數是平常的好幾倍，可能是貼文帶來的人潮，也可能是代碼外流。確定外流時，請平台管理員停用這組碼並換發新碼，舊碼的成效會保留。",
+    "codes": "用量暴增的合作碼",
+    "item": "{code}（{partnerName}）：{uses} 次，平常每天平均 {average} 次",
+    "action": "查看合作成效",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
   "checklist_reminder": {
     "subject": "{organizationName}：檢查表還沒填完",
     "title": "檢查表還沒填完",

@@ -594,6 +594,16 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "partner_usage_alert": {
+    "subject": "{organizationName}: {date} 제휴 코드 사용량 급증",
+    "title": "제휴 코드 사용량이 비정상적으로 늘었습니다",
+    "intro": "{date} {organizationName}에서 제휴 코드 사용 횟수가 평소의 몇 배로 늘었습니다. 게시물 반응일 수도 있고 코드가 유출되었을 수도 있습니다. 유출이 확인되면 플랫폼 관리자에게 코드 중지와 새 코드 발급을 요청하세요. 이전 코드의 성과는 유지됩니다.",
+    "codes": "사용량이 급증한 코드",
+    "item": "{code} ({partnerName}): {uses}회, 평소 하루 평균 {average}회",
+    "action": "제휴 성과 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "checklist_reminder": {
     "subject": "{organizationName}: 체크리스트 작성이 끝나지 않았습니다",
     "title": "체크리스트 작성이 끝나지 않았습니다",

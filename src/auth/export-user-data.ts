@@ -81,6 +81,7 @@ const ORDER_ITEM_COLUMNS = {
   prepaidUnitPrice: true,
   staffBenefit: true,
   staffBenefitUnitPrice: true,
+  treatDiscount: true,
   promotions: true,
   priceCurrency: true,
   discount: true,

@@ -594,6 +594,16 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "partner_usage_alert": {
+    "subject": "{organizationName}: partner code usage spiked on {date}",
+    "title": "Unusual partner code usage",
+    "intro": "On {date}, partner codes at {organizationName} were used several times more than usual. It may be a popular post, or the code may have leaked. If it leaked, ask a platform admin to disable the code and issue a new one. The old code's results are kept.",
+    "codes": "Codes with a spike",
+    "item": "{code} ({partnerName}): {uses} uses, usually {average} a day",
+    "action": "View partnership results",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "checklist_reminder": {
     "subject": "{organizationName}: checklists not finished",
     "title": "Checklists not finished",

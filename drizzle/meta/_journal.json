@@ -2990,6 +2990,13 @@
       "when": 1798536893495,
       "tag": "0426_partner_results_link",
       "breakpoints": true
+    },
+    {
+      "idx": 427,
+      "version": "7",
+      "when": 1798536898702,
+      "tag": "0427_partner_treats",
+      "breakpoints": true
     }
   ]
 }

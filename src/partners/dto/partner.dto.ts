@@ -2,6 +2,7 @@ import { Transform } from 'class-transformer';
 import {
   ApiProperty,
   ApiPropertyOptional,
+  OmitType,
   PartialType,
   PickType,
 } from '@nestjs/swagger';
@@ -94,11 +95,20 @@ export class CreatePartnerCodeDto extends PickType(CreateCouponDto, [
   'totalLimit',
   'validFrom',
   'validThrough',
-]) {}
+]) {
+  @ApiPropertyOptional({
+    description:
+      '招待券：限用一次、不算分潤，折抵的金額自動開立視為銷售的發票。建立後不能改；預設 false',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  isTreat?: boolean;
+}
 
-export class UpdatePartnerCodeDto extends PartialType(CreatePartnerCodeDto, {
-  skipNullProperties: false,
-}) {
+export class UpdatePartnerCodeDto extends PartialType(
+  OmitType(CreatePartnerCodeDto, ['isTreat']),
+  { skipNullProperties: false },
+) {
   @ApiPropertyOptional({
     description: '停用後不能再輸入或領取；已領進帳號的券到期前仍可用',
   })
@@ -114,6 +124,7 @@ export class PartnerCodeDto extends CouponResponseDto {
     type: Date,
   })
   disabledAt: Date | null;
+  @ApiProperty({ description: '招待券' }) isTreat: boolean;
 }
 
 class PartnerPlanDto extends PickType(PartnerCommissionPlanDto, [

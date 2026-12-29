@@ -27,6 +27,8 @@ import {
   notFoundError,
 } from './partner-errors.js';
 
+const TREAT_LIMITS = { newCustomerOnly: false, totalLimit: 1 };
+
 const rethrowPlanNotFound = (error: unknown): never => {
   if (isForeignKeyViolation(error))
     throw badRequestError('commissionPlanNotFound');
@@ -59,7 +61,11 @@ export class PartnersService {
 
     return rows.map(({ codes, ...row }) => ({
       ...row,
-      codes: codes.map(({ coupon, disabledAt }) => ({ ...coupon, disabledAt })),
+      codes: codes.map(({ coupon, disabledAt, isTreat }) => ({
+        ...coupon,
+        disabledAt,
+        isTreat,
+      })),
     }));
   }
 
@@ -170,7 +176,11 @@ export class PartnersService {
 
   private async findCode(partnerId: string, couponId: string) {
     const [found] = await this.db
-      .select({ coupon, disabledAt: partnerCode.disabledAt })
+      .select({
+        coupon,
+        disabledAt: partnerCode.disabledAt,
+        isTreat: partnerCode.isTreat,
+      })
       .from(partnerCode)
       .innerJoin(coupon, eq(coupon.id, partnerCode.couponId))
       .where(
@@ -181,22 +191,33 @@ export class PartnersService {
       );
     if (!found) throw notFoundError('codeNotFound');
 
-    return { ...found.coupon, disabledAt: found.disabledAt };
+    return {
+      ...found.coupon,
+      disabledAt: found.disabledAt,
+      isTreat: found.isTreat,
+    };
   }
 
   async createCode(
     partnerId: string,
-    dto: CreatePartnerCodeDto,
+    { isTreat = false, ...dto }: CreatePartnerCodeDto,
   ): Promise<PartnerCodeDto> {
     await this.findOne(partnerId);
-    const values = await this.couponsService.toCreateValues(dto);
+    const values = await this.couponsService.toCreateValues({
+      ...dto,
+      ...(isTreat && TREAT_LIMITS),
+    });
 
     await this.db.transaction(async (tx) => {
       await tx
         .insert(coupon)
         .values({ ...values, issueTrigger: 'partner', perUserLimit: 1 })
         .catch(rethrowCodeExists);
-      await tx.insert(partnerCode).values({ couponId: values.id, partnerId });
+      await tx.insert(partnerCode).values({
+        couponId: values.id,
+        isTreat,
+        partnerId,
+      });
     });
 
     return this.findCode(partnerId, values.id);
@@ -207,8 +228,14 @@ export class PartnersService {
     couponId: string,
     { isDisabled, ...dto }: UpdatePartnerCodeDto,
   ): Promise<PartnerCodeDto> {
-    const { disabledAt, ...found } = await this.findCode(partnerId, couponId);
-    const values = await this.couponsService.toUpdateValues(found, dto);
+    const { disabledAt, isTreat, ...found } = await this.findCode(
+      partnerId,
+      couponId,
+    );
+    const values = await this.couponsService.toUpdateValues(found, {
+      ...dto,
+      ...(isTreat && TREAT_LIMITS),
+    });
 
     await this.db.transaction(async (tx) => {
       await tx

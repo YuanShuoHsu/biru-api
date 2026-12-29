@@ -101,8 +101,12 @@ export const partnerCode = pgTable(
     partnerId: text('partner_id')
       .notNull()
       .references(() => partner.id, { onDelete: 'restrict' }),
+    // 招待券：折抵的金額是招待，不算分潤，要另開視為銷售的發票
+    isTreat: boolean('is_treat').default(false).notNull(),
     // 停用後不能再輸入或領取；已領進帳號的券到期前仍可用，所以不要改用 coupon.is_active
     disabledAt: timestamp('disabled_at'),
+    // 上次通知用量暴增的時間
+    usageAlertedAt: timestamp('usage_alerted_at'),
     ...timestamps,
   },
   (table) => [index('partnerCode_partnerId_idx').on(table.partnerId)],

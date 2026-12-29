@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { findNewCustomerRefusal } from '../coupons/new-customers.js';
 import type { Coupon } from '../db/schema/coupons.js';
@@ -10,15 +10,21 @@ import {
 } from '../db/schema/partners.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
-export const isPartnerCodeDisabled = async (
+export const findPartnerCode = async (
   db: Pick<DrizzleDB, 'select'>,
   couponId: string,
-): Promise<boolean> => {
+): Promise<{ isDisabled: boolean; isTreat: boolean } | null> => {
   const [found] = await db
-    .select({ disabledAt: partnerCode.disabledAt })
+    .select({
+      disabledAt: partnerCode.disabledAt,
+      isTreat: partnerCode.isTreat,
+    })
     .from(partnerCode)
     .where(eq(partnerCode.couponId, couponId));
-  return !found || found.disabledAt !== null;
+
+  return (
+    found && { isDisabled: found.disabledAt !== null, isTreat: found.isTreat }
+  );
 };
 
 // 和建立訂單同一個 transaction，優惠券核銷後呼叫
@@ -49,7 +55,9 @@ export const recordPartnerOrder = async (
       partnerCommissionPlan,
       eq(partnerCommissionPlan.id, partner.commissionPlanId),
     )
-    .where(eq(partnerCode.couponId, coupon.id));
+    .where(
+      and(eq(partnerCode.couponId, coupon.id), eq(partnerCode.isTreat, false)),
+    );
   if (!plan) return;
 
   const isNewCustomer =

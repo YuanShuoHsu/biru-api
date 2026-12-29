@@ -1960,6 +1960,16 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "partner_usage_alert": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "codes": string;
+            "item": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "checklist_reminder": {
             "subject": string;
             "title": string;

@@ -52,7 +52,10 @@ export class PartnerResultsService {
     const months = starts.map((start) => platformDateString(start).slice(0, 7));
     const orderMonth = sql<string>`to_char(${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${sql.raw(`'${PLATFORM_TIMEZONE}'`)}, 'YYYY-MM')`;
     const clickMonth = sql<string>`to_char(${partnerCodeClick.date}, 'YYYY-MM')`;
-    const isOwn = eq(partnerCode.partnerId, found.id);
+    const isOwn = and(
+      eq(partnerCode.partnerId, found.id),
+      eq(partnerCode.isTreat, false),
+    );
     const [codes, orders, clicks, [unsettled], settlements] = await Promise.all(
       [
         this.db

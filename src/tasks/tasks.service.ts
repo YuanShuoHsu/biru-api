@@ -26,6 +26,7 @@ import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { OrderNotificationsService } from '../orders/order-notifications.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { PartnerSettlementsService } from '../partners/partner-settlements.service.js';
+import { PartnerUsageAlertsService } from '../partners/partner-usage-alerts.service.js';
 import {
   PayrollRulesService,
   type PayrollDataIssue,
@@ -89,6 +90,7 @@ export class TasksService {
     private readonly customerRewardsService: CustomerRewardsService,
     private readonly staffMealNotificationsService: StaffMealNotificationsService,
     private readonly partnerSettlementsService: PartnerSettlementsService,
+    private readonly partnerUsageAlertsService: PartnerUsageAlertsService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -507,6 +509,20 @@ export class TasksService {
       if (notified) this.logger.log(`寄出 ${notified} 封發票申報提醒`);
     } catch (error) {
       this.logger.error('寄送發票申報提醒失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_9AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handlePartnerUsageAlertCron() {
+    try {
+      const notified = await this.partnerUsageAlertsService.notifyUsageSpikes();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封合作碼用量異常通知`);
+    } catch (error) {
+      this.logger.error('寄送合作碼用量異常通知失敗', error);
     }
   }
 

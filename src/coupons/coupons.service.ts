@@ -110,11 +110,11 @@ import {
   isEnabledPartnerCoupon,
   recordPartnerCodeRefusal,
 } from '../partners/partner-codes.js';
-import { isPartnerCodeDisabled } from '../partners/partner-orders.js';
+import { findPartnerCode } from '../partners/partner-orders.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
 import { orderTotalsOf } from '../orders/order-totals.js';
 import { staffDiscountOf } from '../orders/staff-discount.js';
-import { deemedSaleOf } from '../orders/staff-meals.js';
+import { deemedSaleOf, findStoreTaxId } from '../orders/staff-meals.js';
 import { assignPrepaidTickets } from '../prepaid-plans/prepaid-redemptions.js';
 import {
   OrderPricingService,
@@ -2304,6 +2304,8 @@ export class CouponsService {
     coupon: Coupon;
     discount: number;
     itemDiscounts: number[];
+    // 有值代表這是招待券，視為銷售的發票以這個統編為買受人
+    treatBuyerTaxId: string | null;
     userCouponId: string | null;
   }> {
     const [{ found, matches }, currency] = await Promise.all([
@@ -2346,12 +2348,22 @@ export class CouponsService {
       !found.isPublic
     )
       throw badRequestError('walletOnly');
+    const partnerCode =
+      found.issueTrigger === 'partner'
+        ? await findPartnerCode(this.db, found.id)
+        : null;
     if (
       !voucher &&
       found.issueTrigger === 'partner' &&
-      (await isPartnerCodeDisabled(this.db, found.id))
+      (!partnerCode || partnerCode.isDisabled)
     )
       throw badRequestError('notFound');
+    const treatBuyerTaxId = partnerCode?.isTreat
+      ? await findStoreTaxId(this.db, organizationId)
+      : null;
+    // 沒有統編就開不出視為銷售的發票，不能招待
+    if (partnerCode?.isTreat && !treatBuyerTaxId)
+      throw badRequestError('notApplicableHere');
 
     if (found.newCustomerOnly) {
       if (!voucher && (await this.isReferredCoupon(found.id)))
@@ -2401,6 +2413,7 @@ export class CouponsService {
       itemDiscounts: items.map((item) =>
         item.prepaidUnitPrice ? 0 : allocated[eligible.indexOf(item)],
       ),
+      treatBuyerTaxId,
       userCouponId: voucher?.id || null,
     };
   }

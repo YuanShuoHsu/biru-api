@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { CouponsModule } from '../coupons/coupons.module.js';
+import { MailsModule } from '../mails/mails.module.js';
 import { PayrollModule } from '../payroll/payroll.module.js';
 
 import { AdminPartnerCommissionPlansController } from './admin-partner-commission-plans.controller.js';
@@ -15,10 +16,11 @@ import { PartnerResultsController } from './partner-results.controller.js';
 import { PartnerResultsService } from './partner-results.service.js';
 import { PartnerReportsService } from './partner-reports.service.js';
 import { PartnerSettlementsService } from './partner-settlements.service.js';
+import { PartnerUsageAlertsService } from './partner-usage-alerts.service.js';
 import { PartnersService } from './partners.service.js';
 
 @Module({
-  imports: [CouponsModule, PayrollModule],
+  imports: [CouponsModule, MailsModule, PayrollModule],
   controllers: [
     AdminPartnerCommissionPlansController,
     AdminPartnerReportsController,
@@ -34,8 +36,9 @@ import { PartnersService } from './partners.service.js';
     PartnerReportsService,
     PartnerResultsService,
     PartnerSettlementsService,
+    PartnerUsageAlertsService,
     PartnersService,
   ],
-  exports: [PartnerSettlementsService],
+  exports: [PartnerSettlementsService, PartnerUsageAlertsService],
 })
 export class PartnersModule {}
