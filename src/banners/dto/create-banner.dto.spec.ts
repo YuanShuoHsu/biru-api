@@ -74,6 +74,14 @@ describe('CreateBannerDto', () => {
     expect(await errorsOf({ sortOrder: 10000 })).toEqual(['sortOrder']);
   });
 
+  it.each([
+    [{ mediaType: 'gif' }, 'mediaType'],
+    [{ mediaType: null }, 'mediaType'],
+    [{ mediaType: 'video', mediaUrl: 1 }, 'mediaUrl'],
+  ])('rejects %j', async (fields, property) => {
+    expect(await errorsOf(fields)).toEqual([property]);
+  });
+
   it('turns an all-blank alt into null', () => {
     expect(
       plainToInstance(UpdateBannerDto, { alt: { en: ' ', 'zh-TW': '' } }).alt,

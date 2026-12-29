@@ -24,6 +24,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 import { withImageUrl } from '../images/image-url.js';
+import { MediaStorageService } from '../images/media-storage.service.js';
 import { localize } from '../menus/menus-public.service.js';
 
 import {
@@ -55,11 +56,18 @@ export class StorePhotosService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly imageStorage: ImageStorageService,
+    private readonly mediaStorage: MediaStorageService,
   ) {}
 
   async findAllActive(lang: Language): Promise<PublicStorePhotoResponseDto[]> {
     const rows = await this.db.query.storePhoto.findMany({
-      columns: { id: true, alt: true, image: true },
+      columns: {
+        id: true,
+        alt: true,
+        image: true,
+        mediaType: true,
+        mediaUrl: true,
+      },
       where: eq(storePhoto.isActive, true),
       orderBy: [
         asc(storePhoto.sortOrder),
@@ -71,6 +79,8 @@ export class StorePhotosService {
     return rows.map(({ alt, ...row }) => ({
       id: row.id,
       imageUrl: row.image,
+      mediaType: row.mediaType,
+      mediaUrl: row.mediaUrl,
       alt: localize(alt, lang) ?? '',
     }));
   }
@@ -173,6 +183,7 @@ export class StorePhotosService {
       .values({
         id: randomUUID(),
         image: this.imageStorage.requireUploaded('storePhoto', dto.image),
+        ...(await this.mediaStorage.requireSingleMedia(dto)),
         alt: dto.alt,
         isActive: dto.isActive ?? true,
         sortOrder: dto.sortOrder ?? (maxSortOrder ?? -1) + 1,
@@ -196,19 +207,18 @@ export class StorePhotosService {
     }
 
     const { image, ...fields } = dto;
-    if (image) {
-      const found = await this.db.query.storePhoto.findFirst({
-        where: eq(storePhoto.id, storePhotoId),
-        columns: { id: true },
-      });
-      if (!found) throw notFoundError('storePhotoNotFound');
-    }
+    const current = await this.db.query.storePhoto.findFirst({
+      where: eq(storePhoto.id, storePhotoId),
+      columns: { mediaType: true, mediaUrl: true },
+    });
+    if (!current) throw notFoundError('storePhotoNotFound');
 
     const [updated] = await this.db
       .update(storePhoto)
       .set({
         ...fields,
         image: this.imageStorage.requireUploaded('storePhoto', image),
+        ...(await this.mediaStorage.requireSingleMedia(fields, current)),
       })
       .where(eq(storePhoto.id, storePhotoId))
       .returning();

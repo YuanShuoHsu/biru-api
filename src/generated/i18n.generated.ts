@@ -1026,6 +1026,7 @@ export type I18nTranslations = {
                 "personnelCost": string;
                 "pickupNumber": string;
                 "pickupTime": string;
+                "promotion": string;
                 "quantity": string;
                 "quantityChange": string;
                 "reason": string;
@@ -1046,6 +1047,7 @@ export type I18nTranslations = {
                 "staffDrinks": string;
                 "staffMealCost": string;
                 "staffMeals": string;
+                "staffSales": string;
                 "standardCost": string;
                 "status": string;
                 "store": string;
@@ -1805,6 +1807,12 @@ export type I18nTranslations = {
             "payroll_rules_unchecked": string;
             "minimum_wage_unconfirmed": string;
             "holidays_missing": string;
+            "yearly_payroll_items": {
+                "withholdingTable": string;
+                "employmentInsuredWageCap": string;
+                "healthRates": string;
+                "healthGrades": string;
+            };
             "action": string;
             "salutation": string;
             "trouble_hint": string;

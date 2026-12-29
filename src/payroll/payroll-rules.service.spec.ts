@@ -1078,7 +1078,15 @@ describe('Payroll data issues', () => {
   const issues = (rows: unknown[][], now = NOVEMBER) =>
     setup(rows).service.dataIssues(now);
   const stored = [{ date: 'stored' }];
-  const checked = { ...seed, checkedAt: hoursBefore(NOVEMBER, 8) };
+  const confirmed = {
+    ...seed,
+    rules: {
+      ...taiwan2026,
+      withholdingTable: { ...taiwan2026.withholdingTable, year: 2027 },
+      confirmedYears: { employmentInsuredWageCap: 2027, healthRates: 2027 },
+    },
+  };
+  const checked = { ...confirmed, checkedAt: hoursBefore(NOVEMBER, 8) };
 
   it('reports nothing when the latest rules are checked and the holidays exist', async () => {
     expect(await issues([[checked], stored, stored])).toEqual([]);
@@ -1087,14 +1095,14 @@ describe('Payroll data issues', () => {
   it('reports rules whose latest period was not checked in the last three days', async () => {
     expect(
       await issues([
-        [{ ...seed, checkedAt: hoursBefore(NOVEMBER, 80) }],
+        [{ ...confirmed, checkedAt: hoursBefore(NOVEMBER, 80) }],
         stored,
         stored,
       ]),
     ).toEqual([{ kind: 'rulesUnchecked' }]);
     expect(
       await issues([
-        [checked, { ...seed, effectiveFrom: '2027-01' }],
+        [checked, { ...confirmed, effectiveFrom: '2027-01' }],
         stored,
         stored,
       ]),
@@ -1119,9 +1127,57 @@ describe('Payroll data issues', () => {
     ]);
     expect(
       await issues(
-        [[{ ...seed, checkedAt: hoursBefore(october, 8) }], stored, []],
+        [[{ ...confirmed, checkedAt: hoursBefore(october, 8) }], stored, []],
         october,
       ),
     ).toEqual([]);
+  });
+
+  it('lists the yearly items not yet confirmed for the next year from November', async () => {
+    const october = new Date('2026-10-31T04:00:00Z');
+    const confirmedFor2026 = {
+      ...seed,
+      rules: {
+        ...taiwan2026,
+        confirmedYears: { employmentInsuredWageCap: 2026, healthRates: 2026 },
+      },
+    };
+
+    expect(
+      await issues([
+        [{ ...confirmedFor2026, checkedAt: hoursBefore(NOVEMBER, 8) }],
+        stored,
+        stored,
+      ]),
+    ).toEqual([
+      {
+        kind: 'yearlyItemsOutdated',
+        year: '2027',
+        items: ['withholdingTable', 'employmentInsuredWageCap', 'healthRates'],
+      },
+    ]);
+    expect(
+      await issues(
+        [[{ ...confirmedFor2026, checkedAt: hoursBefore(october, 8) }], stored],
+        october,
+      ),
+    ).toEqual([]);
+  });
+
+  it('lists health grades still below the minimum wage of the latest period', async () => {
+    expect(
+      await issues([
+        [
+          {
+            ...checked,
+            rules: { ...checked.rules, minimumMonthlyWageCents: '3090000' },
+          },
+        ],
+        stored,
+        stored,
+      ]),
+    ).toEqual([
+      { kind: 'yearlyItemsOutdated', year: '2027', items: ['healthGrades'] },
+    ]);
   });
 });

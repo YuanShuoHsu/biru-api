@@ -12,7 +12,7 @@ import {
 } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
-import { auditLog } from '../db/schema/audit.js';
+import { auditLog, type AuditResource } from '../db/schema/audit.js';
 import { banner } from '../db/schema/banners.js';
 import {
   catalogItem,
@@ -70,6 +70,28 @@ export const SWEPT_IMAGE_COLUMNS: {
 const AUDITED_IMAGE_COLUMNS = SWEPT_IMAGE_COLUMNS.flatMap(({ kind, column }) =>
   kind === 'catalogMedia' ? [] : [{ kind, column }],
 );
+
+const MEDIA_FILE_COLUMNS: {
+  column: AnyPgColumn;
+  auditField: string;
+  auditResources: AuditResource[];
+}[] = [
+  {
+    column: catalogMedia.url,
+    auditField: 'url',
+    auditResources: ['catalogItem', 'catalogModifier'],
+  },
+  {
+    column: banner.mediaUrl,
+    auditField: 'mediaUrl',
+    auditResources: ['banner'],
+  },
+  {
+    column: storePhoto.mediaUrl,
+    auditField: 'mediaUrl',
+    auditResources: ['storePhoto'],
+  },
+];
 
 const isMediaFileType = (
   kind: SweptImageKind | MediaFileType,
@@ -240,25 +262,31 @@ export class ImageOrphansService {
             sql`${replacedImage} ~ '^https?://'`,
           ),
         ),
-      this.db
-        .select({ image: sql<string>`${catalogMedia.url}` })
-        .from(catalogMedia)
-        .where(isNotNull(catalogMedia.url)),
-      this.db
-        .select({ image: sql<string>`${deletedRecord.data}->>'url'` })
-        .from(deletedRecord)
-        .where(eq(deletedRecord.tableName, getTableName(catalogMedia))),
-      this.db
-        .select({
-          image: sql<string>`${auditLog.changes}->'url'->>'before'`,
-        })
-        .from(auditLog)
-        .where(
-          and(
-            gte(auditLog.createdAt, replacedSince),
-            inArray(auditLog.resource, ['catalogItem', 'catalogModifier']),
-          ),
-        ),
+      ...MEDIA_FILE_COLUMNS.flatMap(
+        ({ column, auditField, auditResources }) => [
+          this.db
+            .select({ image: sql<string>`${column}` })
+            .from(column.table)
+            .where(isNotNull(column)),
+          this.db
+            .select({
+              image: sql<string>`${deletedRecord.data}->>${column.name}`,
+            })
+            .from(deletedRecord)
+            .where(eq(deletedRecord.tableName, getTableName(column.table))),
+          this.db
+            .select({
+              image: sql<string>`${auditLog.changes}->${auditField}->>'before'`,
+            })
+            .from(auditLog)
+            .where(
+              and(
+                gte(auditLog.createdAt, replacedSince),
+                inArray(auditLog.resource, auditResources),
+              ),
+            ),
+        ],
+      ),
     ]);
 
     return new Set(

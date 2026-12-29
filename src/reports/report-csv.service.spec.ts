@@ -16,6 +16,7 @@ import type { InvoicePeriodReportService } from './invoice-period-report.service
 import type { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import type { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService, toCsv } from './report-csv.service.js';
+import type { PromotionReportService } from './promotion-report.service.js';
 import type { SalesReportService } from './sales-report.service.js';
 import type { StaffMealReportService } from './staff-meal-report.service.js';
 
@@ -81,6 +82,7 @@ describe('toCsv', () => {
 });
 
 describe('ReportCsvService', () => {
+  const promotionReportService = { getPromotionReport: vi.fn() };
   const salesReportService = { getSalesReport: vi.fn() };
   const inventoryReportService = { getInventoryReport: vi.fn() };
   const personnelCostReportService = { getPersonnelCostReport: vi.fn() };
@@ -100,6 +102,7 @@ describe('ReportCsvService', () => {
     invoicePeriodReportService as unknown as InvoicePeriodReportService,
     menuEngineeringReportService as unknown as MenuEngineeringReportService,
     personnelCostReportService as unknown as PersonnelCostReportService,
+    promotionReportService as unknown as PromotionReportService,
     salesReportService as unknown as SalesReportService,
     staffMealReportService as unknown as StaffMealReportService,
   );
@@ -114,14 +117,37 @@ describe('ReportCsvService', () => {
     refunded: 50,
     net: 250,
   };
+  const staffSales = {
+    orders: 1,
+    revenue: 85,
+    discount: 0,
+    refunded: 0,
+    net: 85,
+  };
 
   beforeEach(() => vi.clearAllMocks());
+
+  it('leaves out the staff sales row when no staff ordered or were refunded', async () => {
+    salesReportService.getSalesReport.mockResolvedValue({
+      groupBy: 'mode',
+      rows: [],
+      totals,
+      staffSales: { orders: 0, revenue: 0, discount: 0, refunded: 0, net: 0 },
+    });
+
+    await expect(
+      service.sales('org', { ...range, groupBy: 'mode' }),
+    ).resolves.toBe(
+      '\uFEFF點餐方式,訂單數,營收,折扣,退款,淨額\r\n合計,3,300,10,50,250\r\n',
+    );
+  });
 
   it('labels order modes and appends the totals row', async () => {
     salesReportService.getSalesReport.mockResolvedValue({
       groupBy: 'mode',
       rows: [{ key: 'dineIn', ...totals }],
       totals,
+      staffSales,
     });
 
     await expect(
@@ -129,7 +155,8 @@ describe('ReportCsvService', () => {
     ).resolves.toBe(
       '\uFEFF點餐方式,訂單數,營收,折扣,退款,淨額\r\n' +
         '內用,3,300,10,50,250\r\n' +
-        '合計,3,300,10,50,250\r\n',
+        '合計,3,300,10,50,250\r\n' +
+        '其中員工銷售,1,85,0,0,85\r\n',
     );
     expect(salesReportService.getSalesReport).toHaveBeenCalledWith('org', {
       ...range,
@@ -318,6 +345,7 @@ describe('ReportCsvService', () => {
         { key: '14', ...totals },
       ],
       totals,
+      staffSales,
     });
 
     await expect(
@@ -326,7 +354,8 @@ describe('ReportCsvService', () => {
       '\uFEFF小時,訂單數,營收,折扣,退款,淨額\r\n' +
         '09:00,3,300,10,50,250\r\n' +
         '14:00,3,300,10,50,250\r\n' +
-        '合計,3,300,10,50,250\r\n',
+        '合計,3,300,10,50,250\r\n' +
+        '其中員工銷售,1,85,0,0,85\r\n',
     );
   });
 
@@ -338,6 +367,7 @@ describe('ReportCsvService', () => {
         { key: 'TWQR', ...totals },
       ],
       totals,
+      staffSales,
     });
 
     await expect(
@@ -346,7 +376,8 @@ describe('ReportCsvService', () => {
       '\uFEFF付款方式,訂單數,營收,折扣,退款,淨額\r\n' +
         '信用卡,3,300,10,50,250\r\n' +
         '行動支付,3,300,10,50,250\r\n' +
-        '合計,3,300,10,50,250\r\n',
+        '合計,3,300,10,50,250\r\n' +
+        '其中員工銷售,1,85,0,0,85\r\n',
     );
   });
 
@@ -374,6 +405,7 @@ describe('ReportCsvService', () => {
         },
       ],
       totals,
+      staffSales,
     });
 
     await expect(
@@ -382,7 +414,8 @@ describe('ReportCsvService', () => {
       '\uFEFF分類,訂單數,份數,退款份數,讚,倒讚,營收,折扣,退款,淨額\r\n' +
         '咖啡,3,4,1,3,1,300,10,50,250\r\n' +
         '未分類,3,1,0,0,0,300,10,50,250\r\n' +
-        '合計,3,,,,,300,10,50,250\r\n',
+        '合計,3,,,,,300,10,50,250\r\n' +
+        '其中員工銷售,1,,,,,85,0,0,85\r\n',
     );
   });
 
@@ -472,5 +505,27 @@ describe('ReportCsvService', () => {
       undefined,
       { period: '2026-12' },
     );
+  });
+
+  it('促銷成效：各促銷的訂單數、份數與折扣，最後一列為合計', async () => {
+    promotionReportService.getPromotionReport.mockResolvedValue({
+      rows: [
+        {
+          promotionId: 'tea',
+          name: '下午茶 9 折',
+          orders: 2,
+          quantity: 3,
+          discount: 36,
+        },
+      ],
+      total: 1,
+      totals: { orders: 2, quantity: 3, discount: 36 },
+    });
+
+    const lines = (await service.promotions('org', range)).trim().split('\r\n');
+
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toBe('下午茶 9 折,2,3,36');
+    expect(lines[2]).toMatch(/,2,3,36$/);
   });
 });

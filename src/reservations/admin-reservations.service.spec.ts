@@ -225,6 +225,50 @@ describe('AdminReservationsService（PGlite）', () => {
         status: 409,
       });
     });
+
+    const heldUntil = async (id: string) =>
+      (
+        await client.query<{ end_at: Date }>(
+          'select end_at from reservation_table where reservation_id = $1 order by table_number',
+          [id],
+        )
+      ).rows.map(({ end_at }) => end_at);
+
+    it('誤標未到的桌位之後被訂走時，改成已入座後只占用到下一組開始', async () => {
+      await book('r1', '11:00', '18:00', [1, 2], { status: 'noShow' });
+      await book('r2', '15:00', '17:00', [1], { userId: 'u2' });
+
+      await service.transition('org', 'r1', 'seated');
+
+      expect((await day()).get('r1')).toMatchObject({
+        status: 'seated',
+        tableNumbers: [1, 2],
+      });
+      expect(await heldUntil('r1')).toEqual([at('15:00'), at('18:00')]);
+      expect(await heldUntil('r2')).toEqual([at('17:00')]);
+    });
+
+    it('下一組已經用餐結束時，還沒到原本結束時間也能改成已入座', async () => {
+      await book('r1', '11:00', '18:00', [1], { status: 'noShow' });
+      await book('r2', '13:30', '15:30', [1], { status: 'seated' });
+      vi.setSystemTime(at('16:00'));
+
+      await service.transition('org', 'r1', 'seated');
+
+      expect((await day()).get('r1')?.status).toBe('seated');
+      expect(await heldUntil('r1')).toEqual([at('13:30')]);
+    });
+
+    it('結束後才更正時，同桌有更早開始的訂位也能改成已入座', async () => {
+      await book('r1', '11:00', '13:00', [1], { status: 'noShow' });
+      await book('r2', '10:30', '12:30', [1], { status: 'seated' });
+      vi.setSystemTime(at('20:00'));
+
+      await service.transition('org', 'r1', 'seated');
+
+      expect((await day()).get('r1')?.tableNumbers).toEqual([1]);
+      expect(await heldUntil('r1')).toEqual([at('11:00')]);
+    });
   });
 
   describe('換桌', () => {
@@ -323,6 +367,16 @@ describe('AdminReservationsService（PGlite）', () => {
       expect(voided()).toEqual([
         expect.objectContaining({ reservationId: 'r1', tableNumbers: [1] }),
       ]);
+    });
+
+    it('換桌沒有改桌號時不通知，也不作廢小單', async () => {
+      await book('r1', '12:00', '14:00', [1, 2]);
+      await print('r1', 'printed');
+
+      await service.move('org', 'r1', [2, 1]);
+
+      expect(emit).not.toHaveBeenCalled();
+      expect(await slipJobs()).toEqual(['printed']);
     });
 
     it('還沒印出的只取消列印，不用收牌', async () => {
