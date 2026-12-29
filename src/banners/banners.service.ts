@@ -28,6 +28,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 import { withImageUrl } from '../images/image-url.js';
+import { MediaStorageService } from '../images/media-storage.service.js';
 import { localize } from '../menus/menus-public.service.js';
 
 import {
@@ -96,13 +97,21 @@ export class BannersService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly imageStorage: ImageStorageService,
+    private readonly mediaStorage: MediaStorageService,
   ) {}
 
   async findAllActive(lang: Language): Promise<PublicBannerResponseDto[]> {
     const now = new Date();
 
     const rows = await this.db.query.banner.findMany({
-      columns: { id: true, alt: true, image: true, url: true },
+      columns: {
+        id: true,
+        alt: true,
+        image: true,
+        mediaType: true,
+        mediaUrl: true,
+        url: true,
+      },
       where: and(
         eq(banner.isActive, true),
         or(isNull(banner.startsAt), lte(banner.startsAt, now)),
@@ -114,6 +123,8 @@ export class BannersService {
     return rows.map(({ alt, url, ...row }) => ({
       id: row.id,
       imageUrl: row.image,
+      mediaType: row.mediaType,
+      mediaUrl: row.mediaUrl,
       alt: localize(alt, lang) ?? '',
       url,
     }));
@@ -227,6 +238,7 @@ export class BannersService {
       .values({
         id: randomUUID(),
         image: this.imageStorage.requireUploaded('banner', dto.image),
+        ...(await this.mediaStorage.requireSingleMedia(dto)),
         alt: dto.alt,
         url: dto.url,
         isActive: dto.isActive ?? true,
@@ -253,24 +265,29 @@ export class BannersService {
     }
 
     const { startsAt, endsAt, ...fields } = dto;
-    if (startsAt !== undefined || endsAt !== undefined || fields.image) {
-      const current = await this.db.query.banner.findFirst({
-        where: eq(banner.id, bannerId),
-        columns: { startsAt: true, endsAt: true },
-      });
-      if (!current) throw notFoundError('bannerNotFound');
+    const current = await this.db.query.banner.findFirst({
+      where: eq(banner.id, bannerId),
+      columns: {
+        endsAt: true,
+        mediaType: true,
+        mediaUrl: true,
+        startsAt: true,
+      },
+    });
+    if (!current) throw notFoundError('bannerNotFound');
 
+    if (startsAt !== undefined || endsAt !== undefined)
       assertSchedule(
         startsAt === undefined ? current.startsAt : toTimestamp(startsAt),
         endsAt === undefined ? current.endsAt : toTimestamp(endsAt),
       );
-    }
 
     const [updated] = await this.db
       .update(banner)
       .set({
         ...fields,
         image: this.imageStorage.requireUploaded('banner', fields.image),
+        ...(await this.mediaStorage.requireSingleMedia(fields, current)),
         startsAt: toTimestamp(startsAt),
         endsAt: toTimestamp(endsAt),
       })

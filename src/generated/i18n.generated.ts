@@ -1038,6 +1038,7 @@ export type I18nTranslations = {
                 "personnelCost": string;
                 "pickupNumber": string;
                 "pickupTime": string;
+                "promotion": string;
                 "quantity": string;
                 "quantityChange": string;
                 "reason": string;
@@ -1058,6 +1059,7 @@ export type I18nTranslations = {
                 "staffDrinks": string;
                 "staffMealCost": string;
                 "staffMeals": string;
+                "staffSales": string;
                 "standardCost": string;
                 "status": string;
                 "store": string;

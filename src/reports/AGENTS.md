@@ -27,3 +27,8 @@
 
 - 營業稅以統一編號申報，所以彙總 `organization_invoice_setting.tax_id` 相同的門市。統編由 owner 自己填，沒有驗證，所以只併入這位使用者也是 owner 的門市（平台管理員不限），否則填別店的統編就能看到別店的發票。沒填統編的門市只算自己。
 - 單數月的申報提醒（`InvoiceNotificationsService`）同樣一位 owner、一個統編寄一封。要不要寄看稅籍日期，不看 `closed_at`：寄到核備停業日所在的那一期，從復業日所在的那一期恢復，註銷稅籍日所在期的下一期起不寄；期內仍有開立、折讓或異常時一律寄（#45）。
+
+## 促銷成效與離峰時段（Promotions, Off-Peak Hours）
+
+- `GET /api/organizations/:slug/reports/promotions`（`PromotionReportService`，`revenue: ['read']`）讀 `order_item.promotions` 快照，不從現在的促銷設定回推；份數與折扣用 `orderItemMovements`，退款在退款當期扣回。員工免費的品項不計，因為省下的不是促銷折掉的錢。
+- `GET /api/organizations/:slug/reports/off-peak-hours`（`OffPeakHoursService`）看最近 `SAMPLE_WEEKS` 週的下單時間，因為促銷時段也看下單時間。`suggestedHours` 只是參考，不自動建立促銷；門檻在 `src/reports/off-peak-hours.ts`。

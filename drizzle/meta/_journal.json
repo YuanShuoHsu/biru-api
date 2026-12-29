@@ -2959,15 +2959,22 @@
     {
       "idx": 422,
       "version": "7",
-      "when": 1798532547388,
-      "tag": "0422_store_opening_date",
+      "when": 1798527054668,
+      "tag": "0422_banner_store_photo_media",
       "breakpoints": true
     },
     {
       "idx": 423,
       "version": "7",
+      "when": 1798532547388,
+      "tag": "0423_store_opening_date",
+      "breakpoints": true
+    },
+    {
+      "idx": 424,
+      "version": "7",
       "when": 1798533024107,
-      "tag": "0423_email_campaigns",
+      "tag": "0424_email_campaigns",
       "breakpoints": true
     }
   ]
