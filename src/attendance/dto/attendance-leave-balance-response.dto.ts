@@ -5,7 +5,7 @@ import {
 
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
-class AttendanceLeaveBalanceResponseDto {
+export class AttendanceLeaveBalanceResponseDto {
   @ApiProperty() id: string;
   @ApiProperty() organizationId: string;
   @ApiProperty() employeeId: string;
