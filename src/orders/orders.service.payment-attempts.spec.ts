@@ -6,6 +6,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { ECPAY_PAYMENT_ROUTES } from '../ecpay/ecpay-payment-routes.js';
 
 import {
   MAX_PAYMENT_ATTEMPTS_PER_ORDER,
@@ -158,6 +159,38 @@ describe('OrdersService.createPaymentAttempt', () => {
         service.createPaymentAttempt(orderId, integration, null, null),
       ).rejects.toMatchObject({ status: 400, response: { code } });
       expect(await attemptCount(orderId)).toBe(before);
+    });
+
+    it('Apple Pay 由 SDK 直接扣款，取得 Token 時就列入查證', async () => {
+      await client.exec(
+        `insert into "order" (id, customer, mode, order_number, order_status, payment_method, confirmation_number, seller_id, subtotal, created_at) values
+           ('ap', '{"name":"客人","email":"amy@example.com"}', 'counter', '14', 'OrderPaymentDue', 'ApplePay', 'c14', 'org', 100, now()),
+           ('cc', '{"name":"客人","email":"amy@example.com"}', 'counter', '15', 'OrderPaymentDue', 'Credit', 'c15', 'org', 100, now());`,
+      );
+      const route: { integration: string } = ECPAY_PAYMENT_ROUTES.ApplePay;
+      const { integration } = route;
+      route.integration = 'embedded';
+
+      try {
+        const { merchantTradeNo } = await service.createPaymentAttempt(
+          'ap',
+          'embedded',
+          null,
+          null,
+        );
+        await service.createPaymentAttempt('cc', 'embedded', null, null);
+
+        await expect(
+          service.findPaymentAttemptsToRecheck('ap'),
+        ).resolves.toMatchObject([
+          { merchantTradeNo, paymentRequestedAt: expect.any(Date) },
+        ]);
+        await expect(
+          service.findPaymentAttemptsToRecheck('cc'),
+        ).resolves.toEqual([]);
+      } finally {
+        route.integration = integration;
+      }
     });
 
     it('建立交易前確認是可讀、仍待付款的站內付付款嘗試', async () => {
