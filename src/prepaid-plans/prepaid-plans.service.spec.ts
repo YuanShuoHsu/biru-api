@@ -28,7 +28,7 @@ const issued = (
 ): TicketOrder => ({
   status: 'issued',
   remark: null,
-  escrowExpiredDate: '2028/01/31',
+  escrowExpiredDate: '20280131',
   tickets: Array.from({ length: count }, (_, index) => ({
     ticketNo: `T${index + 1}`,
     writeOffNo: `W${index + 1}`,
