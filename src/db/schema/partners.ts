@@ -2,10 +2,13 @@ import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   index,
+  integer,
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
 } from 'drizzle-orm/pg-core';
@@ -13,6 +16,7 @@ import {
 import { timestamps } from './columns.helpers.js';
 import { coupon } from './coupons.js';
 import { order } from './orders.js';
+import { user } from './users.js';
 
 export const partnerCommissionTypeEnum = pgEnum('partner_commission_type', [
   'fixed',
@@ -88,6 +92,37 @@ export const partnerCode = pgTable(
 ).enableRLS();
 
 export type PartnerCode = typeof partnerCode.$inferSelect;
+
+// 合作連結每天被打開的次數，只供參考，不計分潤
+export const partnerCodeClick = pgTable(
+  'partner_code_click',
+  {
+    couponId: text('coupon_id')
+      .notNull()
+      .references(() => partnerCode.couponId, { onDelete: 'cascade' }),
+    date: date('date').notNull(),
+    clicks: integer('clicks').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.couponId, table.date] })],
+).enableRLS();
+
+// 不符合資格而用不了合作碼的會員，每人每碼一列
+export const partnerCodeRefusal = pgTable(
+  'partner_code_refusal',
+  {
+    couponId: text('coupon_id')
+      .notNull()
+      .references(() => partnerCode.couponId, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.couponId, table.userId] }),
+    index('partnerCodeRefusal_userId_idx').on(table.userId),
+  ],
+).enableRLS();
 
 // 用了合作碼的訂單；分潤方式是下單當下的快照，之後改方案或換方案都不影響
 export const partnerOrder = pgTable(

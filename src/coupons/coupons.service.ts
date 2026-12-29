@@ -106,6 +106,10 @@ import {
 } from '../menus/store-catalog-reads.js';
 
 import { isConfirmedRefund } from '../orders/counted-orders.js';
+import {
+  isEnabledPartnerCoupon,
+  recordPartnerCodeRefusal,
+} from '../partners/partner-codes.js';
 import { isPartnerCodeDisabled } from '../partners/partner-orders.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
 import { orderTotalsOf } from '../orders/order-totals.js';
@@ -1840,16 +1844,36 @@ export class CouponsService {
       }));
   }
 
-  async claim(
+  claim(couponId: string, userId: string): Promise<UserCouponResponseDto> {
+    return this.claimWhere(
+      () =>
+        and(
+          eq(coupon.id, couponId),
+          eq(coupon.isClaimable, true),
+          notPointsRedeem(),
+        ),
+      userId,
+    );
+  }
+
+  claimPartnerCode(
     couponId: string,
+    userId: string,
+  ): Promise<UserCouponResponseDto> {
+    return this.claimWhere(
+      () => and(eq(coupon.id, couponId), isEnabledPartnerCoupon()),
+      userId,
+    );
+  }
+
+  private async claimWhere(
+    where: () => SQL | undefined,
     userId: string,
   ): Promise<UserCouponResponseDto> {
     const claimable = () =>
       and(
-        eq(coupon.id, couponId),
+        where(),
         eq(coupon.isActive, true),
-        eq(coupon.isClaimable, true),
-        notPointsRedeem(),
         usableAtOpenStore(),
         withinValidity(),
       );
@@ -1872,6 +1896,11 @@ export class CouponsService {
           : null;
         if (refusal) throw badRequestError(refusal);
 
+        if (
+          locked.issueTrigger === 'partner' &&
+          (await this.hasReachedPerUserLimit(tx, locked, userId))
+        )
+          throw badRequestError('perUserLimitReached');
         await assertNotUsedUp(tx, locked.id, locked);
 
         const [created] = await tx
@@ -2075,6 +2104,25 @@ export class CouponsService {
     );
   }
 
+  async applicableOrganizationsMapper(coupons: Coupon[]) {
+    const orgs = await this.getApplicableOrganizations(coupons);
+
+    return ({ applicableOrganizationIds }: Coupon) => {
+      const orderedIds = this.orderApplicableOrgIds(
+        applicableOrganizationIds,
+        orgs,
+      );
+      return {
+        applicableOrganizationNames: applicableOrganizationIds
+          ? orderedIds.map((id) => orgs.get(id)?.name || '')
+          : null,
+        applicableOrganizationSlugs: applicableOrganizationIds
+          ? orderedIds.map((id) => orgs.get(id)?.slug || '')
+          : null,
+      };
+    };
+  }
+
   async getAllClaimable(userId: string): Promise<MyClaimableCouponDto[]> {
     const [pendingSignupCoupons, found] = await Promise.all([
       this.findPendingSignupCoupons(userId),
@@ -2097,42 +2145,35 @@ export class CouponsService {
     ];
     if (claimables.length === 0) return [];
 
-    const [claimed, orgs, toCustomerCoupon, { canObtain, needsVerification }] =
-      await Promise.all([
-        this.db.query.userCoupon.findMany({
-          where: and(
-            eq(userCoupon.userId, userId),
-            eq(userCoupon.source, 'claimed'),
-            inArray(
-              userCoupon.couponId,
-              claimables.map((c) => c.id),
-            ),
+    const [
+      claimed,
+      toApplicableOrganizations,
+      toCustomerCoupon,
+      { canObtain, needsVerification },
+    ] = await Promise.all([
+      this.db.query.userCoupon.findMany({
+        where: and(
+          eq(userCoupon.userId, userId),
+          eq(userCoupon.source, 'claimed'),
+          inArray(
+            userCoupon.couponId,
+            claimables.map((c) => c.id),
           ),
-        }),
-        this.getApplicableOrganizations(claimables),
-        customerCouponMapper(this.db, claimables),
-        this.newCustomerOffers(claimables, userId),
-      ]);
+        ),
+      }),
+      this.applicableOrganizationsMapper(claimables),
+      customerCouponMapper(this.db, claimables),
+      this.newCustomerOffers(claimables, userId),
+    ]);
     const claimedIds = new Set(claimed.map((v) => v.couponId));
 
     return claimables
       .filter((c) => !claimedIds.has(c.id) && canObtain(c))
-      .map((c) => {
-        const orderedIds = this.orderApplicableOrgIds(
-          c.applicableOrganizationIds,
-          orgs,
-        );
-        return {
-          ...toCustomerCoupon(c),
-          applicableOrganizationNames: c.applicableOrganizationIds
-            ? orderedIds.map((id) => orgs.get(id)?.name || '')
-            : null,
-          applicableOrganizationSlugs: c.applicableOrganizationIds
-            ? orderedIds.map((id) => orgs.get(id)?.slug || '')
-            : null,
-          verificationRequired: pendingIds.has(c.id) || needsVerification(c),
-        };
-      });
+      .map((c) => ({
+        ...toCustomerCoupon(c),
+        ...toApplicableOrganizations(c),
+        verificationRequired: pendingIds.has(c.id) || needsVerification(c),
+      }));
   }
 
   async validate(
@@ -2155,7 +2196,13 @@ export class CouponsService {
       coupon: found,
       discount,
       itemDiscounts,
-    } = await this.getApplicableCoupon(org.id, dto.code, items, userId);
+    } = await this.getApplicableCoupon(org.id, dto.code, items, userId).catch(
+      async (error: unknown) => {
+        if (userId)
+          await recordPartnerCodeRefusal(this.db, dto.code, userId, error);
+        throw error;
+      },
+    );
 
     const { ownCupDiscount, subtotal, total } = orderTotalsOf(
       items,
@@ -2319,11 +2366,13 @@ export class CouponsService {
 
     if (!voucher) await assertNotUsedUp(this.db, found.id, found);
 
-    if (!voucher && found.perUserLimit !== null) {
+    if (
+      (!voucher || found.issueTrigger === 'partner') &&
+      found.perUserLimit !== null
+    ) {
       if (!userId) throw badRequestError('memberOnly');
 
-      const used = await this.countUserCouponOrders(this.db, found, userId);
-      if (used >= found.perUserLimit)
+      if (await this.hasReachedPerUserLimit(this.db, found, userId))
         throw badRequestError('perUserLimitReached');
     }
 
@@ -2503,6 +2552,18 @@ export class CouponsService {
     return { found, matches };
   }
 
+  async hasReachedPerUserLimit(
+    db: Pick<DrizzleDB, 'select'>,
+    found: Coupon,
+    userId: string,
+  ): Promise<boolean> {
+    return (
+      found.perUserLimit !== null &&
+      (await this.countUserCouponOrders(db, found, userId)) >=
+        found.perUserLimit
+    );
+  }
+
   private async countUserCouponOrders(
     db: Pick<DrizzleDB, 'select'>,
     found: Coupon,
@@ -2540,7 +2601,7 @@ export class CouponsService {
       userId: string | null;
     },
   ): Promise<void> {
-    const { newCustomerOnly, perUserLimit } = applied.coupon;
+    const { issueTrigger, newCustomerOnly, perUserLimit } = applied.coupon;
     if (newCustomerOnly && applied.userId) {
       // 新客優惠跨券、跨門市只能用一次，不同門市同時下單也要排隊
       await lockNewCustomer(db, applied.userId);
@@ -2552,7 +2613,11 @@ export class CouponsService {
       if (refusal) throw badRequestError(refusal);
     }
 
-    if (!applied.userCouponId && perUserLimit !== null && applied.userId) {
+    if (
+      (!applied.userCouponId || issueTrigger === 'partner') &&
+      perUserLimit !== null &&
+      applied.userId
+    ) {
       await db.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${`${applied.coupon.id}:${applied.userId}`}, 0))`,
       );
