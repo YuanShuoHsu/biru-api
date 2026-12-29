@@ -51,6 +51,7 @@ describe('2027 年薪資規則集', () => {
       healthPercentBp: 517,
       minimumMonthlyWageCents: '3090000',
       minimumHourlyWageCents: '20500',
+      employmentInsuredWageCap: 50600,
       healthGrades: taiwan2026.healthGrades,
       withholdingTable: { ...taiwan2026.withholdingTable, year: 2027 },
     });
@@ -90,6 +91,7 @@ describe('2027 年薪資規則集', () => {
     const { rules } = await ruleSet('2026-01');
 
     expect(rules.laborPercentBp).toBe(1150);
+    expect(rules.employmentInsuredWageCap).toBeUndefined();
     expect(rules.withholdingTable.year).toBe(2026);
   });
 

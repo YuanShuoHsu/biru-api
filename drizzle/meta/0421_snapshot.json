@@ -1,5 +1,5 @@
 {
-  "id": "932d2072-b43d-4aa6-ba02-6b34a3deea0d",
+  "id": "3dc18532-e881-4284-8d9e-6bf2d7e90bf0",
   "prevId": "7f3a1419-fb26-4577-adc0-a852d2a200f7",
   "version": "7",
   "dialect": "postgresql",
@@ -3564,20 +3564,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "media_type": {
-          "name": "media_type",
-          "type": "catalog_media_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'image'"
-        },
-        "media_url": {
-          "name": "media_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "alt": {
           "name": "alt",
           "type": "jsonb",
@@ -3636,12 +3622,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "banner_media_url": {
-          "name": "banner_media_url",
-          "value": "(\"banner\".\"media_type\" = 'image') = (\"banner\".\"media_url\" IS NULL)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": true
     },
     "public.cash_device": {
@@ -22164,20 +22145,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "media_type": {
-          "name": "media_type",
-          "type": "catalog_media_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'image'"
-        },
-        "media_url": {
-          "name": "media_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "alt": {
           "name": "alt",
           "type": "jsonb",
@@ -22218,12 +22185,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "storePhoto_media_url": {
-          "name": "storePhoto_media_url",
-          "value": "(\"store_photo\".\"media_type\" = 'image') = (\"store_photo\".\"media_url\" IS NULL)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": true
     },
     "public.tablet_device": {

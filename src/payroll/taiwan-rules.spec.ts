@@ -3,6 +3,7 @@ import type { TaiwanInsurance } from '../db/schema/payroll.js';
 import {
   currentGrade,
   deriveInsurance,
+  employerCosts,
   insuranceGrade,
   laborGradesFor,
   tableWithholding,
@@ -40,6 +41,63 @@ describe('Taiwan 2026 contributions', () => {
     expect(result.laborInsuranceCents).toBe('73800');
     expect(result.employerPensionCents).toBe('177000');
     expect(result.withholdingCents).toBe('0');
+  });
+  it('charges employment insurance on its own wage cap once the period has one', () => {
+    const rules = {
+      ...taiwan2026,
+      laborPercentBp: 1200,
+      employmentInsuredWageCap: 50600,
+    };
+    const employment = (
+      ruleSet: typeof taiwan2026,
+      laborBasis: number,
+      occupationalBasis: number,
+    ) => {
+      const terms = { ...insurance, laborBasis, occupationalBasis };
+      const employee = taiwanDeductions(ruleSet, terms, 6000000n);
+      const labor = taiwanDeductions(
+        ruleSet,
+        { ...terms, laborCoverage: 'labor' },
+        6000000n,
+      );
+      const costs = employerCosts(ruleSet, terms, {
+        contributionDays: 30,
+        healthCharged: true,
+        occupationalAccidentRateMicros: 1300,
+      });
+      const cost = (code: string) =>
+        costs.find((item) => item.code === code)?.amountCents;
+
+      return {
+        employee:
+          Number(employee.laborInsuranceCents) -
+          Number(labor.laborInsuranceCents),
+        employer: cost('employmentInsurance'),
+        employerLabor: cost('laborInsurance'),
+      };
+    };
+
+    expect(employment(taiwan2026, 45800, 72800)).toMatchObject({
+      employee: 9200,
+      employer: '32100',
+    });
+    expect(employment(rules, 45800, 72800)).toEqual({
+      employee: 10100,
+      employer: '35400',
+      employerLabor: '384700',
+    });
+    expect(employment(rules, 45800, 48200)).toMatchObject({
+      employee: 9600,
+      employer: '33700',
+    });
+    expect(employment(rules, 45800, 45800)).toMatchObject({
+      employee: 9200,
+      employer: '32100',
+    });
+    expect(employment(rules, 11100, 30900)).toMatchObject({
+      employee: 2200,
+      employer: '7800',
+    });
   });
   it('applies the elected resident 5% rate', () => {
     expect(

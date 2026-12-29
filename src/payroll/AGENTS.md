@@ -12,6 +12,6 @@
 
 抓到每個資料集且沒有任何拒絕的匯入，會在最新一期蓋上 `checked_at`；缺少的資料集編號會寫進警告。試算若用的是最新的規則集，而它沒有在薪資月份開始當天或之後被檢查過，就會帶 `payrollRuleSetStale`：一月抓取失敗時不能默默用去年的級距表計算。部署 `checked_at` 後要跑一次匯入，否則所有試算都會被卡住。`dataIssues` 把沒通過的核對、待確認的最低工資與缺少的假日年度列進全平台每日總覽。
 
-勞保有兩張級距表：`laborGrades`（一般勞工）與 `partTimeLaborGrades`（部分工時勞工，下限 NT$11,100），由 `insurance.laborLadder` 選擇，儲存薪資條件時推導出來（`deriveInsurance`）：除非已知員工在條件的 `effectiveFrom` 是全職（見 `src/attendance/AGENTS.md`「Weekly Hours」），否則為 `partTime`。條件帶 `partTime`、但員工在期初已知為全職的試算，會帶 `partTimeLadderRequiresPartTime`。健保沒有部分工時級距表，下限維持分級表第一級。
+勞保有兩張級距表：`laborGrades`（一般勞工）與 `partTimeLaborGrades`（部分工時勞工，下限 NT$11,100），由 `insurance.laborLadder` 選擇，儲存薪資條件時推導出來（`deriveInsurance`）：除非已知員工在條件的 `effectiveFrom` 是全職（見 `src/attendance/AGENTS.md`「Weekly Hours」），否則為 `partTime`。條件帶 `partTime`、但員工在期初已知為全職的試算，會帶 `partTimeLadderRequiresPartTime`。就保從 2027-01 起上限另訂（`employmentInsuredWageCap`，沒有可匯入的資料集，公告有變時以 migration 更新）：投保薪資由 `employmentBasis` 從勞保與職災級距推導，不另外儲存。健保沒有部分工時級距表，下限維持分級表第一級。
 
 員工儲存的 `laborBasis`／`healthBasis` 若不是該月級距表中的級距（每年一月最低工資調整下限時都會發生），試算會帶 `insuranceBasisOutdated` 阻擋，而不是用過時的級距計算。
