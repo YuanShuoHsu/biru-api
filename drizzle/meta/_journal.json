@@ -3001,15 +3001,22 @@
     {
       "idx": 428,
       "version": "7",
-      "when": 1798536898703,
-      "tag": "0428_order_labels",
+      "when": 1798543505529,
+      "tag": "0428_bulletin",
       "breakpoints": true
     },
     {
       "idx": 429,
       "version": "7",
-      "when": 1798537665538,
-      "tag": "0429_label_printer_status",
+      "when": 1798543505530,
+      "tag": "0429_order_labels",
+      "breakpoints": true
+    },
+    {
+      "idx": 430,
+      "version": "7",
+      "when": 1798543505531,
+      "tag": "0430_label_printer_status",
       "breakpoints": true
     }
   ]

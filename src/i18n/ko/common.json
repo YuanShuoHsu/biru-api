@@ -214,6 +214,19 @@
     "parentCatalogSectionOwnerMismatch": "상위 카테고리는 브랜드 카테고리이거나 같은 매장의 전용 카테고리여야 합니다",
     "parentCatalogSectionSelf": "카테고리를 자신의 상위 카테고리로 설정할 수 없습니다"
   },
+  "bulletin": {
+    "announcementChanged": "이 공지는 연 뒤에 변경되었습니다. 다시 불러와 새 내용을 읽은 후 확인해 주세요.",
+    "announcementEndRequired": "읽음 확인이 필요 없는 공지는 종료일을 입력해 주세요.",
+    "announcementInvalidPeriod": "종료일은 시작일보다 빠를 수 없습니다.",
+    "announcementNotFound": "공지를 찾을 수 없습니다. 삭제되었거나 종료되었을 수 있습니다.",
+    "announcementTeamNotFound": "선택한 팀을 찾을 수 없습니다. 삭제되었을 수 있습니다. 새로고침한 후 다시 시도해 주세요.",
+    "handbookChanged": "연 뒤에 직원 수칙의 새 버전이 게시되었습니다. 다시 불러와 새 내용을 읽은 후 확인해 주세요.",
+    "handbookDraftModified": "수칙 초안은 연 뒤에 변경되었습니다. 다시 불러와 내용을 확인한 후 다시 수정해 주세요.",
+    "handbookNotFound": "확인할 직원 수칙이 없습니다.",
+    "handbookSectionNotFound": "수정할 수칙 항목을 찾을 수 없습니다. 다시 불러온 후 시도해 주세요.",
+    "handbookUnchanged": "초안이 현재 버전과 같아 게시할 내용이 없습니다.",
+    "handoverNoteNotFound": "인계 사항을 찾을 수 없습니다. 삭제되었거나 삭제할 권한이 없을 수 있습니다."
+  },
   "checklists": {
     "checklistActionNoteRequired": "범위를 벗어난 수치는 조치 내용을 입력해야 저장할 수 있습니다.",
     "checklistBusinessDateChanged": "영업일이 바뀌었습니다. 최신 체크리스트를 불러왔으니 다시 입력해 주세요.",
