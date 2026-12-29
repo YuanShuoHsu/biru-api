@@ -1,12 +1,14 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
   ParseEnumPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -65,6 +67,8 @@ import {
 import { OrderQuoteDto, OrderQuoteResponseDto } from './dto/order-quote.dto.js';
 import {
   KitchenOrderResponseDto,
+  KitchenPreparationDto,
+  KitchenPreparationResponseDto,
   KitchenOrdersQueryDto,
 } from './dto/kitchen-orders.dto.js';
 import { OrderBoardItemDto } from './dto/order-board-response.dto.js';
@@ -337,6 +341,42 @@ export class OrdersController {
       organizationSlug,
       orderId,
       dto,
+    );
+  }
+
+  @Put(':orderId/preparation')
+  @Roles({ order: ['update'] }, 'organizationSlug')
+  @Audit('order', { param: 'orderId' })
+  @ApiOperation({
+    summary: '工作站按完成；每個工作站都完成時訂單變成可取餐',
+  })
+  prepare(
+    @Param('organizationSlug') organizationSlug: string,
+    @Param('orderId') orderId: string,
+    @Body() { stationId }: KitchenPreparationDto,
+  ): Promise<KitchenPreparationResponseDto> {
+    return this.ordersService.prepareOrder(
+      organizationSlug,
+      orderId,
+      stationId,
+    );
+  }
+
+  @Delete(':orderId/preparation')
+  @HttpCode(204)
+  @Roles({ order: ['update'] }, 'organizationSlug')
+  @Audit('order', { param: 'orderId' })
+  @ApiNoContentResponse()
+  @ApiOperation({ summary: '復原工作站按的完成；訂單已可取餐時不能復原' })
+  undoPreparation(
+    @Param('organizationSlug') organizationSlug: string,
+    @Param('orderId') orderId: string,
+    @Query() { stationId }: KitchenPreparationDto,
+  ): Promise<void> {
+    return this.ordersService.undoPreparation(
+      organizationSlug,
+      orderId,
+      stationId,
     );
   }
 

@@ -92,6 +92,7 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
       fireAt: null,
       firedAt: null,
       paymentDate: null,
+      preparedItems: null,
     }),
     fromStatus: 'OrderProcessing',
     toStatus: 'OrderPaymentDue',
@@ -104,7 +105,7 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
   },
   {
     direction: 'revert',
-    extraSet: () => ({ readyAt: null }),
+    extraSet: () => ({ preparedItems: null, readyAt: null }),
     fromStatus: 'OrderPickupAvailable',
     toStatus: 'OrderProcessing',
     triggers: ['admin'],

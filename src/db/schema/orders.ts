@@ -171,6 +171,7 @@ export const order = pgTable(
     readyAt: timestamp('ready_at'),
     fireAt: timestamp('fire_at'),
     firedAt: timestamp('fired_at'),
+    preparedItems: jsonb('prepared_items').$type<Record<string, string[]>>(),
     tableNumber: integer('table_number'),
     merchantTradeNo: text('merchant_trade_no'),
     tradeNo: text('trade_no'),
