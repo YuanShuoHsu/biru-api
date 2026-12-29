@@ -1114,6 +1114,14 @@
     "reservationTableUnknown": "このテーブル番号はありません。先にテーブル設定で追加してください",
     "reservationTransitionInvalid": "この予約の状態が変わりました。ページを再読み込みしてください"
   },
+  "serviceCalls": {
+    "serviceCallAlreadyAccepted": "すでに別のスタッフが対応しています",
+    "serviceCallCooldown": "スタッフが対応したばかりです。1 分ほど待ってからもう一度お呼びください",
+    "serviceCallEnded": "この呼び出しは終了しています",
+    "serviceCallNotFound": "この呼び出しが見つかりません",
+    "serviceCallStoreClosed": "営業時間外のため、スタッフを呼び出せません",
+    "serviceCallTableRequired": "テーブルの QR コードをもう一度読み取ってから、スタッフをお呼びください"
+  },
   "sharedCarts": {
     "anonymousNickname": "匿名の{animal}",
     "avatars": {

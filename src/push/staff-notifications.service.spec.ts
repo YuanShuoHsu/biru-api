@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { diningTablesSql } from '../../test/dining-tables.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as permissions from '../auth/permissions.js';
 import * as schema from '../db/schema/index.js';
@@ -218,6 +219,54 @@ describe('StaffNotificationsService', () => {
         tag: 'reservation-table-in-use:r1',
       }),
     );
+  });
+
+  it('桌邊呼叫推播給在班的店員，點開到該門市的看板', async () => {
+    await punch('amy', ['clockIn']);
+
+    await service.onServiceCallCreated({
+      organizationId: ORG,
+      serviceCallId: 'c1',
+      tableNumber: 3,
+      type: 'cleaning',
+    });
+
+    expect(pushToAdminUsers).toHaveBeenCalledExactlyOnceWith(
+      ['amy'],
+      expect.objectContaining({
+        args: { organizationName: '碧露', tableNumber: '3' },
+        path: '/orders/board?organization=biru',
+        tag: 'service-call:c1',
+        title: 'push.staff_service_call_cleaning.title',
+      }),
+    );
+  });
+
+  it('桌邊呼叫超過 3 分鐘沒人接手時再推播一次，已接手的不推播', async () => {
+    await client.exec(diningTablesSql(ORG, 2));
+    const insertCall = (id: string, table: number, status: string) =>
+      client.query(
+        `insert into service_call (id, organization_id, dining_table_id, type, status, created_at) values ($1, $2, $3, 'assistance', $4, $5)`,
+        [id, ORG, `${ORG}-table-${table}`, status, '2026-12-16 04:00:00'],
+      );
+    await insertCall('waiting', 1, 'pending');
+    await insertCall('handled', 2, 'accepted');
+    const at = (minutes: number) =>
+      new Date(OPEN_AT.getTime() + minutes * MINUTE);
+
+    await expect(service.notifyUnansweredServiceCalls(at(2))).resolves.toBe(0);
+    await expect(service.notifyUnansweredServiceCalls(at(3))).resolves.toBe(1);
+    await expect(service.notifyUnansweredServiceCalls(at(9))).resolves.toBe(0);
+
+    expect(pushToAdminUsers).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Array),
+      expect.objectContaining({
+        args: { organizationName: '碧露', tableNumber: '1' },
+        tag: 'service-call-reminder:waiting',
+        title: 'push.staff_service_call_assistance_reminder.title',
+      }),
+    );
+    await client.exec('delete from dining_table');
   });
 
   it('印過的預約小單失效時，請在班的店員收掉原桌的牌子', async () => {

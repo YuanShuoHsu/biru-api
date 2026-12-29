@@ -1114,6 +1114,14 @@
     "reservationTableUnknown": "沒有這個桌號，請先到桌位設定新增",
     "reservationTransitionInvalid": "這筆訂位的狀態已經改變，請重新整理"
   },
+  "serviceCalls": {
+    "serviceCallAlreadyAccepted": "已經有其他店員去處理了",
+    "serviceCallCooldown": "店員剛處理完，請過一分鐘再呼叫",
+    "serviceCallEnded": "這個呼叫已經結束",
+    "serviceCallNotFound": "找不到這個呼叫",
+    "serviceCallStoreClosed": "現在不是營業時間，無法呼叫店員",
+    "serviceCallTableRequired": "請重新掃描桌上的 QR code，再呼叫店員"
+  },
   "sharedCarts": {
     "anonymousNickname": "匿名{animal}",
     "avatars": {

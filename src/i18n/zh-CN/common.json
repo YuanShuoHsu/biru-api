@@ -1114,6 +1114,14 @@
     "reservationTableUnknown": "没有这个桌号，请先到桌位设置新增",
     "reservationTransitionInvalid": "这笔订位的状态已经改变，请刷新页面"
   },
+  "serviceCalls": {
+    "serviceCallAlreadyAccepted": "已经有其他店员去处理了",
+    "serviceCallCooldown": "店员刚处理完，请过一分钟再呼叫",
+    "serviceCallEnded": "这个呼叫已经结束",
+    "serviceCallNotFound": "找不到这个呼叫",
+    "serviceCallStoreClosed": "现在不是营业时间，无法呼叫店员",
+    "serviceCallTableRequired": "请重新扫描桌上的二维码，再呼叫店员"
+  },
   "sharedCarts": {
     "anonymousNickname": "匿名{animal}",
     "avatars": {

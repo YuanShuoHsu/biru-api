@@ -41,6 +41,7 @@ export * from './quant.js';
 export * from './referrals.js';
 export * from './refunds.js';
 export * from './reservations.js';
+export * from './service-calls.js';
 export * from './shared-carts.js';
 export * from './staff-meals.js';
 export * from './store-layout.js';

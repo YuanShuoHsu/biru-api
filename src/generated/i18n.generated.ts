@@ -1231,6 +1231,14 @@ export type I18nTranslations = {
             "reservationTableUnknown": string;
             "reservationTransitionInvalid": string;
         };
+        "serviceCalls": {
+            "serviceCallAlreadyAccepted": string;
+            "serviceCallCooldown": string;
+            "serviceCallEnded": string;
+            "serviceCallNotFound": string;
+            "serviceCallStoreClosed": string;
+            "serviceCallTableRequired": string;
+        };
         "sharedCarts": {
             "anonymousNickname": string;
             "avatars": {
@@ -2149,6 +2157,22 @@ export type I18nTranslations = {
             "title": string;
             "body_manual": string;
             "body_failed": string;
+        };
+        "staff_service_call_assistance": {
+            "title": string;
+            "body": string;
+        };
+        "staff_service_call_assistance_reminder": {
+            "title": string;
+            "body": string;
+        };
+        "staff_service_call_cleaning": {
+            "title": string;
+            "body": string;
+        };
+        "staff_service_call_cleaning_reminder": {
+            "title": string;
+            "body": string;
         };
         "staff_reservation_table_in_use": {
             "title": string;

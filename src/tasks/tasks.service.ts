@@ -145,6 +145,15 @@ export class TasksService {
     } catch (error) {
       this.logger.error('推播訂位桌還有其他客人失敗', error);
     }
+    try {
+      const notified =
+        await this.staffNotificationsService.notifyUnansweredServiceCalls();
+
+      if (notified)
+        this.logger.log(`再次推播 ${notified} 筆沒人處理的桌邊呼叫`);
+    } catch (error) {
+      this.logger.error('再次推播沒人處理的桌邊呼叫失敗', error);
+    }
   }
 
   @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })

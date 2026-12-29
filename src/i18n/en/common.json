@@ -1114,6 +1114,14 @@
     "reservationTableUnknown": "There is no such table. Please add it in the table settings first",
     "reservationTransitionInvalid": "This reservation has changed. Please refresh the page"
   },
+  "serviceCalls": {
+    "serviceCallAlreadyAccepted": "Another staff member is already on the way",
+    "serviceCallCooldown": "Staff have just been here. Please wait a minute before calling again",
+    "serviceCallEnded": "This call has already ended",
+    "serviceCallNotFound": "This call could not be found",
+    "serviceCallStoreClosed": "The store is closed, so staff cannot be called right now",
+    "serviceCallTableRequired": "Scan the QR code on your table again to call staff"
+  },
   "sharedCarts": {
     "anonymousNickname": "Anonymous {animal}",
     "avatars": {

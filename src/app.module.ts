@@ -70,6 +70,7 @@ import { QuantModule } from './quant/quant.module.js';
 import { ReferralsModule } from './referrals/referrals.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { ReservationsModule } from './reservations/reservations.module.js';
+import { ServiceCallsModule } from './service-calls/service-calls.module.js';
 import { SharedCartsModule } from './shared-carts/shared-carts.module.js';
 import { StoreLayoutModule } from './store-layout/store-layout.module.js';
 import { StorePhotosModule } from './store-photos/store-photos.module.js';
@@ -181,6 +182,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     ReportsModule,
     ScheduleModule.forRoot(),
     ReservationsModule,
+    ServiceCallsModule,
     SharedCartsModule,
     StoreLayoutModule,
     StorePhotosModule,
