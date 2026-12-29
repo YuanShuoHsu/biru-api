@@ -15,6 +15,7 @@ import type { InventoryReportService } from './inventory-report.service.js';
 import type { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import type { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import type { PersonnelCostReportService } from './personnel-cost-report.service.js';
+import type { PromotionReportService } from './promotion-report.service.js';
 import { ReportCsvService, toCsv } from './report-csv.service.js';
 import type { SalesReportService } from './sales-report.service.js';
 import type { StaffMealReportService } from './staff-meal-report.service.js';
@@ -92,6 +93,7 @@ describe('ReportCsvService', () => {
   };
   const staffMealReportService = { getStaffMealReport: vi.fn() };
   const customerReportService = { getCustomerReport: vi.fn() };
+  const promotionReportService = { getPromotionReport: vi.fn() };
   const service = new ReportCsvService(
     breakEvenReportService as unknown as BreakEvenReportService,
     customerReportService as unknown as CustomerReportService,
@@ -100,6 +102,7 @@ describe('ReportCsvService', () => {
     invoicePeriodReportService as unknown as InvoicePeriodReportService,
     menuEngineeringReportService as unknown as MenuEngineeringReportService,
     personnelCostReportService as unknown as PersonnelCostReportService,
+    promotionReportService as unknown as PromotionReportService,
     salesReportService as unknown as SalesReportService,
     staffMealReportService as unknown as StaffMealReportService,
   );
@@ -191,6 +194,29 @@ describe('ReportCsvService', () => {
       '\uFEFF員工,免費員工餐,免費飲料,食譜成本,未計成本的份數,不可列為費用\r\n' +
         'Amy,20,22,3100,1,100\r\n' +
         '合計,20,22,3100,1,100\r\n',
+    );
+  });
+
+  it('lists each promotion with its orders, quantity and discount', async () => {
+    promotionReportService.getPromotionReport.mockResolvedValue({
+      rows: [
+        {
+          promotionId: 'members',
+          name: '會員日',
+          orders: 2,
+          quantity: 3,
+          discount: 36,
+        },
+      ],
+      total: 1,
+    });
+
+    await expect(service.promotions(undefined, range)).resolves.toBe(
+      '\uFEFF促銷,訂單數,份數,折扣\r\n會員日,2,3,36\r\n',
+    );
+    expect(promotionReportService.getPromotionReport).toHaveBeenCalledWith(
+      undefined,
+      range,
     );
   });
 

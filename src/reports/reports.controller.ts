@@ -45,6 +45,10 @@ import {
   PersonnelCostReportQueryDto,
   PersonnelCostReportResponseDto,
 } from './dto/personnel-cost-report.dto.js';
+import {
+  PromotionReportPageQueryDto,
+  PromotionReportResponseDto,
+} from './dto/promotion-report.dto.js';
 import { ReportRangeQueryDto } from './dto/report-range-query.dto.js';
 import {
   SalesReportPageQueryDto,
@@ -61,6 +65,7 @@ import { InventoryReportService } from './inventory-report.service.js';
 import { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
+import { PromotionReportService } from './promotion-report.service.js';
 import { ReportCsvService } from './report-csv.service.js';
 import { SalesReportService } from './sales-report.service.js';
 import { StaffMealReportService } from './staff-meal-report.service.js';
@@ -83,6 +88,7 @@ export class ReportsController {
     private readonly invoicePeriodReportService: InvoicePeriodReportService,
     private readonly menuEngineeringReportService: MenuEngineeringReportService,
     private readonly personnelCostReportService: PersonnelCostReportService,
+    private readonly promotionReportService: PromotionReportService,
     private readonly reportCsvService: ReportCsvService,
     private readonly salesReportService: SalesReportService,
     private readonly staffMealReportService: StaffMealReportService,
@@ -356,5 +362,35 @@ export class ReportsController {
     return this.reportCsvService
       .customers(organizationId, query)
       .then((csv) => csvFile(csv, 'customer-report.csv'));
+  }
+
+  @Get('promotions')
+  @Roles({ revenue: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '查詢門市自動促銷報表：每個促銷的使用訂單數、折扣份數與折扣總額',
+  })
+  @ApiOkResponse({ type: PromotionReportResponseDto })
+  findPromotions(
+    @OrganizationId() organizationId: string,
+    @Query() query: PromotionReportPageQueryDto,
+  ): Promise<PromotionReportResponseDto> {
+    return this.promotionReportService.getPromotionReport(
+      organizationId,
+      query,
+    );
+  }
+
+  @Get('promotions/export.csv')
+  @Roles({ revenue: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出門市自動促銷報表 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  exportPromotions(
+    @OrganizationId() organizationId: string,
+    @Query() query: ReportRangeQueryDto,
+  ): Promise<StreamableFile> {
+    return this.reportCsvService
+      .promotions(organizationId, query)
+      .then((csv) => csvFile(csv, 'promotion-report.csv'));
   }
 }

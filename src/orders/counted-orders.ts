@@ -48,7 +48,7 @@ export const COUNTED_AT = sql`COALESCE(${order.paymentDate}, ${order.orderDate})
 
 // 銷售依計入時間、退款依退款時間各自歸期，與營收的退款口徑一致；退款列為負份數
 export const orderItemMovements = (
-  organizationId: string,
+  organizationId: string | undefined,
   from: Date,
   to?: Date,
 ): SQL => sql`
@@ -56,7 +56,9 @@ export const orderItemMovements = (
   FROM ${orderItem}
   JOIN ${order} ON ${order.id} = ${orderItem.orderId}
   WHERE ${and(
-    eq(order.sellerId, organizationId),
+    organizationId === undefined
+      ? undefined
+      : eq(order.sellerId, organizationId),
     isCountedOrder,
     // 預購券在兌換時才算賣出餐點，購買時不算
     isNull(order.prepaidPlanId),
@@ -69,7 +71,9 @@ export const orderItemMovements = (
   JOIN ${order} ON ${order.id} = ${refund.orderId}
   CROSS JOIN LATERAL jsonb_array_elements(COALESCE(${refund.items}, '[]'::jsonb)) AS refunded_item
   WHERE ${and(
-    eq(order.sellerId, organizationId),
+    organizationId === undefined
+      ? undefined
+      : eq(order.sellerId, organizationId),
     isConfirmedRefund,
     isNull(order.prepaidPlanId),
     gte(refund.createdAt, utcTimestampParam(from)),

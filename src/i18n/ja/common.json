@@ -909,6 +909,7 @@
       "personnelCost": "人件費",
       "pickupNumber": "受け取り番号",
       "pickupTime": "受け取り時間",
+      "promotion": "割引名",
       "quantity": "数量",
       "quantityChange": "変動量",
       "reason": "理由",
