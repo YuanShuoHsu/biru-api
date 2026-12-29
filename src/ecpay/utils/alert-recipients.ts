@@ -26,13 +26,6 @@ export const findAlertRecipients = (
       and(or(eq(user.role, 'admin'), eq(member.role, 'owner')), notBanned(now)),
     );
 
-// 測試環境的字軌掛在共用的綠界測試特店上，只有平台管理員能處理
-export const findPlatformRecipients = (db: DrizzleDB, now: Date) =>
-  db
-    .select({ email: user.email, id: user.id, lang: user.lang })
-    .from(user)
-    .where(and(eq(user.role, 'admin'), notBanned(now)));
-
 export type AlertRecipient = Awaited<
   ReturnType<typeof findAlertRecipients>
 >[number];

@@ -1,5 +1,5 @@
 {
-  "id": "6fe64df0-4dcf-428a-909e-597f92be6676",
+  "id": "23f6ecd0-1371-4bd2-912b-f317ab50fa5f",
   "prevId": "8d019ea9-c885-4122-a331-2b9aeb096854",
   "version": "7",
   "dialect": "postgresql",
@@ -6565,45 +6565,6 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "public.checklist_setting": {
-      "name": "checklist_setting",
-      "schema": "",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "default_templates_created_at": {
-          "name": "default_templates_created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "checklist_setting_organization_id_organization_id_fk": {
-          "name": "checklist_setting_organization_id_organization_id_fk",
-          "tableFrom": "checklist_setting",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
     "public.checklist_template": {
       "name": "checklist_template",
       "schema": "",
@@ -6618,7 +6579,7 @@
           "name": "organization_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "name": {
           "name": "name",
@@ -6716,6 +6677,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "label": {
           "name": "label",
           "type": "text",
@@ -6770,6 +6737,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "checklist_template_item_organization_idx": {
+          "name": "checklist_template_item_organization_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -6779,6 +6761,19 @@
           "tableTo": "checklist_template",
           "columnsFrom": [
             "template_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "checklist_template_item_organization_id_organization_id_fk": {
+          "name": "checklist_template_item_organization_id_organization_id_fk",
+          "tableFrom": "checklist_template_item",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
           ],
           "columnsTo": [
             "id"
@@ -11296,12 +11291,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "transfer_item_id": {
-          "name": "transfer_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "unit_cost": {
           "name": "unit_cost",
           "type": "numeric(16, 6)",
@@ -11415,21 +11404,6 @@
           "method": "btree",
           "with": {}
         },
-        "inventoryTransaction_transferItemId_idx": {
-          "name": "inventoryTransaction_transferItemId_idx",
-          "columns": [
-            {
-              "expression": "transfer_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "inventoryTransaction_wasteMenuItemId_idx": {
           "name": "inventoryTransaction_wasteMenuItemId_idx",
           "columns": [
@@ -11492,19 +11466,6 @@
           "tableTo": "inventory_receipt",
           "columnsFrom": [
             "receipt_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "inventory_transaction_transfer_item_id_inventory_transfer_item_id_fk": {
-          "name": "inventory_transaction_transfer_item_id_inventory_transfer_item_id_fk",
-          "tableFrom": "inventory_transaction",
-          "tableTo": "inventory_transfer_item",
-          "columnsFrom": [
-            "transfer_item_id"
           ],
           "columnsTo": [
             "id"
@@ -26551,8 +26512,8 @@
       },
       "isRLSEnabled": true
     },
-    "public.inventory_transfer": {
-      "name": "inventory_transfer",
+    "public.checklist_store_setting": {
+      "name": "checklist_store_setting",
       "schema": "",
       "columns": {
         "id": {
@@ -26561,128 +26522,52 @@
           "primaryKey": true,
           "notNull": true
         },
-        "cancelled_at": {
-          "name": "cancelled_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cancelled_by": {
-          "name": "cancelled_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "from_organization_id": {
-          "name": "from_organization_id",
+        "organization_id": {
+          "name": "organization_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "idempotency_key": {
-          "name": "idempotency_key",
+        "template_id": {
+          "name": "template_id",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "idempotency_fingerprint": {
-          "name": "idempotency_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "received_at": {
-          "name": "received_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "received_by": {
-          "name": "received_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "received_note": {
-          "name": "received_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp",
           "primaryKey": false,
           "notNull": true
         },
-        "sent_by": {
-          "name": "sent_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "inventory_transfer_status",
-          "typeSchema": "public",
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
           "primaryKey": false,
           "notNull": true,
-          "default": "'inTransit'"
+          "default": true
         },
-        "to_organization_id": {
-          "name": "to_organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
+        "excluded_item_ids": {
+          "name": "excluded_item_ids",
+          "type": "text[]",
           "primaryKey": false,
           "notNull": true,
-          "default": "now()"
+          "default": "'{}'::text[]"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         }
       },
       "indexes": {
-        "inventoryTransfer_cancelledBy_idx": {
-          "name": "inventoryTransfer_cancelledBy_idx",
+        "checklist_store_setting_organization_template_uidx": {
+          "name": "checklist_store_setting_organization_template_uidx",
           "columns": [
             {
-              "expression": "cancelled_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "inventoryTransfer_fromOrganizationId_idempotencyKey_uidx": {
-          "name": "inventoryTransfer_fromOrganizationId_idempotencyKey_uidx",
-          "columns": [
-            {
-              "expression": "from_organization_id",
+              "expression": "organization_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "idempotency_key",
+              "expression": "template_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -26693,41 +26578,11 @@
           "method": "btree",
           "with": {}
         },
-        "inventoryTransfer_receivedBy_idx": {
-          "name": "inventoryTransfer_receivedBy_idx",
+        "checklist_store_setting_template_idx": {
+          "name": "checklist_store_setting_template_idx",
           "columns": [
             {
-              "expression": "received_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "inventoryTransfer_sentBy_idx": {
-          "name": "inventoryTransfer_sentBy_idx",
-          "columns": [
-            {
-              "expression": "sent_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "inventoryTransfer_toOrganizationId_idx": {
-          "name": "inventoryTransfer_toOrganizationId_idx",
-          "columns": [
-            {
-              "expression": "to_organization_id",
+              "expression": "template_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -26740,255 +26595,25 @@
         }
       },
       "foreignKeys": {
-        "inventory_transfer_cancelled_by_user_id_fk": {
-          "name": "inventory_transfer_cancelled_by_user_id_fk",
-          "tableFrom": "inventory_transfer",
-          "tableTo": "user",
-          "columnsFrom": [
-            "cancelled_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "inventory_transfer_from_organization_id_organization_id_fk": {
-          "name": "inventory_transfer_from_organization_id_organization_id_fk",
-          "tableFrom": "inventory_transfer",
+        "checklist_store_setting_organization_id_organization_id_fk": {
+          "name": "checklist_store_setting_organization_id_organization_id_fk",
+          "tableFrom": "checklist_store_setting",
           "tableTo": "organization",
           "columnsFrom": [
-            "from_organization_id"
+            "organization_id"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "inventory_transfer_received_by_user_id_fk": {
-          "name": "inventory_transfer_received_by_user_id_fk",
-          "tableFrom": "inventory_transfer",
-          "tableTo": "user",
+        "checklist_store_setting_template_id_checklist_template_id_fk": {
+          "name": "checklist_store_setting_template_id_checklist_template_id_fk",
+          "tableFrom": "checklist_store_setting",
+          "tableTo": "checklist_template",
           "columnsFrom": [
-            "received_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "inventory_transfer_sent_by_user_id_fk": {
-          "name": "inventory_transfer_sent_by_user_id_fk",
-          "tableFrom": "inventory_transfer",
-          "tableTo": "user",
-          "columnsFrom": [
-            "sent_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "inventory_transfer_to_organization_id_organization_id_fk": {
-          "name": "inventory_transfer_to_organization_id_organization_id_fk",
-          "tableFrom": "inventory_transfer",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "to_organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "inventoryTransfer_organizations_check": {
-          "name": "inventoryTransfer_organizations_check",
-          "value": "\"inventory_transfer\".\"from_organization_id\" <> \"inventory_transfer\".\"to_organization_id\""
-        },
-        "inventoryTransfer_status_check": {
-          "name": "inventoryTransfer_status_check",
-          "value": "(\"inventory_transfer\".\"received_at\" is not null) = (\"inventory_transfer\".\"status\" = 'received') and (\"inventory_transfer\".\"cancelled_at\" is not null) = (\"inventory_transfer\".\"status\" = 'cancelled')"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.inventory_transfer_item": {
-      "name": "inventory_transfer_item",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "cost": {
-          "name": "cost",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ingredient_id": {
-          "name": "ingredient_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ingredient_name": {
-          "name": "ingredient_name",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "numeric(12, 3)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "received_ingredient_id": {
-          "name": "received_ingredient_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "received_quantity": {
-          "name": "received_quantity",
-          "type": "numeric(12, 3)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "shortage_reason": {
-          "name": "shortage_reason",
-          "type": "transfer_shortage_reason",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "transfer_id": {
-          "name": "transfer_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "unit_code": {
-          "name": "unit_code",
-          "type": "unit_code",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "inventoryTransferItem_ingredientId_idx": {
-          "name": "inventoryTransferItem_ingredientId_idx",
-          "columns": [
-            {
-              "expression": "ingredient_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "inventoryTransferItem_receivedIngredientId_idx": {
-          "name": "inventoryTransferItem_receivedIngredientId_idx",
-          "columns": [
-            {
-              "expression": "received_ingredient_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "inventoryTransferItem_transferId_idx": {
-          "name": "inventoryTransferItem_transferId_idx",
-          "columns": [
-            {
-              "expression": "transfer_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "inventory_transfer_item_ingredient_id_ingredient_id_fk": {
-          "name": "inventory_transfer_item_ingredient_id_ingredient_id_fk",
-          "tableFrom": "inventory_transfer_item",
-          "tableTo": "ingredient",
-          "columnsFrom": [
-            "ingredient_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "inventory_transfer_item_received_ingredient_id_ingredient_id_fk": {
-          "name": "inventory_transfer_item_received_ingredient_id_ingredient_id_fk",
-          "tableFrom": "inventory_transfer_item",
-          "tableTo": "ingredient",
-          "columnsFrom": [
-            "received_ingredient_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "inventory_transfer_item_transfer_id_inventory_transfer_id_fk": {
-          "name": "inventory_transfer_item_transfer_id_inventory_transfer_id_fk",
-          "tableFrom": "inventory_transfer_item",
-          "tableTo": "inventory_transfer",
-          "columnsFrom": [
-            "transfer_id"
+            "template_id"
           ],
           "columnsTo": [
             "id"
@@ -27000,16 +26625,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "inventoryTransferItem_quantity_check": {
-          "name": "inventoryTransferItem_quantity_check",
-          "value": "\"inventory_transfer_item\".\"quantity\" > 0 and \"inventory_transfer_item\".\"received_quantity\" between 0 and \"inventory_transfer_item\".\"quantity\""
-        },
-        "inventoryTransferItem_shortage_check": {
-          "name": "inventoryTransferItem_shortage_check",
-          "value": "(\"inventory_transfer_item\".\"shortage_reason\" is not null) = coalesce(\"inventory_transfer_item\".\"received_quantity\" < \"inventory_transfer_item\".\"quantity\", false)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": true
     }
   },
@@ -27411,15 +27027,6 @@
         "NoSugar"
       ]
     },
-    "public.inventory_transfer_status": {
-      "name": "inventory_transfer_status",
-      "schema": "public",
-      "values": [
-        "inTransit",
-        "received",
-        "cancelled"
-      ]
-    },
     "public.payment_terms": {
       "name": "payment_terms",
       "schema": "public",
@@ -27457,14 +27064,6 @@
         "check",
         "creditCard",
         "other"
-      ]
-    },
-    "public.transfer_shortage_reason": {
-      "name": "transfer_shortage_reason",
-      "schema": "public",
-      "values": [
-        "notSent",
-        "damaged"
       ]
     },
     "public.unit_code": {

@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 
 import {
   and,
-  asc,
   count,
   desc,
   eq,
@@ -22,8 +21,6 @@ import { organizationReadOnlyError } from '../common/utils/organization-closure.
 import {
   checklistRun,
   checklistRunItem,
-  checklistTemplate,
-  checklistTemplateItem,
   type ChecklistItemSnapshot,
 } from '../db/schema/checklists.js';
 import { organization } from '../db/schema/organizations.js';
@@ -90,11 +87,10 @@ export class ChecklistRunsService {
   }
 
   async today(organizationId: string): Promise<ChecklistRunDto[]> {
-    const [businessDate, allTemplates] = await Promise.all([
+    const [businessDate, templates] = await Promise.all([
       this.businessDate(organizationId),
-      this.templatesService.findAllWithDefaults(organizationId),
+      this.templatesService.findInUse(organizationId),
     ]);
-    const templates = allTemplates.filter(({ enabled }) => enabled);
     const runs = templates.length
       ? await this.db
           .select()
@@ -138,6 +134,10 @@ export class ChecklistRunsService {
     if (dto.businessDate !== undefined && dto.businessDate !== businessDate)
       throw conflictError('checklistBusinessDateChanged');
 
+    const template = (
+      await this.templatesService.findInUse(organizationId)
+    ).find(({ id }) => id === templateId);
+
     const run = await this.db.transaction(async (tx) => {
       const org = await tx.query.organization.findFirst({
         where: eq(organization.id, organizationId),
@@ -145,14 +145,6 @@ export class ChecklistRunsService {
       });
       if (org?.closedAt) throw organizationReadOnlyError();
 
-      const template = await tx.query.checklistTemplate.findFirst({
-        where: and(
-          eq(checklistTemplate.organizationId, organizationId),
-          eq(checklistTemplate.id, templateId),
-          eq(checklistTemplate.enabled, true),
-        ),
-        with: { items: { orderBy: asc(checklistTemplateItem.sortOrder) } },
-      });
       if (!template) throw notFoundError('checklistTemplateNotFound');
 
       const runKey = and(

@@ -142,7 +142,7 @@ export function exceedsWeeklySchedule(
   start: Date,
   end: Date,
 ) {
-  const weeks = new Map<number, number>();
+  const days = new Map<number, { weekStart: number; seconds: number }>();
   for (const shift of shifts) {
     if (shift.dayKind !== 'workday') continue;
     const weekStart =
@@ -150,12 +150,19 @@ export function exceedsWeeklySchedule(
       ((toPlatformTime(shift.startsAt).getUTCDay() + 6) % 7) * DAY_MS;
     if (weekStart >= end.getTime() || weekStart + 7 * DAY_MS <= start.getTime())
       continue;
+    const day = platformDayNumber(shift.startsAt.getTime());
+    days.set(day, {
+      weekStart,
+      seconds: (days.get(day)?.seconds ?? 0) + scheduledWorkSeconds(shift),
+    });
+  }
+  // 每日超過 8 小時的部分已計為加班，不再占每週 40 小時
+  const weeks = new Map<number, number>();
+  for (const { weekStart, seconds } of days.values())
     weeks.set(
       weekStart,
-      (weeks.get(weekStart) ?? 0) +
-        Math.min(scheduledWorkSeconds(shift), 8 * 3600),
+      (weeks.get(weekStart) ?? 0) + Math.min(seconds, 8 * 3600),
     );
-  }
   return [...weeks.values()].some((seconds) => seconds > 40 * 3600);
 }
 

@@ -44,6 +44,10 @@ import {
 } from './dto/attendance-employee-response.dto.js';
 import { AttendanceErrorResponseDto } from './dto/attendance-error-response.dto.js';
 import { AttendanceIdResponseDto } from './dto/attendance-id-response.dto.js';
+import {
+  AttendanceStoreTravelResponseDto,
+  SaveAttendanceStoreTravelDto,
+} from './dto/attendance-store-travel.dto.js';
 import { AttendanceSettingsResponseDto } from './dto/attendance-settings-response.dto.js';
 import { SaveAttendanceEmployeeDto } from './dto/save-attendance-employee.dto.js';
 import { SaveAttendanceSettingsDto } from './dto/save-attendance-settings.dto.js';
@@ -200,6 +204,33 @@ export class AttendanceEmployeesController {
     @Body() dto: SaveAttendanceSettingsDto,
   ): Promise<AttendanceSettingsResponseDto> {
     return this.attendanceEmployeesService.saveSettings(
+      actor(req, session),
+      dto,
+    );
+  }
+
+  @Get('settings/store-travels')
+  @Roles({ attendanceSetting: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '到同一雇主其他門市的交通時間',
+    description: '只列出有本店員工同時任職的門市',
+  })
+  storeTravels(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+  ): Promise<AttendanceStoreTravelResponseDto[]> {
+    return this.attendanceEmployeesService.storeTravels(actor(req, session));
+  }
+
+  @Put('settings/store-travels')
+  @Roles({ attendanceSetting: ['update'] }, 'organizationSlug')
+  @ApiOperation({ summary: '儲存到另一間門市的交通時間，兩間門市共用' })
+  saveStoreTravel(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Body() dto: SaveAttendanceStoreTravelDto,
+  ): Promise<AttendanceStoreTravelResponseDto> {
+    return this.attendanceEmployeesService.saveStoreTravel(
       actor(req, session),
       dto,
     );

@@ -6,8 +6,11 @@ import type { PairedTablet } from './tablets.service.js';
 export const assertTabletFor = (
   tablet: Pick<PairedTablet, 'organizationId' | 'purpose'>,
   organizationId: string,
-  purpose: TabletPurpose,
+  purpose?: TabletPurpose,
 ) => {
-  if (tablet.organizationId !== organizationId || tablet.purpose !== purpose)
+  if (
+    tablet.organizationId !== organizationId ||
+    (purpose && tablet.purpose !== purpose)
+  )
     throw tabletPurposeNotAllowedError();
 };

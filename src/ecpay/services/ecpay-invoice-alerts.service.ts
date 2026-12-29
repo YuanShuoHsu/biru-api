@@ -25,7 +25,6 @@ import type { InvoiceMerchantInUse } from './ecpay-invoice-merchant.service.js';
 import {
   type AlertRecipient,
   findAlertRecipients,
-  findPlatformRecipients,
 } from '../utils/alert-recipients.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -89,6 +88,9 @@ export class EcpayInvoiceAlertsService {
     issue: InvoiceNumberRangeIssue,
     now: Date,
   ): Promise<void> {
+    // 共用的綠界測試特店沒有人能到財政部平台取號，只留同步的紀錄
+    if (storeMerchantId === null) return;
+
     const today = platformDayNumber(now.getTime());
     if (toPlatformTime(now).getUTCHours() < REMINDER_HOUR) return;
     const key = `${merchantId}:${issue.kind}`;
@@ -98,13 +100,11 @@ export class EcpayInvoiceAlertsService {
       this.numberRangeAlertedOn.set(key, today);
       const organizationName = stores.map(({ name }) => name).join('、');
       await this.notifyEach(
-        storeMerchantId === null
-          ? await findPlatformRecipients(this.db, now)
-          : await findAlertRecipients(
-              this.db,
-              stores.map(({ id }) => id),
-              now,
-            ),
+        await findAlertRecipients(
+          this.db,
+          stores.map(({ id }) => id),
+          now,
+        ),
         (recipient) =>
           this.notifyNumberRange(
             { ...issue, merchantId, organizationName },

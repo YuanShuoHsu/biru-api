@@ -83,6 +83,7 @@ describe('ChecklistRemindersService', () => {
     } as unknown as NotificationsService;
     service = new ChecklistRemindersService(
       db,
+      templates,
       { sendChecklistReminder } as unknown as MailsService,
       notifications,
       new StaffNotificationsService(
@@ -105,7 +106,7 @@ describe('ChecklistRemindersService', () => {
     await client.exec(`
       truncate organization, "user" cascade;
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, opening_hours) values
-        ('${ORG}', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段', 'Mo-Su 08:00-20:00');
+        ('${ORG}', 'Biru', 'biru', '2026-01-01', 'TW', '桃園市', '大園區', '中正東路一段', 'Mo-Su 08:00-20:00');
       insert into "user" (id, name, first_name, email, lang) values
         ('owner', 'Owner', 'Owner', 'owner@example.com', 'zh-TW'),
         ('admin', 'Admin', 'Admin', 'admin@example.com', 'en'),
@@ -116,7 +117,6 @@ describe('ChecklistRemindersService', () => {
         ('m-admin', '${ORG}', 'admin', 'admin', now()),
         ('m-amy', '${ORG}', 'amy', 'member', now()),
         ('m-ben', '${ORG}', 'ben', 'member', now());
-      insert into checklist_setting (organization_id, default_templates_created_at) values ('${ORG}', now());
       insert into attendance_employee (id, organization_id, user_id, hired_at) values ('amy', '${ORG}', 'amy', '2026-01-01');
       insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at) values
         ('2026-12-15', '${ORG}', 'amy', '2026-12-15T07:30+08:00', '2026-12-15T21:30+08:00'),
@@ -337,6 +337,40 @@ describe('ChecklistRemindersService', () => {
     await client.query(
       'update checklist_template set enabled = true, updated_at = $2 where id = $1',
       [disabled.id, at('2026-12-16T02:30')],
+    );
+    await expect(
+      service.checkStores(at('2026-12-16T02:40')),
+    ).resolves.toMatchObject({ recorded: 0 });
+  });
+
+  it('品牌共用範本也提醒；開幕當天才建立的門市與營業日結束後才改用的不算漏填', async () => {
+    const brand = await templates.create(null, {
+      name: '開店',
+      timing: 'opening',
+      items: [{ label: '開燈', type: 'check' }],
+    });
+    await client.exec(
+      "update checklist_template set created_at = '2026-12-01', updated_at = '2026-12-01'",
+    );
+    await punch('2026-12-15T07:40');
+
+    await client.exec(
+      "update organization set created_at = '2026-12-15T07:00+08:00'",
+    );
+    await expect(service.checkStores(at('2026-12-15T08:30'))).resolves.toEqual({
+      recorded: 0,
+      reminded: 0,
+    });
+    await client.exec("update organization set created_at = '2026-01-01'");
+    await expect(service.checkStores(at('2026-12-15T08:30'))).resolves.toEqual({
+      recorded: 0,
+      reminded: 3,
+    });
+
+    await client.exec('truncate checklist_run cascade');
+    await client.query(
+      `insert into checklist_store_setting (id, organization_id, template_id, updated_at) values ('s', '${ORG}', $1, $2)`,
+      [brand.id, at('2026-12-16T02:30')],
     );
     await expect(
       service.checkStores(at('2026-12-16T02:40')),

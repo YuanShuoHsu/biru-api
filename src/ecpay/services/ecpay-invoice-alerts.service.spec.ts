@@ -255,22 +255,18 @@ describe('EcpayInvoiceAlertsService', () => {
     } as const;
 
     const store = (id: string, name: string) => ({ closedAt: null, id, name });
-    const shared = {
-      credentials: TEST_INVOICE_CREDENTIALS,
-      storeMerchantId: null,
-      stores: [store('org', 'Biru'), store('other', 'Other')],
+    const stores = [store('org', 'Biru'), store('other', 'Other')];
+    const storeMerchant = {
+      credentials: STORE_CREDENTIALS,
+      storeMerchantId: STORE_CREDENTIALS.merchantId,
+      stores: [store('org', 'Biru')],
     };
 
     it('門市自己的特店通知用它的每間門市的店長與平台管理員，各特店分開計算每天一次', async () => {
-      const storeMerchant = {
-        credentials: STORE_CREDENTIALS,
-        storeMerchantId: STORE_CREDENTIALS.merchantId,
-        stores: [store('org', 'Biru')],
-      };
       const otherMerchant = {
         credentials: { ...STORE_CREDENTIALS, merchantId: '3085340' },
         storeMerchantId: '3085340',
-        stores: shared.stores,
+        stores,
       };
 
       await service.alertNumberRange(storeMerchant, issue, NOON);
@@ -293,47 +289,71 @@ describe('EcpayInvoiceAlertsService', () => {
       });
     });
 
-    it('共用的測試特店只通知平台管理員，同一種情況每天一次，不同情況各自通知', async () => {
-      await service.alertNumberRange(shared, issue, NOON);
-      await service.alertNumberRange(shared, issue, NOON);
-      expect(pushToAdminUsers.mock.calls.map(([ids]) => ids)).toEqual([
-        ['platform'],
-      ]);
+    it('同一種情況每天一次，不同情況各自通知', async () => {
+      const tags = () =>
+        new Set(pushToAdminUsers.mock.calls.map(([, { tag }]) => tag));
+
+      await service.alertNumberRange(storeMerchant, issue, NOON);
+      pushToAdminUsers.mockClear();
 
       await service.alertNumberRange(
-        shared,
+        storeMerchant,
         { ...issue, kind: 'exhausted' },
         NOON,
       );
+      expect(tags()).toEqual(
+        new Set([`invoice-numbers:${STORE_CREDENTIALS.merchantId}:exhausted`]),
+      );
+
+      pushToAdminUsers.mockClear();
       await service.alertNumberRange(
-        shared,
+        storeMerchant,
         issue,
         new Date(NOON.getTime() + 24 * 60 * MINUTE_MS),
       );
-      expect(pushToAdminUsers.mock.calls.map(([, { tag }]) => tag)).toEqual([
-        `invoice-numbers:${TEST_INVOICE_CREDENTIALS.merchantId}:low`,
-        `invoice-numbers:${TEST_INVOICE_CREDENTIALS.merchantId}:exhausted`,
-        `invoice-numbers:${TEST_INVOICE_CREDENTIALS.merchantId}:low`,
-      ]);
+      expect(tags()).toEqual(
+        new Set([`invoice-numbers:${STORE_CREDENTIALS.merchantId}:low`]),
+      );
     });
+
+    it.each(['exhausted', 'low', 'nextTermMissing', 'syncFailed'] as const)(
+      '共用的測試特店不推播也不寄信（%s）',
+      async (kind) => {
+        pushToAdminUsers.mockResolvedValue(false);
+
+        await service.alertNumberRange(
+          {
+            credentials: TEST_INVOICE_CREDENTIALS,
+            storeMerchantId: null,
+            stores,
+          },
+          { ...issue, kind },
+          NOON,
+        );
+
+        expect(pushToAdminUsers).not.toHaveBeenCalled();
+        expect(sendInvoiceNumberRangeAlert).not.toHaveBeenCalled();
+      },
+    );
 
     it('早上 9 點前不通知，沒有推播訂閱時改寄 email', async () => {
       pushToAdminUsers.mockResolvedValue(false);
 
       await service.alertNumberRange(
-        shared,
+        storeMerchant,
         issue,
         new Date('2026-12-22T00:59:00Z'),
       );
       expect(pushToAdminUsers).not.toHaveBeenCalled();
 
       await service.alertNumberRange(
-        shared,
+        storeMerchant,
         issue,
         new Date('2026-12-22T01:00:00Z'),
       );
+      expect(sendInvoiceNumberRangeAlert).toHaveBeenCalledTimes(2);
       expect(sendInvoiceNumberRangeAlert).toHaveBeenCalledWith({
-        issue: { ...issue, organizationName: 'Biru、Other' },
+        issue: { ...issue, organizationName: 'Biru' },
         path: '/organizations',
         recipient: {
           email: 'platform@example.com',
