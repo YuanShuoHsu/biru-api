@@ -181,6 +181,29 @@ describe('EcpayUnpaidOrderReconcileService', () => {
     expect(cancelled(0)).toEqual(['b']);
   });
 
+  it('Apple Pay 在 Token 有效期內都可能扣款，查到未付款要多等 30 分鐘才取消', async () => {
+    const { cancelled, ordersService, service } = setup([]);
+    const requested = (id: string, minutesAgo: number) => ({
+      ...candidateOf(id, 0),
+      attempts: [
+        {
+          integration: 'embedded',
+          merchantTradeNo: `${id}-0`,
+          paymentRequestedAt: new Date(Date.now() - minutesAgo * 60_000),
+        },
+      ],
+      paymentMethod: 'ApplePay',
+    });
+    ordersService.findOrdersToReconcile.mockResolvedValue([
+      requested('a', 69),
+      requested('b', 71),
+    ]);
+
+    await service.reconcileExpiredUnpaidOrders();
+
+    expect(cancelled(0)).toEqual(['b']);
+  });
+
   it('連續查證失敗的錯誤紀錄註明用的是哪個查詢 API', async () => {
     const { queryTrade, queryTradeInfo, service } = setup([
       candidateOf('a', 1, LONG_AGO, 'embedded'),

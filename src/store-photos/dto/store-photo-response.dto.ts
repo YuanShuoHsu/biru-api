@@ -2,11 +2,10 @@ import { ApiProperty } from '@nestjs/swagger';
 
 import { LocalizedTextDto } from '../../common/dto/localized-text.dto.js';
 import type { LocalizedText } from '../../db/schema/enums.js';
+import { SingleMediaResponseDto } from '../../images/dto/single-media.dto.js';
 
-export class StorePhotoResponseDto {
+export class StorePhotoResponseDto extends SingleMediaResponseDto {
   @ApiProperty() id: string;
-  @ApiProperty({ type: String, nullable: true })
-  imageUrl: string | null;
   @ApiProperty({ type: LocalizedTextDto }) alt: LocalizedText;
   @ApiProperty() isActive: boolean;
   @ApiProperty() sortOrder: number;

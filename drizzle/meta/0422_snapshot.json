@@ -1,5 +1,5 @@
 {
-  "id": "38668abb-52c8-4b25-b174-487a086c9e37",
+  "id": "932d2072-b43d-4aa6-ba02-6b34a3deea0d",
   "prevId": "3dc18532-e881-4284-8d9e-6bf2d7e90bf0",
   "version": "7",
   "dialect": "postgresql",
@@ -3564,6 +3564,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "media_type": {
+          "name": "media_type",
+          "type": "catalog_media_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'image'"
+        },
+        "media_url": {
+          "name": "media_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "alt": {
           "name": "alt",
           "type": "jsonb",
@@ -3622,7 +3636,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "banner_media_url": {
+          "name": "banner_media_url",
+          "value": "(\"banner\".\"media_type\" = 'image') = (\"banner\".\"media_url\" IS NULL)"
+        }
+      },
       "isRLSEnabled": true
     },
     "public.cash_device": {
@@ -15484,6 +15503,12 @@
           "notNull": true,
           "default": "'TWD'"
         },
+        "dine_in_table_count": {
+          "name": "dine_in_table_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "closed_at": {
           "name": "closed_at",
           "type": "timestamp",
@@ -22139,6 +22164,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "media_type": {
+          "name": "media_type",
+          "type": "catalog_media_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'image'"
+        },
+        "media_url": {
+          "name": "media_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "alt": {
           "name": "alt",
           "type": "jsonb",
@@ -22179,7 +22218,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "storePhoto_media_url": {
+          "name": "storePhoto_media_url",
+          "value": "(\"store_photo\".\"media_type\" = 'image') = (\"store_photo\".\"media_url\" IS NULL)"
+        }
+      },
       "isRLSEnabled": true
     },
     "public.tablet_device": {

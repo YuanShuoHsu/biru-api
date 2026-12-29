@@ -106,6 +106,6 @@ export class CatalogMediaUploadResponseDto {
   })
   headers: Record<string, string>;
 
-  @ApiProperty({ description: '上傳完後寫入 media[].url 的網址' })
+  @ApiProperty({ description: '上傳完後寫入 media[].url 或 mediaUrl 的網址' })
   url: string;
 }

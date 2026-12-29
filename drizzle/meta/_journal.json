@@ -2959,8 +2959,15 @@
     {
       "idx": 422,
       "version": "7",
+      "when": 1798527054668,
+      "tag": "0422_banner_store_photo_media",
+      "breakpoints": true
+    },
+    {
+      "idx": 423,
+      "version": "7",
       "when": 1798527837581,
-      "tag": "0422_drop_dine_in_table_count",
+      "tag": "0423_drop_dine_in_table_count",
       "breakpoints": true
     }
   ]

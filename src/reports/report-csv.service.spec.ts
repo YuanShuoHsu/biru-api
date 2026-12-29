@@ -16,6 +16,7 @@ import type { InvoicePeriodReportService } from './invoice-period-report.service
 import type { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import type { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService, toCsv } from './report-csv.service.js';
+import type { PromotionReportService } from './promotion-report.service.js';
 import type { SalesReportService } from './sales-report.service.js';
 import type { StaffMealReportService } from './staff-meal-report.service.js';
 
@@ -81,6 +82,7 @@ describe('toCsv', () => {
 });
 
 describe('ReportCsvService', () => {
+  const promotionReportService = { getPromotionReport: vi.fn() };
   const salesReportService = { getSalesReport: vi.fn() };
   const inventoryReportService = { getInventoryReport: vi.fn() };
   const personnelCostReportService = { getPersonnelCostReport: vi.fn() };
@@ -100,6 +102,7 @@ describe('ReportCsvService', () => {
     invoicePeriodReportService as unknown as InvoicePeriodReportService,
     menuEngineeringReportService as unknown as MenuEngineeringReportService,
     personnelCostReportService as unknown as PersonnelCostReportService,
+    promotionReportService as unknown as PromotionReportService,
     salesReportService as unknown as SalesReportService,
     staffMealReportService as unknown as StaffMealReportService,
   );
@@ -472,5 +475,27 @@ describe('ReportCsvService', () => {
       undefined,
       { period: '2026-12' },
     );
+  });
+
+  it('促銷成效：各促銷的訂單數、份數與折扣，最後一列為合計', async () => {
+    promotionReportService.getPromotionReport.mockResolvedValue({
+      rows: [
+        {
+          promotionId: 'tea',
+          name: '下午茶 9 折',
+          orders: 2,
+          quantity: 3,
+          discount: 36,
+        },
+      ],
+      total: 1,
+      totals: { orders: 2, quantity: 3, discount: 36 },
+    });
+
+    const lines = (await service.promotions('org', range)).trim().split('\r\n');
+
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toBe('下午茶 9 折,2,3,36');
+    expect(lines[2]).toMatch(/,2,3,36$/);
   });
 });
