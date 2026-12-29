@@ -99,7 +99,7 @@ export class AdminReservationsController {
   @ApiOperation({
     summary: '入座／未到／取消',
     description:
-      '超過遲到保留時間才能標記未到，標記後記點並通知客人；未到可以補入座（事後也可以），誤按入座在結束前可以退回已訂位，誤按已離席可以退回入座',
+      '超過遲到保留時間才能標記未到，標記後記點並通知客人，門市那段時間不營業時不能標記；未到可以補入座（事後也可以），誤按入座在結束前可以退回已訂位，誤按已離席可以退回入座',
   })
   @ApiNoContentResponse()
   @ApiConflictResponse({ type: ReservationErrorResponseDto })
