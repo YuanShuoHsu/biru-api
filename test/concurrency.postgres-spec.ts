@@ -8,10 +8,14 @@ import { CouponsService } from '../src/coupons/coupons.service.js';
 import * as schema from '../src/db/schema/index.js';
 import type { DrizzleDB } from '../src/drizzle/drizzle.module.js';
 import { EcpayOrderRefundService } from '../src/ecpay/services/ecpay-order-refund.service.js';
+import { EmailCampaignSenderService } from '../src/email-campaigns/email-campaign-sender.service.js';
+import { EmailCampaignsService } from '../src/email-campaigns/email-campaigns.service.js';
 import { IngredientPriceHistoryService } from '../src/inventory/ingredient-price-history.service.js';
 import { InventoryTransactionsService } from '../src/inventory/inventory-transactions.service.js';
 import { MenuStockService } from '../src/inventory/menu-stock.service.js';
+import { SupplierBillsService } from '../src/inventory/supplier-bills.service.js';
 import { MemberTiersService } from '../src/member-tiers/member-tiers.service.js';
+import { OrderLabelsService } from '../src/order-labels/order-labels.service.js';
 import type { CreateOrderDto } from '../src/orders/dto/create-order.dto.js';
 import { OrderFiringService } from '../src/orders/order-firing.service.js';
 import { OrderPricingService } from '../src/orders/order-pricing.service.js';
@@ -19,9 +23,15 @@ import { issueOrderQrSession } from '../src/orders/order-qr-token.js';
 import { OrderQrService } from '../src/orders/order-qr.service.js';
 import { OrdersService } from '../src/orders/orders.service.js';
 import { PrepEstimateService } from '../src/orders/prep-estimate.service.js';
+import { PartnerCodesService } from '../src/partners/partner-codes.service.js';
+import { PartnerCommissionPlansService } from '../src/partners/partner-commission-plans.service.js';
+import { PartnerSettlementsService } from '../src/partners/partner-settlements.service.js';
+import { PartnersService } from '../src/partners/partners.service.js';
+import { PayrollRulesService } from '../src/payroll/payroll-rules.service.js';
 import { PointsService } from '../src/points/points.service.js';
 import { PrepaidTicketRedemptionService } from '../src/prepaid-plans/prepaid-ticket-redemption.service.js';
 import { ReservationsService } from '../src/reservations/reservations.service.js';
+import { ServiceCallsService } from '../src/service-calls/service-calls.service.js';
 import { issueWaitlistQrSession } from '../src/waitlist/waitlist-qr-token.js';
 import { WaitlistService } from '../src/waitlist/waitlist.service.js';
 
@@ -55,14 +65,25 @@ const repeat = <T>(value: T, count: number) => Array<T>(count).fill(value);
 // PGlite 只有一條連線，交易會排隊執行，測不出缺少鎖定的問題
 describe('同時操作（PostgreSQL）', () => {
   let pool: Pool;
+  let campaigns: EmailCampaignsService;
+  let campaignSender: EmailCampaignSenderService;
   let coupons: CouponsService;
+  let inventory: InventoryTransactionsService;
+  let labels: OrderLabelsService;
   let orders: OrdersService;
+  let partnerCodes: PartnerCodesService;
+  let partnerPlans: PartnerCommissionPlansService;
+  let partners: PartnersService;
   let points: PointsService;
   let redemptions: PrepaidTicketRedemptionService;
   let refunds: EcpayOrderRefundService;
   let reservations: ReservationsService;
+  let serviceCalls: ServiceCallsService;
+  let settlements: PartnerSettlementsService;
+  let supplierBills: SupplierBillsService;
   let waitlist: WaitlistService;
   const redeemAtEcpay = vi.fn();
+  const sendEmailCampaign = vi.fn();
 
   const rows = async <T extends QueryResultRow>(query: string) =>
     (await pool.query<T>(query)).rows;
@@ -81,7 +102,7 @@ describe('同時操作（PostgreSQL）', () => {
     );
     const db: DrizzleDB = drizzle({ client: pool, schema });
     const events = new EventEmitter2();
-    const inventory = new InventoryTransactionsService(
+    inventory = new InventoryTransactionsService(
       db,
       events,
       new IngredientPriceHistoryService(db),
@@ -125,6 +146,21 @@ describe('同時操作（PostgreSQL）', () => {
     } as never);
     reservations = new ReservationsService(db, events, {} as never);
     waitlist = new WaitlistService(db, events, orderQr);
+    serviceCalls = new ServiceCallsService(db, events);
+    supplierBills = new SupplierBillsService(db);
+    labels = new OrderLabelsService(db, { t: (key: string) => key } as never);
+    partners = new PartnersService(db, coupons);
+    partnerCodes = new PartnerCodesService(db, coupons);
+    partnerPlans = new PartnerCommissionPlansService(db);
+    settlements = new PartnerSettlementsService(
+      db,
+      {} as never,
+      new PayrollRulesService(db),
+    );
+    const config = { get: () => '100' } as never;
+    const mails = { sendEmailCampaign } as never;
+    campaigns = new EmailCampaignsService(db, config, mails);
+    campaignSender = new EmailCampaignSenderService(db, config, mails);
   });
 
   afterAll(async () => {
@@ -134,8 +170,9 @@ describe('同時操作（PostgreSQL）', () => {
 
   beforeEach(async () => {
     redeemAtEcpay.mockReset();
+    sendEmailCampaign.mockReset().mockResolvedValue(true);
     await pool.query(
-      `truncate organization, "user", coupon, prepaid_plan, menu, catalog_item, customer_serial cascade;
+      `truncate organization, "user", coupon, prepaid_plan, menu, catalog_item, customer_serial, partner, partner_commission_plan, email_campaign cascade;
        insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, opening_hours) values ('${ORG}', 'Biru', '${SLUG}', now(), 'TW', '桃園市', '大園區', '中正東路一段', '24/7');
        insert into organization_operating_type (organization_id, operating_type) values ('${ORG}', 'direct');
        insert into organization_qr_secret (organization_id, secret) values ('${ORG}', '${QR_SECRET}');
@@ -381,5 +418,204 @@ describe('同時操作（PostgreSQL）', () => {
     expect(await rows('select status from prepaid_ticket')).toEqual([
       { status: 'redeemed' },
     ]);
+  });
+
+  const addPartnerCode = async (totalLimit?: number) => {
+    const plan = await partnerPlans.create({
+      commissionType: 'percentage',
+      commissionValue: 10,
+      name: '一般',
+    });
+    const partner = await partners.create({
+      commissionPlanId: plan.id,
+      name: 'Amy',
+    });
+    await partners.createCode(partner.id, {
+      code: 'AMY',
+      discountType: 'fixed',
+      discountValue: 10,
+      totalLimit,
+    });
+
+    return partner.id;
+  };
+
+  it('限量 3 張的合作碼同時領取，只發出 3 張', async () => {
+    await addPartnerCode(3);
+
+    const results = await times(CONCURRENCY, (index) =>
+      partnerCodes.claim('AMY', `u${index}`),
+    );
+
+    expect(rejectedCodes(results)).toEqual(repeat('usedUp', CONCURRENCY - 3));
+    expect(await rows('select id from user_coupon')).toHaveLength(3);
+  });
+
+  it('同一人同時領取合作碼又輸入代碼下單，只得到一次優惠', async () => {
+    await addPartnerCode();
+
+    await times<unknown>(CONCURRENCY, (index) =>
+      index % 2
+        ? partnerCodes.claim('AMY', 'u0')
+        : placeOrder({ discountCode: 'AMY', userId: 'u0' }),
+    );
+
+    expect(
+      (await rows('select id from "order" where discount > 0')).length,
+    ).toBeLessThanOrEqual(1);
+    await placeOrder({ discountCode: 'AMY', userId: 'u0' }).catch(() => null);
+    expect(await rows('select order_id from partner_order')).toHaveLength(1);
+    expect(await rows('select used_count from coupon')).toEqual([
+      { used_count: 1 },
+    ]);
+  });
+
+  it('分潤同時結算與登記付款多次，只結算一次、只付一次', async () => {
+    const partnerId = await addPartnerCode();
+    await placeOrder({ discountCode: 'AMY', userId: 'u0' });
+    await pool.query(
+      `update "order" set order_status = 'OrderDelivered', payment_date = now() - interval '2 months'`,
+    );
+
+    const settled = await times(CONCURRENCY, () =>
+      settlements.settlePreviousMonth(),
+    );
+
+    expect(fulfilled(settled).filter(Boolean)).toEqual([1]);
+    expect(
+      await rows('select order_id from partner_settlement_item'),
+    ).toHaveLength(1);
+    const [{ id, payable }] = await settlements.findByPartner(partnerId);
+    expect(payable).toBe(9);
+
+    const paid = await times(CONCURRENCY, () =>
+      settlements.pay(id, new Date().toISOString().slice(0, 10)),
+    );
+
+    expect(rejectedCodes(paid)).toEqual(repeat('alreadyPaid', CONCURRENCY - 1));
+  });
+
+  it('同一張進貨單同時登記到多張帳單，只成立一張', async () => {
+    await pool.query(
+      `insert into supplier (id, organization_id, name) values ('farm', '${ORG}', '牧場')`,
+    );
+    const { id } = await inventory.receive(
+      ORG,
+      {
+        items: [{ ingredientId: 'beans', quantity: '100' }],
+        supplierId: 'farm',
+      },
+      null,
+    );
+
+    const results = await times(CONCURRENCY, () =>
+      supplierBills.create(
+        ORG,
+        {
+          dueOn: '2027-01-31',
+          inputTaxDeductible: false,
+          receiptIds: [id],
+          supplierId: 'farm',
+          taxAmount: '0',
+          totalAmount: '500',
+        },
+        'u0',
+      ),
+    );
+
+    expect(rejectedCodes(results)).toEqual(
+      repeat('supplierBillReceiptUnavailable', CONCURRENCY - 1),
+    );
+    expect(await rows('select id from supplier_bill')).toHaveLength(1);
+  });
+
+  it('停用批次時同時有人下單，可用庫存仍等於未停用批次的剩餘量', async () => {
+    await pool.query(
+      `update ingredient set inventory_level = 0 where id = 'beans'`,
+    );
+    for (const supplierLotNumber of ['bad', 'good'])
+      await inventory.receive(
+        ORG,
+        {
+          items: [
+            { ingredientId: 'beans', quantity: '500', supplierLotNumber },
+          ],
+        },
+        null,
+      );
+    const lot = (await inventory.findLots('beans', true)).find(
+      ({ supplierLotNumber }) => supplierLotNumber === 'bad',
+    )!;
+
+    const results = await times<unknown>(CONCURRENCY, (index) =>
+      index === 4
+        ? inventory.holdLot('beans', lot.id, { reason: '回收' }, 'u0')
+        : placeOrder(),
+    );
+
+    expect(rejectedCodes(results)).toEqual([]);
+    const lots = await inventory.findLots('beans', true);
+    const held = lots.find(({ id }) => id === lot.id)!;
+    const available = lots.find(({ id }) => id !== lot.id)!;
+    expect(Number(held.remaining)).toBe(0);
+    expect(await beans()).toBe(Number(available.remaining));
+    expect(await beans()).toBe(
+      1000 - Number(held.heldQuantity) - 18 * (CONCURRENCY - 1),
+    );
+  });
+
+  it('同一桌同時呼叫只留一筆，多位店員同時接手只有一人接到', async () => {
+    const session = issueOrderQrSession(ORG, QR_SECRET, 'dineIn', 1).value;
+
+    await times(CONCURRENCY, () =>
+      serviceCalls.create(SLUG, session, 'assistance'),
+    );
+    const calls = await serviceCalls.findActive(ORG);
+    expect(calls).toHaveLength(1);
+
+    const results = await times(CONCURRENCY, (index) =>
+      serviceCalls.accept(ORG, calls[0].id, `u${index}`),
+    );
+
+    expect(rejectedCodes(results)).toEqual(
+      repeat('serviceCallAlreadyAccepted', CONCURRENCY - 1),
+    );
+  });
+
+  it('標籤機同時來取單，每一份只排入一張杯貼', async () => {
+    const { id } = await placeOrder();
+    await pool.query(
+      `update "order" set mode = 'pickup', order_status = 'OrderProcessing', fired_at = now()`,
+    );
+    await pool.query('update order_item set order_quantity = 3');
+
+    const results = await times(CONCURRENCY, () => labels.next(ORG));
+
+    expect(rejectedCodes(results)).toEqual([]);
+    expect(
+      await rows('select order_id, unit from order_label_job order by unit'),
+    ).toEqual([1, 2, 3].map((unit) => ({ order_id: id, unit })));
+  });
+
+  it('兩台伺服器同時寄通知信，每位會員只收到一封', async () => {
+    await pool.query(
+      'update "user" set email_verified = true, email_subscribed = true',
+    );
+    const { id } = await campaigns.create(
+      {
+        actionLabel: null,
+        actionPath: null,
+        body: { 'zh-TW': '內容' },
+        subject: { 'zh-TW': '主旨' },
+      },
+      'u0',
+    );
+    await campaigns.send(id);
+
+    await times(CONCURRENCY, () => campaignSender.sendDue());
+
+    expect(
+      sendEmailCampaign.mock.calls.map(([userId]) => userId as string).sort(),
+    ).toEqual(Array.from({ length: CONCURRENCY }, (_, index) => `u${index}`));
   });
 });
