@@ -1,6 +1,7 @@
 import { relations, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
+  boolean,
   check,
   index,
   integer,
@@ -191,6 +192,7 @@ export const order = pgTable(
       (): AnyPgColumn => attendanceEmployee.id,
       { onDelete: 'restrict' },
     ),
+    isTrial: boolean('is_trial').notNull().default(false),
     // https://schema.org/customer
     userId: text('user_id').references(() => user.id, {
       onDelete: 'set null',

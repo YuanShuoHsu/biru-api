@@ -86,6 +86,7 @@ import {
   OrderReceiptResponseDto,
   OrderResponseDto,
 } from './dto/order-response.dto.js';
+import { TrialAccessResponseDto } from './dto/trial-access.dto.js';
 import { orderAccessToken } from './order-access-token.js';
 import { OrderCsvService } from './order-csv.service.js';
 import { OrderDetailPrintService } from './order-detail-print.service.js';
@@ -277,6 +278,23 @@ export class OrdersController {
       isTablet: !!(await this.findTablet(req)),
       mode,
     });
+  }
+
+  @Get('trial-access')
+  @ApiOperation({
+    summary: '查詢這個帳號或平板能否在開幕前試點餐（公開）；已開幕為 false',
+  })
+  async findTrialAccess(
+    @Param('organizationSlug') organizationSlug: string,
+    @Session() session: UserSession<Auth> | null,
+    @Req() req: Request,
+  ): Promise<TrialAccessResponseDto> {
+    const tablet = await this.findTablet(req);
+    return this.ordersService.findTrialAccess(
+      organizationSlug,
+      tablet ? null : session?.user.id || null,
+      tablet,
+    );
   }
 
   @Get('prep-times')
