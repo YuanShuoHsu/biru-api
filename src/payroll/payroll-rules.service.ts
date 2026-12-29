@@ -47,6 +47,7 @@ import {
   parseOccupationalGrades,
   parseOccupationalRates,
   parsePensionGrades,
+  type YearlyPayrollItem,
 } from './rule-source.js';
 
 const JURISDICTION = 'TW';
@@ -139,18 +140,38 @@ const outdatedGrades = (rules: TaiwanRuleSet) =>
 
 const UNCHECKED_ALERT_MS = 3 * DAY_MS;
 
-const NEXT_YEAR_HOLIDAYS_ALERT_MONTH = 11;
+const NEXT_YEAR_ALERT_MONTH = 11;
 
-const requiredHolidayYears = (now: Date) => {
+const requiredYears = (now: Date) => {
   const [year, month] = platformDateString(now).split('-').map(Number);
 
-  return month >= NEXT_YEAR_HOLIDAYS_ALERT_MONTH ? [year, year + 1] : [year];
+  return month >= NEXT_YEAR_ALERT_MONTH ? [year, year + 1] : [year];
 };
 
 export type PayrollDataIssue =
   | { kind: 'rulesUnchecked' }
   | { kind: 'minimumWageUnconfirmed'; periods: string[] }
-  | { kind: 'holidaysMissing'; years: string[] };
+  | { kind: 'holidaysMissing'; years: string[] }
+  | { kind: 'yearlyItemsOutdated'; year: string; items: YearlyPayrollItem[] };
+
+const outdatedYearlyItems = (
+  rules: TaiwanRuleSet,
+  year: number,
+): YearlyPayrollItem[] => {
+  const confirmed = (confirmedYear = 0) => confirmedYear >= year;
+
+  return [
+    ...(confirmed(rules.withholdingTable.year)
+      ? []
+      : (['withholdingTable'] as const)),
+    ...(['employmentInsuredWageCap', 'healthRates'] as const).filter(
+      (item) => !confirmed(rules.confirmedYears?.[item]),
+    ),
+    ...(outdatedGrades(rules).includes('healthGrades')
+      ? (['healthGrades'] as const)
+      : []),
+  ];
+};
 
 const platformMonth = () => platformDateString(new Date()).slice(0, 7);
 
@@ -658,8 +679,8 @@ export class PayrollRulesService {
   }
 
   async ingestHolidays() {
-    const requiredYears = requiredHolidayYears(new Date());
-    const [currentYear] = requiredYears;
+    const years = requiredYears(new Date());
+    const [currentYear] = years;
     const earliestYear = (await this.hasHolidays(this.db, currentYear - 1))
       ? currentYear
       : currentYear - 1;
@@ -699,7 +720,7 @@ export class PayrollRulesService {
 
     return {
       written,
-      missing: requiredYears.filter((year) => !written.includes(year)),
+      missing: years.filter((year) => !written.includes(year)),
     };
   }
 
@@ -709,17 +730,22 @@ export class PayrollRulesService {
         effectiveFrom: payrollRuleSet.effectiveFrom,
         checkedAt: payrollRuleSet.checkedAt,
         unconfirmed: payrollRuleSet.unconfirmed,
+        rules: payrollRuleSet.rules,
       })
       .from(payrollRuleSet)
       .where(eq(payrollRuleSet.jurisdiction, JURISDICTION))
       .orderBy(asc(payrollRuleSet.effectiveFrom));
-    const checkedAt = ruleSets.at(-1)?.checkedAt;
+    const latest = ruleSets.at(-1);
+    const checkedAt = latest?.checkedAt;
     const periods = ruleSets.flatMap(({ effectiveFrom, unconfirmed }) =>
       unconfirmed.length ? [effectiveFrom] : [],
     );
+    const required = requiredYears(now);
     const years: string[] = [];
-    for (const year of requiredHolidayYears(now))
+    for (const year of required)
       if (!(await this.hasHolidays(this.db, year))) years.push(String(year));
+    const targetYear = Math.max(...required);
+    const items = latest ? outdatedYearlyItems(latest.rules, targetYear) : [];
 
     return [
       ...(!checkedAt || now.getTime() - checkedAt.getTime() > UNCHECKED_ALERT_MS
@@ -729,6 +755,15 @@ export class PayrollRulesService {
         ? [{ kind: 'minimumWageUnconfirmed' as const, periods }]
         : []),
       ...(years.length ? [{ kind: 'holidaysMissing' as const, years }] : []),
+      ...(items.length
+        ? [
+            {
+              kind: 'yearlyItemsOutdated' as const,
+              year: String(targetYear),
+              items,
+            },
+          ]
+        : []),
     ];
   }
 

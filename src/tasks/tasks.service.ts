@@ -26,6 +26,8 @@ import { MemberTierNotificationsService } from '../member-tiers/member-tier-noti
 import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import { OrderNotificationsService } from '../orders/order-notifications.service.js';
 import { OrdersService } from '../orders/orders.service.js';
+import { PartnerSettlementsService } from '../partners/partner-settlements.service.js';
+import { PartnerUsageAlertsService } from '../partners/partner-usage-alerts.service.js';
 import {
   PayrollRulesService,
   type PayrollDataIssue,
@@ -88,6 +90,8 @@ export class TasksService {
     private readonly leaderboardSettlementService: LeaderboardSettlementService,
     private readonly customerRewardsService: CustomerRewardsService,
     private readonly staffMealNotificationsService: StaffMealNotificationsService,
+    private readonly partnerSettlementsService: PartnerSettlementsService,
+    private readonly partnerUsageAlertsService: PartnerUsageAlertsService,
     private readonly supplierBillNotificationsService: SupplierBillNotificationsService,
   ) {}
 
@@ -196,6 +200,22 @@ export class TasksService {
       if (members) this.logger.log(`為 ${members} 位當月壽星發放生日券`);
     } catch (error) {
       this.logger.error('發放生日券失敗', error);
+    }
+  }
+
+  // 只在月初結算，之後才出餐或退款的訂單留到下一期；1 日失敗或停機時 2、3 日補上
+  @Cron('20 0 1-3 * *', {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handlePartnerSettlementCron() {
+    try {
+      const settled =
+        await this.partnerSettlementsService.settlePreviousMonth();
+
+      if (settled) this.logger.log(`結算 ${settled} 位合作對象上個月的分潤`);
+    } catch (error) {
+      this.logger.error('結算合作對象分潤失敗', error);
     }
   }
 
@@ -506,6 +526,20 @@ export class TasksService {
       if (notified) this.logger.log(`寄出 ${notified} 封發票申報提醒`);
     } catch (error) {
       this.logger.error('寄送發票申報提醒失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_9AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handlePartnerUsageAlertCron() {
+    try {
+      const notified = await this.partnerUsageAlertsService.notifyUsageSpikes();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封合作碼用量異常通知`);
+    } catch (error) {
+      this.logger.error('寄送合作碼用量異常通知失敗', error);
     }
   }
 

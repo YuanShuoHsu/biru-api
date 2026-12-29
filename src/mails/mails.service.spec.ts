@@ -942,6 +942,11 @@ describe('MailsService 語系', () => {
           { kind: 'rulesUnchecked' },
           { kind: 'minimumWageUnconfirmed', periods: ['2027-01'] },
           { kind: 'holidaysMissing', years: ['2026', '2027'] },
+          {
+            kind: 'yearlyItemsOutdated',
+            year: '2027',
+            items: ['withholdingTable', 'healthGrades'],
+          },
         ],
         path: '/payroll-rule-sets',
       },
@@ -953,13 +958,16 @@ describe('MailsService 語系', () => {
     );
     expect(
       [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
-        item.trim(),
+        item.replace(/<[^>]+>/g, '').trim(),
       ),
     ).toEqual([
       '薪資規則集最新一期尚未完成與政府資料的核對。完成前，還沒核對過的月份無法產生可發布的薪資草稿。',
       '2027-01 起的每小時最低工資尚未確認，請依勞動部公告填入。',
       '還沒有 2026和2027 年的國定假日資料，該年無法排班與計薪。',
+      '還沒有 2027 年的薪資所得扣繳稅額表，請依財政部公告更新系統。更新前，依稅額表扣繳的薪資單無法發布。',
+      '健保投保金額分級表還沒有配合 2027 年的最低工資更新，政府資料上架後系統會自動更新。',
     ]);
+    expect(sent[0].html).toContain('href="https://data.gov.tw/dataset/20251"');
   });
 
   it('門市低庫存摘要在供應商分組後列出今天到期與已過期的食材', async () => {
@@ -1209,6 +1217,22 @@ describe('MailsService 語系', () => {
     ).toEqual(['王小美：成本 $3,120.50，超過 $120.50']);
     expect(sent[0].html).toContain('營所稅申報時不可列為費用');
     expect(sent[0].html).toContain('查看員工伙食');
+  });
+
+  it('合作碼用量異常通知列出昨天的次數與平常的平均', async () => {
+    await service.sendPartnerUsageAlert({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: null,
+      path: '/partners/list/amy',
+      date: new Date('2027-01-30T16:00:00Z'),
+      codes: [{ average: 1.25, code: 'AMY', partnerName: '小美', uses: 12 }],
+    });
+
+    expect(sent[0].subject).toBe(
+      'Biru Coffee：2027年1月31日 合作碼的用量異常暴增',
+    );
+    expect(sent[0].html).toContain('AMY（小美）：12 次，平常每天平均 1.3 次');
+    expect(sent[0].html).toContain('查看合作成效');
   });
 
   it('發票申報提醒列出上一期的摘要與最多 10 筆異常（沒有訂單編號時印取餐號碼），主旨帶期別與台灣時間的申報期限', async () => {

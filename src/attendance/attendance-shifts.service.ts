@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
   and,
@@ -80,6 +81,14 @@ import {
   runBatch,
   shiftError,
 } from './attendance-errors.js';
+import {
+  ATTENDANCE_SHIFT_RESCHEDULED_EVENT,
+  ATTENDANCE_SHIFTS_CANCELLED_EVENT,
+  ATTENDANCE_SHIFTS_PUBLISHED_EVENT,
+  type AttendanceShiftRescheduledEvent,
+  type AttendanceShiftsCancelledEvent,
+  type AttendanceShiftsPublishedEvent,
+} from './attendance-notification.events.js';
 import {
   blockingRequestStatuses,
   attendanceIncomplete,
@@ -250,10 +259,12 @@ type ShiftRecord = Omit<
   'missingClockOutRemindedAt'
 >;
 
+type ShiftPeriod = Pick<ShiftRecord, 'employeeId' | 'endsAt' | 'startsAt'>;
+
 export interface ShiftMove {
   shiftId: string;
   employeeId: string;
-  from: Pick<ShiftRecord, 'employeeId' | 'endsAt' | 'startsAt'>;
+  from: ShiftPeriod;
 }
 
 type TakenShift = Pick<
@@ -374,7 +385,64 @@ export const groupBy = <T, K>(items: T[], key: (item: T) => K) => {
 
 @Injectable()
 export class AttendanceShiftsService {
-  constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private db: DrizzleDB,
+    private readonly events: EventEmitter2,
+  ) {}
+
+  private announceAdded(actor: AttendanceActor, shifts: ShiftPeriod[]) {
+    const upcoming = shifts.filter(({ endsAt }) => endsAt > new Date());
+    if (upcoming.length)
+      this.events.emit(ATTENDANCE_SHIFTS_PUBLISHED_EVENT, {
+        organizationId: actor.organizationId,
+        publisherUserId: actor.userId,
+        shifts: upcoming.map(({ employeeId, startsAt }) => ({
+          employeeId,
+          startsAt,
+        })),
+      } satisfies AttendanceShiftsPublishedEvent);
+  }
+
+  private announceCancelled(actor: AttendanceActor, shifts: ShiftPeriod[]) {
+    const upcoming = shifts.filter(({ endsAt }) => endsAt > new Date());
+    if (upcoming.length)
+      this.events.emit(ATTENDANCE_SHIFTS_CANCELLED_EVENT, {
+        organizationId: actor.organizationId,
+        cancelledByUserId: actor.userId,
+        shifts: upcoming.map(({ employeeId, startsAt, endsAt }) => ({
+          employeeId,
+          startsAt,
+          endsAt,
+        })),
+      } satisfies AttendanceShiftsCancelledEvent);
+  }
+
+  private announceUpdated(
+    actor: AttendanceActor,
+    before: ShiftPeriod,
+    after: ShiftPeriod,
+  ) {
+    if (before.employeeId !== after.employeeId) {
+      this.announceCancelled(actor, [before]);
+      this.announceAdded(actor, [after]);
+      return;
+    }
+    const { employeeId, startsAt, endsAt } = after;
+    if (
+      (startsAt.getTime() === before.startsAt.getTime() &&
+        endsAt.getTime() === before.endsAt.getTime()) ||
+      (endsAt <= new Date() && before.endsAt <= new Date())
+    )
+      return;
+    this.events.emit(ATTENDANCE_SHIFT_RESCHEDULED_EVENT, {
+      organizationId: actor.organizationId,
+      rescheduledByUserId: actor.userId,
+      employeeId,
+      startsAt,
+      endsAt,
+      previous: { startsAt: before.startsAt, endsAt: before.endsAt },
+    } satisfies AttendanceShiftRescheduledEvent);
+  }
 
   async shifts(
     actor: AttendanceActor,
@@ -940,10 +1008,12 @@ export class AttendanceShiftsService {
     dtos: CreateAttendanceShiftDto[],
     dryRun = false,
   ) {
-    return this.db.transaction(async (tx) => {
+    const shifts = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       return this.createShiftsIn(tx, actor, dtos, dryRun);
     });
+    if (!dryRun) this.announceAdded(actor, shifts);
+    return shifts;
   }
 
   async createShiftsIn(
@@ -972,7 +1042,7 @@ export class AttendanceShiftsService {
     { from, weeks, dryRun = false }: CopyAttendanceWeekDto,
   ) {
     const sourceStart = new Date(`${from}T00:00:00${STORE_UTC_OFFSET}`);
-    return this.db.transaction(async (tx) => {
+    const { added, ...result } = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       const source = await tx
         .select({
@@ -1050,6 +1120,7 @@ export class AttendanceShiftsService {
         endsAt: dtos[index].endsAt,
       });
       return {
+        added: values,
         created: createdIndexes.map((index, position) => ({
           ...summary(index),
           ...(!dryRun && { id: values[position].id }),
@@ -1060,6 +1131,8 @@ export class AttendanceShiftsService {
         })),
       };
     });
+    if (!dryRun) this.announceAdded(actor, added);
+    return result;
   }
 
   private async insertShifts(
@@ -1090,7 +1163,7 @@ export class AttendanceShiftsService {
     id: string,
     dto: UpdateAttendanceShiftDto,
   ) {
-    return this.db.transaction(async (tx) => {
+    const { before, after } = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       const [shift] = await tx
         .select(shiftRecordColumns)
@@ -1134,18 +1207,7 @@ export class AttendanceShiftsService {
         paidBreak,
         dayKind,
       } = value;
-      if (dryRun)
-        return {
-          ...shift,
-          employeeId,
-          teamId,
-          startsAt,
-          endsAt,
-          breaks,
-          paidBreak,
-          dayKind,
-        };
-      return this.writeShiftUpdate(tx, actor, shift, {
+      const update = {
         employeeId,
         teamId,
         startsAt,
@@ -1153,8 +1215,16 @@ export class AttendanceShiftsService {
         breaks,
         paidBreak,
         dayKind,
-      });
+      };
+      return {
+        before: shift,
+        after: dryRun
+          ? { ...shift, ...update }
+          : await this.writeShiftUpdate(tx, actor, shift, update),
+      };
     });
+    if (!dto.dryRun) this.announceUpdated(actor, before, after);
+    return after;
   }
 
   private async writeShiftUpdate(
@@ -1791,6 +1861,16 @@ export class AttendanceShiftsService {
   async cancelShift(
     actor: AttendanceActor,
     id: string,
+    dto: CancelAttendanceShiftDto,
+  ) {
+    const cancelled = await this.writeShiftCancel(actor, id, dto);
+    if (cancelled) this.announceCancelled(actor, [cancelled]);
+    return { id };
+  }
+
+  private writeShiftCancel(
+    actor: AttendanceActor,
+    id: string,
     { irreversible = false, reason: rawReason = '' }: CancelAttendanceShiftDto,
   ) {
     return this.db.transaction(async (tx) => {
@@ -1805,7 +1885,7 @@ export class AttendanceShiftsService {
           ),
         );
       if (!shift) throw notFoundError();
-      if (shift.status === 'cancelled') return { id };
+      if (shift.status === 'cancelled') return null;
       const reason = rawReason.trim();
       if (shift.startsAt <= new Date() && !reason)
         throw badRequestError('cancelReasonRequired');
@@ -1854,12 +1934,18 @@ export class AttendanceShiftsService {
         ...(reason && { reason }),
         ...(irreversible && { irreversible }),
       });
-      return { id };
+      return shift;
     });
   }
 
-  cancelShifts(actor: AttendanceActor, ids: string[]) {
-    return runBatch(ids, (id) => this.cancelShift(actor, id, {}));
+  async cancelShifts(actor: AttendanceActor, ids: string[]) {
+    const cancelled: ShiftPeriod[] = [];
+    const result = await runBatch(ids, async (id) => {
+      const shift = await this.writeShiftCancel(actor, id, {});
+      if (shift) cancelled.push(shift);
+    });
+    this.announceCancelled(actor, cancelled);
+    return result;
   }
 
   private async setOtherSameDayShiftsKind(
@@ -1920,7 +2006,7 @@ export class AttendanceShiftsService {
   }
 
   async restoreShift(actor: AttendanceActor, id: string) {
-    return this.db.transaction(async (tx) => {
+    const restored = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       const [shift] = await tx
         .select()
@@ -1932,7 +2018,7 @@ export class AttendanceShiftsService {
           ),
         );
       if (!shift) throw notFoundError();
-      if (shift.status !== 'cancelled') return { id };
+      if (shift.status !== 'cancelled') return null;
       const [substitute] = await tx
         .select({ id: attendanceHolidaySubstitute.id })
         .from(attendanceHolidaySubstitute)
@@ -1955,8 +2041,10 @@ export class AttendanceShiftsService {
         .set({ status: 'scheduled', breaks, dayKind })
         .where(eq(attendanceShift.id, id));
       await writeAudit(tx, actor, 'shift.restore', id, {});
-      return { id };
+      return shift;
     });
+    if (restored) this.announceAdded(actor, [restored]);
+    return { id };
   }
 
   async punch(

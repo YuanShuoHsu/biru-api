@@ -30,7 +30,10 @@ describe('離職員工的申請', () => {
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new AttendanceRequestsService(
       db as unknown as DrizzleDB,
-      new AttendanceShiftsService(db as unknown as DrizzleDB),
+      new AttendanceShiftsService(
+        db as unknown as DrizzleDB,
+        new EventEmitter2(),
+      ),
       {} as AttendanceLeavesService,
       new EventEmitter2(),
     );

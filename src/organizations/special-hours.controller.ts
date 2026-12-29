@@ -74,7 +74,7 @@ export class SpecialHoursController {
   @ApiOkResponse({ type: SpecialHoursAffectedDto })
   @ApiOperation({
     summary:
-      '依目前的特殊營業日列出受影響的自取訂單、訂位與今天的候位號碼；只列出有更新權限的類別',
+      '依目前的每週營業時間與特殊營業日列出受影響的自取訂單、訂位，以及特殊營業日影響的今天候位號碼；只列出有更新權限的類別',
   })
   findAffected(
     @Param('organizationSlug') organizationSlug: string,

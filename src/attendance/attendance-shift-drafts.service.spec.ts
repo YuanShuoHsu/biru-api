@@ -1,5 +1,5 @@
 import type { PGlite } from '@electric-sql/pglite';
-import type { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -70,7 +70,7 @@ describe('AttendanceShiftDraftsService', () => {
     await migrate(db as never, { migrationsFolder: './drizzle' });
     service = new AttendanceShiftDraftsService(
       db,
-      new AttendanceShiftsService(db),
+      new AttendanceShiftsService(db, new EventEmitter2()),
       { emit } as unknown as EventEmitter2,
     );
     await client.exec(

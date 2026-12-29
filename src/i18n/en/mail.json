@@ -206,6 +206,18 @@
     "intro": "{organizationName} published your schedule for {period}. Number of shifts: {shiftCount}.",
     "action": "View my shifts"
   },
+  "shifts_cancelled": {
+    "subject": "{organizationName}: your shift for {period} was cancelled",
+    "title": "Your shift was cancelled",
+    "intro": "{organizationName} cancelled your shift for {period}. Number of shifts: {shiftCount}. You don't need to come in.",
+    "action": "View my shifts"
+  },
+  "shift_rescheduled": {
+    "subject": "{organizationName}: your shift moved to {period}",
+    "title": "Your shift time changed",
+    "intro": "{organizationName} changed your shift from {previousPeriod} to {period}.",
+    "action": "View my shifts"
+  },
   "open_shifts_available": {
     "subject": "{organizationName}: open shifts for {period}",
     "title": "Open shifts you can take",
@@ -269,7 +281,7 @@
       "intro": {
         "customer": "You have cancelled your reservation at {organizationName}.",
         "staff": "{organizationName} has cancelled your reservation. You are welcome to book again or join the waitlist at the store.",
-        "storeClosed": "{organizationName} is closed at that time because of special opening hours, so your reservation has been cancelled. We are sorry for the inconvenience."
+        "storeClosed": "{organizationName} is closed at the time of your reservation, so it has been cancelled. We are sorry for the inconvenience."
       },
       "action": "View reservation"
     },
@@ -485,6 +497,12 @@
     "payroll_rules_unchecked": "The latest payroll rule set has not been verified against government data. Until it is, payroll drafts for months not yet verified cannot be published.",
     "minimum_wage_unconfirmed": "The hourly minimum wage effective from {periods} is not confirmed yet. Please enter it from the Ministry of Labor announcement.",
     "holidays_missing": "National holidays for {years} are missing, so shifts and payroll cannot be prepared for those dates.",
+    "yearly_payroll_items": {
+      "withholdingTable": "The {year} salary withholding tax table is missing. Please update the system from the Ministry of Finance announcement. Until then, payslips that withhold by the table cannot be published.",
+      "employmentInsuredWageCap": "The {year} employment insurance insured-salary cap is not confirmed yet. Please check the Ministry of Labor announcement and update the system.",
+      "healthRates": "The {year} National Health Insurance rates and average number of dependents are not confirmed yet. Please check the National Health Insurance Administration announcement and update the system.",
+      "healthGrades": "The National Health Insurance salary brackets do not reflect the {year} minimum wage yet. The system updates them automatically once the government data is published."
+    },
     "action": "View all stores",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
@@ -597,6 +615,16 @@
     "employees": "Staff above the limit",
     "item": "{name}: cost {cost}, {excess} above the limit",
     "action": "View staff meals",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
+  "partner_usage_alert": {
+    "subject": "{organizationName}: partner code usage spiked on {date}",
+    "title": "Unusual partner code usage",
+    "intro": "On {date}, partner codes at {organizationName} were used several times more than usual. It may be a popular post, or the code may have leaked. If it leaked, ask a platform admin to disable the code and issue a new one. The old code's results are kept.",
+    "codes": "Codes with a spike",
+    "item": "{code} ({partnerName}): {uses} uses, usually {average} a day",
+    "action": "View partnership results",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },

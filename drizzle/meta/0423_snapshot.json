@@ -1,5 +1,5 @@
 {
-  "id": "d3cadac1-50f6-4c1e-8d65-4b9d5165eb8e",
+  "id": "4851ea4e-62e3-4661-b6a9-44bcb95348e4",
   "prevId": "932d2072-b43d-4aa6-ba02-6b34a3deea0d",
   "version": "7",
   "dialect": "postgresql",
@@ -9753,12 +9753,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "supplier_bill_id": {
-          "name": "supplier_bill_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "supplier_id": {
           "name": "supplier_id",
           "type": "text",
@@ -9832,21 +9826,6 @@
           "method": "btree",
           "with": {}
         },
-        "inventoryReceipt_supplierBillId_idx": {
-          "name": "inventoryReceipt_supplierBillId_idx",
-          "columns": [
-            {
-              "expression": "supplier_bill_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "inventoryReceipt_supplierId_idx": {
           "name": "inventoryReceipt_supplierId_idx",
           "columns": [
@@ -9896,19 +9875,6 @@
           "tableTo": "purchase_order",
           "columnsFrom": [
             "purchase_order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "inventory_receipt_supplier_bill_id_supplier_bill_id_fk": {
-          "name": "inventory_receipt_supplier_bill_id_supplier_bill_id_fk",
-          "tableFrom": "inventory_receipt",
-          "tableTo": "supplier_bill",
-          "columnsFrom": [
-            "supplier_bill_id"
           ],
           "columnsTo": [
             "id"
@@ -10854,25 +10820,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "payment_term_days": {
-          "name": "payment_term_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payment_terms": {
-          "name": "payment_terms",
-          "type": "payment_terms",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tax_id": {
-          "name": "tax_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "telephone": {
           "name": "telephone",
           "type": "text",
@@ -10942,297 +10889,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "supplier_paymentTermDays_check": {
-          "name": "supplier_paymentTermDays_check",
-          "value": "\"supplier\".\"payment_term_days\" >= 0 and (\"supplier\".\"payment_terms\" is null or \"supplier\".\"payment_terms\" = 'onDelivery' or \"supplier\".\"payment_term_days\" is not null)"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.supplier_bill": {
-      "name": "supplier_bill",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "due_notified_at": {
-          "name": "due_notified_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "due_on": {
-          "name": "due_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "filing_period": {
-          "name": "filing_period",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "input_tax_deductible": {
-          "name": "input_tax_deductible",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "invoice_date": {
-          "name": "invoice_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invoice_number": {
-          "name": "invoice_number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "overdue_notified_at": {
-          "name": "overdue_notified_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "paid_on": {
-          "name": "paid_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payment_method": {
-          "name": "payment_method",
-          "type": "supplier_payment_method",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "supplier_id": {
-          "name": "supplier_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tax_amount": {
-          "name": "tax_amount",
-          "type": "numeric(10, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_amount": {
-          "name": "total_amount",
-          "type": "numeric(10, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "untaxed_amount": {
-          "name": "untaxed_amount",
-          "type": "numeric(10, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "supplierBill_createdBy_idx": {
-          "name": "supplierBill_createdBy_idx",
-          "columns": [
-            {
-              "expression": "created_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "supplierBill_organizationId_filingPeriod_idx": {
-          "name": "supplierBill_organizationId_filingPeriod_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "filing_period",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "supplierBill_supplierId_idx": {
-          "name": "supplierBill_supplierId_idx",
-          "columns": [
-            {
-              "expression": "supplier_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "supplierBill_unpaid_dueOn_idx": {
-          "name": "supplierBill_unpaid_dueOn_idx",
-          "columns": [
-            {
-              "expression": "due_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"paid_on\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "supplierBill_supplier_invoiceNumber_year_uidx": {
-          "name": "supplierBill_supplier_invoiceNumber_year_uidx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "supplier_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "invoice_number",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "(extract(year from \"invoice_date\"))",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "supplier_bill_created_by_user_id_fk": {
-          "name": "supplier_bill_created_by_user_id_fk",
-          "tableFrom": "supplier_bill",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "supplier_bill_organization_id_organization_id_fk": {
-          "name": "supplier_bill_organization_id_organization_id_fk",
-          "tableFrom": "supplier_bill",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "supplier_bill_supplier_id_supplier_id_fk": {
-          "name": "supplier_bill_supplier_id_supplier_id_fk",
-          "tableFrom": "supplier_bill",
-          "tableTo": "supplier",
-          "columnsFrom": [
-            "supplier_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "supplierBill_amount_check": {
-          "name": "supplierBill_amount_check",
-          "value": "\"supplier_bill\".\"untaxed_amount\" >= 0 and \"supplier_bill\".\"tax_amount\" >= 0 and \"supplier_bill\".\"total_amount\" > 0 and \"supplier_bill\".\"total_amount\" = \"supplier_bill\".\"untaxed_amount\" + \"supplier_bill\".\"tax_amount\""
-        },
-        "supplierBill_invoice_check": {
-          "name": "supplierBill_invoice_check",
-          "value": "num_nulls(\"supplier_bill\".\"invoice_number\", \"supplier_bill\".\"invoice_date\", \"supplier_bill\".\"filing_period\") in (0, 3) and (\"supplier_bill\".\"invoice_number\" is not null or not \"supplier_bill\".\"input_tax_deductible\")"
-        },
-        "supplierBill_payment_check": {
-          "name": "supplierBill_payment_check",
-          "value": "(\"supplier_bill\".\"paid_on\" is null) = (\"supplier_bill\".\"payment_method\" is null)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": true
     },
     "public.takeaway_packaging": {
@@ -23945,6 +23602,349 @@
         }
       },
       "isRLSEnabled": true
+    },
+    "public.partner": {
+      "name": "partner",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contact": {
+          "name": "contact",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "commission_plan_id": {
+          "name": "commission_plan_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "partner_commissionPlanId_idx": {
+          "name": "partner_commissionPlanId_idx",
+          "columns": [
+            {
+              "expression": "commission_plan_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "partner_commission_plan_id_partner_commission_plan_id_fk": {
+          "name": "partner_commission_plan_id_partner_commission_plan_id_fk",
+          "tableFrom": "partner",
+          "tableTo": "partner_commission_plan",
+          "columnsFrom": [
+            "commission_plan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.partner_code": {
+      "name": "partner_code",
+      "schema": "",
+      "columns": {
+        "coupon_id": {
+          "name": "coupon_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "partner_id": {
+          "name": "partner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "disabled_at": {
+          "name": "disabled_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "partnerCode_partnerId_idx": {
+          "name": "partnerCode_partnerId_idx",
+          "columns": [
+            {
+              "expression": "partner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "partner_code_coupon_id_coupon_id_fk": {
+          "name": "partner_code_coupon_id_coupon_id_fk",
+          "tableFrom": "partner_code",
+          "tableTo": "coupon",
+          "columnsFrom": [
+            "coupon_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "partner_code_partner_id_partner_id_fk": {
+          "name": "partner_code_partner_id_partner_id_fk",
+          "tableFrom": "partner_code",
+          "tableTo": "partner",
+          "columnsFrom": [
+            "partner_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.partner_commission_plan": {
+      "name": "partner_commission_plan",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission_type": {
+          "name": "commission_type",
+          "type": "partner_commission_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission_value": {
+          "name": "commission_value",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "new_customer_commission_value": {
+          "name": "new_customer_commission_value",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "partner_commission_plan_not_negative": {
+          "name": "partner_commission_plan_not_negative",
+          "value": "\"partner_commission_plan\".\"commission_value\" >= 0 AND \"partner_commission_plan\".\"new_customer_commission_value\" >= 0"
+        },
+        "partner_commission_plan_percentage": {
+          "name": "partner_commission_plan_percentage",
+          "value": "\"partner_commission_plan\".\"commission_type\" <> 'percentage' OR (\"partner_commission_plan\".\"commission_value\" <= 100 AND COALESCE(\"partner_commission_plan\".\"new_customer_commission_value\", 0) <= 100)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.partner_order": {
+      "name": "partner_order",
+      "schema": "",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "coupon_id": {
+          "name": "coupon_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission_type": {
+          "name": "commission_type",
+          "type": "partner_commission_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission_value": {
+          "name": "commission_value",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_new_customer": {
+          "name": "is_new_customer",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "partnerOrder_couponId_idx": {
+          "name": "partnerOrder_couponId_idx",
+          "columns": [
+            {
+              "expression": "coupon_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "partner_order_order_id_order_id_fk": {
+          "name": "partner_order_order_id_order_id_fk",
+          "tableFrom": "partner_order",
+          "tableTo": "order",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "partner_order_coupon_id_partner_code_coupon_id_fk": {
+          "name": "partner_order_coupon_id_partner_code_coupon_id_fk",
+          "tableFrom": "partner_order",
+          "tableTo": "partner_code",
+          "columnsFrom": [
+            "coupon_id"
+          ],
+          "columnsTo": [
+            "coupon_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -24043,7 +24043,8 @@
         "reservation",
         "customerRewardSetting",
         "referralSetting",
-        "supplierBill"
+        "partner",
+        "partnerCommissionPlan"
       ]
     },
     "public.cash_device_event_type": {
@@ -24117,7 +24118,8 @@
         "birthday",
         "spend",
         "ownCup",
-        "memberTier"
+        "memberTier",
+        "partner"
       ]
     },
     "public.coupon_scope": {
@@ -24317,15 +24319,6 @@
         "NoSugar"
       ]
     },
-    "public.payment_terms": {
-      "name": "payment_terms",
-      "schema": "public",
-      "values": [
-        "onDelivery",
-        "netDays",
-        "monthEnd"
-      ]
-    },
     "public.purchase_order_source": {
       "name": "purchase_order_source",
       "schema": "public",
@@ -24343,17 +24336,6 @@
         "partiallyReceived",
         "received",
         "cancelled"
-      ]
-    },
-    "public.supplier_payment_method": {
-      "name": "supplier_payment_method",
-      "schema": "public",
-      "values": [
-        "bankTransfer",
-        "cash",
-        "check",
-        "creditCard",
-        "other"
       ]
     },
     "public.unit_code": {
@@ -24521,6 +24503,14 @@
         "direct",
         "franchise",
         "unclassified"
+      ]
+    },
+    "public.partner_commission_type": {
+      "name": "partner_commission_type",
+      "schema": "public",
+      "values": [
+        "fixed",
+        "percentage"
       ]
     },
     "public.point_allocation_kind": {

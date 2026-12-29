@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import type { I18nService } from 'nestjs-i18n';
@@ -36,7 +37,10 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
         sendAnnualLeaveEntitlement,
         sendShiftsPublished,
       } as unknown as MailsService,
-      new AttendanceShiftsService(db as unknown as DrizzleDB),
+      new AttendanceShiftsService(
+        db as unknown as DrizzleDB,
+        new EventEmitter2(),
+      ),
       { pushToAdminUsers } as unknown as NotificationsService,
       { t: (key: string) => key } as unknown as I18nService<I18nTranslations>,
     );
@@ -276,6 +280,61 @@ describe('AttendanceNotificationsService 停權帳號的出勤通知', () => {
       }),
     );
     expect(sendShiftsPublished).not.toHaveBeenCalled();
+  });
+
+  it('取消班次時通知員工，操作者本人與停權的員工不通知', async () => {
+    const startsAt = new Date('2026-03-10T09:00:00+08:00');
+    const endsAt = new Date('2026-03-10T13:00:00+08:00');
+    await client.exec(
+      `insert into attendance_employee (id, organization_id, user_id, hired_at) values
+         ('emp-owner', '${ORG}', 'owner', now() - interval '1 year')`,
+    );
+
+    await service.onShiftsCancelled({
+      organizationId: ORG,
+      cancelledByUserId: 'owner',
+      shifts: ['emp-amy', 'emp-owner', 'emp-banned'].map((employeeId) => ({
+        employeeId,
+        startsAt,
+        endsAt,
+      })),
+    });
+
+    expect(sendShiftsPublished).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        announcement: 'shifts_cancelled',
+        path: '/attendance/mine/shifts?organization=biru',
+        period: expect.stringMatching(/10\D.*09:00.*13:00/),
+        recipient: expect.objectContaining({ email: 'amy@example.com' }),
+        shiftCount: '1',
+      }),
+    );
+  });
+
+  it('改時間時附上原本與新的時段', async () => {
+    await service.onShiftRescheduled({
+      organizationId: ORG,
+      rescheduledByUserId: 'owner',
+      employeeId: 'emp-amy',
+      startsAt: new Date('2026-03-10T10:00:00+08:00'),
+      endsAt: new Date('2026-03-10T14:00:00+08:00'),
+      previous: {
+        startsAt: new Date('2026-03-10T09:00:00+08:00'),
+        endsAt: new Date('2026-03-10T13:00:00+08:00'),
+      },
+    });
+
+    expect(pushToAdminUsers).toHaveBeenCalledWith(
+      ['amy'],
+      expect.objectContaining({ title: 'push.shift_rescheduled.title' }),
+    );
+    expect(sendShiftsPublished).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        announcement: 'shift_rescheduled',
+        period: expect.stringMatching(/10:00.*14:00/),
+        previousPeriod: expect.stringMatching(/09:00.*13:00/),
+      }),
+    );
   });
 
   it('讓班核准時說明這個班仍由本人負責，不只寫已核准', async () => {

@@ -81,7 +81,7 @@ const dto = () => ({
 const requestsService = (db: DrizzleDB) =>
   new AttendanceRequestsService(
     db,
-    new AttendanceShiftsService(db),
+    new AttendanceShiftsService(db, new EventEmitter2()),
     new AttendanceLeavesService(db),
     new EventEmitter2(),
   );
@@ -92,7 +92,11 @@ describe('attendance services', () => {
       [{ ...employee, terminatedAt: new Date('2021-01-01') }],
     ]);
     await expect(
-      new AttendanceShiftsService(db).punch(actor, dto(), '203.0.113.1'),
+      new AttendanceShiftsService(db, new EventEmitter2()).punch(
+        actor,
+        dto(),
+        '203.0.113.1',
+      ),
     ).rejects.toThrow('employeeNotEnabled');
     expect(insert).not.toHaveBeenCalled();
   });
@@ -109,7 +113,11 @@ describe('attendance services', () => {
       ],
     ]);
     await expect(
-      new AttendanceShiftsService(db).punch(actor, dto(), '203.0.113.1'),
+      new AttendanceShiftsService(db, new EventEmitter2()).punch(
+        actor,
+        dto(),
+        '203.0.113.1',
+      ),
     ).resolves.toHaveProperty('id', 'existing');
     expect(insert).not.toHaveBeenCalled();
   });
@@ -119,17 +127,25 @@ describe('attendance services', () => {
       [{ shiftId: 'shift', action: 'clockOut' }],
     ]);
     await expect(
-      new AttendanceShiftsService(db).punch(actor, dto(), '203.0.113.1'),
+      new AttendanceShiftsService(db, new EventEmitter2()).punch(
+        actor,
+        dto(),
+        '203.0.113.1',
+      ),
     ).rejects.toThrow('idempotencyConflict');
   });
   it('requires both approved network and location', async () => {
     const first = database([[employee], [], [settings]]);
     await expect(
-      new AttendanceShiftsService(first.db).punch(actor, dto(), '203.0.113.2'),
+      new AttendanceShiftsService(first.db, new EventEmitter2()).punch(
+        actor,
+        dto(),
+        '203.0.113.2',
+      ),
     ).rejects.toThrow('ipNotAllowed');
     const second = database([[employee], [], [settings]]);
     await expect(
-      new AttendanceShiftsService(second.db).punch(
+      new AttendanceShiftsService(second.db, new EventEmitter2()).punch(
         actor,
         { ...dto(), latitude: 26 },
         '203.0.113.1',
@@ -145,7 +161,7 @@ describe('attendance services', () => {
     ]) {
       const { db, insert } = database([[employee], [], [settings]]);
       await expect(
-        new AttendanceShiftsService(db).punch(
+        new AttendanceShiftsService(db, new EventEmitter2()).punch(
           actor,
           { ...dto(), ...override },
           '203.0.113.1',
@@ -157,7 +173,11 @@ describe('attendance services', () => {
   it('rejects a shift that is not owned by the employee', async () => {
     const { db } = database([[employee], [], [settings], []]);
     await expect(
-      new AttendanceShiftsService(db).punch(actor, dto(), '203.0.113.1'),
+      new AttendanceShiftsService(db, new EventEmitter2()).punch(
+        actor,
+        dto(),
+        '203.0.113.1',
+      ),
     ).rejects.toThrow('notFound');
   });
   it('answers a missing request with a 404 carrying the notFound code', async () => {
@@ -345,9 +365,13 @@ describe('attendance services', () => {
       ],
       [
         (db) =>
-          new AttendanceShiftsService(db).cancelShift(reviewer, 'shift', {
-            reason: 'correction',
-          }),
+          new AttendanceShiftsService(db, new EventEmitter2()).cancelShift(
+            reviewer,
+            'shift',
+            {
+              reason: 'correction',
+            },
+          ),
         [[shift], [], [], [], published],
       ],
     ];
@@ -370,14 +394,22 @@ describe('attendance services', () => {
     };
     const cases: ((db: DrizzleDB) => Promise<unknown>)[] = [
       (db) =>
-        new AttendanceShiftsService(db).updateShift(manager, 'shift', {
-          startsAt: '2026-01-15T01:00:00Z',
-          endsAt: '2026-01-15T11:00:00Z',
-        }),
+        new AttendanceShiftsService(db, new EventEmitter2()).updateShift(
+          manager,
+          'shift',
+          {
+            startsAt: '2026-01-15T01:00:00Z',
+            endsAt: '2026-01-15T11:00:00Z',
+          },
+        ),
       (db) =>
-        new AttendanceShiftsService(db).cancelShift(manager, 'shift', {
-          reason: 'correction',
-        }),
+        new AttendanceShiftsService(db, new EventEmitter2()).cancelShift(
+          manager,
+          'shift',
+          {
+            reason: 'correction',
+          },
+        ),
     ];
     for (const run of cases) {
       const conditions: SQL[] = [];
@@ -395,10 +427,13 @@ describe('attendance services', () => {
   it('rejects a day kind calendar range over 62 days before querying', async () => {
     const { db, select } = database([]);
     await expect(
-      new AttendanceShiftsService(db).calendarDayKinds(actor, {
-        from: '2026-01-01T00:00:00+08:00',
-        to: '2026-03-05T00:00:00+08:00',
-      }),
+      new AttendanceShiftsService(db, new EventEmitter2()).calendarDayKinds(
+        actor,
+        {
+          from: '2026-01-01T00:00:00+08:00',
+          to: '2026-03-05T00:00:00+08:00',
+        },
+      ),
     ).rejects.toMatchObject({ response: { code: 'calendarRangeTooLong' } });
     expect(select).not.toHaveBeenCalled();
   });
@@ -414,10 +449,13 @@ describe('attendance services', () => {
   });
   it('accepts a day kind calendar range of exactly 62 days', async () => {
     const { db, select } = database([[], []]);
-    await new AttendanceShiftsService(db).calendarDayKinds(actor, {
-      from: '2026-01-01T00:00:00+08:00',
-      to: '2026-03-04T00:00:00+08:00',
-    });
+    await new AttendanceShiftsService(db, new EventEmitter2()).calendarDayKinds(
+      actor,
+      {
+        from: '2026-01-01T00:00:00+08:00',
+        to: '2026-03-04T00:00:00+08:00',
+      },
+    );
     expect(select).toHaveBeenCalledTimes(2);
   });
 });
@@ -545,7 +583,7 @@ describe('shift changes behind a published payslip', () => {
     dayKind,
   });
   const create = (db: DrizzleDB, interval: typeof january) =>
-    new AttendanceShiftsService(db).createShifts(
+    new AttendanceShiftsService(db, new EventEmitter2()).createShifts(
       manager,
       [{ employeeId: 'employee', ...interval }],
       true,
@@ -557,10 +595,14 @@ describe('shift changes behind a published payslip', () => {
     setShifts: (value: unknown[]) => void,
   ) => {
     setShifts([shiftRow(from)]);
-    return new AttendanceShiftsService(db).updateShift(manager, 'shift', {
-      ...to,
-      dryRun: true,
-    });
+    return new AttendanceShiftsService(db, new EventEmitter2()).updateShift(
+      manager,
+      'shift',
+      {
+        ...to,
+        dryRun: true,
+      },
+    );
   };
   const cancel = (
     db: DrizzleDB,
@@ -569,10 +611,14 @@ describe('shift changes behind a published payslip', () => {
     dayKind?: string,
   ) => {
     setShifts([shiftRow(interval, dayKind)]);
-    return new AttendanceShiftsService(db).cancelShift(manager, 'shift', {
-      reason: 'correction',
-      irreversible: true,
-    });
+    return new AttendanceShiftsService(db, new EventEmitter2()).cancelShift(
+      manager,
+      'shift',
+      {
+        reason: 'correction',
+        irreversible: true,
+      },
+    );
   };
 
   type Run = (database: ReturnType<typeof lockingDatabase>) => Promise<unknown>;
