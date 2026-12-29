@@ -50,9 +50,9 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 
 從 `develop` 開分支，所有 PR 都開向 `develop`（GitHub 的預設分支）。絕不開向 `master`：只 merge 進 `master` 的 PR 永遠不會進到 `develop`，之後從 `develop` 開的分支會漏掉它，`master` merge 回來時也會衝突。因為 `develop` 是預設分支，PR 裡的 `Closes #n` 會在 PR merge 進 `develop` 時關閉 issue；只完成 issue 一部分的 PR 用 `Part of #n`。
 
-每個開向 `develop` 或 `master` 的 PR，以及每次 push 到 `develop`，都會在 GitHub Actions（`.github/workflows/ci.yml`）跑 `format:check`、`lint`、上面的 `tsc` 型別檢查、`build`、`test`、`test:e2e`、`test:postgres`（runner 內建的 PostgreSQL），沒有 secret；開 PR 前先在本機跑這幾個，並對改到的檔案跑 `pnpm exec prettier --write`（沒有 pre-commit hook）。新功能要附單元測試，修 bug 要附修正前會失敗的測試。
+每個開向 `develop` 的 PR，以及每次 push 到 `develop`，都會在 GitHub Actions（`.github/workflows/ci.yml`）跑 `format:check`、`lint`、上面的 `tsc` 型別檢查、`build`、`test`、`test:e2e`、`test:postgres`（runner 內建的 PostgreSQL），沒有 secret；發佈 PR 不另外跑，沿用 `develop` 上同一個 commit 的結果；開 PR 前先在本機跑這幾個，並對改到的檔案跑 `pnpm exec prettier --write`（沒有 pre-commit hook）。新功能要附單元測試，修 bug 要附修正前會失敗的測試。
 
-同時 `.github/workflows/e2e.yml` 用該版本的 biru-api 跑 biru 與 biru-admin 的 Playwright 測試（呼叫它們 `develop` 上的 `e2e.yml`，各只跑一種瀏覽器）；草稿不跑，兩項 e2e 會是紅的，標成可審才跑。會弄壞現有前端的改動，前端配套 PR 要用同一個分支名稱，測試才會改用配套 PR 的版本；先 merge biru-api，再重跑配套 PR 的 e2e。
+同時 `.github/workflows/e2e.yml` 用該版本的 biru-api 跑 biru 與 biru-admin 的 Playwright 測試（呼叫它們 `develop` 上的 `e2e.yml`，各只跑一種瀏覽器）；草稿不跑，兩項 e2e 會是紅的，標成可審才跑；只改 Markdown 的也不跑，直接通過。會弄壞現有前端的改動，前端配套 PR 要用同一個分支名稱，測試才會改用配套 PR 的版本；先 merge biru-api，再重跑配套 PR 的 e2e。
 
 ## 架構（Architecture）
 

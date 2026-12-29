@@ -205,6 +205,8 @@ export interface OccupationalIndustryRate {
   rateMicros: number;
 }
 
+export type YearlyConfirmedRule = 'employmentInsuredWageCap' | 'healthRates';
+
 export interface TaiwanRuleSet {
   laborPercentBp: number;
   employmentPercentBp: number;
@@ -223,6 +225,7 @@ export interface TaiwanRuleSet {
   laborGrades: number[];
   partTimeLaborGrades: number[];
   employmentInsuredWageCap?: number;
+  confirmedYears?: Partial<Record<YearlyConfirmedRule, number>>;
   occupationalGrades: number[];
   pensionGrades: number[];
   healthGrades: number[];
