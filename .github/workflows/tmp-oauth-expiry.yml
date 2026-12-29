@@ -1,0 +1,39 @@
+name: tmp stage oauth expiry
+
+on:
+  push:
+    branches: [claude/project-thread-3tzwb6]
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - shell: bash
+        run: |
+          set -uo pipefail
+          for host in stage-api api-stage; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://$host.birucoffee.com/api/health" || true)
+            echo "$host $code"
+            [ "$code" = 200 ] && API="https://$host.birucoffee.com/api/auth"
+          done
+          [ -n "${API:-}" ] || exit 1
+          start() {
+            curl -s -c "$1.jar" -H 'content-type: application/json' -H "origin: $2" \
+              -d "{\"provider\":\"google\",\"callbackURL\":\"$2/zh-TW\",\"errorCallbackURL\":\"$2/zh-TW/auth/sign-in?oauth=google\",\"disableRedirect\":true}" \
+              "$API/sign-in/social" | jq -r '.url' | sed -E 's/.*[?&]state=([^&]+).*/\1/' > "$1.state"
+            echo "$1 state length $(tr -d '\n' < "$1.state" | wc -c), cookies: $(awk 'NF>6{print $6}' "$1.jar" | tr '\n' ' ')"
+          }
+          back() { curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -b "$1.jar" "$API/callback/google?code=probe&state=$2"; }
+          start admin https://stage-admin.birucoffee.com
+          start storefront https://stage.birucoffee.com
+          sleep 660
+          echo "unknown state: $(back admin gone)"
+          sleep 65
+          echo "unknown state: $(back admin gone)"
+          admin=$(back admin "$(cat admin.state)"); echo "admin: $admin"
+          storefront=$(back storefront "$(cat storefront.state)"); echo "storefront: $storefront"
+          [ "$admin" = "302 https://stage-admin.birucoffee.com/zh-TW/auth/sign-in?oauth=google&error=state_mismatch" ] &&
+          [ "$storefront" = "302 https://stage.birucoffee.com/zh-TW/auth/sign-in?oauth=google&error=state_mismatch" ]
