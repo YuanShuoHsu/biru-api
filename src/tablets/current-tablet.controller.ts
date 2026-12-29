@@ -41,7 +41,6 @@ export class CurrentTabletController {
       purpose: tablet.purpose,
       organizationSlug: tablet.organizationSlug,
       organizationName: tablet.organizationName,
-      dineInTableCount: tablet.dineInTableCount,
       tableNumbers: await this.tabletsService.findTableNumbers(
         tablet.organizationId,
       ),

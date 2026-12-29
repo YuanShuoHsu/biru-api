@@ -84,7 +84,6 @@ const tabletOf = (overrides: Partial<PairedTablet> = {}): PairedTablet => ({
   organizationId: ORG_ID,
   organizationSlug: 'slug',
   organizationName: 'Biru',
-  dineInTableCount: 12,
   ...overrides,
 });
 

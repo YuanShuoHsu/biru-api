@@ -55,7 +55,6 @@ export const organization = pgTable(
 
     currency: text('currency').notNull().default('TWD'),
 
-    dineInTableCount: integer('dine_in_table_count'),
     closedAt: timestamp('closed_at'),
     allowLocalMenuItems: boolean('allow_local_menu_items')
       .notNull()

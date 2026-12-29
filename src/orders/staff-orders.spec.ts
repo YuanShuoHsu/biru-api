@@ -289,7 +289,6 @@ describe('員工在自己門市點餐', () => {
       organizationId: ORG,
       organizationSlug: SLUG,
       organizationName: 'Biru',
-      dineInTableCount: null,
     };
     await client.exec(
       `insert into tablet_device (id, organization_id, name, purpose) values ('tablet', '${ORG}', '點餐平板', 'order')`,

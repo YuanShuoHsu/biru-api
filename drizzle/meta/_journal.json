@@ -2948,6 +2948,13 @@
       "when": 1798522628120,
       "tag": "0420_staff_meal_limit_reminder",
       "breakpoints": true
+    },
+    {
+      "idx": 421,
+      "version": "7",
+      "when": 1798527837581,
+      "tag": "0421_drop_dine_in_table_count",
+      "breakpoints": true
     }
   ]
 }
