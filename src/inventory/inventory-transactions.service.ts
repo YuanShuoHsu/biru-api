@@ -48,6 +48,7 @@ import {
   inventoryLotAllocation,
   inventoryReceipt,
   inventoryTransaction,
+  inventoryTransferItem,
   purchaseOrder,
   recipe,
   recipeIngredient,
@@ -428,9 +429,14 @@ export class InventoryTransactionsService {
         createdByName: user.name,
         orderNumber: order.orderNumber,
         reason,
+        transferId: inventoryTransferItem.transferId,
       })
       .from(inventoryTransaction)
       .innerJoin(ledger, eq(ledger.id, inventoryTransaction.id))
+      .leftJoin(
+        inventoryTransferItem,
+        eq(inventoryTransferItem.id, inventoryTransaction.transferItemId),
+      )
       .leftJoin(order, eq(order.id, inventoryTransaction.orderId))
       .leftJoin(user, eq(user.id, inventoryTransaction.createdBy))
       .where(where)
@@ -449,6 +455,7 @@ export class InventoryTransactionsService {
       createdByName,
       orderNumber,
       reason,
+      transferId,
     }: {
       inventoryTransaction: InventoryTransaction;
       balance: string;
@@ -457,6 +464,7 @@ export class InventoryTransactionsService {
       createdByName?: string | null;
       orderNumber: string | null;
       reason: InventoryTransactionReason;
+      transferId?: string | null;
     }): InventoryTransactionResponseDto => ({
       ...row,
       ...(canReadPurchasing && { unitCost }),
@@ -466,6 +474,7 @@ export class InventoryTransactionsService {
       createdByName,
       orderNumber,
       reason,
+      transferId,
     });
 
   async create(
@@ -855,6 +864,7 @@ export class InventoryTransactionsService {
         receiptId: inventoryLot.receiptId,
         remaining: inventoryLot.remaining,
         supplierLotNumber: inventoryTransaction.supplierLotNumber,
+        transferId: inventoryTransferItem.transferId,
         transferredFrom,
         unitCost: inventoryLot.unitCost,
       })
@@ -862,6 +872,10 @@ export class InventoryTransactionsService {
       .leftJoin(
         inventoryTransaction,
         eq(inventoryTransaction.id, inventoryLot.transactionId),
+      )
+      .leftJoin(
+        inventoryTransferItem,
+        eq(inventoryTransferItem.id, inventoryTransaction.transferItemId),
       )
       .leftJoin(holder, eq(holder.id, inventoryLot.heldBy))
       .leftJoin(user, eq(user.id, inventoryLot.openedBy))

@@ -66,6 +66,7 @@ import {
   type InventoryTransferResponseDto,
   type InventoryTransferStoreDto,
   type ReceiveInventoryTransferDto,
+  type SuggestedIngredientDto,
 } from './dto/inventory-transfer.dto.js';
 import {
   badRequestError,
@@ -320,7 +321,7 @@ export class InventoryTransfersService {
       this.loadSentParts(this.db, transfer, items),
       isReceiver && transfer.status === 'inTransit'
         ? this.suggestIngredients(organizationId, items)
-        : new Map<string, string>(),
+        : new Map<string, SuggestedIngredientDto>(),
     ]);
     const costs = items.map(({ cost }) => cost);
 
@@ -350,7 +351,7 @@ export class InventoryTransfersService {
         quantity: item.quantity,
         receivedQuantity: item.receivedQuantity,
         shortageReason: item.shortageReason,
-        suggestedIngredientId: suggestions.get(item.id) ?? null,
+        suggestedIngredient: suggestions.get(item.id) ?? null,
         unitCode: item.unitCode,
         ...(canReadPurchasing && { cost: item.cost }),
       })),
@@ -1019,7 +1020,7 @@ export class InventoryTransfersService {
   private async suggestIngredients(
     organizationId: string,
     items: InventoryTransferItem[],
-  ): Promise<Map<string, string>> {
+  ): Promise<Map<string, SuggestedIngredientDto>> {
     const sourceIds = items.flatMap(({ ingredientId }) =>
       ingredientId ? [ingredientId] : [],
     );
@@ -1034,6 +1035,7 @@ export class InventoryTransfersService {
       this.db
         .select({
           id: ingredient.id,
+          name: ingredient.name,
           sourceId: inventoryTransferItem.ingredientId,
           unitCode: ingredient.unitCode,
         })
@@ -1053,7 +1055,7 @@ export class InventoryTransfersService {
       this.db
         .select({
           id: ingredient.id,
-          name: nameOf,
+          name: ingredient.name,
           unitCode: ingredient.unitCode,
         })
         .from(ingredient)
@@ -1073,7 +1075,7 @@ export class InventoryTransfersService {
           ingredientId,
           ingredientName,
           unitCode,
-        }): [string, string][] => {
+        }): [string, SuggestedIngredientDto][] => {
           const match =
             previous.find(
               (row) =>
@@ -1081,11 +1083,11 @@ export class InventoryTransfersService {
             ) ??
             sameName.find(
               (row) =>
-                row.name === ingredientName[DEFAULT_LANGUAGE] &&
-                row.unitCode === unitCode,
+                row.name[DEFAULT_LANGUAGE] ===
+                  ingredientName[DEFAULT_LANGUAGE] && row.unitCode === unitCode,
             );
 
-          return match ? [[id, match.id]] : [];
+          return match ? [[id, { id: match.id, name: match.name }]] : [];
         },
       ),
     );

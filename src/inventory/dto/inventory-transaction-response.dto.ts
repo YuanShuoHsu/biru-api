@@ -61,6 +61,12 @@ export class InventoryTransactionResponseDto {
     type: String,
   })
   transferItemId: string | null;
+  @ApiPropertyOptional({
+    description: '門市間調撥的調撥單；只有食材的庫存進出會回傳',
+    nullable: true,
+    type: String,
+  })
+  transferId?: string | null;
   @ApiProperty({ description: '停用或解除停用一批食材造成的異動' })
   lotHold: boolean;
   @ApiPropertyOptional({

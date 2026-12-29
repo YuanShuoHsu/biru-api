@@ -188,7 +188,7 @@ describe('門市間調撥食材', () => {
     const incoming = await transfers.findOne(TO, sent.id, true);
     expect(incoming).toMatchObject({
       direction: 'in',
-      items: [{ ingredientId: null, suggestedIngredientId: 'milk-2' }],
+      items: [{ ingredientId: null, suggestedIngredient: { id: 'milk-2' } }],
       storeName: '一店',
     });
     expect(incoming.sentByEmail).toBeUndefined();
@@ -396,7 +396,10 @@ describe('門市間調撥食材', () => {
       { organizationName: '二店', quantity: '500.000', status: 'received' },
     ]);
     expect(await stock.findLots('milk-2', true)).toMatchObject([
-      { supplierLotNumber: 'A1', transferredFrom: '一店' },
+      { supplierLotNumber: 'A1', transferId: sent.id, transferredFrom: '一店' },
+    ]);
+    expect((await stock.findAll('milk-2', {})).data).toMatchObject([
+      { reason: 'transferIn', transferId: sent.id },
     ]);
     expect(
       (

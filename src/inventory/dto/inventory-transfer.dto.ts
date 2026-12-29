@@ -210,6 +210,11 @@ class InventoryTransferLotDto {
   held: boolean;
 }
 
+export class SuggestedIngredientDto {
+  @ApiProperty() id: string;
+  @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
+}
+
 class InventoryTransferItemDto {
   @ApiProperty() id: string;
   @ApiProperty({
@@ -230,9 +235,9 @@ class InventoryTransferItemDto {
     description:
       '調入單還沒點收時建議收進的食材：上次收進的，或同名稱、同單位的；沒有則為 null',
     nullable: true,
-    type: String,
+    type: SuggestedIngredientDto,
   })
-  suggestedIngredientId: string | null;
+  suggestedIngredient: SuggestedIngredientDto | null;
   @ApiProperty({ description: '調出量（基準單位）' }) quantity: string;
   @ApiProperty({
     description: '實收量（基準單位）；還沒點收時為 null',
