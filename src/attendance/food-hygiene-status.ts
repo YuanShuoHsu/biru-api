@@ -10,9 +10,10 @@ import {
 import { platformTodaySql } from './work-permit-status.js';
 
 // 食品良好衛生規範準則 §5 附件二 一、（一）：聘僱前經醫療機構檢查合格、之後每年至少檢查一次；
-// 新進至少三小時教育訓練、在職每年至少三小時。條文沒寫「每年」如何起算，也沒寫新進時數能否抵當年度，
-// 採較嚴格的做法：年度從到職日起算，新進與在職的時數分開累計
+// 新進至少三小時教育訓練、在職每年至少三小時
 // https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0040122
+// 健康檢查的「每年」以年度判定，年度內任一日期皆可（食藥署問答集 Q12），年度取曆年；教育訓練比照，到職當年只需新進時數
+// https://health.tainan.gov.tw/warehouse/BEE6D7F2-CBB8-4C62-A37A-9F37F54DDBC0/F_1756951599814e.pdf
 const HYGIENE_TRAINING_MINUTES = 180;
 export const FOOD_HYGIENE_NOTICE_DAYS = 30;
 
@@ -29,7 +30,7 @@ const employedSql = sql`(${attendanceEmployee.id} IS NOT NULL AND (${attendanceE
 export const healthCheckExpiresOnSql = sql<
   string | null
 >`CASE WHEN ${employedSql} THEN (
-  SELECT to_char(max(health.checked_on)::date + interval '1 year', 'YYYY-MM-DD')
+  SELECT to_char(make_date(extract(year FROM max(health.checked_on)::date)::int + 1, 12, 31), 'YYYY-MM-DD')
   FROM attendance_health_check health
   WHERE health.employee_id = ${attendanceEmployee.id} AND health.voided_at IS NULL
 ) END`;
@@ -46,17 +47,15 @@ const trainingMinutesSql = (condition: SQL) => sql`(
   WHERE training.employee_id = ${attendanceEmployee.id} AND training.voided_at IS NULL AND ${condition}
 )`;
 
-// 到職後已開始的每個年度：since 起、until（不含）止
+// 到職隔年起、已開始的每個曆年：since 起、until（不含）止
 const trainingYearsSql = sql`(
   SELECT span.since, span.until, ${trainingMinutesSql(
-    sql`training.category = 'annual' AND training.trained_on::date >= span.since AND training.trained_on::date < span.until`,
+    sql`training.trained_on::date >= span.since AND training.trained_on::date < span.until`,
   )} AS minutes
   FROM (
-    SELECT (${hiredOnSql} + make_interval(years => year))::date AS since,
-      (${hiredOnSql} + make_interval(years => year + 1))::date AS until
-    FROM generate_series(0, (extract(year FROM ${platformTodaySql}) - extract(year FROM ${hiredOnSql}))::int) AS year
+    SELECT make_date(year, 1, 1) AS since, make_date(year + 1, 1, 1) AS until
+    FROM generate_series(extract(year FROM ${hiredOnSql})::int + 1, extract(year FROM ${platformTodaySql})::int) AS year
   ) span
-  WHERE span.since <= ${platformTodaySql}
 )`;
 
 // 上一年度未滿時，要等目前年度補滿才恢復；更早的缺漏只列在 missedYears
@@ -67,7 +66,7 @@ export const hygieneTrainingStatusSql = sql<FoodHygieneStatus | null>`CASE
     SELECT CASE
       WHEN latest.minutes >= ${requiredMinutes} THEN 'valid'
       WHEN latest.previous < ${requiredMinutes} THEN 'invalid'
-      WHEN latest.until - ${platformTodaySql} <= ${noticeDays} THEN 'expiring'
+      WHEN latest.until - 1 - ${platformTodaySql} <= ${noticeDays} THEN 'expiring'
       ELSE 'valid' END
     FROM (
       SELECT until, minutes, lag(minutes) OVER (ORDER BY since) AS previous
