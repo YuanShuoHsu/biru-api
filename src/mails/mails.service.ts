@@ -1944,6 +1944,84 @@ export class MailsService {
     });
   }
 
+  public async sendStaffMealLimitReminder({
+    recipient: { email, lang },
+    organizationName,
+    currency,
+    path,
+    month,
+    limit,
+    employees,
+  }: {
+    recipient: { email: string; lang: Language };
+    organizationName: string;
+    currency: string;
+    path: string;
+    month: Date;
+    limit: number;
+    employees: { cost: number; name: string; nonDeductible: number }[];
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${path}`;
+    const options = { lang };
+    const money = currencyFormat(lang, currency);
+    const translate = {
+      args: {
+        count: employees.length,
+        limit: money.format(limit),
+        month: new Intl.DateTimeFormat(lang, {
+          year: 'numeric',
+          month: 'long',
+          timeZone: PLATFORM_TIMEZONE,
+        }).format(month),
+        organizationName,
+        productName,
+      },
+      lang,
+    };
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.staff_meal_limit_reminder.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.staff_meal_limit_reminder.action', options),
+        groups: [
+          {
+            heading: this.i18n.t(
+              'mail.staff_meal_limit_reminder.employees',
+              options,
+            ),
+            items: employees.map(({ cost, name, nonDeductible }) =>
+              this.i18n.t('mail.staff_meal_limit_reminder.item', {
+                args: {
+                  cost: money.format(cost),
+                  excess: money.format(nonDeductible),
+                  name,
+                },
+                lang,
+              }),
+            ),
+          },
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.staff_meal_limit_reminder.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.staff_meal_limit_reminder.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.staff_meal_limit_reminder.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.staff_meal_limit_reminder.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
   public async sendInvoiceFilingReminder({
     closedInSystem,
     recipient: { email, lang },

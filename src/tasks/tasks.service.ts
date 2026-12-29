@@ -34,6 +34,7 @@ import { PushService } from '../push/push.service.js';
 import { StaffNotificationsService } from '../push/staff-notifications.service.js';
 import { InvoiceNotificationsService } from '../reports/invoice-notifications.service.js';
 import { InvoiceReconciliationService } from '../reports/invoice-reconciliation.service.js';
+import { StaffMealNotificationsService } from '../reports/staff-meal-notifications.service.js';
 import { AdminReservationsService } from '../reservations/admin-reservations.service.js';
 import { ReservationNotificationsService } from '../reservations/reservation-notifications.service.js';
 import { ReservationSlipsService } from '../reservations/reservation-slips.service.js';
@@ -85,6 +86,7 @@ export class TasksService {
     private readonly reservationSlipsService: ReservationSlipsService,
     private readonly leaderboardSettlementService: LeaderboardSettlementService,
     private readonly customerRewardsService: CustomerRewardsService,
+    private readonly staffMealNotificationsService: StaffMealNotificationsService,
   ) {}
 
   private lastOverdueCheck = new Date();
@@ -487,6 +489,21 @@ export class TasksService {
       if (notified) this.logger.log(`寄出 ${notified} 封發票申報提醒`);
     } catch (error) {
       this.logger.error('寄送發票申報提醒失敗', error);
+    }
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_9AM, {
+    disabled: !CRON_ENABLED,
+    timeZone: PLATFORM_TIMEZONE,
+  })
+  async handleStaffMealLimitReminderCron() {
+    try {
+      const notified =
+        await this.staffMealNotificationsService.notifyLimitExceeded();
+
+      if (notified) this.logger.log(`寄出 ${notified} 封員工伙食超額提醒`);
+    } catch (error) {
+      this.logger.error('寄送員工伙食超額提醒失敗', error);
     }
   }
 

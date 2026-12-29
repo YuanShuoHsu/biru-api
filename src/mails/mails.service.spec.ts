@@ -1153,6 +1153,29 @@ describe('MailsService 語系', () => {
     ]);
   });
 
+  it('員工伙食超額提醒列出每位員工的成本與超過的金額', async () => {
+    await service.sendStaffMealLimitReminder({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      organizationName: 'Biru',
+      currency: 'TWD',
+      path: '/reports?organization=biru&tab=staffMeals&month=2026-10',
+      month: new Date('2026-09-30T16:00:00Z'),
+      limit: 3000,
+      employees: [{ name: '王小美', cost: 3120.5, nonDeductible: 120.5 }],
+    });
+
+    expect(sent[0].subject).toBe(
+      'Biru：2026年10月 有 1 位員工的伙食超過 $3,000',
+    );
+    expect(
+      [...sent[0].html.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) =>
+        item.trim(),
+      ),
+    ).toEqual(['王小美：成本 $3,120.50，超過 $120.50']);
+    expect(sent[0].html).toContain('營所稅申報時不可列為費用');
+    expect(sent[0].html).toContain('查看員工伙食');
+  });
+
   it('發票申報提醒列出上一期的摘要與最多 10 筆異常（沒有訂單編號時印取餐號碼），主旨帶期別與台灣時間的申報期限', async () => {
     await service.sendInvoiceFilingReminder({
       closedInSystem: false,
