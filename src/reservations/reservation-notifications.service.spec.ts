@@ -14,6 +14,7 @@ describe('ReservationNotificationsService（PGlite）', () => {
   let service: ReservationNotificationsService;
 
   const claimDueReminders = vi.fn();
+  const findNoShowRecord = vi.fn();
   const findPenalty = vi.fn();
   const sendReservationNotification = vi.fn();
   const notify = (change: ReservationChange, reservationId: string) =>
@@ -26,7 +27,7 @@ describe('ReservationNotificationsService（PGlite）', () => {
     service = new ReservationNotificationsService(
       db as unknown as DrizzleDB,
       { sendReservationNotification } as never,
-      { claimDueReminders, findPenalty } as never,
+      { claimDueReminders, findNoShowRecord, findPenalty } as never,
     );
     await client.exec(`
       insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
@@ -37,7 +38,8 @@ describe('ReservationNotificationsService（PGlite）', () => {
       insert into reservation (id, organization_id, user_id, service_date, start_at, end_at, party_size, status, cancel_reason, cancelled_at) values
         ('booked', 'org', 'amy', '2027-01-14', '2027-01-14T12:00+08:00', '2027-01-14T14:00+08:00', 6, 'booked', null, null),
         ('customer', 'org', 'amy', '2027-01-15', '2027-01-15T12:00+08:00', '2027-01-15T14:00+08:00', 2, 'cancelled', 'customer', now()),
-        ('storeClosed', 'org', 'amy', '2027-01-15', '2027-01-16T01:00+08:00', '2027-01-16T03:00+08:00', 2, 'cancelled', 'storeClosed', now());
+        ('storeClosed', 'org', 'amy', '2027-01-15', '2027-01-16T01:00+08:00', '2027-01-16T03:00+08:00', 2, 'cancelled', 'storeClosed', now()),
+        ('seated', 'org', 'amy', '2027-01-13', '2027-01-13T12:00+08:00', '2027-01-13T14:00+08:00', 2, 'seated', null, null);
       insert into reservation_table (id, reservation_id, organization_id, table_number, start_at, end_at, status) values
         ('t2', 'booked', 'org', 2, '2027-01-14T12:00+08:00', '2027-01-14T14:00+08:00', 'booked'),
         ('t1', 'booked', 'org', 1, '2027-01-14T12:00+08:00', '2027-01-14T14:00+08:00', 'booked');
@@ -82,9 +84,24 @@ describe('ReservationNotificationsService（PGlite）', () => {
     ]);
   });
 
+  it('更正誤記的未到時寄信，附更正後的累計與暫停期限', async () => {
+    const suspendedUntil = new Date('2027-02-01T12:00:00+08:00');
+    findNoShowRecord.mockResolvedValue({ score: 2, suspendedUntil });
+
+    await notify('noShowCorrected', 'seated');
+    await notify('noShowCorrected', 'booked');
+
+    expect(sendReservationNotification).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        kind: 'noShowCorrected',
+        penalty: { points: 0, score: 2, suspendedUntil },
+      }),
+    );
+  });
+
   it('保留、入座不寄信；寄信前狀態已經變了也不寄', async () => {
     await notify('kept', 'booked');
-    await notify('seated', 'booked');
+    await notify('seated', 'seated');
     await notify('noShow', 'booked');
     await notify('booked', 'customer');
 

@@ -1,4 +1,4 @@
-import { and, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gte, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 
 import {
@@ -48,6 +48,7 @@ export const loadHourlyOrders = (
         gte(at, new Date(fromDay * DAY_MS - PLATFORM_UTC_OFFSET_MS)),
         lt(at, new Date(throughDay * DAY_MS - PLATFORM_UTC_OFFSET_MS)),
         eq(order.isTrial, false),
+        isNull(order.prepaidPlanId),
         where,
       ),
     )

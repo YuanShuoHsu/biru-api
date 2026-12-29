@@ -6,7 +6,10 @@ import { and, eq } from 'drizzle-orm';
 import { DAY_MS } from '../common/constants/timezone.js';
 import { specialHoursOn } from '../common/utils/opening-hours.js';
 import { findSpecialHours } from '../common/utils/organizations.js';
-import { reservation } from '../db/schema/reservations.js';
+import {
+  type ReservationStatus,
+  reservation,
+} from '../db/schema/reservations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   RESERVATION_UPDATED_EVENT,
@@ -19,14 +22,29 @@ import { heldUntil } from './reservation-rules.js';
 import { ReservationsService } from './reservations.service.js';
 
 type NoticeKind =
-  'booked' | 'cancelled' | 'noShow' | 'reminded' | 'rescheduled';
+  | 'booked'
+  | 'cancelled'
+  | 'noShow'
+  | 'noShowCorrected'
+  | 'reminded'
+  | 'rescheduled';
 
 const NOTICE_KINDS: Partial<Record<ReservationChange, NoticeKind>> = {
   booked: 'booked',
   cancelled: 'cancelled',
   moved: 'rescheduled',
   noShow: 'noShow',
+  noShowCorrected: 'noShowCorrected',
   rescheduled: 'rescheduled',
+};
+
+const NOTICE_STATUSES: Record<NoticeKind, ReservationStatus> = {
+  booked: 'booked',
+  cancelled: 'cancelled',
+  noShow: 'noShow',
+  noShowCorrected: 'seated',
+  reminded: 'booked',
+  rescheduled: 'booked',
 };
 
 @Injectable()
@@ -43,10 +61,7 @@ export class ReservationNotificationsService {
     const found = await this.db.query.reservation.findFirst({
       where: and(
         eq(reservation.id, reservationId),
-        eq(
-          reservation.status,
-          kind === 'cancelled' || kind === 'noShow' ? kind : 'booked',
-        ),
+        eq(reservation.status, NOTICE_STATUSES[kind]),
       ),
       with: {
         organization: { columns: { name: true, slug: true } },
@@ -68,10 +83,15 @@ export class ReservationNotificationsService {
       organizationName: organization.name,
       partySize: found.partySize,
       path: `/reservations/${organization.slug}/${found.id}`,
-      penalty: await this.reservationsService.findPenalty(
-        found.userId,
-        found.id,
-      ),
+      penalty:
+        kind === 'noShowCorrected'
+          ? {
+              points: 0,
+              ...(await this.reservationsService.findNoShowRecord(
+                found.userId,
+              )),
+            }
+          : await this.reservationsService.findPenalty(found.userId, found.id),
       startAt,
       storeNote:
         cancelReason === 'storeClosed'

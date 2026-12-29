@@ -203,7 +203,7 @@ export class OrderStatsService {
       this.db
         .select({ hour: localHour, orders: count() })
         .from(order)
-        .where(inPeriod)
+        .where(and(inPeriod, isNull(order.prepaidPlanId)))
         .groupBy(sql`1`),
       this.db
         .select({ mode: order.mode, orders: count() })
