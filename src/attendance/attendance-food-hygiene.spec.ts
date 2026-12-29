@@ -96,6 +96,10 @@ describe('Food hygiene records', () => {
       trainedOn,
       minutes,
     });
+  const travelTo = (time: string) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${time}+08:00`));
+  };
   const memberRow = async (name: string) => {
     const { data } = await employees.members(owner, { limit: 100 });
     return data.find((row) => row.name === name)!;
@@ -111,6 +115,10 @@ describe('Food hygiene records', () => {
 
   afterAll(async () => {
     await client.close();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   beforeEach(async () => {
@@ -223,38 +231,55 @@ describe('Food hygiene records', () => {
     });
   });
 
-  it('健康檢查：沒有紀錄或超過一年為 invalid，滿一年當天與前 30 天為 expiring', async () => {
-    await hire('none', monthsAgo(1));
-    await hire('lastDay', monthsAgo(12));
-    await hire('expired', monthsAgo(12));
-    await hire('soon', monthsAgo(12));
-    await hire('fine', monthsAgo(12));
-    await hire('left', monthsAgo(12), new Date(today.getTime() - DAY_MS));
+  it('健康檢查以曆年計算：隔年 12 月 31 日前都有效，最後 30 天為 expiring，沒有紀錄為 invalid', async () => {
+    travelTo('2027-01-01T00:00:00');
+    const hiredAt = new Date('2025-01-01T00:00:00+08:00');
+    for (const id of ['none', 'before', 'january', 'december'])
+      await hire(id, hiredAt);
+    await hire('left', hiredAt, new Date('2026-12-01T00:00:00+08:00'));
     for (const [id, checkedOn] of [
-      ['lastDay', platformDateString(monthsAgo(12))],
-      ['expired', day(-1, monthsAgo(12))],
-      ['soon', day(30, monthsAgo(12))],
-      ['fine', day(33, monthsAgo(12))],
+      ['before', '2025-12-31'],
+      ['january', '2026-01-01'],
+      ['december', '2026-12-31'],
+      ['left', '2026-01-01'],
     ])
       await service.createHealthCheck(owner, id, { checkedOn });
 
-    const statuses = Object.fromEntries(
-      (await employees.members(owner, { limit: 100 })).data.map((row) => [
-        row.name,
-        row.healthCheckStatus,
-      ]),
-    );
-    expect(statuses).toEqual({
+    const statusesAt = async (time: string) => {
+      travelTo(time);
+      const { data } = await employees.members(owner, { limit: 100 });
+      return Object.fromEntries(
+        data.map((row) => [row.name, row.healthCheckStatus]),
+      );
+    };
+    const statuses = {
       none: 'invalid',
-      lastDay: 'expiring',
-      expired: 'invalid',
-      soon: 'expiring',
-      fine: 'valid',
+      before: 'invalid',
+      january: 'valid',
+      december: 'valid',
       left: null,
       owner: null,
+    };
+    const expiring = {
+      ...statuses,
+      january: 'expiring',
+      december: 'expiring',
+    };
+
+    expect(await statusesAt('2027-01-01T00:00:00')).toEqual(statuses);
+    expect(await memberRow('january')).toMatchObject({
+      healthCheckExpiresOn: '2027-12-31',
     });
-    expect(await memberRow('lastDay')).toMatchObject({
-      healthCheckExpiresOn: day(0),
+    expect(await statusesAt('2027-11-30T23:59:00')).toEqual(statuses);
+    expect(await statusesAt('2027-12-01T00:00:00')).toEqual(expiring);
+    expect(await statusesAt('2027-12-31T23:59:00')).toEqual(expiring);
+
+    await service.createHealthCheck(owner, 'january', {
+      checkedOn: '2027-12-31',
+    });
+    expect(await statusesAt('2028-01-01T00:00:00')).toEqual({
+      ...statuses,
+      december: 'invalid',
     });
   });
 
@@ -286,55 +311,76 @@ describe('Food hygiene records', () => {
     });
   });
 
-  it('教育訓練：目前年度剩 30 天內未滿為 expiring，新進時數不抵在職時數', async () => {
-    const hiredAt = new Date(monthsAgo(12).getTime() + 30 * DAY_MS);
-    await hire('amy', hiredAt);
-    await train('amy', 'newHire', platformDateString(hiredAt));
+  it('教育訓練：到職當年只看新進時數，隔年起每個曆年要滿 3 小時，最後 30 天未滿為 expiring', async () => {
+    travelTo('2026-12-31T12:00:00');
+    await hire('amy', new Date('2026-03-01T00:00:00+08:00'));
+    await train('amy', 'newHire', '2026-03-10');
+    expect(await memberRow('amy')).toMatchObject({
+      hygieneTrainingStatus: 'valid',
+    });
+
+    travelTo('2027-11-30T23:59:00');
+    expect(await memberRow('amy')).toMatchObject({
+      hygieneTrainingStatus: 'valid',
+    });
+    travelTo('2027-12-01T00:00:00');
     expect(await memberRow('amy')).toMatchObject({
       hygieneTrainingStatus: 'expiring',
     });
 
-    await train('amy', 'annual', day(-1));
+    await train('amy', 'annual', '2027-12-01');
     expect(await memberRow('amy')).toMatchObject({
       hygieneTrainingStatus: 'valid',
+      hygieneTrainingMissedYears: [],
+    });
+  });
+
+  it('教育訓練：隔年才上完的新進時數，也算上課那一年的時數', async () => {
+    travelTo('2027-01-10T12:00:00');
+    await hire('amy', new Date('2026-12-28T00:00:00+08:00'));
+    expect(await memberRow('amy')).toMatchObject({
+      hygieneTrainingStatus: 'invalid',
+    });
+
+    await train('amy', 'newHire', '2027-01-10');
+    travelTo('2028-01-01T00:00:00');
+    expect(await memberRow('amy')).toMatchObject({
+      hygieneTrainingStatus: 'valid',
+      hygieneTrainingMissedYears: [],
     });
   });
 
   it('教育訓練：上一年度未滿為 invalid，補滿目前年度後恢復，但過去的缺漏仍列出', async () => {
-    const hiredAt = monthsAgo(24);
-    await hire('amy', hiredAt);
-    await train('amy', 'newHire', platformDateString(hiredAt));
-    await train('amy', 'annual', day(10, hiredAt));
-    await train('amy', 'annual', day(10, monthsAgo(12)), 60);
-    const missed = [
-      {
-        from: platformDateString(monthsAgo(12)),
-        to: day(-1),
-        minutes: 60,
-      },
-    ];
+    travelTo('2027-02-01T12:00:00');
+    await hire('amy', new Date('2024-06-01T00:00:00+08:00'));
+    await train('amy', 'newHire', '2024-06-01');
+    await train('amy', 'annual', '2025-01-01', 90);
+    await train('amy', 'annual', '2025-12-31', 90);
+    await train('amy', 'annual', '2026-06-01', 60);
+    const missed = [{ from: '2026-01-01', to: '2026-12-31', minutes: 60 }];
     expect(await memberRow('amy')).toMatchObject({
       hygieneTrainingStatus: 'invalid',
       hygieneTrainingMissedYears: missed,
     });
 
-    await train('amy', 'annual', day(0));
+    await train('amy', 'annual', '2027-02-01');
     expect(await memberRow('amy')).toMatchObject({
       hygieneTrainingStatus: 'valid',
       hygieneTrainingMissedYears: missed,
     });
     expect(await service.hygieneTrainings(owner, 'amy')).toMatchObject({
-      data: { length: 4 },
+      data: { length: 5 },
       missedYears: missed,
     });
   });
 
   it('還沒到職的人沒有合格紀錄就是 invalid，離職後不列出未結束的年度', async () => {
-    await hire('soon', new Date(today.getTime() + 7 * DAY_MS));
+    travelTo('2027-06-01T12:00:00');
+    await hire('soon', new Date('2027-06-08T00:00:00+08:00'));
     await hire(
       'left',
-      monthsAgo(18),
-      new Date(monthsAgo(3).getTime() + DAY_MS),
+      new Date('2025-06-01T00:00:00+08:00'),
+      new Date('2027-03-01T00:00:00+08:00'),
     );
 
     expect(await memberRow('soon')).toMatchObject({
@@ -345,11 +391,7 @@ describe('Food hygiene records', () => {
     expect(await memberRow('left')).toMatchObject({
       hygieneTrainingStatus: null,
       hygieneTrainingMissedYears: [
-        {
-          from: platformDateString(monthsAgo(18)),
-          to: day(-1, monthsAgo(6)),
-          minutes: 0,
-        },
+        { from: '2026-01-01', to: '2026-12-31', minutes: 0 },
       ],
     });
   });
@@ -401,13 +443,14 @@ describe('Food hygiene records', () => {
   });
 
   it('每日摘要只寄給能讀取員工資料的成員，附上過去未滿的年度', async () => {
-    const hiredAt = monthsAgo(13);
-    await hire('amy', hiredAt);
-    await hire('fine', monthsAgo(1));
-    await service.createHealthCheck(owner, 'fine', { checkedOn: day(-1) });
-    await train('fine', 'newHire', day(-1));
-    await hire('elsewhere', monthsAgo(1), null, 'other');
-    await hire('removed', monthsAgo(1));
+    travelTo('2027-06-01T12:00:00');
+    const hiredAt = new Date('2027-05-01T00:00:00+08:00');
+    await hire('amy', new Date('2025-06-01T00:00:00+08:00'));
+    await hire('fine', hiredAt);
+    await service.createHealthCheck(owner, 'fine', { checkedOn: '2027-05-01' });
+    await train('fine', 'newHire', '2027-05-01');
+    await hire('elsewhere', hiredAt, null, 'other');
+    await hire('removed', hiredAt);
     await db.delete(schema.member).where(eq(schema.member.userId, 'removed'));
 
     const notifications = new AttendanceNotificationsService(
@@ -431,12 +474,7 @@ describe('Food hygiene records', () => {
       hygieneTrainingInvalid: [amy],
       hygieneTrainingExpiring: [],
       missedYears: [
-        {
-          ...amy,
-          from: platformDateString(hiredAt),
-          to: day(-1, monthsAgo(1)),
-          minutes: 0,
-        },
+        { ...amy, from: '2026-01-01', to: '2026-12-31', minutes: 0 },
       ],
     });
   });

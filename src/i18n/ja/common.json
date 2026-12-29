@@ -553,8 +553,8 @@
     "starter": "子猫"
   },
   "menus": {
-    "diningRulesMissing": "メニューの説明にご利用案内がまだありません。先にメニュー画面で入力してください",
-    "diningRulesPdfTooLong": "ご利用案内がA4用紙1枚に収まりません。メニューの説明を短くしてからもう一度お試しください",
+    "diningRulesMissing": "ご利用案内がまだありません。先に管理画面で入力してください",
+    "diningRulesPdfTooLong": "ご利用案内がA4用紙1枚に収まりません。内容を短くしてからもう一度お試しください",
     "eligibleQuantityExceedsDailyLimit": "購入制限は1日の限定数がある商品またはオプションにのみ設定でき、1日の限定数を超えることはできません",
     "fixedSweetnessLevelRequired": "甘さを固定にする場合は、固定の甘さを選択してください",
     "kitchenStationNotFound": "調理ステーションが見つかりません。削除された可能性があります",
