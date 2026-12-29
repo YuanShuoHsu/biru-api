@@ -140,7 +140,7 @@ export class StaffNotificationsService {
       .set({ offlineNotifiedAt: null, updatedAt: sql`${printer.updatedAt}` })
       .where(gt(printer.lastSeenAt, printer.offlineNotifiedAt));
 
-    const offline = (await this.printersService.listOffline('invoice')).filter(
+    const offline = (await this.printersService.listOffline()).filter(
       ({ lastSeenAt, offlineNotifiedAt }) => lastSeenAt && !offlineNotifiedAt,
     );
     if (!offline.length) return 0;
@@ -166,13 +166,21 @@ export class StaffNotificationsService {
           isNull(printer.offlineNotifiedAt),
         ),
       )
-      .returning({ id: printer.id, organizationId: printer.organizationId });
+      .returning({
+        id: printer.id,
+        organizationId: printer.organizationId,
+        purpose: printer.purpose,
+      });
 
-    for (const { id, organizationId } of claimed) {
+    for (const { id, organizationId, purpose } of claimed) {
+      const key =
+        purpose === 'label'
+          ? 'staff_label_printer_offline'
+          : 'staff_printer_offline';
       const { name, slug } = open.get(organizationId)!;
       await this.push(organizationId, 'onShift', {
-        title: 'push.staff_printer_offline.title',
-        body: 'push.staff_printer_offline.body',
+        title: `push.${key}.title`,
+        body: `push.${key}.body`,
         args: { organizationName: name },
         path: `/orders/board?${organizationQuery(slug)}`,
         tag: `printer-offline:${id}`,

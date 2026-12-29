@@ -40,9 +40,9 @@ import type {
   OrderLabelSettingDto,
 } from './dto/order-label.dto.js';
 import {
+  cropToPrintable,
   drawOrderLabel,
   type LabelContent,
-  type LabelSize,
 } from './order-label-image.js';
 import {
   LABEL_ORDER_MODES,
@@ -78,8 +78,6 @@ type LabeledOrder = Pick<
   Order,
   'firedAt' | 'id' | 'mode' | 'orderDate' | 'orderNumber' | 'pickupTime'
 > & { labels: OrderLabel[] };
-
-export type LabelPrintEntry = { id: string; png: Buffer; size: LabelSize };
 
 export type LabelPrintResult = {
   errorCode?: string;
@@ -129,7 +127,7 @@ export class OrderLabelsService {
   }
 
   preview(size: LabelSizeDto): OrderLabelPreviewDto {
-    const png = this.render(
+    const content = this.contentOf(
       {
         firedAt: null,
         id: 'preview',
@@ -162,8 +160,8 @@ export class OrderLabelsService {
         },
         unit: 1,
       },
-      size,
     );
+    const png = toPng(drawOrderLabel(content, size));
 
     return { image: `data:image/png;base64,${png.toString('base64')}` };
   }
@@ -261,84 +259,84 @@ export class OrderLabelsService {
       .onConflictDoNothing();
   }
 
-  /**
-   * 取出接下來要印的杯貼並記為已送出。
-   * 標籤機上一批印完或確定失敗後才能再呼叫：還在 sent 的會視為等不到結果。
-   */
-  async claim(
-    organizationId: string,
-    limit: number,
-  ): Promise<LabelPrintEntry[]> {
-    const now = new Date();
-    const inOrganization = eq(orderLabelJob.organizationId, organizationId);
-
-    await this.db
-      .update(orderLabelJob)
-      .set({ status: 'unknown' })
-      .where(and(inOrganization, eq(orderLabelJob.status, 'sent')));
+  /** 下一張要印的杯貼；只查看，標籤機來拿圖時才用 take 記為送出 */
+  async next(organizationId: string): Promise<string | null> {
+    const now = Date.now();
     await this.enqueueFired(organizationId);
     await this.db
       .update(orderLabelJob)
-      .set({ finishedAt: now, status: 'cancelled' })
+      .set({ finishedAt: new Date(now), status: 'cancelled' })
       .where(
         and(
-          inOrganization,
+          eq(orderLabelJob.organizationId, organizationId),
           eq(orderLabelJob.status, 'queued'),
-          lt(
-            orderLabelJob.createdAt,
-            new Date(now.getTime() - LABEL_PRINT_EXPIRES_MS),
-          ),
+          lt(orderLabelJob.createdAt, new Date(now - LABEL_PRINT_EXPIRES_MS)),
         ),
       );
 
     const queued = await this.db
       .select()
       .from(orderLabelJob)
-      .where(and(inOrganization, eq(orderLabelJob.status, 'queued')))
-      .orderBy(asc(orderLabelJob.createdAt), asc(orderLabelJob.orderId));
-    if (!queued.length) return [];
-
-    const [orders, size] = await Promise.all([
-      this.findOrders(organizationId, [
-        ...new Set(queued.map(({ orderId }) => orderId)),
-      ]),
-      this.setting(organizationId),
-    ]);
-    const jobIds = new Map(queued.map((job) => [labelKeyOf(job), job.id]));
-    const orderIds = [...new Set(queued.map(({ orderId }) => orderId))];
-    const next = orderIds
-      .flatMap((orderId) => orders.filter(({ id }) => id === orderId))
-      .flatMap((found) =>
-        found.labels.flatMap((label) => {
-          const id = jobIds.get(labelKeyOf(label));
-          return id ? { found, id, label } : [];
-        }),
-      )
-      .slice(0, limit);
-    if (!next.length) return [];
-
-    const entries = next.map(({ found, id, label }) => ({
-      id,
-      png: this.render(found, label, size),
-      size: { heightMm: size.heightMm, widthMm: size.widthMm },
-    }));
-
-    const claimed = await this.db
-      .update(orderLabelJob)
-      .set({ errorCode: null, sentAt: now, status: 'sent' })
       .where(
         and(
-          inArray(
-            orderLabelJob.id,
-            entries.map(({ id }) => id),
-          ),
+          eq(orderLabelJob.organizationId, organizationId),
           eq(orderLabelJob.status, 'queued'),
         ),
       )
-      .returning({ id: orderLabelJob.id });
-    const claimedIds = new Set(claimed.map(({ id }) => id));
+      .orderBy(asc(orderLabelJob.createdAt), asc(orderLabelJob.orderId));
+    if (!queued.length) return null;
 
-    return entries.filter(({ id }) => claimedIds.has(id));
+    const orderIds = [...new Set(queued.map(({ orderId }) => orderId))];
+    const orders = await this.findOrders(organizationId, orderIds);
+    const jobIds = new Map(queued.map((job) => [labelKeyOf(job), job.id]));
+
+    for (const orderId of orderIds)
+      for (const label of orders.find(({ id }) => id === orderId)?.labels ??
+        []) {
+        const id = jobIds.get(labelKeyOf(label));
+        if (id) return id;
+      }
+
+    return null;
+  }
+
+  /** 標籤機來拿圖：記為送出並畫成圖；同一張還沒回報前可以重拿，已不必印的回傳 null */
+  async take(
+    organizationId: string,
+    id: string,
+    dotsPerMm: number,
+  ): Promise<Buffer | null> {
+    const takeable = and(
+      eq(orderLabelJob.id, id),
+      eq(orderLabelJob.organizationId, organizationId),
+      inArray(orderLabelJob.status, [...IN_FLIGHT_STATUSES]),
+    );
+    const [job] = await this.db.select().from(orderLabelJob).where(takeable);
+    if (!job) return null;
+
+    const [[found], size] = await Promise.all([
+      this.findOrders(organizationId, [job.orderId]),
+      this.setting(organizationId),
+    ]);
+    const label = found?.labels.find(
+      (candidate) => labelKeyOf(candidate) === labelKeyOf(job),
+    );
+    if (!label) return null;
+
+    const png = toPng(
+      cropToPrintable(
+        drawOrderLabel(this.contentOf(found, label), size, dotsPerMm),
+        size,
+        dotsPerMm,
+      ),
+    );
+    const sent = await this.db
+      .update(orderLabelJob)
+      .set({ errorCode: null, sentAt: new Date(), status: 'sent' })
+      .where(takeable)
+      .returning({ id: orderLabelJob.id });
+
+    return sent.length ? png : null;
   }
 
   async report(
@@ -361,7 +359,7 @@ export class OrderLabelsService {
           inArray(
             orderLabelJob.status,
             // 結果不明的不能退回佇列，店員可能已經補印
-            outcome === 'printed' ? ['sent', 'unknown'] : ['sent'],
+            outcome === 'printed' ? ['queued', 'sent', 'unknown'] : ['sent'],
           ),
         ),
       );
@@ -539,13 +537,5 @@ export class OrderLabelsService {
       orderNumber: found.orderNumber,
       sequence: `${label.index}/${label.count}`,
     };
-  }
-
-  private render(
-    found: Omit<LabeledOrder, 'labels'>,
-    label: OrderLabel,
-    size: LabelSize,
-  ): Buffer {
-    return toPng(drawOrderLabel(this.contentOf(found, label), size));
   }
 }

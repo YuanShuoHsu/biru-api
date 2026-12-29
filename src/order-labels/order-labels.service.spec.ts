@@ -113,8 +113,19 @@ describe('OrderLabelsService（PGlite）', () => {
 
   const statuses = async () => (await jobs()).map(({ status }) => status);
 
+  const claim = async (organizationId = ORG, limit = 10) => {
+    const ids: string[] = [];
+    while (ids.length < limit) {
+      const id = await service.next(organizationId);
+      if (!id || !(await service.take(organizationId, id, 8))) break;
+      ids.push(id);
+    }
+
+    return ids.map((id) => ({ id }));
+  };
+
   const printAll = async () => {
-    const entries = await service.claim(ORG, 10);
+    const entries = await claim();
     for (const { id } of entries)
       await service.report(ORG, { id, outcome: 'printed' });
 
@@ -128,17 +139,13 @@ describe('OrderLabelsService（PGlite）', () => {
         JSON.stringify(error.getResponse?.() ?? String(error)),
     );
 
-  describe('claim', () => {
+  describe('next 與 take', () => {
     it('開始製作的外帶訂單每一份排一張，印完不再印', async () => {
       await addOrder();
 
-      const entries = await printAll();
-
-      expect(entries).toHaveLength(2);
-      expect(entries[0].size).toEqual({ heightMm: 30, widthMm: 40 });
-      expect(entries[0].png.subarray(1, 4).toString()).toBe('PNG');
+      expect(await printAll()).toHaveLength(2);
       expect(await statuses()).toEqual(['printed', 'printed']);
-      expect(await service.claim(ORG, 10)).toEqual([]);
+      expect(await claim()).toEqual([]);
     });
 
     it.each([
@@ -150,14 +157,14 @@ describe('OrderLabelsService（PGlite）', () => {
     ])('%s的訂單不排', async (_, overrides) => {
       await addOrder(overrides);
 
-      expect(await service.claim(ORG, 10)).toEqual([]);
+      expect(await claim()).toEqual([]);
       expect(await jobs()).toEqual([]);
     });
 
     it('不會取到別間門市的杯貼', async () => {
       await addOrder();
 
-      expect(await service.claim('org-2', 10)).toEqual([]);
+      expect(await claim('org-2')).toEqual([]);
       expect(await jobs()).toEqual([]);
     });
 
@@ -169,15 +176,11 @@ describe('OrderLabelsService（PGlite）', () => {
         heightMm: 25,
         widthMm: 50,
       });
-      expect(await service.claim(ORG, 10)).toEqual([]);
+      expect(await claim()).toEqual([]);
 
       await service.reprint(ORG, 'o1');
 
-      const entries = await service.claim(ORG, 10);
-      expect(entries.map(({ size }) => size)).toEqual([
-        { heightMm: 25, widthMm: 50 },
-        { heightMm: 25, widthMm: 50 },
-      ]);
+      expect(await claim()).toHaveLength(2);
     });
 
     it('先開火的訂單先印，並照要求的張數分批', async () => {
@@ -187,7 +190,7 @@ describe('OrderLabelsService（PGlite）', () => {
       const batches: number[] = [];
       const printedOrderIds: string[] = [];
       for (;;) {
-        const entries = await service.claim(ORG, 2);
+        const entries = await claim(ORG, 2);
         if (!entries.length) break;
         batches.push(entries.length);
         for (const { id } of entries) {
@@ -206,7 +209,7 @@ describe('OrderLabelsService（PGlite）', () => {
 
     it('確定沒印出來的重送同一張；結果不明的不自動重印', async () => {
       await addOrder();
-      const [first, second] = await service.claim(ORG, 10);
+      const [first, second] = await claim();
 
       await service.report(ORG, {
         errorCode: '410',
@@ -215,27 +218,41 @@ describe('OrderLabelsService（PGlite）', () => {
       });
       await service.report(ORG, { id: second.id, outcome: 'unknown' });
 
-      const retried = await service.claim(ORG, 10);
+      const retried = await claim();
       expect(retried.map(({ id }) => id)).toEqual([first.id]);
       expect((await statuses()).toSorted()).toEqual(['sent', 'unknown']);
     });
 
-    it('送出後沒有回報的記為結果不明，之後回報印好仍會更新', async () => {
+    it('結果不明的不退回佇列，之後回報印好仍會更新', async () => {
       await addOrder({ quantity: 1 });
-      const [{ id }] = await service.claim(ORG, 10);
+      const [{ id }] = await claim();
 
-      expect(await service.claim(ORG, 10)).toEqual([]);
-      expect(await statuses()).toEqual(['unknown']);
-
+      await service.report(ORG, { id, outcome: 'unknown' });
       await service.report(ORG, { id, outcome: 'notStarted' });
       expect(await statuses()).toEqual(['unknown']);
       await service.report(ORG, { id, outcome: 'printed' });
       expect(await statuses()).toEqual(['printed']);
     });
 
+    it('拿圖才記為送出，回報前可以重拿同一張', async () => {
+      await addOrder({ quantity: 1 });
+      const id = (await service.next(ORG))!;
+      expect(await statuses()).toEqual(['queued']);
+
+      const png = (await service.take(ORG, id, 300 / 25.4))!;
+      // 40mm 寬；高 30mm 扣掉上邊界 3mm 與下邊界 (30+3)×6%
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([472, 294]);
+      expect(await statuses()).toEqual(['sent']);
+      expect(await service.take(ORG, id, 300 / 25.4)).toEqual(png);
+
+      expect(await service.take('org-2', id, 8)).toBeNull();
+      await service.report(ORG, { id, outcome: 'printed' });
+      expect(await service.take(ORG, id, 8)).toBeNull();
+    });
+
     it('別間門市不能回報這間的結果', async () => {
       await addOrder({ quantity: 1 });
-      const [{ id }] = await service.claim(ORG, 10);
+      const [{ id }] = await claim();
 
       await service.report('org-2', { id, outcome: 'printed' });
 
@@ -244,7 +261,7 @@ describe('OrderLabelsService（PGlite）', () => {
 
     it('一直印不出來的過期後取消', async () => {
       await addOrder({ quantity: 1 });
-      const [{ id }] = await service.claim(ORG, 10);
+      const [{ id }] = await claim();
       await service.report(ORG, { id, outcome: 'notStarted' });
       const past = new Date(Date.now() - LABEL_PRINT_EXPIRES_MS - MINUTE_MS);
       await db.update(orderLabelJob).set({ createdAt: past });
@@ -252,13 +269,13 @@ describe('OrderLabelsService（PGlite）', () => {
         past.toISOString(),
       ]);
 
-      expect(await service.claim(ORG, 10)).toEqual([]);
+      expect(await claim()).toEqual([]);
       expect(await statuses()).toEqual(['cancelled']);
     });
 
     it('重新開火時，印過的不重印，過期取消的重新排入', async () => {
       await addOrder({ firedAt: minutesAgo(20) });
-      const [first, second] = await service.claim(ORG, 10);
+      const [first, second] = await claim();
       await service.report(ORG, { id: first.id, outcome: 'printed' });
       await db
         .update(orderLabelJob)
@@ -269,13 +286,13 @@ describe('OrderLabelsService（PGlite）', () => {
         minutesAgo(1).toISOString(),
       ]);
 
-      const entries = await service.claim(ORG, 10);
+      const entries = await claim();
       expect(entries.map(({ id }) => id)).toEqual([second.id]);
     });
 
     it('排入後才退掉的份數不印', async () => {
       await addOrder();
-      const [first, second] = await service.claim(ORG, 10);
+      const [first, second] = await claim();
       for (const { id } of [first, second])
         await service.report(ORG, { id, outcome: 'notStarted' });
       await client.query(
@@ -283,7 +300,7 @@ describe('OrderLabelsService（PGlite）', () => {
          values ('r1', 'o1', 'partial', 'manual', 160, '[{"orderItemId":"o1-i1","quantity":1}]')`,
       );
 
-      expect(await service.claim(ORG, 10)).toHaveLength(1);
+      expect(await claim()).toHaveLength(1);
     });
   });
 

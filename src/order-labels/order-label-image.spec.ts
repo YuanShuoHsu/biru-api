@@ -24,6 +24,12 @@ describe('drawOrderLabel', () => {
     expect([width, height]).toEqual([320, 240]);
   });
 
+  it('依標籤機的解析度放大', () => {
+    const { height, width } = drawOrderLabel(content, size, 300 / 25.4);
+
+    expect([width, height]).toEqual([472, 354]);
+  });
+
   it('印不出來的字換成問號，不會少一張', () => {
     expect(rowsOf({ nickname: '小明🐻' })).toEqual(
       rowsOf({ nickname: '小明?' }),
@@ -41,6 +47,8 @@ describe('drawOrderLabel', () => {
     expect(rows).toEqual(
       rowsOf({ details, footer: '', nickname: '' }, smallest),
     );
-    expect(rows.slice(-12).join('')).not.toContain('1');
+    // 上邊界 3mm；下邊界 (25+3)×6%
+    expect(rows.slice(0, 24).join('')).not.toContain('1');
+    expect(rows.slice(-13).join('')).not.toContain('1');
   });
 });

@@ -2088,6 +2088,10 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "staff_label_printer_offline": {
+            "title": string;
+            "body": string;
+        };
         "staff_invoice_failed": {
             "title": string;
             "body": string;

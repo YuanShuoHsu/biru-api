@@ -34,6 +34,10 @@
     "title": "{organizationName}：レシートプリンターがオフラインです",
     "body": "レシートプリンターが応答しません。電源とネットワークを確認してください。"
   },
+  "staff_label_printer_offline": {
+    "title": "{organizationName}：ラベルプリンターがオフラインです",
+    "body": "ラベルプリンターが応答せず、カップラベルを印刷できません。電源とネットワークを確認してください。"
+  },
   "staff_invoice_failed": {
     "title": "{organizationName}：インボイスが発行されていません",
     "body": "注文 {orderNumber} のインボイスについて ECPay から結果が返ってきていません。システムが 10 分ごとに照会します。現在の未発行は {unissued} 件です。",

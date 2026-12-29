@@ -210,7 +210,11 @@ export class InvoicePrinterService implements PrintJobSource {
         });
 
         return {
-          ...(await this.printersService.register(tx, organizationId)),
+          ...(await this.printersService.register(
+            tx,
+            organizationId,
+            'invoice',
+          )),
           // 重設帳密時，店員取消過的正本不能又自動排入
           queued: await this.enqueueOriginals(
             tx,

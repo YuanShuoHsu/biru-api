@@ -25,10 +25,15 @@ export type LabelContent = {
   sequence: string;
 };
 
-// 標籤邊緣印不滿，內容離邊 1.5mm
-const MARGIN = 1.5 * DOTS_PER_MM;
-const COLUMN_GAP = DOTS_PER_MM;
-const BADGE_PADDING = 4;
+const MARGIN_MM = 1.5;
+const GAP_MM = 3;
+
+// 上邊界最小 3mm；下邊界不到標籤加間距的 6% 會跳過下一張
+// https://www.starasia.com.hk/Download/Manual/mc-label2_spc_en.pdf
+// https://star-m.jp/products/s_print/oml/mclabel2/manual/en/troubleshooting/faq.htm
+const TOP_MARGIN_MM = 3;
+const BOTTOM_MARGIN_RATIO = 0.06;
+
 const BODY_SCALES = [1, 0.9, 0.8];
 
 class UnsupportedCharacterError extends Error {}
@@ -36,7 +41,7 @@ class UnsupportedCharacterError extends Error {}
 type SlipText = ReturnType<typeof createSlipText>;
 let slipText: SlipText | undefined;
 
-const blockOf: SlipText = (text, weight, size, width) => {
+const textBlockOf: SlipText = (text, weight, size, width) => {
   slipText ??= createSlipText(
     'label',
     DEFAULT_LANGUAGE,
@@ -59,15 +64,34 @@ const blockOf: SlipText = (text, weight, size, width) => {
   }
 };
 
+const printableRowsOf = (heightMm: number, dotsPerMm: number) => ({
+  bottom: Math.floor(
+    (heightMm - (heightMm + GAP_MM) * BOTTOM_MARGIN_RATIO) * dotsPerMm,
+  ),
+  top: Math.ceil(TOP_MARGIN_MM * dotsPerMm),
+});
+
 const heightOf = (blocks: Block[]) =>
   blocks.reduce((sum, { height }) => sum + height, 0);
 
 export const drawOrderLabel = (
   content: LabelContent,
   { heightMm, widthMm }: LabelSize,
+  dotsPerMm: number = DOTS_PER_MM,
 ): Bitmap => {
-  const bitmap = createBitmap(widthMm * DOTS_PER_MM, heightMm * DOTS_PER_MM);
-  const width = bitmap.width - MARGIN * 2;
+  const scaled = (dots: number) => (dots * dotsPerMm) / DOTS_PER_MM;
+  const blockOf: SlipText = (text, weight, size, blockWidth) =>
+    textBlockOf(text, weight, scaled(size), blockWidth);
+  const margin = Math.round(MARGIN_MM * dotsPerMm);
+  const columnGap = Math.round(dotsPerMm);
+  const badgePadding = Math.round(scaled(4));
+
+  const bitmap = createBitmap(
+    Math.floor(widthMm * dotsPerMm),
+    Math.floor(heightMm * dotsPerMm),
+  );
+  const { bottom, top: firstRow } = printableRowsOf(heightMm, dotsPerMm);
+  const width = bitmap.width - margin * 2;
 
   const sequence = blockOf(content.sequence, BOLD, 28, width);
   const sequenceWidth = sequence.lines[0]?.width ?? 0;
@@ -75,37 +99,37 @@ export const drawOrderLabel = (
     content.orderNumber,
     BOLD,
     40,
-    width - sequenceWidth - COLUMN_GAP,
+    width - sequenceWidth - columnGap,
   );
-  drawBlock(bitmap, orderNumber, MARGIN, 4);
+  drawBlock(bitmap, orderNumber, margin, firstRow);
   drawBlock(
     bitmap,
     sequence,
-    bitmap.width - MARGIN - sequenceWidth,
-    4 + (orderNumber.height - sequence.height) / 2,
+    bitmap.width - margin - sequenceWidth,
+    firstRow + (orderNumber.height - sequence.height) / 2,
   );
-  let y = 4 + orderNumber.height;
+  let y = firstRow + orderNumber.height;
 
   const badge = blockOf(content.badge, BOLD, 20, width);
   const badgeWidth = badge.lines.length
-    ? Math.ceil(badge.lines[0].width) + BADGE_PADDING * 2
+    ? Math.ceil(badge.lines[0].width) + badgePadding * 2
     : 0;
   const mode = blockOf(
     content.mode,
     REGULAR,
     20,
-    width - (badgeWidth && badgeWidth + COLUMN_GAP),
+    width - (badgeWidth && badgeWidth + columnGap),
   );
-  drawBlock(bitmap, mode, MARGIN, y);
+  drawBlock(bitmap, mode, margin, y);
   if (badgeWidth) {
-    const x = Math.floor(bitmap.width - MARGIN - badgeWidth);
+    const x = Math.floor(bitmap.width - margin - badgeWidth);
     const top = Math.floor(y);
-    drawBlock(bitmap, badge, x + BADGE_PADDING, y);
+    drawBlock(bitmap, badge, x + badgePadding, y);
     invertRect(bitmap, x, top, badgeWidth, Math.floor(badge.height));
   }
   y += Math.max(mode.height, badge.height);
 
-  const available = bitmap.height - MARGIN - y;
+  const available = bottom - y;
   const bodyOf = (scale: number, details: string[], notes: string[]) => [
     blockOf(content.name, BOLD, 26 * scale, width),
     blockOf(details.join(' / '), REGULAR, 22 * scale, width),
@@ -132,9 +156,24 @@ export const drawOrderLabel = (
     if (heightOf(body) <= available) break;
   }
   for (const block of body) {
-    drawBlock(bitmap, block, MARGIN, y);
+    drawBlock(bitmap, block, margin, y);
     y += block.height;
   }
 
   return bitmap;
+};
+
+/** 只留可列印的部分：標籤機會自己留上下邊界，整張送去會印到下一張 */
+export const cropToPrintable = (
+  bitmap: Bitmap,
+  { heightMm }: LabelSize,
+  dotsPerMm: number,
+): Bitmap => {
+  const { bottom, top } = printableRowsOf(heightMm, dotsPerMm);
+
+  return {
+    height: bottom - top,
+    pixels: bitmap.pixels.slice(top, bottom),
+    width: bitmap.width,
+  };
 };

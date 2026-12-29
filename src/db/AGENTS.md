@@ -35,7 +35,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `waitlist.ts` — `waitlistTicket`；自取與候位的時間、人數分組規則是全品牌常數（`src/common/constants/pickup.ts`、`src/waitlist/waitlist-rules.ts`），不要加回門市欄位（#842）；過號報到會改變排隊位置（#745），排隊順序一律用 `queueOrder`（`src/waitlist/waitlist.service.ts`），不要直接比 `createdAt`
 - `dining-tables.ts` — `diningTable`（哪些桌號存在、各坐幾人的唯一來源，桌號不一定連續，一律用 `findTableNumbers`（`src/dining-tables/table-numbers.ts`）讀；`organization.dine_in_table_count` 只剩給舊畫面看的最大桌號，由 `DiningTablesService` 同步，不要再讀它，兩個前端上線後刪除，見 #66）、`diningTableCombination`（`table_numbers` 由小到大存，可以併在一起坐的桌號）
 - `reservations.ts` — `reservation`（`user_id` 必填；`ended_at` 是取消或標記未到的時間）、`reservationTable`（訂位占用的桌與時段，併桌有多列；未到後桌位又被訂走、再補入座的，`end_at` 會早於 `reservation.end_at`，甚至等於 `start_at`；`status` 由複合外鍵的 `ON UPDATE CASCADE` 跟著 `reservation` 走，不要自己更新；migration 裡手寫的 `reservation_table_no_overlap` 只擋 `booked`／`seated` 的重疊）、`reservationPrintJob`（預約小單，和發票共用發票印表機）
-- `printers.ts` — `printer`（`purpose` 的 `label` 是標籤機，連線與註冊還沒接，`name`、`is_default`、`kitchen_station_id` 留給它，見 #696；`offline_notified_at`：這次離線已推播，之後有輪詢就清回 null）
+- `printers.ts` — `printer`（`purpose` 的 `label` 是標籤機，一店一台，靠 `is_default` 的唯一索引保證；`name`、`kitchen_station_id` 留給一店多台，見 #696；`status_code`：標籤機最近一次輪詢回報的 CloudPRNT 狀態碼；`offline_notified_at`：這次離線已推播，之後有輪詢就清回 null）
 - `kitchen-stations.ts` — `kitchenStation`（`menu_section`／`menu_item` 的 `kitchen_station_id` 指向它，刪除時設為 null，還原時由 `src/deleted-records/set-null-references.ts` 接回仍為 null 的列，`supplier` 與 `menuItem` 亦同）：製作畫面依品項的工作站分流，品項沒設就沿分類往上找，都沒有則每個工作站都列；訂單不印工作單，製作只看螢幕（#695）
 - `push.ts` — `pushSubscription`（以 endpoint 唯一）、`pushSubscriptionTarget`（一個訂閱可綁多個訂單與候位號碼牌）
 - `cash-devices.ts` — `cashDevice`、`cashDeviceEvent`（`(device_id, idempotency_key)` unique；重試的寫入必須沿用它的 key）

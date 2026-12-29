@@ -376,6 +376,16 @@ describe('StaffNotificationsService', () => {
         username: 'biru-p1',
       });
 
+    it('標籤機離線時推標籤機的訊息', async () => {
+      await insertPrinter(OFFLINE_SINCE);
+      await db.update(printer).set({ purpose: 'label' });
+
+      await expect(service.notifyOfflinePrinters(OPEN_AT)).resolves.toBe(1);
+      expect(pushToAdminUsers.mock.calls[0][1].title).toBe(
+        'push.staff_label_printer_offline.title',
+      );
+    });
+
     it('營業時間內離線的發票機只推一次，恢復上線後重置', async () => {
       await insertPrinter(OFFLINE_SINCE);
 

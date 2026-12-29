@@ -40,7 +40,7 @@ export const printer = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     purpose: printerPurposeEnum('purpose').notNull(),
-    // name、isDefault、kitchenStationId 留給標籤印表機（#696），發票印表機一律沒有值
+    // name、kitchenStationId 留給一店多台標籤機（#696）；isDefault 只有標籤機為 true
     name: text('name'),
     isDefault: boolean('is_default').notNull().default(false),
     kitchenStationId: text('kitchen_station_id').references(
@@ -53,6 +53,7 @@ export const printer = pgTable(
     digestNc: integer('digest_nc'),
     lastSeenAt: timestamp('last_seen_at'),
     pollGapsMs: integer('poll_gaps_ms').array(),
+    statusCode: text('status_code'),
     offlineNotifiedAt: timestamp('offline_notified_at'),
     ...timestamps,
   },

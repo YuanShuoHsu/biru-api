@@ -2969,6 +2969,13 @@
       "when": 1798535373642,
       "tag": "0423_order_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 424,
+      "version": "7",
+      "when": 1798537665538,
+      "tag": "0424_label_printer_status",
+      "breakpoints": true
     }
   ]
 }
