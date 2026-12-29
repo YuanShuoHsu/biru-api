@@ -100,6 +100,20 @@ describe('ManualPrintService（PGlite）', () => {
     ]);
   });
 
+  it('別家店的印表機拿不到這家店的工作，回報也不會動到', async () => {
+    const printer = await addPrinter();
+    const other = { ...printer, id: 'printer-2', organizationId: 'org-2' };
+    const { id } = await enqueue();
+
+    expect(await service.poll(other)).toEqual([]);
+    await service.poll(printer);
+    await service.report(other, [{ code: '', printJobId: id, success: true }]);
+
+    expect(await jobs()).toEqual([
+      expect.objectContaining({ id, status: 'sent' }),
+    ]);
+  });
+
   it('沒有印表機或印表機離線時拒絕，不排進佇列', async () => {
     await expect(enqueue()).rejects.toMatchObject({
       response: { code: 'invoicePrinterNotConfigured' },

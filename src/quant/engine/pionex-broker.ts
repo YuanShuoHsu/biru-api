@@ -29,37 +29,60 @@ export class PionexBroker implements Broker {
   async submit(order: SubmittedOrder): Promise<BotFill[]> {
     if (!this.hasLease()) throw new Error('Engine lease lost');
 
-    const { orderId } = await this.rest.signed<{ orderId: string }>(
-      this.credentials,
-      'POST',
-      '/api/v1/trade/order',
-      {
-        body: {
-          clientOrderId: order.clientOrderId,
-          side: order.side,
-          symbol: this.spec.symbol,
-          type: order.type,
-          ...(order.price !== undefined && {
-            price: toDecimalString(order.price, this.spec.pricePrecision),
-          }),
-          ...(order.size !== undefined && {
-            size: toDecimalString(order.size, this.spec.sizePrecision),
-          }),
-          ...(order.amount !== undefined && {
-            amount: toDecimalString(order.amount, this.spec.amountPrecision),
-          }),
-        },
-      },
-    );
-    order.exchangeOrderId = orderId;
+    order.exchangeOrderId = await this.place(order);
 
     // 市價單幾乎立即成交，直接對帳帶回成交；限價單等推播或定期對帳
     if (order.type !== 'MARKET') return [];
 
-    const { fills, order: update } = await this.sync(order, new Set());
-    Object.assign(order, update);
+    try {
+      const { fills, order: update } = await this.sync(order, new Set());
+      Object.assign(order, update);
 
-    return fills;
+      return fills;
+    } catch (error) {
+      // 交易所已經收單，丟出去會被記成拒單而漏掉部位；留著掛單狀態讓定期對帳帶回成交
+      this.logger.warn(
+        `Order ${order.clientOrderId} placed but not synced: ${error instanceof Error ? error.message : String(error)}`,
+      );
+
+      return [];
+    }
+  }
+
+  private async place(order: SubmittedOrder) {
+    try {
+      const { orderId } = await this.rest.signed<{ orderId: string }>(
+        this.credentials,
+        'POST',
+        '/api/v1/trade/order',
+        {
+          body: {
+            clientOrderId: order.clientOrderId,
+            side: order.side,
+            symbol: this.spec.symbol,
+            type: order.type,
+            ...(order.price !== undefined && {
+              price: toDecimalString(order.price, this.spec.pricePrecision),
+            }),
+            ...(order.size !== undefined && {
+              size: toDecimalString(order.size, this.spec.sizePrecision),
+            }),
+            ...(order.amount !== undefined && {
+              amount: toDecimalString(order.amount, this.spec.amountPrecision),
+            }),
+          },
+        },
+      );
+
+      return orderId;
+    } catch (error) {
+      // 不是交易所拒絕，而是沒收到回覆時，單可能已經成立；查得到就當作已送出
+      if (error instanceof PionexApiError) throw error;
+      const found = await this.sync(order, new Set()).catch(() => null);
+      if (!found) throw error;
+
+      return found.order.exchangeOrderId;
+    }
   }
 
   async cancel(order: SubmittedOrder): Promise<void> {

@@ -16,7 +16,7 @@ import {
   sql,
 } from 'drizzle-orm';
 
-import { CRON_ENABLED } from '../common/constants/cron.js';
+import { TICKET_CRON_ENABLED } from '../common/constants/cron.js';
 import { OWN_CUP_DISCOUNT } from '../common/constants/own-cup.js';
 import { platformMidnight } from '../common/constants/timezone.js';
 import { ensureSystemCoupon } from '../coupons/reward-coupons.js';
@@ -74,7 +74,7 @@ export class PrepaidTicketRedemptionService {
     );
   }
 
-  @Cron(CronExpression.EVERY_MINUTE, { disabled: !CRON_ENABLED })
+  @Cron(CronExpression.EVERY_MINUTE, { disabled: !TICKET_CRON_ENABLED })
   async settleUnsettled(): Promise<void> {
     if (this.running) return;
 

@@ -1,5 +1,5 @@
 {
-  "id": "c6518de6-2d0a-4d6c-9488-ddf064a465a4",
+  "id": "4851ea4e-62e3-4661-b6a9-44bcb95348e4",
   "prevId": "932d2072-b43d-4aa6-ba02-6b34a3deea0d",
   "version": "7",
   "dialect": "postgresql",
@@ -23603,8 +23603,8 @@
       },
       "isRLSEnabled": true
     },
-    "public.announcement": {
-      "name": "announcement",
+    "public.partner": {
+      "name": "partner",
       "schema": "",
       "columns": {
         "id": {
@@ -23613,117 +23613,51 @@
           "primaryKey": true,
           "notNull": true
         },
-        "organization_id": {
-          "name": "organization_id",
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contact": {
+          "name": "contact",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content": {
-          "name": "content",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "team_ids": {
-          "name": "team_ids",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "starts_on": {
-          "name": "starts_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ends_on": {
-          "name": "ends_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "requires_read": {
-          "name": "requires_read",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "created_by": {
-          "name": "created_by",
+        "note": {
+          "name": "note",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "created_by_name": {
-          "name": "created_by_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by_email": {
-          "name": "created_by_email",
+        "commission_plan_id": {
+          "name": "commission_plan_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp with time zone",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp with time zone",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         }
       },
       "indexes": {
-        "announcement_organization_starts_idx": {
-          "name": "announcement_organization_starts_idx",
+        "partner_commissionPlanId_idx": {
+          "name": "partner_commissionPlanId_idx",
           "columns": [
             {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "starts_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "announcement_created_by_idx": {
-          "name": "announcement_created_by_idx",
-          "columns": [
-            {
-              "expression": "created_by",
+              "expression": "commission_plan_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -23736,236 +23670,17 @@
         }
       },
       "foreignKeys": {
-        "announcement_organization_id_organization_id_fk": {
-          "name": "announcement_organization_id_organization_id_fk",
-          "tableFrom": "announcement",
-          "tableTo": "organization",
+        "partner_commission_plan_id_partner_commission_plan_id_fk": {
+          "name": "partner_commission_plan_id_partner_commission_plan_id_fk",
+          "tableFrom": "partner",
+          "tableTo": "partner_commission_plan",
           "columnsFrom": [
-            "organization_id"
+            "commission_plan_id"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "announcement_created_by_user_id_fk": {
-          "name": "announcement_created_by_user_id_fk",
-          "tableFrom": "announcement",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "announcement_period": {
-          "name": "announcement_period",
-          "value": "\"announcement\".\"ends_on\" IS NULL OR \"announcement\".\"starts_on\" <= \"announcement\".\"ends_on\""
-        },
-        "announcement_ends": {
-          "name": "announcement_ends",
-          "value": "\"announcement\".\"requires_read\" OR \"announcement\".\"ends_on\" IS NOT NULL"
-        },
-        "announcement_brand_teams": {
-          "name": "announcement_brand_teams",
-          "value": "\"announcement\".\"organization_id\" IS NOT NULL OR cardinality(\"announcement\".\"team_ids\") = 0"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.handbook_draft": {
-      "name": "handbook_draft",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "'brand'"
-        },
-        "sections": {
-          "name": "sections",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by_name": {
-          "name": "updated_by_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_by_email": {
-          "name": "updated_by_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "handbook_draft_updated_by_idx": {
-          "name": "handbook_draft_updated_by_idx",
-          "columns": [
-            {
-              "expression": "updated_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "handbook_draft_updated_by_user_id_fk": {
-          "name": "handbook_draft_updated_by_user_id_fk",
-          "tableFrom": "handbook_draft",
-          "tableTo": "user",
-          "columnsFrom": [
-            "updated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "handbook_draft_single_row": {
-          "name": "handbook_draft_single_row",
-          "value": "\"handbook_draft\".\"id\" = 'brand'"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.handbook_version": {
-      "name": "handbook_version",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sections": {
-          "name": "sections",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requires_read": {
-          "name": "requires_read",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "published_by": {
-          "name": "published_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "published_by_name": {
-          "name": "published_by_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "published_by_email": {
-          "name": "published_by_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "published_at": {
-          "name": "published_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "handbook_version_version_uidx": {
-          "name": "handbook_version_version_uidx",
-          "columns": [
-            {
-              "expression": "version",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "handbook_version_published_by_idx": {
-          "name": "handbook_version_published_by_idx",
-          "columns": [
-            {
-              "expression": "published_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "handbook_version_published_by_user_id_fk": {
-          "name": "handbook_version_published_by_user_id_fk",
-          "tableFrom": "handbook_version",
-          "tableTo": "user",
-          "columnsFrom": [
-            "published_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },
@@ -23975,120 +23690,49 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "public.handover_note": {
-      "name": "handover_note",
+    "public.partner_code": {
+      "name": "partner_code",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
+        "coupon_id": {
+          "name": "coupon_id",
           "type": "text",
           "primaryKey": true,
           "notNull": true
         },
-        "organization_id": {
-          "name": "organization_id",
+        "partner_id": {
+          "name": "partner_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "content": {
-          "name": "content",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
+        "disabled_at": {
+          "name": "disabled_at",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": false
         },
-        "created_by_name": {
-          "name": "created_by_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by_email": {
-          "name": "created_by_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp with time zone",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
-        "resolved_by": {
-          "name": "resolved_by",
-          "type": "text",
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
           "primaryKey": false,
-          "notNull": false
-        },
-        "resolved_by_name": {
-          "name": "resolved_by_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resolved_by_email": {
-          "name": "resolved_by_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resolved_at": {
-          "name": "resolved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "now()"
         }
       },
       "indexes": {
-        "handover_note_organization_created_idx": {
-          "name": "handover_note_organization_created_idx",
+        "partnerCode_partnerId_idx": {
+          "name": "partnerCode_partnerId_idx",
           "columns": [
             {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "handover_note_created_by_idx": {
-          "name": "handover_note_created_by_idx",
-          "columns": [
-            {
-              "expression": "created_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "handover_note_resolved_by_idx": {
-          "name": "handover_note_resolved_by_idx",
-          "columns": [
-            {
-              "expression": "resolved_by",
+              "expression": "partner_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -24101,12 +23745,12 @@
         }
       },
       "foreignKeys": {
-        "handover_note_organization_id_organization_id_fk": {
-          "name": "handover_note_organization_id_organization_id_fk",
-          "tableFrom": "handover_note",
-          "tableTo": "organization",
+        "partner_code_coupon_id_coupon_id_fk": {
+          "name": "partner_code_coupon_id_coupon_id_fk",
+          "tableFrom": "partner_code",
+          "tableTo": "coupon",
           "columnsFrom": [
-            "organization_id"
+            "coupon_id"
           ],
           "columnsTo": [
             "id"
@@ -24114,30 +23758,17 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "handover_note_created_by_user_id_fk": {
-          "name": "handover_note_created_by_user_id_fk",
-          "tableFrom": "handover_note",
-          "tableTo": "user",
+        "partner_code_partner_id_partner_id_fk": {
+          "name": "partner_code_partner_id_partner_id_fk",
+          "tableFrom": "partner_code",
+          "tableTo": "partner",
           "columnsFrom": [
-            "created_by"
+            "partner_id"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "handover_note_resolved_by_user_id_fk": {
-          "name": "handover_note_resolved_by_user_id_fk",
-          "tableFrom": "handover_note",
-          "tableTo": "user",
-          "columnsFrom": [
-            "resolved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },
@@ -24147,8 +23778,8 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "public.staff_read_receipt": {
-      "name": "staff_read_receipt",
+    "public.partner_commission_plan": {
+      "name": "partner_commission_plan",
       "schema": "",
       "columns": {
         "id": {
@@ -24157,104 +23788,119 @@
           "primaryKey": true,
           "notNull": true
         },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "user_name": {
-          "name": "user_name",
+        "name": {
+          "name": "name",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "user_email": {
-          "name": "user_email",
+        "commission_type": {
+          "name": "commission_type",
+          "type": "partner_commission_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission_value": {
+          "name": "commission_value",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "new_customer_commission_value": {
+          "name": "new_customer_commission_value",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "partner_commission_plan_not_negative": {
+          "name": "partner_commission_plan_not_negative",
+          "value": "\"partner_commission_plan\".\"commission_value\" >= 0 AND \"partner_commission_plan\".\"new_customer_commission_value\" >= 0"
+        },
+        "partner_commission_plan_percentage": {
+          "name": "partner_commission_plan_percentage",
+          "value": "\"partner_commission_plan\".\"commission_type\" <> 'percentage' OR (\"partner_commission_plan\".\"commission_value\" <= 100 AND COALESCE(\"partner_commission_plan\".\"new_customer_commission_value\", 0) <= 100)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.partner_order": {
+      "name": "partner_order",
+      "schema": "",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "coupon_id": {
+          "name": "coupon_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "announcement_id": {
-          "name": "announcement_id",
-          "type": "text",
+        "commission_type": {
+          "name": "commission_type",
+          "type": "partner_commission_type",
+          "typeSchema": "public",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "announcement_version": {
-          "name": "announcement_version",
-          "type": "integer",
+        "commission_value": {
+          "name": "commission_value",
+          "type": "numeric(10, 2)",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "handbook_version_id": {
-          "name": "handbook_version_id",
-          "type": "text",
+        "is_new_customer": {
+          "name": "is_new_customer",
+          "type": "boolean",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "read_at": {
-          "name": "read_at",
-          "type": "timestamp with time zone",
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         }
       },
       "indexes": {
-        "staff_read_receipt_announcement_uidx": {
-          "name": "staff_read_receipt_announcement_uidx",
+        "partnerOrder_couponId_idx": {
+          "name": "partnerOrder_couponId_idx",
           "columns": [
             {
-              "expression": "announcement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "announcement_version",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "staff_read_receipt_handbook_uidx": {
-          "name": "staff_read_receipt_handbook_uidx",
-          "columns": [
-            {
-              "expression": "handbook_version_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "staff_read_receipt_user_idx": {
-          "name": "staff_read_receipt_user_idx",
-          "columns": [
-            {
-              "expression": "user_id",
+              "expression": "coupon_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -24267,25 +23913,12 @@
         }
       },
       "foreignKeys": {
-        "staff_read_receipt_user_id_user_id_fk": {
-          "name": "staff_read_receipt_user_id_user_id_fk",
-          "tableFrom": "staff_read_receipt",
-          "tableTo": "user",
+        "partner_order_order_id_order_id_fk": {
+          "name": "partner_order_order_id_order_id_fk",
+          "tableFrom": "partner_order",
+          "tableTo": "order",
           "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "staff_read_receipt_announcement_id_announcement_id_fk": {
-          "name": "staff_read_receipt_announcement_id_announcement_id_fk",
-          "tableFrom": "staff_read_receipt",
-          "tableTo": "announcement",
-          "columnsFrom": [
-            "announcement_id"
+            "order_id"
           ],
           "columnsTo": [
             "id"
@@ -24293,29 +23926,24 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "staff_read_receipt_handbook_version_id_handbook_version_id_fk": {
-          "name": "staff_read_receipt_handbook_version_id_handbook_version_id_fk",
-          "tableFrom": "staff_read_receipt",
-          "tableTo": "handbook_version",
+        "partner_order_coupon_id_partner_code_coupon_id_fk": {
+          "name": "partner_order_coupon_id_partner_code_coupon_id_fk",
+          "tableFrom": "partner_order",
+          "tableTo": "partner_code",
           "columnsFrom": [
-            "handbook_version_id"
+            "coupon_id"
           ],
           "columnsTo": [
-            "id"
+            "coupon_id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "staff_read_receipt_subject": {
-          "name": "staff_read_receipt_subject",
-          "value": "num_nonnulls(\"staff_read_receipt\".\"announcement_id\", \"staff_read_receipt\".\"handbook_version_id\") = 1 AND (\"staff_read_receipt\".\"announcement_id\" IS NULL) = (\"staff_read_receipt\".\"announcement_version\" IS NULL)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": true
     }
   },
@@ -24415,7 +24043,8 @@
         "reservation",
         "customerRewardSetting",
         "referralSetting",
-        "announcement"
+        "partner",
+        "partnerCommissionPlan"
       ]
     },
     "public.cash_device_event_type": {
@@ -24489,7 +24118,8 @@
         "birthday",
         "spend",
         "ownCup",
-        "memberTier"
+        "memberTier",
+        "partner"
       ]
     },
     "public.coupon_scope": {
@@ -24873,6 +24503,14 @@
         "direct",
         "franchise",
         "unclassified"
+      ]
+    },
+    "public.partner_commission_type": {
+      "name": "partner_commission_type",
+      "schema": "public",
+      "values": [
+        "fixed",
+        "percentage"
       ]
     },
     "public.point_allocation_kind": {

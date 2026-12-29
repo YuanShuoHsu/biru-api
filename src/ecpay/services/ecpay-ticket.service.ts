@@ -108,7 +108,9 @@ export class EcpayTicketService {
     private readonly configService: ConfigService,
     private readonly httpService: HttpService,
   ) {
-    this.merchantId = configService.getOrThrow('ECPAY_BASE_MERCHANT_ID');
+    this.merchantId =
+      configService.get('ECPAY_TICKET_MERCHANT_ID') ||
+      configService.getOrThrow('ECPAY_BASE_MERCHANT_ID');
     this.hashKey = configService.get('ECPAY_TICKET_HASH_KEY') ?? '';
     this.hashIV = configService.get('ECPAY_TICKET_HASH_IV') ?? '';
     this.apiUrl = getEcpayTicketApiUrl(getEcpayMode(configService));

@@ -94,6 +94,14 @@
     "title": "{organizationName}: 새 근무표가 게시되었습니다",
     "body": "{period}, 근무 {shiftCount}회입니다."
   },
+  "shifts_cancelled": {
+    "title": "{organizationName}: 근무가 취소되었습니다",
+    "body": "{period}, 근무 {shiftCount}회입니다. 출근하지 않으셔도 됩니다."
+  },
+  "shift_rescheduled": {
+    "title": "{organizationName}: 근무 시간이 변경되었습니다",
+    "body": "변경 전: {previousPeriod}. 변경 후: {period}."
+  },
   "shift_swap_requested": {
     "title": "{organizationName}: {employeeName} 님이 근무 교환을 원합니다",
     "body": "상대 근무({offeredPeriod})와 내 근무({period})를 교환합니다. 동의하면 관리자가 검토합니다."

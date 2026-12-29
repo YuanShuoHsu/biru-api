@@ -384,6 +384,7 @@ export type I18nTranslations = {
             "notGrantable": string;
             "notYetValid": string;
             "organizationClosed": string;
+            "partnerManaged": string;
             "perUserLimitReached": string;
             "percentageTooHigh": string;
             "pointsOnly": string;
@@ -793,6 +794,27 @@ export type I18nTranslations = {
             "specialHoursOverlap": string;
             "specialHoursTooLong": string;
         };
+        "partners": {
+            "alreadyPaid": string;
+            "codeNotFound": string;
+            "commissionPlanInUse": string;
+            "commissionPlanNotFound": string;
+            "fixedValueNotInteger": string;
+            "hasCodes": string;
+            "notFound": string;
+            "nothingToPay": string;
+            "notPaid": string;
+            "paidOnInFuture": string;
+            "payeeTypes": {
+                "company": string;
+                "nonResidentIndividual": string;
+                "residentIndividual": string;
+            };
+            "payrollRuleSetMissing": string;
+            "percentageTooHigh": string;
+            "resultsLinkInvalid": string;
+            "settlementNotFound": string;
+        };
         "points": {
             "adjustInsufficient": string;
             "adjustOwnerOnly": string;
@@ -1032,6 +1054,16 @@ export type I18nTranslations = {
                 "outOfRange": string;
                 "paidOn": string;
                 "paidPercent": string;
+                "partner": string;
+                "partnerCarriedOver": string;
+                "partnerClawback": string;
+                "partnerCommission": string;
+                "partnerHealthSupplement": string;
+                "partnerNetPay": string;
+                "partnerPaidOn": string;
+                "partnerPayable": string;
+                "partnerPayeeType": string;
+                "partnerWithholdingTax": string;
                 "paymentDate": string;
                 "paymentMethod": string;
                 "periodEndsAt": string;
@@ -1553,6 +1585,18 @@ export type I18nTranslations = {
             "intro": string;
             "action": string;
         };
+        "shifts_cancelled": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
+        "shift_rescheduled": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
         "open_shifts_available": {
             "subject": string;
             "title": string;
@@ -1941,6 +1985,16 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "partner_usage_alert": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "codes": string;
+            "item": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "checklist_reminder": {
             "subject": string;
             "title": string;
@@ -2147,6 +2201,14 @@ export type I18nTranslations = {
             "body": string;
         };
         "attendance_shifts_published": {
+            "title": string;
+            "body": string;
+        };
+        "shifts_cancelled": {
+            "title": string;
+            "body": string;
+        };
+        "shift_rescheduled": {
             "title": string;
             "body": string;
         };

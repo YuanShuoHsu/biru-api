@@ -1,4 +1,12 @@
-import { getTableColumns, getTableName, inArray } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  getTableName,
+  inArray,
+  sql,
+} from 'drizzle-orm';
 import type { AnyPgTable, PgColumn } from 'drizzle-orm/pg-core';
 
 import type {
@@ -32,6 +40,7 @@ import {
   customerReward,
   customerRewardSetting,
 } from '../../db/schema/customer-rewards.js';
+import { deletedRecord } from '../../db/schema/deleted-records.js';
 import {
   diningTable,
   diningTableCombination,
@@ -78,6 +87,12 @@ import {
   organizationWifi,
   team,
 } from '../../db/schema/organizations.js';
+import {
+  partner,
+  partnerCode,
+  partnerCommissionPlan,
+  partnerSettlement,
+} from '../../db/schema/partners.js';
 import { pointSetting, pointTransaction } from '../../db/schema/points.js';
 import { prepaidPlan } from '../../db/schema/prepaid-plans.js';
 import { promotion } from '../../db/schema/promotions.js';
@@ -151,6 +166,8 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   reservation,
   customerRewardSetting,
   referralSetting,
+  partner,
+  partnerCommissionPlan,
   announcement,
 };
 
@@ -174,6 +191,8 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   orderItem,
   orderQrSecret: organizationQrSecret,
   organizationWifi,
+  partnerCode,
+  partnerSettlement,
   paymentMerchant: organizationPaymentMerchant,
   printer,
   purchaseOrderItem,
@@ -190,6 +209,7 @@ export const AUDIT_KEY_COLUMNS: Partial<Record<AuditLabelScope, string>> = {
   operatingType: 'organizationId',
   orderQrSecret: 'organizationId',
   organizationWifi: 'organizationId',
+  partnerCode: 'couponId',
   paymentMerchant: 'organizationId',
   storeLayout: 'organizationId',
 };
@@ -214,6 +234,9 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     order: ['heldModifierStock', 'heldOfferStock', 'pointsSettledAt'],
     orderQrSecret: ['previousSecret', 'secret'],
     orderReview: ['replyNotifiedAt'],
+    partner: ['resultsTokenHash'],
+    partnerCode: ['partnerId'],
+    partnerSettlement: ['partnerId'],
     printer: ['digestHa1', 'lastSeenAt', 'pollGapsMs'],
     refund: [
       'ecpayRtnCode',
@@ -241,6 +264,8 @@ export const AUDIT_IDENTITY_COLUMNS: Partial<
   customerReward: ['board', 'maxRank', 'milestoneSerial'],
   diningTable: ['tableNumber'],
   diningTableCombination: ['tableNumbers'],
+  partnerCode: ['couponId'],
+  partnerSettlement: ['month'],
   purchaseOrderItem: ['ingredientId'],
   recipeIngredient: ['ingredientId'],
   specialHours: ['validFrom', 'validThrough'],
@@ -364,6 +389,12 @@ const FK_LABEL_SOURCES: Partial<
   customerReward: {
     couponId: { table: coupon, column: 'code' },
   },
+  partner: {
+    commissionPlanId: { table: partnerCommissionPlan, column: 'name' },
+  },
+  partnerCode: {
+    couponId: { table: coupon, column: 'code' },
+  },
   userCoupon: {
     couponId: { table: coupon, column: 'code' },
     grantedBy: { table: user, column: 'name' },
@@ -450,10 +481,30 @@ const selectLabelsByIds = async (
 ): Promise<Map<string, AuditResourceLabel>> => {
   if (!ids.length) return new Map();
 
-  const rows = await db
-    .select({ id: table.id, value: getTableColumns(table)[column] })
+  const valueColumn = getTableColumns(table)[column];
+  const rows: { id: unknown; value: unknown }[] = await db
+    .select({ id: table.id, value: valueColumn })
     .from(table)
     .where(inArray(table.id, ids));
+  const found = new Set(rows.map(({ id }) => id));
+  const missingIds = ids.filter((id) => !found.has(id));
+  // 刪除的異動紀錄在刪完後才取名稱
+  if (missingIds.length)
+    rows.push(
+      ...(await db
+        .select({
+          id: deletedRecord.recordId,
+          value: sql<unknown>`${deletedRecord.data} -> ${valueColumn.name}`,
+        })
+        .from(deletedRecord)
+        .where(
+          and(
+            eq(deletedRecord.tableName, getTableName(table)),
+            inArray(deletedRecord.recordId, missingIds),
+          ),
+        )
+        .orderBy(asc(deletedRecord.id))),
+    );
   const linkedLabels = linked
     ? await selectLabelsByIds(
         db,

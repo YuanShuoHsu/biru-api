@@ -7,9 +7,20 @@ import {
   IsString,
 } from 'class-validator';
 
+import {
+  STORE_CLOSED_BY,
+  type StoreClosedBy,
+} from '../../common/utils/store-closure.js';
 import { OrderResponseDto } from '../../orders/dto/order-response.dto.js';
 import { ReservationResponseDto } from '../../reservations/dto/reservation.dto.js';
 import { WaitlistTicketListItemDto } from '../../waitlist/dto/waitlist-response.dto.js';
+
+const CLOSED_BY = {
+  description:
+    '不營業的原因：openingHours 每週營業時間、specialHours 特殊營業日',
+  enum: STORE_CLOSED_BY,
+  enumName: 'StoreClosedBy',
+} as const;
 
 export class SpecialHoursAffectedOrderDto extends PickType(OrderResponseDto, [
   'customer',
@@ -20,7 +31,10 @@ export class SpecialHoursAffectedOrderDto extends PickType(OrderResponseDto, [
   'paymentMethod',
   'pickupTime',
   'total',
-] as const) {}
+] as const) {
+  @ApiProperty(CLOSED_BY)
+  closedBy: StoreClosedBy;
+}
 
 class SpecialHoursAffectedTicketDto extends PickType(
   WaitlistTicketListItemDto,
@@ -48,7 +62,10 @@ export class SpecialHoursAffectedReservationDto extends PickType(
     'startAt',
     'tableNumbers',
   ] as const,
-) {}
+) {
+  @ApiProperty(CLOSED_BY)
+  closedBy: StoreClosedBy;
+}
 
 const WITHOUT_ORDER_PERMISSION = '沒有訂單更新權限時省略';
 
@@ -81,7 +98,7 @@ export class SpecialHoursAffectedDto {
   @ApiPropertyOptional({
     type: [SpecialHoursAffectedReservationDto],
     description:
-      '時間落在特殊營業日非營業時段、還沒入座的訂位；沒有訂位更新權限時省略',
+      '時間落在非營業時段（每週營業時間或特殊營業日）、還沒入座的訂位；沒有訂位更新權限時省略',
   })
   reservations?: SpecialHoursAffectedReservationDto[];
 }

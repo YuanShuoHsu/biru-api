@@ -30,7 +30,7 @@ describe('AttendanceRequestsService.reviewExtraWork', () => {
     await migrate(db as never, { migrationsFolder: './drizzle' });
     service = new AttendanceRequestsService(
       db,
-      new AttendanceShiftsService(db),
+      new AttendanceShiftsService(db, new EventEmitter2()),
       {} as AttendanceLeavesService,
       new EventEmitter2(),
     );
