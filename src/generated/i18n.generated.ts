@@ -419,6 +419,7 @@ export type I18nTranslations = {
             "forbidden": string;
             "internalServerError": string;
             "organizationClosed": string;
+            "organizationComingSoon": string;
             "organizationHasOpenWork": string;
             "organizationNotFound": string;
             "organizationReadOnly": string;
@@ -771,6 +772,8 @@ export type I18nTranslations = {
         };
         "organizations": {
             "memberNotFound": string;
+            "openingDateRequiresComingSoon": string;
+            "openingHasReservations": string;
             "notJoinedAsPlatformAdmin": string;
             "showcaseJoinedAsPlatformAdmin": string;
             "showcaseOpenSelfOnly": string;

@@ -302,6 +302,7 @@
     "forbidden": "このデータにアクセスする権限がありません",
     "internalServerError": "内部サーバーエラー",
     "organizationClosed": "この店舗は営業を終了しました",
+    "organizationComingSoon": "この店舗はまだオープンしていません",
     "organizationHasOpenWork": "未完了の注文が {orders} 件、ECPay で支払い結果を確認中の支払いエラーの注文が {unreconciledOrders} 件、順番待ち中の整理券が {tickets} 枚、これからの予約が {reservations} 件あります。注文・整理券・予約を完了またはキャンセルし、支払い結果の確認が終わってから閉店してください",
     "organizationNotFound": "店舗が見つかりません。",
     "organizationReadOnly": "この店舗は閉店しています。メニュー、在庫、クーポン、順番待ち、店舗設定は閲覧のみ可能です",
@@ -655,6 +656,8 @@
   "organizations": {
     "memberNotFound": "該当する組織メンバーが見つかりません。",
     "notJoinedAsPlatformAdmin": "このメンバーはプラットフォーム管理者として参加したオーナーではありません。",
+    "openingDateRequiresComingSoon": "オープン日は、まだオープンしていない店舗にのみ設定できます",
+    "openingHasReservations": "オープン日より前の予約が {count} 件あります。先に予約をキャンセルしてから、オープン日を変更してください",
     "showcaseJoinedAsPlatformAdmin": "プラットフォーム管理者として参加したメンバーはチーム紹介に公開できません。",
     "showcaseOpenSelfOnly": "メンバー本人のみがチーム紹介での公開をオンにできます。",
     "specialHoursEnded": "すでに終了した期間の特別営業日は追加・変更できません。",

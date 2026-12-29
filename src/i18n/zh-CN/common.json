@@ -302,6 +302,7 @@
     "forbidden": "你没有权限访问此数据",
     "internalServerError": "内部服务器错误",
     "organizationClosed": "此门店已停止营业",
+    "organizationComingSoon": "此门店尚未开业",
     "organizationHasOpenWork": "尚有 {orders} 笔未完成的订单、{unreconciledOrders} 笔仍在向绿界确认付款结果的异常订单、{tickets} 张排队中的号码牌、{reservations} 笔还没开始的订位，请先完成或取消订单、号码牌与订位，并等付款结果确认完毕后再停业",
     "organizationNotFound": "找不到此门店。",
     "organizationReadOnly": "此门店已停业，菜单、库存、优惠券、排队与店家设置仅供查看",
@@ -655,6 +656,8 @@
   "organizations": {
     "memberNotFound": "找不到这位组织成员。",
     "notJoinedAsPlatformAdmin": "这位成员不是以平台管理员身份加入的所有者。",
+    "openingDateRequiresComingSoon": "尚未开业才能设置开业日期",
+    "openingHasReservations": "开业日期前还有 {count} 笔订位，请先取消这些订位，再更改开业日期",
     "showcaseJoinedAsPlatformAdmin": "以平台管理员身份加入的成员不能在团队介绍公开显示。",
     "showcaseOpenSelfOnly": "只有成员本人能开启在团队介绍的公开显示。",
     "specialHoursEnded": "不能新增或改成已经结束的特殊营业日。",

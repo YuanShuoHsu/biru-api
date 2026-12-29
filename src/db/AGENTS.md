@@ -4,6 +4,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 
 - `users.ts` — `user`、`session`、`account`、`verification`、`twoFactor`、`passkey`（由 better-auth 管理）
 - `organizations.ts` — `organization`、`organizationSlugHistory`、`organizationQrSecret`、`organizationOperatingType`、`organizationSpecialHours`、`team`、`teamMember`、`member`、`invitation`
+  — `organization.coming_soon` 為 true 且 `opening_date` 為 null 或還沒到，就是尚未開幕：一律用 `isComingSoon`（`src/common/utils/organization-opening.ts`）判斷，不要直接讀欄位，開幕日到了欄位不會改；接受下單、候位的端點用 `assertOrganizationServing`
   — 不能公開的門市資料要放在以 `organization_id` 為 key 的獨立資料表，絕不放在 `organization` 上：匿名的門市列表與查詢（`GET /api/organizations`、`/api/organizations/:slug`）會回傳整列。`organizationOperatingType` 存直營／加盟分類，只有平台管理員能透過 API 讀取與設定（其變更仍會記進該門市自己的異動紀錄）；沒有這列資料的門市為 `unclassified`
 - `menus.ts` — 門市層級的 `menu`、`menuSection`、`menuItem`、`offer`、`modifier`；內容在 `catalog.ts`
 - `catalog.ts` — `catalogSection`、`catalogItem`、`catalogItemAddOn`、`catalogItemComboGroup`、`catalogItemComboChoice`（套餐）、`catalogModifierGroup`、`catalogModifier`、`catalogItemModifierGroup`、`catalogItemExcludedModifier`、`catalogModifierRule`、`catalogMedia`（封面 `image` 之後的輪播內容，屬於一個品項或一個客製選項；有它時封面必填，由 `replaceMedia` 檢查。`type` 為 `video`／`model` 時檔案在 `url`，`image` 是預覽圖，`src/images/AGENTS.md`）（品牌目錄，`docs/menu-catalog.md`）

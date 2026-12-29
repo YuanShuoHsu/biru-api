@@ -16,7 +16,8 @@ import {
 } from 'drizzle-orm';
 
 import { listingStillSold } from '../catalog/listing-still-sold.js';
-import { organizationClosedError } from '../common/utils/organization-closure.js';
+import { assertOrganizationServing } from '../common/utils/organization-closure.js';
+import { isComingSoon } from '../common/utils/organization-opening.js';
 import { organizationNotFoundError } from '../common/utils/organizations.js';
 import { isForeignKeyViolation } from '../common/utils/pg-errors.js';
 import { catalogItem } from '../db/schema/catalog.js';
@@ -150,7 +151,13 @@ export class PrepaidPlansService {
   private async findOrganization(slug: string) {
     const found = await this.db.query.organization.findFirst({
       where: eq(organization.slug, slug),
-      columns: { closedAt: true, currency: true, id: true },
+      columns: {
+        closedAt: true,
+        comingSoon: true,
+        currency: true,
+        id: true,
+        openingDate: true,
+      },
     });
     if (!found) throw organizationNotFoundError();
 
@@ -192,7 +199,10 @@ export class PrepaidPlansService {
 
   async findForOrganization(slug: string): Promise<PrepaidPlanListResponseDto> {
     const found = await this.findOrganization(slug);
-    const data = found.closedAt ? [] : await this.findPurchasable(found);
+    const data =
+      found.closedAt || isComingSoon(found, new Date())
+        ? []
+        : await this.findPurchasable(found);
 
     return { data, total: data.length };
   }
@@ -206,7 +216,7 @@ export class PrepaidPlansService {
     idempotencyKey: string | null,
   ): Promise<CreateOrderResponseDto> {
     const found = await this.findOrganization(slug);
-    if (found.closedAt) throw organizationClosedError();
+    assertOrganizationServing(found);
 
     const [plan] = await this.findPurchasable(found, planId);
     if (!plan) throw badRequestError('unavailable');

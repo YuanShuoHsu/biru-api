@@ -512,6 +512,23 @@ describe('SharedCartsService', () => {
     });
   });
 
+  it('refuses to start a cart before the store opens', async () => {
+    await client.query(
+      `update organization set coming_soon = true where id = $1`,
+      [ORG],
+    );
+    try {
+      await expect(startPickup()).rejects.toMatchObject({
+        response: { code: 'organizationComingSoon' },
+      });
+    } finally {
+      await client.query(
+        `update organization set coming_soon = false where id = $1`,
+        [ORG],
+      );
+    }
+  });
+
   describe('closed store', () => {
     afterEach(() =>
       client.query(`update organization set closed_at = null where id = $1`, [
