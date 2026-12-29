@@ -17,6 +17,7 @@ import { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService } from './report-csv.service.js';
 import { ReportsController } from './reports.controller.js';
 import { SalesReportService } from './sales-report.service.js';
+import { StaffMealNotificationsService } from './staff-meal-notifications.service.js';
 import { StaffMealReportService } from './staff-meal-report.service.js';
 import { StaffMealRosterPdfService } from './staff-meal-roster-pdf.service.js';
 
@@ -34,9 +35,14 @@ import { StaffMealRosterPdfService } from './staff-meal-roster-pdf.service.js';
     PersonnelCostReportService,
     ReportCsvService,
     SalesReportService,
+    StaffMealNotificationsService,
     StaffMealReportService,
     StaffMealRosterPdfService,
   ],
-  exports: [InvoiceNotificationsService, InvoiceReconciliationService],
+  exports: [
+    InvoiceNotificationsService,
+    InvoiceReconciliationService,
+    StaffMealNotificationsService,
+  ],
 })
 export class ReportsModule {}

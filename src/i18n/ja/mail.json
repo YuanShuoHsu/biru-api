@@ -578,6 +578,16 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "staff_meal_limit_reminder": {
+    "subject": "{organizationName}：{month} の食事が {limit} を超えた従業員が {count} 名います",
+    "title": "従業員の食事が上限を超えました",
+    "intro": "{organizationName} で、{month} の無料のまかないとドリンクの原価が、1人あたり月 {limit} の上限を超えた従業員がいます。超えた分は法人税の申告で費用にできません。従業員はこれまでどおり注文でき、給与にも影響しません。",
+    "employees": "上限を超えた従業員",
+    "item": "{name}：原価 {cost}、超過 {excess}",
+    "action": "従業員の食事を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "checklist_reminder": {
     "subject": "{organizationName}：チェックリストの記入が終わっていません",
     "title": "チェックリストの記入が終わっていません",

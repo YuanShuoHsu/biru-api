@@ -1910,6 +1910,16 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "staff_meal_limit_reminder": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "employees": string;
+            "item": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "checklist_reminder": {
             "subject": string;
             "title": string;

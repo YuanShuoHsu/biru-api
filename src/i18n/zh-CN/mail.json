@@ -578,6 +578,16 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "staff_meal_limit_reminder": {
+    "subject": "{organizationName}：{month} 有 {count} 位员工的伙食超过 {limit}",
+    "title": "员工伙食超过上限",
+    "intro": "{organizationName} 有员工 {month} 的免费员工餐与饮料，成本超过每人每月 {limit} 的上限。超过的部分在营所税申报时不可列为费用，员工仍可照常点餐，工资也不受影响。",
+    "employees": "超过上限的员工",
+    "item": "{name}：成本 {cost}，超过 {excess}",
+    "action": "查看员工伙食",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "checklist_reminder": {
     "subject": "{organizationName}：检查表还没填完",
     "title": "检查表还没填完",
