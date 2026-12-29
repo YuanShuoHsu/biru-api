@@ -23,7 +23,9 @@ export class CatalogMediaUploadsController {
 
   @Post('catalog/media-uploads')
   @UseGuards(AdminGuard)
-  @ApiOperation({ summary: '取得品牌目錄影片或 3D 模型的上傳網址' })
+  @ApiOperation({
+    summary: '取得品牌目錄、輪播圖與門市照片的影片或 3D 模型上傳網址',
+  })
   createAdmin(
     @Body() { type, size }: CreateCatalogMediaUploadDto,
   ): Promise<CatalogMediaUploadResponseDto> {
