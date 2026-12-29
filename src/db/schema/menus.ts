@@ -4,9 +4,10 @@
 // https://schema.org/Offer
 // https://schema.org/NutritionInformation
 
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -44,6 +45,7 @@ export const menu = pgTable(
       .references(() => organization.id, { onDelete: 'cascade' }),
     name: jsonb('name').notNull().$type<LocalizedText>(),
     description: jsonb('description').$type<LocalizedText>(),
+    extraDiningRules: jsonb('extra_dining_rules').$type<LocalizedText>(),
     image: text('image'),
     ...timestamps,
   },
@@ -51,6 +53,21 @@ export const menu = pgTable(
 ).enableRLS();
 
 export type Menu = typeof menu.$inferSelect;
+
+export const DINING_RULES_ID = 'brand';
+
+export const diningRules = pgTable(
+  'dining_rules',
+  {
+    id: text('id').primaryKey().default(DINING_RULES_ID),
+    name: jsonb('name').notNull().$type<LocalizedText>(),
+    description: jsonb('description').notNull().$type<LocalizedText>(),
+    ...timestamps,
+  },
+  (table) => [check('dining_rules_single_row', sql`${table.id} = 'brand'`)],
+).enableRLS();
+
+export type DiningRules = typeof diningRules.$inferSelect;
 
 // https://schema.org/MenuSection
 export const menuSection = pgTable(

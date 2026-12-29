@@ -222,6 +222,14 @@ describe('PublicMenusService.findOrderMenu', () => {
     });
   });
 
+  it('門市沒有自己寫用餐須知時，顯示品牌的標題與內容', async () => {
+    await expect(service.findOrderMenu(ORG, 'zh-TW')).resolves.toMatchObject({
+      name: '用餐須知',
+      description: expect.stringContaining('室內全面禁菸') as string,
+      imageUrl: MENU_IMAGE,
+    });
+  });
+
   it('lists sub-sections with their items in the menu-wide section order', async () => {
     const orderMenu = await service.findOrderMenu(ORG, 'zh-TW');
 

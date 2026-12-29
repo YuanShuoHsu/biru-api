@@ -18,6 +18,7 @@ import type { VegetarianCategory } from '../inventory/recipe-labels.js';
 
 import type { OrderMenuResponseDto } from './dto/order-menu-response.dto.js';
 import { cheapestComboSurcharge } from './combo.js';
+import { findStoreDiningRules } from './dining-rules.js';
 import { badRequestError, notFoundError } from './menu-errors.js';
 import {
   BLUE_GREY,
@@ -223,6 +224,9 @@ const drawStoreHeader = (
   return MARGIN_Y + Math.max(logoHeight, titleHeight);
 };
 
+// 內容太長時先縮小字級，最小 12px（9pt）還放不下才請店家縮短
+const DINING_RULES_SCALES = [1, 0.95, 0.9, 0.85, 0.8];
+
 @Injectable()
 export class MenuPdfService {
   private readonly i18n: LiteralArgsI18n<I18nTranslations>;
@@ -269,9 +273,14 @@ export class MenuPdfService {
   }
 
   async diningRules(organizationId: string, lang: Language): Promise<Buffer> {
-    const [notice, store] = await Promise.all([
+    const [storeMenu, store] = await Promise.all([
       this.db.query.menu.findFirst({
-        columns: { description: true, name: true },
+        columns: {
+          description: true,
+          extraDiningRules: true,
+          name: true,
+          organizationId: true,
+        },
         where: eq(menuTable.organizationId, organizationId),
       }),
       this.db.query.organization.findFirst({
@@ -279,7 +288,9 @@ export class MenuPdfService {
         where: eq(organization.id, organizationId),
       }),
     ]);
-    if (!notice || !store) throw notFoundError('menuNotFound');
+    if (!storeMenu || !store) throw notFoundError('menuNotFound');
+
+    const notice = await findStoreDiningRules(this.db, storeMenu);
 
     const rules = localize(notice.description, lang)?.trim();
     if (!rules) throw badRequestError('diningRulesMissing');
@@ -308,7 +319,7 @@ export class MenuPdfService {
     const headerBottom = drawStoreHeader(doc, text, storeName, width);
     const lines = rules.split(/\r?\n/).map((line) => line.trim());
 
-    const drawBody = (draw: boolean) => {
+    const drawBody = (scale: number, draw: boolean) => {
       let y = headerBottom + BLOCK_GAP;
       const paragraph = (value: string, textStyle: TextStyle) => {
         const laid = layout(value, textStyle);
@@ -330,22 +341,25 @@ export class MenuPdfService {
 
       for (const [index, line] of lines.entries()) {
         if (!line) {
-          y += NOTE_GAP;
+          y += NOTE_GAP * scale;
           continue;
         }
-        if (index === 0 && line.startsWith('#')) style(BOLD, px(16), BLUE_GREY);
-        else if (line.startsWith('【')) style(BOLD, px(17), BLUE_GREY);
-        else style(REGULAR, px(15), INK);
+        if (index === 0 && line.startsWith('#'))
+          style(BOLD, px(16) * scale, BLUE_GREY);
+        else if (line.startsWith('【')) style(BOLD, px(17) * scale, BLUE_GREY);
+        else style(REGULAR, px(15) * scale, INK);
         paragraph(line, { width });
-        y += mm(1);
+        y += mm(1) * scale;
       }
 
       return y;
     };
 
-    if (drawBody(false) > bottom)
-      throw badRequestError('diningRulesPdfTooLong');
-    drawBody(true);
+    const scale = DINING_RULES_SCALES.find(
+      (candidate) => drawBody(candidate, false) <= bottom,
+    );
+    if (!scale) throw badRequestError('diningRulesPdfTooLong');
+    drawBody(scale, true);
 
     doc.end();
 
