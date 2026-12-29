@@ -1,5 +1,5 @@
 {
-  "id": "38668abb-52c8-4b25-b174-487a086c9e37",
+  "id": "3dc18532-e881-4284-8d9e-6bf2d7e90bf0",
   "prevId": "7f3a1419-fb26-4577-adc0-a852d2a200f7",
   "version": "7",
   "dialect": "postgresql",
@@ -15483,6 +15483,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'TWD'"
+        },
+        "dine_in_table_count": {
+          "name": "dine_in_table_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "closed_at": {
           "name": "closed_at",
