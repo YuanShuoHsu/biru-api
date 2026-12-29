@@ -75,8 +75,10 @@ export class PartnersService {
   async create({
     commissionPlanId,
     contact,
+    isHealthSupplementExempt,
     name,
     note,
+    payeeType,
   }: CreatePartnerDto): Promise<PartnerDto> {
     const id = randomUUID();
     await this.db
@@ -85,8 +87,10 @@ export class PartnersService {
         id,
         commissionPlanId,
         contact: contact || null,
+        isHealthSupplementExempt,
         name,
         note: note || null,
+        payeeType,
       })
       .catch(rethrowPlanNotFound);
 
@@ -95,15 +99,24 @@ export class PartnersService {
 
   async update(
     id: string,
-    { commissionPlanId, contact, name, note }: UpdatePartnerDto,
+    {
+      commissionPlanId,
+      contact,
+      isHealthSupplementExempt,
+      name,
+      note,
+      payeeType,
+    }: UpdatePartnerDto,
   ): Promise<PartnerDto> {
     await this.db
       .update(partner)
       .set({
         commissionPlanId,
         contact: contact === undefined ? undefined : contact || null,
+        isHealthSupplementExempt,
         name,
         note: note === undefined ? undefined : note || null,
+        payeeType,
         updatedAt: new Date(),
       })
       .where(eq(partner.id, id))

@@ -1,25 +1,37 @@
 import { Module } from '@nestjs/common';
 
 import { CouponsModule } from '../coupons/coupons.module.js';
+import { PayrollModule } from '../payroll/payroll.module.js';
 
 import { AdminPartnerCommissionPlansController } from './admin-partner-commission-plans.controller.js';
+import { AdminPartnerReportsController } from './admin-partner-reports.controller.js';
+import { AdminPartnerSettlementsController } from './admin-partner-settlements.controller.js';
 import { AdminPartnersController } from './admin-partners.controller.js';
+import { OrganizationPartnerReportsController } from './organization-partner-reports.controller.js';
 import { PartnerCodesController } from './partner-codes.controller.js';
 import { PartnerCodesService } from './partner-codes.service.js';
 import { PartnerCommissionPlansService } from './partner-commission-plans.service.js';
+import { PartnerReportsService } from './partner-reports.service.js';
+import { PartnerSettlementsService } from './partner-settlements.service.js';
 import { PartnersService } from './partners.service.js';
 
 @Module({
-  imports: [CouponsModule],
+  imports: [CouponsModule, PayrollModule],
   controllers: [
     AdminPartnerCommissionPlansController,
+    AdminPartnerReportsController,
+    AdminPartnerSettlementsController,
     AdminPartnersController,
+    OrganizationPartnerReportsController,
     PartnerCodesController,
   ],
   providers: [
     PartnerCodesService,
     PartnerCommissionPlansService,
+    PartnerReportsService,
+    PartnerSettlementsService,
     PartnersService,
   ],
+  exports: [PartnerSettlementsService],
 })
 export class PartnersModule {}

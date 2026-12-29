@@ -665,13 +665,24 @@
     "specialHoursTooLong": "特殊營業日最長只能設定一年。"
   },
   "partners": {
+    "alreadyPaid": "這一期已經登記付款",
     "codeNotFound": "找不到這組合作碼，可能已被刪除",
     "commissionPlanInUse": "還有合作對象套用這個分潤方案，請先改用其他方案再刪除",
     "commissionPlanNotFound": "找不到這個分潤方案，可能已被刪除",
     "fixedValueNotInteger": "每單固定金額必須是整數",
     "hasCodes": "這位合作對象還有合作碼，不能刪除；請改為停用合作碼",
     "notFound": "找不到這位合作對象，可能已被刪除",
-    "percentageTooHigh": "分潤百分比不能超過 100"
+    "nothingToPay": "這一期沒有要付的金額，不用登記付款",
+    "notPaid": "這一期還沒登記付款",
+    "paidOnInFuture": "付款日期不能晚於今天",
+    "payeeTypes": {
+      "company": "公司行號",
+      "nonResidentIndividual": "非境內居住者",
+      "residentIndividual": "境內居住者"
+    },
+    "payrollRuleSetMissing": "沒有付款當月的扣繳與健保費率，請先到薪資規則匯入",
+    "percentageTooHigh": "分潤百分比不能超過 100",
+    "settlementNotFound": "找不到這一期結算，可能已被刪除"
   },
   "points": {
     "adjustInsufficient": "本店發出且未過期的貓罐頭只剩 {available} 個，最多只能扣 {available} 個",
@@ -912,6 +923,16 @@
       "outOfRange": "超出範圍",
       "paidOn": "發薪日",
       "paidPercent": "給薪比例（%）",
+      "partner": "合作對象",
+      "partnerCarriedOver": "前期結轉",
+      "partnerClawback": "退款扣回",
+      "partnerCommission": "分潤",
+      "partnerHealthSupplement": "補充保險費",
+      "partnerNetPay": "實付金額",
+      "partnerPaidOn": "付款日",
+      "partnerPayable": "應付金額",
+      "partnerPayeeType": "受款人身分",
+      "partnerWithholdingTax": "扣繳稅額",
       "paymentDate": "付款時間",
       "paymentMethod": "付款方式",
       "periodEndsAt": "期間結束",

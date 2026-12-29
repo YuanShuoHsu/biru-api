@@ -90,6 +90,7 @@ import {
   partner,
   partnerCode,
   partnerCommissionPlan,
+  partnerSettlement,
 } from '../../db/schema/partners.js';
 import { pointSetting, pointTransaction } from '../../db/schema/points.js';
 import { prepaidPlan } from '../../db/schema/prepaid-plans.js';
@@ -189,6 +190,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   orderQrSecret: organizationQrSecret,
   organizationWifi,
   partnerCode,
+  partnerSettlement,
   paymentMerchant: organizationPaymentMerchant,
   printer,
   purchaseOrderItem,
@@ -230,6 +232,7 @@ export const AUDIT_IGNORED_COLUMNS: Partial<Record<AuditLabelScope, string[]>> =
     orderQrSecret: ['previousSecret', 'secret'],
     orderReview: ['replyNotifiedAt'],
     partnerCode: ['partnerId'],
+    partnerSettlement: ['partnerId'],
     printer: ['digestHa1', 'lastSeenAt', 'pollGapsMs'],
     refund: [
       'ecpayRtnCode',
@@ -258,6 +261,7 @@ export const AUDIT_IDENTITY_COLUMNS: Partial<
   diningTable: ['tableNumber'],
   diningTableCombination: ['tableNumbers'],
   partnerCode: ['couponId'],
+  partnerSettlement: ['month'],
   purchaseOrderItem: ['ingredientId'],
   recipeIngredient: ['ingredientId'],
   specialHours: ['validFrom', 'validThrough'],

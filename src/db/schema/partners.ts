@@ -11,6 +11,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 import { timestamps } from './columns.helpers.js';
@@ -57,6 +58,13 @@ export const partnerCommissionPlan = pgTable(
 
 export type PartnerCommissionPlan = typeof partnerCommissionPlan.$inferSelect;
 
+export const partnerPayeeTypeEnum = pgEnum('partner_payee_type', [
+  'company',
+  'nonResidentIndividual',
+  'residentIndividual',
+]);
+export type PartnerPayeeType = (typeof partnerPayeeTypeEnum.enumValues)[number];
+
 export const partner = pgTable(
   'partner',
   {
@@ -67,6 +75,12 @@ export const partner = pgTable(
     commissionPlanId: text('commission_plan_id')
       .notNull()
       .references(() => partnerCommissionPlan.id, { onDelete: 'restrict' }),
+    payeeType: partnerPayeeTypeEnum('payee_type')
+      .default('residentIndividual')
+      .notNull(),
+    isHealthSupplementExempt: boolean('is_health_supplement_exempt')
+      .default(false)
+      .notNull(),
     ...timestamps,
   },
   (table) => [index('partner_commissionPlanId_idx').on(table.commissionPlanId)],
@@ -146,6 +160,62 @@ export const partnerOrder = pgTable(
 ).enableRLS();
 
 export type PartnerOrder = typeof partnerOrder.$inferSelect;
+
+// 金額都是新台幣整數元；應付 = commission + clawback + carriedOver，負數留到下一期的 carriedOver
+export const partnerSettlement = pgTable(
+  'partner_settlement',
+  {
+    id: text('id').primaryKey(),
+    partnerId: text('partner_id')
+      .notNull()
+      .references(() => partner.id, { onDelete: 'restrict' }),
+    // YYYY-MM
+    month: text('month').notNull(),
+    commission: integer('commission').notNull(),
+    clawback: integer('clawback').notNull(),
+    carriedOver: integer('carried_over').notNull(),
+    // 以下在登記付款時才寫入，依付款當下的身分與費率計算
+    paidOn: date('paid_on'),
+    payeeType: partnerPayeeTypeEnum('payee_type'),
+    withholdingTax: integer('withholding_tax'),
+    healthSupplement: integer('health_supplement'),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('partner_settlement_partner_month_uidx').on(
+      table.partnerId,
+      table.month,
+    ),
+    check(
+      'partner_settlement_signs',
+      sql`${table.commission} >= 0 AND ${table.clawback} <= 0 AND ${table.carriedOver} <= 0`,
+    ),
+    check(
+      'partner_settlement_payment',
+      sql`num_nulls(${table.paidOn}, ${table.payeeType}, ${table.withholdingTax}, ${table.healthSupplement}) IN (0, 4)`,
+    ),
+  ],
+).enableRLS();
+
+export type PartnerSettlement = typeof partnerSettlement.$inferSelect;
+
+// 一張訂單各期結算金額的總和，就是它目前已結算的分潤
+export const partnerSettlementItem = pgTable(
+  'partner_settlement_item',
+  {
+    settlementId: text('settlement_id')
+      .notNull()
+      .references(() => partnerSettlement.id, { onDelete: 'cascade' }),
+    orderId: text('order_id')
+      .notNull()
+      .references(() => partnerOrder.orderId, { onDelete: 'cascade' }),
+    amount: integer('amount').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.settlementId, table.orderId] }),
+    index('partnerSettlementItem_orderId_idx').on(table.orderId),
+  ],
+).enableRLS();
 
 export const partnerRelations = relations(partner, ({ many, one }) => ({
   codes: many(partnerCode),

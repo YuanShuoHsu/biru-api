@@ -782,13 +782,24 @@ export type I18nTranslations = {
             "specialHoursTooLong": string;
         };
         "partners": {
+            "alreadyPaid": string;
             "codeNotFound": string;
             "commissionPlanInUse": string;
             "commissionPlanNotFound": string;
             "fixedValueNotInteger": string;
             "hasCodes": string;
             "notFound": string;
+            "nothingToPay": string;
+            "notPaid": string;
+            "paidOnInFuture": string;
+            "payeeTypes": {
+                "company": string;
+                "nonResidentIndividual": string;
+                "residentIndividual": string;
+            };
+            "payrollRuleSetMissing": string;
             "percentageTooHigh": string;
+            "settlementNotFound": string;
         };
         "points": {
             "adjustInsufficient": string;
@@ -1029,6 +1040,16 @@ export type I18nTranslations = {
                 "outOfRange": string;
                 "paidOn": string;
                 "paidPercent": string;
+                "partner": string;
+                "partnerCarriedOver": string;
+                "partnerClawback": string;
+                "partnerCommission": string;
+                "partnerHealthSupplement": string;
+                "partnerNetPay": string;
+                "partnerPaidOn": string;
+                "partnerPayable": string;
+                "partnerPayeeType": string;
+                "partnerWithholdingTax": string;
                 "paymentDate": string;
                 "paymentMethod": string;
                 "periodEndsAt": string;

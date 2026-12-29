@@ -2976,6 +2976,13 @@
       "when": 1798536883256,
       "tag": "0424_partner_code_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 425,
+      "version": "7",
+      "when": 1798536888439,
+      "tag": "0425_partner_settlements",
+      "breakpoints": true
     }
   ]
 }
