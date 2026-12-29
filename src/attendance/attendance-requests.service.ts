@@ -157,6 +157,10 @@ import {
   plannedWorkDays,
 } from './overtime-limit.js';
 import {
+  assertOtherStorePayrollUnlocked,
+  lockSharedEmployees,
+} from './sibling-stores.js';
+import {
   healthCheckStatusSql,
   hygieneTrainingStatusSql,
 } from './food-hygiene-status.js';
@@ -1150,13 +1154,15 @@ export class AttendanceRequestsService {
       | 'startsAt'
     >,
   ) {
-    if (request.kind === 'leave')
-      return assertPayrollUnlocked(
+    if (request.kind === 'leave') {
+      await assertPayrollUnlocked(
         tx,
         request.organizationId,
         request.employeeId,
         request.startsAt,
       );
+      return assertOtherStorePayrollUnlocked(tx, request.employeeId, request);
+    }
     const [shift] = await tx
       .select({
         startsAt: attendanceShift.startsAt,
@@ -1171,6 +1177,7 @@ export class AttendanceRequestsService {
       new Date(Math.min(request.startsAt.getTime(), shift.startsAt.getTime())),
       new Date(Math.max(request.endsAt.getTime(), shift.endsAt.getTime())),
     );
+    await assertOtherStorePayrollUnlocked(tx, request.employeeId, shift);
   }
 
   private async assertOvertimeFits(
@@ -1210,6 +1217,7 @@ export class AttendanceRequestsService {
       throw badRequestError('maternalNightWork');
     const date = platformDateString(shift.startsAt);
     const month = date.slice(0, 7);
+    await lockSharedEmployees(tx, [shift.employeeId]);
     const planned = await loadPlannedOvertimeInputs(
       tx,
       shift.organizationId,
@@ -1223,6 +1231,7 @@ export class AttendanceRequestsService {
       ),
       [...planned.overtime, { shiftId: shift.id, ...interval }],
       planned.leaves,
+      planned.travelMinutes,
     );
     if (
       shift.dayKind !== 'regularLeave' &&

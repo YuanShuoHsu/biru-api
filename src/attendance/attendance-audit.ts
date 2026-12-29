@@ -36,6 +36,14 @@ export const lockEmployee = async (
   );
 };
 
+// 依 id 排序再鎖，兩間店各鎖一批人時才不會互等
+export const lockUsers = async (tx: Transaction, userIds: string[]) => {
+  for (const userId of [...new Set(userIds)].sort())
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 2))`,
+    );
+};
+
 export const ATTENDANCE_AUDIT_ACTIONS = {
   'employee.create': { resource: 'employee', action: 'create' },
   'employee.update': { resource: 'employee', action: 'update' },

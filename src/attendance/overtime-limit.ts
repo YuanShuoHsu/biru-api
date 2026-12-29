@@ -48,12 +48,26 @@ import {
   type ScheduledShift,
   type TimeInterval,
 } from './attendance-rules.js';
+import {
+  loadSameEmployerSiblings,
+  loadStoreTravelMinutes,
+  lockSharedEmployees,
+  type StoreTravelMinutes,
+  storeTravels,
+} from './sibling-stores.js';
 
 const NORMAL_DAILY_SECONDS = 8 * 3600;
 
-type LimitedShift = ScheduledShift & { id: string; punched?: TimeInterval[] };
+type LimitedShift = ScheduledShift & {
+  id: string;
+  organizationId?: string;
+  punched?: TimeInterval[];
+};
 
-type PlannedShift = LimitedShift & { dayKind: AttendanceDayKind };
+export type PlannedShift = LimitedShift & {
+  dayKind: AttendanceDayKind;
+  otherStore?: boolean;
+};
 
 interface PlannedOvertime {
   shiftId: string | null;
@@ -61,9 +75,10 @@ interface PlannedOvertime {
   endsAt: Date;
 }
 
-interface PlannedWorkDay {
+export interface PlannedWorkDay {
   date: string;
   dayKind: AttendanceDayKind;
+  otherStoreOnly?: boolean;
   seconds: number;
 }
 
@@ -73,7 +88,7 @@ interface PlannedLeave {
 }
 
 // §36 III 休息日全數計入；國定假日、特休與平日只計超過 8 小時的部分；§40 例假日不計
-const countedOvertimeSeconds = ({
+export const countedOvertimeSeconds = ({
   dayKind,
   seconds,
 }: {
@@ -139,15 +154,28 @@ export const plannedWorkDays = (
   shifts: PlannedShift[],
   overtime: PlannedOvertime[],
   leaves: PlannedLeave[],
-) => {
+  travelMinutes: StoreTravelMinutes = new Map(),
+): PlannedWorkDay[] => {
   const days = new Map<string, Omit<PlannedWorkDay, 'date'>>();
-  for (const shift of shifts) {
+  const worked = shifts.map((shift) => ({
+    shift,
+    seconds: plannedShiftSeconds(shift, overtime, leaves),
+  }));
+  const travels = storeTravels(
+    worked.filter(({ seconds }) => seconds > 0).map(({ shift }) => shift),
+    travelMinutes,
+  );
+  for (const { shift, seconds } of worked) {
     const date = platformDateString(shift.startsAt);
+    const day = days.get(date);
+    const travel = travels.find(({ shiftId }) => shiftId === shift.id);
     days.set(date, {
       dayKind: shift.dayKind,
+      otherStoreOnly: !!shift.otherStore && (day?.otherStoreOnly ?? true),
       seconds:
-        (days.get(date)?.seconds ?? 0) +
-        plannedShiftSeconds(shift, overtime, leaves),
+        (day?.seconds ?? 0) +
+        seconds +
+        (travel ? Math.floor(totalMs([travel.interval]) / 1000) : 0),
     });
   }
   return [...days].map(([date, day]) => ({ date, ...day }));
@@ -170,11 +198,12 @@ const monthWindow = (month: string, periods: string[]) => {
 };
 
 export const overtimeBeforeAgreement = (
-  days: { date: string; dayKind: AttendanceDayKind; seconds: number }[],
+  days: PlannedWorkDay[],
   agreedFrom: string | null,
 ) =>
   days.some(
     (day) =>
+      !day.otherStoreOnly &&
       countedOvertimeSeconds(day) > 0 &&
       (agreedFrom === null || day.date < agreedFrom),
   );
@@ -253,7 +282,6 @@ function restoredHoursViolation(
 
 export const loadCountedLeaves = (
   db: Pick<DrizzleDB, 'select'>,
-  organizationId: string,
   employeeIds: string[],
   from: Date,
   to: Date,
@@ -267,7 +295,6 @@ export const loadCountedLeaves = (
     .from(attendanceRequest)
     .where(
       and(
-        eq(attendanceRequest.organizationId, organizationId),
         inArray(attendanceRequest.employeeId, employeeIds),
         eq(attendanceRequest.kind, 'leave'),
         inArray(attendanceRequest.status, countedRequestStatuses),
@@ -366,9 +393,12 @@ export async function loadPlannedOvertimeInputs(
     .map(Number);
   const from = platformMonthStart(firstYear, firstMonth - 1);
   const to = platformMonthStart(lastYear, lastMonth);
+  const siblings = await loadSameEmployerSiblings(tx, [employeeId]);
+  const employeeIds = [employeeId, ...siblings.map((row) => row.employeeId)];
   const shifts = await tx
     .select({
       id: attendanceShift.id,
+      organizationId: attendanceShift.organizationId,
       startsAt: attendanceShift.startsAt,
       endsAt: attendanceShift.endsAt,
       breaks: attendanceShift.breaks,
@@ -378,8 +408,7 @@ export async function loadPlannedOvertimeInputs(
     .from(attendanceShift)
     .where(
       and(
-        eq(attendanceShift.organizationId, organizationId),
-        eq(attendanceShift.employeeId, employeeId),
+        inArray(attendanceShift.employeeId, employeeIds),
         ne(attendanceShift.status, 'cancelled'),
         excludedShiftIds.length
           ? notInArray(attendanceShift.id, excludedShiftIds)
@@ -410,17 +439,23 @@ export async function loadPlannedOvertimeInputs(
   const leaves = shifts.length
     ? await loadCountedLeaves(
         tx,
-        organizationId,
-        [employeeId],
+        employeeIds,
         from,
         new Date(to.getTime() + MAX_SHIFT_MS),
       )
     : [];
   return {
     limits: { agreedFrom, periods },
-    shifts: await withPunchedIntervals(tx, shifts),
+    shifts: (await withPunchedIntervals(tx, shifts)).map((shift) => ({
+      ...shift,
+      otherStore: shift.organizationId !== organizationId,
+    })),
     overtime,
     leaves,
+    travelMinutes: await loadStoreTravelMinutes(tx, [
+      organizationId,
+      ...siblings.map((row) => row.organizationId),
+    ]),
   };
 }
 
@@ -445,14 +480,18 @@ export async function assertRestoredHoursFit(
       ),
     );
   if (!upcoming.length) return;
-  const { limits, shifts, overtime, leaves } = await loadPlannedOvertimeInputs(
-    tx,
-    organizationId,
-    employeeId,
-    new Set(
-      upcoming.map(({ startsAt }) => platformDateString(startsAt).slice(0, 7)),
-    ),
-  );
+  await lockSharedEmployees(tx, [employeeId]);
+  const { limits, shifts, overtime, leaves, travelMinutes } =
+    await loadPlannedOvertimeInputs(
+      tx,
+      organizationId,
+      employeeId,
+      new Set(
+        upcoming.map(({ startsAt }) =>
+          platformDateString(startsAt).slice(0, 7),
+        ),
+      ),
+    );
   const upcomingRestored = {
     startsAt: new Date(
       Math.max(
@@ -463,8 +502,13 @@ export async function assertRestoredHoursFit(
     endsAt: restored.endsAt,
   };
   const violation = restoredHoursViolation(
-    plannedWorkDays(shifts, overtime, [...leaves, upcomingRestored]),
-    plannedWorkDays(shifts, overtime, leaves),
+    plannedWorkDays(
+      shifts,
+      overtime,
+      [...leaves, upcomingRestored],
+      travelMinutes,
+    ),
+    plannedWorkDays(shifts, overtime, leaves, travelMinutes),
     limits,
   );
   if (violation) throw badRequestError(violation);

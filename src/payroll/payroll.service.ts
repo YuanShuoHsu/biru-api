@@ -132,7 +132,11 @@ import { user } from '../db/schema/users.js';
 import { member, organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { openingWeekdays } from '../common/utils/opening-hours.js';
-import { overtimeBeforeAgreement } from '../attendance/overtime-limit.js';
+import {
+  countedOvertimeSeconds,
+  overtimeBeforeAgreement,
+} from '../attendance/overtime-limit.js';
+import { lockSharedEmployees } from '../attendance/sibling-stores.js';
 
 import { annualLeaveSettlement } from './annual-leave.js';
 import {
@@ -175,6 +179,12 @@ import {
   insurableWages,
   precedingMonths,
 } from './insurable-wages.js';
+import {
+  loadOtherStoreWork,
+  otherStoreOnlyDays,
+  type SharedDay,
+  sharedDayWork,
+} from './other-store-work.js';
 import { PayrollEarningsService } from './payroll-earnings.service.js';
 import { PayrollRulesService } from './payroll-rules.service.js';
 import { salaryIncomeCents } from './salary-income.js';
@@ -1156,6 +1166,13 @@ export class PayrollService {
       wholeEmploymentOnLeave || calendarAmount > employedMonthlyPay
         ? employedMonthlyPay
         : calendarAmount;
+    const otherStores = await loadOtherStoreWork(
+      tx,
+      { id: employeeId, organizationId: actor.organizationId },
+      new Date(start.getTime() - 7 * DAY_MS),
+      new Date(end.getTime() + 7 * DAY_MS),
+    );
+    const employerShifts = [...adjacentShifts, ...(otherStores?.shifts ?? [])];
     const days = new Map<
       string,
       {
@@ -1168,6 +1185,7 @@ export class PayrollService {
       }
     >();
     const intervalsByDay = new Map<string, TimeInterval[]>();
+    const punchedByShift = new Map<string, TimeInterval[]>();
     const dayOffSickByDay = new Map<
       string,
       { intervals: TimeInterval[]; paidSeconds: number }
@@ -1385,6 +1403,7 @@ export class PayrollService {
       )
         blockers.push('unreviewedOvertime');
       intervalsByDay.set(key, [...(intervalsByDay.get(key) ?? []), ...payable]);
+      punchedByShift.set(shift.id, payable);
       overtimeByDay.set(
         key,
         (overtimeByDay.get(key) ?? 0) +
@@ -1446,8 +1465,34 @@ export class PayrollService {
           (previous?.parentalScheduledSeconds ?? 0) + parentalScheduledSeconds,
       });
     }
-    for (const [key, intervals] of intervalsByDay)
-      Object.assign(days.get(key)!, periodWork(intervals, start, end));
+    const sharedDays = new Map<string, SharedDay>();
+    for (const [key, intervals] of intervalsByDay) {
+      const shared =
+        otherStores &&
+        sharedDayWork(
+          shifts
+            .filter(({ startsAt }) => platformDateString(startsAt) === key)
+            .map((shift) => ({
+              ...shift,
+              punched: punchedByShift.get(shift.id) ?? [],
+            })),
+          otherStores,
+        );
+      const work = periodWork(
+        [...intervals, ...(shared?.travels ?? [])],
+        start,
+        end,
+      );
+      const day = days.get(key)!;
+      if (shared) {
+        sharedDays.set(key, shared);
+        blockers.push(...shared.blockers);
+        work.offsetSeconds += shared.earlierSeconds;
+        work.totalSeconds += shared.otherSeconds;
+        day.scheduledOffsetSeconds += shared.earlierScheduledSeconds;
+      }
+      Object.assign(day, work);
+    }
     for (const [key, { intervals, paidSeconds }] of dayOffSickByDay)
       Object.assign(days.get(key)!, {
         dayOffSick: {
@@ -1477,13 +1522,13 @@ export class PayrollService {
       childcareReductionSecondsTotal += childcare;
       days.get(key)!.paidLeaveSeconds += nursing;
     }
-    if (exceedsWeeklySchedule(adjacentShifts, start, end))
+    if (exceedsWeeklySchedule(employerShifts, start, end))
       blockers.push('weeklyScheduleRequiresReview');
     const monthWeeks = [
       weekStartOfDate(platformDateString(start)),
       weekStartOfDate(platformDateString(new Date(end.getTime() - 1))),
     ];
-    const monthWeekShifts = adjacentShifts.filter((shift) => {
+    const monthWeekShifts = employerShifts.filter((shift) => {
       const week = weekStartOfDate(platformDateString(shift.startsAt));
       return week >= monthWeeks[0] && week <= monthWeeks[1];
     });
@@ -1509,7 +1554,7 @@ export class PayrollService {
     );
     if (
       exceedsConsecutiveWorkdays(
-        agreedWorkdates(adjacentShifts, agreedHolidays.get(employee.id) ?? []),
+        agreedWorkdates(employerShifts, agreedHolidays.get(employee.id) ?? []),
         (date) =>
           date >= platformDateString(start) && date < platformDateString(end),
       )
@@ -1517,7 +1562,7 @@ export class PayrollService {
       violations.push('consecutiveWorkdaysExceeded');
     if (
       hasShortRestBetweenShifts(
-        adjacentShifts,
+        employerShifts,
         (shift) => shift.startsAt >= start && shift.startsAt < end,
       )
     )
@@ -1589,6 +1634,13 @@ export class PayrollService {
             seconds: scheduledWorkSeconds(shift),
           }))
           .filter(({ date }) => !days.has(date)),
+        ...[
+          ...(otherStores?.shifts ?? []),
+          ...(otherStores?.otherEmployerShifts ?? []),
+        ].map((shift) => ({
+          date: platformDateString(shift.startsAt),
+          seconds: scheduledWorkSeconds(shift),
+        })),
       ].filter(({ date }) => {
         const week = weekStartOfDate(date);
         return week >= firstWeek && week <= lastWeek;
@@ -1671,12 +1723,36 @@ export class PayrollService {
         [...days].map(([date, day]) => ({
           date,
           dayKind: day.dayKind,
-          seconds: day.seconds,
+          seconds:
+            day.seconds &&
+            day.seconds + (sharedDays.get(date)?.earlierSeconds ?? 0),
         })),
         overtimeAgreedFrom,
       )
     )
       violations.push('overtimeAgreementRequired');
+    const monthlyOvertimeLimitSeconds = overtimeExtensionPeriodOf(
+      overtimeExtensionPeriods,
+      Number(month.slice(0, 4)),
+      Number(month.slice(5, 7)) - 1,
+    )
+      ? EXTENDED_MONTHLY_OVERTIME_SECONDS
+      : MAX_MONTHLY_OVERTIME_SECONDS;
+    if (
+      otherStores &&
+      [
+        ...[...days].map(([date, { dayKind, seconds }]) => ({
+          date,
+          dayKind,
+          seconds: seconds + (sharedDays.get(date)?.otherSeconds ?? 0),
+        })),
+        ...otherStoreOnlyDays(otherStores, new Set(days.keys())),
+      ]
+        .filter(({ date }) => date.startsWith(month))
+        .reduce((sum, day) => sum + countedOvertimeSeconds(day), 0) >
+        monthlyOvertimeLimitSeconds
+    )
+      violations.push('monthlyOvertimeExceeded');
     // 扣繳、補充保費與居住者身分都以給付時點認定，不看薪資月份
     const taxDate = paidOn ?? platformDateString(new Date(end.getTime() - 1));
     const taxYear = Number(taxDate.slice(0, 4));
@@ -1777,13 +1853,7 @@ export class PayrollService {
           calendarLeaveDeductionCents: calendarDeduction.toString(),
           calendarLeavePayCents: (calendarPay - injuryCompensation).toString(),
           injuryCompensationCents: injuryCompensation.toString(),
-          monthlyOvertimeLimitSeconds: overtimeExtensionPeriodOf(
-            overtimeExtensionPeriods,
-            Number(month.slice(0, 4)),
-            Number(month.slice(5, 7)) - 1,
-          )
-            ? EXTENDED_MONTHLY_OVERTIME_SECONDS
-            : MAX_MONTHLY_OVERTIME_SECONDS,
+          monthlyOvertimeLimitSeconds,
         },
       );
       return { annualLeavePayoutCents, statement };
@@ -1935,6 +2005,7 @@ export class PayrollService {
             severance,
             earnings,
             bonusYearToDateCents,
+            ...(sharedDays.size && { sharedDays: [...sharedDays] }),
           }),
         )
         .digest('hex'),
@@ -2080,6 +2151,7 @@ export class PayrollService {
           dto.month,
           dto.earnings,
         );
+      await lockSharedEmployees(tx, [dto.employeeId]);
       const snapshot = await this.snapshot(
         tx,
         actor,
@@ -2199,6 +2271,7 @@ export class PayrollService {
         );
       if (row.status !== (status === 'reviewed' ? 'draft' : 'reviewed'))
         throw conflictError('invalidPayrollState');
+      await lockSharedEmployees(tx, [row.employeeId]);
       const current = await this.snapshot(
         tx,
         actor,

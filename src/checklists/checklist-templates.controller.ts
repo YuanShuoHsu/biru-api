@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
 } from '@nestjs/common';
 import {
   ApiCreatedResponse,
@@ -33,9 +34,10 @@ import {
   ChecklistTemplateDto,
   CreateChecklistTemplateDto,
   UpdateChecklistTemplateDto,
+  UpdateStoreChecklistTemplateDto,
 } from './dto/checklist-template.dto.js';
 
-const itemsAudit = (idSource: AuditTarget['idSource']): AuditTarget => ({
+export const itemsAudit = (idSource: AuditTarget['idSource']): AuditTarget => ({
   resource: 'checklistTemplate',
   idSource,
   via: { table: 'checklistTemplateItem', ownerColumn: 'templateId' },
@@ -51,12 +53,12 @@ export class ChecklistTemplatesController {
   @OrganizationMember('organizationSlug')
   @ApiOkResponse({ isArray: true, type: ChecklistTemplateDto })
   @ApiOperation({
-    summary: '列出例行檢查表範本與項目；門市第一次讀取時建立預設範本',
+    summary: '列出門市的例行檢查表範本與項目：先品牌共用的，再門市自己的',
   })
   findAll(
     @OrganizationId() organizationId: string,
   ): Promise<ChecklistTemplateDto[]> {
-    return this.templatesService.findAllWithDefaults(organizationId);
+    return this.templatesService.findForStore(organizationId);
   }
 
   @Post()
@@ -99,6 +101,33 @@ export class ChecklistTemplatesController {
     @Body() dto: UpdateChecklistTemplateDto,
   ): Promise<ChecklistTemplateDto> {
     return this.templatesService.update(organizationId, templateId, dto);
+  }
+
+  @Put(':templateId/store-setting')
+  @Roles({ organization: ['update'] }, 'organizationSlug')
+  @Audit(
+    {
+      resource: 'checklistTemplate',
+      idSource: { column: 'templateId', param: 'templateId' },
+      via: { table: 'checklistStoreSetting', ownerColumn: 'templateId' },
+    },
+    itemsAudit({ column: 'templateId', param: 'templateId' }),
+  )
+  @ApiOkResponse({ type: ChecklistTemplateDto })
+  @ApiOperation({
+    summary:
+      '調整品牌共用範本在這間門市的用法：是否使用、不適用的項目與另加的項目',
+  })
+  updateForStore(
+    @OrganizationId() organizationId: string,
+    @Param('templateId') templateId: string,
+    @Body() dto: UpdateStoreChecklistTemplateDto,
+  ): Promise<ChecklistTemplateDto> {
+    return this.templatesService.updateForStore(
+      organizationId,
+      templateId,
+      dto,
+    );
   }
 
   @Delete(':templateId')

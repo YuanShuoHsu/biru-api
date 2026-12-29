@@ -208,12 +208,14 @@ export type I18nTranslations = {
             "notFound": string;
             "occupationalIndustryInvalid": string;
             "openShiftClosed": string;
+            "otherStorePayrollLocked": string;
             "outsideShiftWindow": string;
             "overlappingAttendance": string;
             "overlappingAvailability": string;
             "overlappingLeave": string;
             "overlappingOvertimeExtensions": string;
             "overlappingShift": string;
+            "overlappingOtherStoreShift": string;
             "overtimeAgreementRequired": string;
             "overtimeRevocationPending": string;
             "overtimeStarted": string;
@@ -263,6 +265,9 @@ export type I18nTranslations = {
             "splitLeaveByYear": string;
             "statutoryBalanceAutomatic": string;
             "statutoryLeaveTypeLocked": string;
+            "storeTravelNotFound": string;
+            "storeTravelTimeRequired": string;
+            "storeTravelTimeTooShort": string;
             "studentWeeklyHoursExceeded": string;
             "swapCounterpartPending": string;
             "taxIdentityRequired": string;
