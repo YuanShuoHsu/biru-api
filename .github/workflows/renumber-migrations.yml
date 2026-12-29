@@ -20,17 +20,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      HAS_TOKEN: ${{ secrets.MIGRATION_SYNC_TOKEN != '' }}
+      HAS_TOKEN: ${{ secrets.AUTOMATION_TOKEN != '' }}
     steps:
       - if: env.HAS_TOKEN != 'true'
-        run: echo "::notice::MIGRATION_SYNC_TOKEN is not set, so conflicting migrations are left alone"
+        run: echo "::notice::AUTOMATION_TOKEN is not set, so conflicting migrations are left alone"
       # 用 github.token 推的 commit 不會自動跑檢查
       # https://docs.github.com/en/actions/concepts/security/github_token
       - if: env.HAS_TOKEN == 'true'
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          token: ${{ secrets.MIGRATION_SYNC_TOKEN }}
+          token: ${{ secrets.AUTOMATION_TOKEN }}
       - if: env.HAS_TOKEN == 'true'
         uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
         with:
