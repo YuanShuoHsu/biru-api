@@ -325,7 +325,7 @@ export class AdminReservationsService {
     id: string,
     tableNumbers: number[],
   ): Promise<void> {
-    const voided = await this.db
+    const { moved, slipVoided } = await this.db
       .transaction(async (tx) => {
         const { endAt, startAt, status } = await this.lock(
           tx,
@@ -348,6 +348,16 @@ export class AdminReservationsService {
         if (known.length !== tableNumbers.length)
           throw badRequestError('reservationTableUnknown');
 
+        const current = await tx.query.reservationTable.findMany({
+          where: eq(reservationTable.reservationId, id),
+          columns: { tableNumber: true },
+        });
+        if (
+          current.length === tableNumbers.length &&
+          current.every(({ tableNumber }) => tableNumbers.includes(tableNumber))
+        )
+          return { moved: false, slipVoided: null };
+
         const voided = await voidReservationSlips(tx, id);
         await tx
           .delete(reservationTable)
@@ -368,11 +378,12 @@ export class AdminReservationsService {
           .set({ tableInUseNotifiedAt: null })
           .where(eq(reservation.id, id));
 
-        return status === 'booked' ? voided : null;
+        return { moved: true, slipVoided: status === 'booked' ? voided : null };
       })
       .catch(rejectTaken);
+    if (!moved) return;
 
-    this.emitSlipVoided(voided);
+    this.emitSlipVoided(slipVoided);
     this.emit('moved', { id, organizationId });
   }
 

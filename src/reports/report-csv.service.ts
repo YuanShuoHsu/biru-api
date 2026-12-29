@@ -28,6 +28,7 @@ import {
 } from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
+import { PromotionReportService } from './promotion-report.service.js';
 import { SalesReportService, isItemGroupBy } from './sales-report.service.js';
 import { StaffMealReportService } from './staff-meal-report.service.js';
 
@@ -73,6 +74,7 @@ export class ReportCsvService {
     private readonly invoicePeriodReportService: InvoicePeriodReportService,
     private readonly menuEngineeringReportService: MenuEngineeringReportService,
     private readonly personnelCostReportService: PersonnelCostReportService,
+    private readonly promotionReportService: PromotionReportService,
     private readonly salesReportService: SalesReportService,
     private readonly staffMealReportService: StaffMealReportService,
   ) {}
@@ -391,6 +393,25 @@ export class ReportCsvService {
         row.grossMarginRate,
         row.unitGrossProfit,
       ]),
+    ]);
+  }
+
+  async promotions(
+    organizationId: string,
+    query: ReportRangeQueryDto,
+  ): Promise<string> {
+    const { rows, totals } =
+      await this.promotionReportService.getPromotionReport(
+        organizationId,
+        query,
+      );
+    const { t } = csvTranslator(this.i18n);
+    const columns = ['orders', 'quantity', 'discount'] as const;
+
+    return toCsv([
+      [t('promotion'), ...columns.map(t)],
+      ...rows.map((row) => [row.name, ...columns.map((key) => row[key])]),
+      [t('total'), ...columns.map((key) => totals[key])],
     ]);
   }
 
