@@ -8,6 +8,7 @@ import {
 
 const at = (time: string) => new Date(`2026-12-20T${time}:00+08:00`);
 const reservation = (status: Reservation['status']) => ({
+  closedBy: null,
   endAt: at('14:00'),
   endedAt: null,
   serviceDate: '2026-12-20',
@@ -34,6 +35,18 @@ describe('staff transitions', () => {
       'noShow',
       'cancelled',
     ]);
+  });
+
+  it('never allow a no-show while the store is closed', () => {
+    for (const closedBy of ['openingHours', 'specialHours'] as const) {
+      const closed = { ...reservation('booked'), closedBy };
+
+      expect(isOverdue(closed, at('12:10'))).toBe(false);
+      expect(staffTransitions(closed, at('12:10'))).toEqual([
+        'seated',
+        'cancelled',
+      ]);
+    }
   });
 
   it('do not seat a reservation of a later day', () => {

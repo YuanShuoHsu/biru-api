@@ -235,6 +235,42 @@ describe('AdminReservationsService（PGlite）', () => {
       });
     });
 
+    it.each([
+      [
+        'specialHours',
+        `insert into organization_special_hours (id, organization_id, valid_from, valid_through, opening_hours)
+         values ('closed', 'org', '${DATE}', '${DATE}', null)`,
+      ],
+      [
+        'openingHours',
+        `update organization set opening_hours = 'Mo-Sa 09:00-18:00' where id = 'org'`,
+      ],
+    ])(
+      '門市不營業（%s）時不能標記未到，店員取消記為門市不營業',
+      async (closedBy, close) => {
+        await book('r1', '11:00', '13:00', [1]);
+        await client.exec(close);
+
+        expect((await day()).get('r1')).toMatchObject({
+          availableTransitions: ['seated', 'cancelled'],
+          closedBy,
+          overdue: false,
+        });
+        await expect(
+          service.transition('org', 'r1', 'noShow'),
+        ).rejects.toMatchObject({
+          response: { code: 'reservationTransitionInvalid' },
+        });
+        expect(emit).not.toHaveBeenCalled();
+
+        await service.transition('org', 'r1', 'cancelled');
+        expect((await day()).get('r1')).toMatchObject({
+          cancelReason: 'storeClosed',
+          status: 'cancelled',
+        });
+      },
+    );
+
     it('還沒逾時不能標記未到；別間門市找不到', async () => {
       await book('r1', '12:00', '14:00', [1]);
 

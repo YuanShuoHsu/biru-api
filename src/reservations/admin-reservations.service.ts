@@ -97,6 +97,23 @@ export class AdminReservationsService {
     if (voided) this.eventEmitter.emit(RESERVATION_SLIP_VOIDED_EVENT, voided);
   }
 
+  private async closureBetween(
+    db: Pick<DrizzleDB, 'query'>,
+    organizationId: string,
+    from: Date,
+    through: Date,
+  ) {
+    const org = await db.query.organization.findFirst({
+      where: eq(organization.id, organizationId),
+      columns: { openingHours: true },
+    });
+
+    return reservationClosure(
+      org?.openingHours ?? null,
+      await findSpecialHours(db, organizationId, from, through),
+    );
+  }
+
   async findDay(
     organizationId: string,
     date?: string,
@@ -104,11 +121,7 @@ export class AdminReservationsService {
     const now = new Date();
     const serviceDate = date ?? platformDateString(now);
     const dayStart = new Date(serviceDate);
-    const [org, reservations, specialHours, isTableInUse] = await Promise.all([
-      this.db.query.organization.findFirst({
-        where: eq(organization.id, organizationId),
-        columns: { openingHours: true },
-      }),
+    const [reservations, closedBy, isTableInUse] = await Promise.all([
       this.db.query.reservation.findMany({
         where: and(
           eq(reservation.organizationId, organizationId),
@@ -117,7 +130,7 @@ export class AdminReservationsService {
         with: { tables: { columns: { tableNumber: true } } },
         orderBy: [asc(reservation.startAt), asc(reservation.createdAt)],
       }),
-      findSpecialHours(
+      this.closureBetween(
         this.db,
         organizationId,
         new Date(dayStart.getTime() - DAY_MS),
@@ -128,14 +141,14 @@ export class AdminReservationsService {
     const slips = await this.reservationSlipsService.findStatuses(
       reservations.map(({ id }) => id),
     );
-    const closedBy = reservationClosure(
-      org?.openingHours ?? null,
-      specialHours,
-    );
 
     return {
       date: serviceDate,
-      reservations: reservations.map(({ tables, ...row }) => {
+      reservations: reservations.map(({ tables, ...found }) => {
+        const row = {
+          ...found,
+          closedBy: found.status === 'booked' ? closedBy(found) : null,
+        };
         const tableNumbers = sortedTableNumbers(tables);
 
         return {
@@ -143,7 +156,7 @@ export class AdminReservationsService {
           canDepart: canDepart(row, now),
           cancelReason: row.cancelReason,
           checkInOpensAt: checkInOpensAt(row.startAt),
-          closedBy: row.status === 'booked' ? closedBy(row) : null,
+          closedBy: row.closedBy,
           departedAt: row.status === 'seated' ? row.endedAt : null,
           endAt: row.endAt,
           heldUntil: heldUntil(row.startAt),
@@ -308,7 +321,18 @@ export class AdminReservationsService {
     const voided = await this.db
       .transaction(async (tx) => {
         const locked = await this.lock(tx, organizationId, id);
-        if (!staffTransitions(locked, now).includes(status))
+        const closedBy =
+          locked.status === 'booked'
+            ? (
+                await this.closureBetween(
+                  tx,
+                  organizationId,
+                  new Date(locked.startAt.getTime() - DAY_MS),
+                  new Date(locked.endAt.getTime() + DAY_MS),
+                )
+              )(locked)
+            : null;
+        if (!staffTransitions({ ...locked, closedBy }, now).includes(status))
           throw conflictError('reservationTransitionInvalid');
 
         const voided =
@@ -322,7 +346,12 @@ export class AdminReservationsService {
           .update(reservation)
           .set({
             cancelledAt: status === 'cancelled' ? now : null,
-            cancelReason: status === 'cancelled' ? 'staff' : null,
+            cancelReason:
+              status === 'cancelled'
+                ? closedBy
+                  ? 'storeClosed'
+                  : 'staff'
+                : null,
             endedAt: status === 'cancelled' || status === 'noShow' ? now : null,
             seatedAt:
               status === 'seated'

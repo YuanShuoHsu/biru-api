@@ -79,7 +79,9 @@ export class AdminReservationDto extends OmitType(ReservationResponseDto, [
   })
   departedAt: Date | null;
 
-  @ApiProperty({ description: '超過遲到保留時間還沒入座' })
+  @ApiProperty({
+    description: '超過遲到保留時間還沒入座，門市那段時間不營業時不算',
+  })
   overdue: boolean;
 
   @ApiProperty({
