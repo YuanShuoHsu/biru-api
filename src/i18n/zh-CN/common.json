@@ -371,6 +371,10 @@
     "ingredientNotFound": "找不到这项食材，可能已被删除",
     "inventoryTransactionExportTooLarge": "符合条件的库存异动超过 {max} 笔，请缩小筛选范围（例如时间）后再导出",
     "labelsOnSourcedIngredient": "由来源食谱制成的食材不能自行设置产地、转基因、过敏原或素食标示，会由食谱推算",
+    "lotAlreadyHeld": "这批食材已经停用",
+    "lotEmpty": "这批食材已经用完，没有可以停用的量",
+    "lotNotFound": "找不到这批食材",
+    "lotNotHeld": "这批食材没有停用，请刷新页面",
     "modifierRecipeYieldNotOne": "绑定选项的食谱份量必须为 1",
     "noUnopenedLot": "目前没有未开封的库存可以开封",
     "openPackageMissing": "请先设置这项食材的包装规格",
@@ -460,6 +464,8 @@
     "sourceRecipeYieldMissing": "请先设定食谱的产量与单位，才能作为食材的来源食谱",
     "supplierNotFound": "找不到这个供应商，可能已被删除",
     "takeawayPackagingRecipeBound": "外带包材只能选没有绑定品项、选项或自制食材的食谱",
+    "unitCodeWithHeldLot": "有停用中的批次时不能更换计量单位，请先解除停用或报废",
+    "unlimitedStockHold": "不限量的食材不扣库存，无法停用批次",
     "unlimitedStockOpen": "不限量的食材不追踪效期，不需要开封",
     "unlimitedStockWaste": "不限量的食材不扣库存，无法登记报废。如需报废，请先取消“不限量”并重新盘点",
     "wasteRecipeMissing": "这个品项与所选的选项没有需要扣库存的食谱食材，无法报废"
@@ -1030,7 +1036,9 @@
       "batch": "制作批次",
       "consume": "订单耗用",
       "count": "人工盘点",
+      "hold": "停用批次",
       "receive": "进货",
+      "release": "解除停用",
       "restore": "退单回补",
       "waste": "报废"
     },
@@ -1145,7 +1153,8 @@
       "expired": "过期",
       "madeWrong": "做错",
       "other": "其他",
-      "spilled": "打翻"
+      "spilled": "打翻",
+      "unsafe": "问题食材"
     }
   },
   "reservations": {

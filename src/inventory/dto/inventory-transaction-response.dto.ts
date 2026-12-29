@@ -16,6 +16,8 @@ export const INVENTORY_TRANSACTION_REASONS = [
   'batch',
   'waste',
   'receive',
+  'hold',
+  'release',
 ] as const;
 
 export type InventoryTransactionReason =
@@ -50,6 +52,14 @@ export class InventoryTransactionResponseDto {
   wasteServings: number | null;
   @ApiPropertyOptional({ nullable: true, type: String })
   receiptId: string | null;
+  @ApiProperty({ description: '停用或解除停用一批食材造成的異動' })
+  lotHold: boolean;
+  @ApiPropertyOptional({
+    description: '點收時依包裝填寫的供應商批號',
+    nullable: true,
+    type: String,
+  })
+  supplierLotNumber: string | null;
   @ApiPropertyOptional() orderId: string | null;
   @ApiPropertyOptional({
     description: '訂單編號',

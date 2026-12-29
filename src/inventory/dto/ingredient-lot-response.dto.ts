@@ -16,6 +16,28 @@ export class IngredientLotResponseDto {
     type: String,
   })
   unitCost?: string | null;
+  @ApiProperty({
+    description: '點收時依包裝填寫的供應商批號',
+    nullable: true,
+    type: String,
+  })
+  supplierLotNumber: string | null;
+  @ApiProperty({
+    description: '停用時間；未停用為 null',
+    nullable: true,
+    type: Date,
+  })
+  heldAt: Date | null;
+  @ApiProperty({
+    description: '停用中的量（基準單位），不計入 remaining 與可用庫存',
+    nullable: true,
+    type: String,
+  })
+  heldQuantity: string | null;
+  @ApiProperty({ nullable: true, type: String }) holdReason: string | null;
+  @ApiProperty({ nullable: true, type: String }) heldBy: string | null;
+  @ApiProperty({ nullable: true, type: String }) heldByName: string | null;
+  @ApiProperty({ nullable: true, type: String }) heldByEmail: string | null;
   @ApiProperty({ nullable: true, type: String }) receiptId: string | null;
   @ApiProperty({ nullable: true, type: String })
   productionBatchId: string | null;
