@@ -371,6 +371,7 @@ export type I18nTranslations = {
             "notGrantable": string;
             "notYetValid": string;
             "organizationClosed": string;
+            "partnerManaged": string;
             "perUserLimitReached": string;
             "percentageTooHigh": string;
             "pointsOnly": string;
@@ -779,6 +780,15 @@ export type I18nTranslations = {
             "specialHoursNotFound": string;
             "specialHoursOverlap": string;
             "specialHoursTooLong": string;
+        };
+        "partners": {
+            "codeNotFound": string;
+            "commissionPlanInUse": string;
+            "commissionPlanNotFound": string;
+            "fixedValueNotInteger": string;
+            "hasCodes": string;
+            "notFound": string;
+            "percentageTooHigh": string;
         };
         "points": {
             "adjustInsufficient": string;
