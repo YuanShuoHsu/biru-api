@@ -922,6 +922,7 @@
       "personnelCost": "인건비",
       "pickupNumber": "픽업 번호",
       "pickupTime": "픽업 시간",
+      "promotion": "자동 할인",
       "quantity": "수량",
       "quantityChange": "변동량",
       "reason": "사유",

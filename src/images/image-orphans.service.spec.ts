@@ -674,6 +674,58 @@ describe('ImageOrphansService', () => {
     }
   });
 
+  it.each([
+    { table: schema.banner, resource: 'banner' as const },
+    { table: schema.storePhoto, resource: 'storePhoto' as const },
+  ])(
+    '$resource 的影片以欄位、已刪除的列與 7 天內換下的檔案為參照',
+    async ({ table, resource }) => {
+      const urlOf = (id: string) =>
+        PUBLIC_URL.replace(/[^/]+$/, `biru-videos/${id}.mp4`);
+      await db.insert(table).values(
+        ['current', 'deleted'].map((id) => ({
+          id: `media-${id}`,
+          alt: { 'zh-TW': '門市' },
+          image: `${PUBLIC_URL}/${resource}/${id}.webp`,
+          mediaType: 'video' as const,
+          mediaUrl: urlOf(id),
+        })),
+      );
+      await db.delete(table).where(sql`${table.id} = 'media-deleted'`);
+      await db.insert(schema.auditLog).values(
+        [6, 8].map((days) => ({
+          id: `audit-media-${days}`,
+          actorName: 'Admin',
+          actorEmail: 'admin@example.com',
+          resource,
+          resourceId: 'media-current',
+          action: 'update' as const,
+          changes: {
+            mediaUrl: { before: urlOf(`replaced-${days}`), after: null },
+          },
+          createdAt: sql`now() - make_interval(days => ${days})`,
+        })),
+      );
+      objects['biru-videos:'] = [
+        'current',
+        'deleted',
+        'replaced-6',
+        'replaced-8',
+        'orphan',
+      ].map((id) => ({ Key: `${id}.mp4`, LastModified: OLD }));
+
+      try {
+        expect(
+          kindOf(await createService().sweep(false), 'video')?.keys,
+        ).toEqual(['biru-videos/replaced-8.mp4', 'biru-videos/orphan.mp4']);
+      } finally {
+        await db.delete(schema.auditLog);
+        await db.delete(table).where(sql`${table.id} = 'media-current'`);
+        await db.delete(schema.deletedRecord);
+      }
+    },
+  );
+
   it('影片的 bucket 讀不到時照樣清理圖片', async () => {
     const warned = vi
       .spyOn(Logger.prototype, 'warn')

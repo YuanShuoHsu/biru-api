@@ -12,6 +12,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { v4 as uuidv4 } from 'uuid';
 
+import type { SingleMediaDto } from './dto/single-media.dto.js';
 import {
   badRequestError,
   imageStorageUnavailableError,
@@ -84,6 +85,23 @@ export class MediaStorageService {
         signature.text
     )
       throw badRequestError('mediaFileInvalid');
+  }
+
+  // 沒帶的欄位回傳 undefined，更新時就不會動到
+  async requireSingleMedia(
+    { mediaType, mediaUrl }: Partial<SingleMediaDto>,
+    stored?: Pick<SingleMediaDto, 'mediaType' | 'mediaUrl'>,
+  ): Promise<Pick<SingleMediaDto, 'mediaType' | 'mediaUrl'>> {
+    if (mediaType === undefined && mediaUrl === undefined) return {};
+    if (mediaType === 'image' && !mediaUrl)
+      return { mediaType, mediaUrl: null };
+    if (!mediaType || mediaType === 'image' || !mediaUrl)
+      throw badRequestError('mediaUrlNotAllowed');
+
+    if (stored?.mediaType !== mediaType || stored.mediaUrl !== mediaUrl)
+      await this.requireUploaded(mediaType, mediaUrl);
+
+    return { mediaType, mediaUrl };
   }
 
   list(type: MediaFileType): Promise<_Object[]> {
