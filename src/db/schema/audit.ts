@@ -12,7 +12,7 @@ import { type LocalizedText } from './enums.js';
 import { organization } from './organizations.js';
 import { user } from './users.js';
 
-export const auditResourceEnum = pgEnum('audit_resource', [
+export const auditResources = [
   'menu',
   'menuSection',
   'menuItem',
@@ -66,8 +66,8 @@ export const auditResourceEnum = pgEnum('audit_resource', [
   'emailCampaign',
   'ingredientIncident',
   'diningRules',
-]);
-export type AuditResource = (typeof auditResourceEnum.enumValues)[number];
+] as const;
+export type AuditResource = (typeof auditResources)[number];
 
 // 資料表已移除，只剩保存期限內的舊紀錄
 export type RetiredAuditResource =
@@ -104,7 +104,7 @@ export const auditLog = pgTable(
     organizationId: text('organization_id').references(() => organization.id, {
       onDelete: 'cascade',
     }),
-    resource: auditResourceEnum('resource').notNull(),
+    resource: text('resource', { enum: auditResources }).notNull(),
     resourceId: text('resource_id').notNull(),
     resourceLabel: jsonb('resource_label').$type<AuditResourceLabel>(),
     ancestorIds: text('ancestor_ids').array(),

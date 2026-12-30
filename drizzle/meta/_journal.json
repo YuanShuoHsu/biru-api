@@ -3102,6 +3102,13 @@
       "when": 1798577376349,
       "tag": "0442_drop_dine_in_table_count",
       "breakpoints": true
+    },
+    {
+      "idx": 443,
+      "version": "7",
+      "when": 1798614158739,
+      "tag": "0443_audit_resource_text",
+      "breakpoints": true
     }
   ]
 }
