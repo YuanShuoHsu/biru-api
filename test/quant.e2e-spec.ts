@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { SchedulerRegistry } from '@nestjs/schedule';
 
 import type { PGlite } from '@electric-sql/pglite';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
@@ -100,6 +101,10 @@ describe('Quant app (e2e)', () => {
     const { body } = await getEvents().expect(503);
 
     expect(body).toMatchObject({ code: 'apiUnavailable' });
+  });
+
+  it('執行機器人的定時工作', () => {
+    expect(app.get(SchedulerRegistry).getIntervals()).toHaveLength(4);
   });
 
   it('webhook 不用登入，解析 body 後以 token 拒絕', async () => {

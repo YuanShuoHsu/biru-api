@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 import { SentryModule } from '@sentry/nestjs/setup';
@@ -39,6 +40,7 @@ import { QuantModule } from './quant.module.js';
       resolvers: [LanguageResolver],
     }),
     QuantModule,
+    ScheduleModule.forRoot(),
     ThrottlerModule.forRootAsync({
       inject: [AuthService],
       useFactory: (auth: AuthService<Auth>) => ({
