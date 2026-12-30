@@ -383,6 +383,39 @@ describe('BreakEvenReportService', () => {
     expect(report.rows[0]).toMatchObject({ cost: 60, grossProfit: 240 });
   });
 
+  it('counts the commission of delivery platform orders on what was not refunded, as agreed when each was received', async () => {
+    const before = await service.getBreakEvenReport('tax', october, now);
+    await client.exec(
+      `insert into delivery_platform_store (organization_id, platform, external_store_id, commission_rate) values
+         ('tax', 'UberEats', 'uber', 30), ('tax', 'Foodpanda', 'panda', null);
+       insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, order_date) values
+         ('ue-1', '{"name":"客人"}', 'pickup', 'UE-1', 'OrderDelivered', 'UberEats', 'tax', 1000, '2026-10-09T02:00:00Z'::timestamptz at time zone 'UTC'),
+         ('ue-2', '{"name":"客人"}', 'pickup', 'UE-2', 'OrderDelivered', 'UberEats', 'tax', 200, '2026-10-09T03:00:00Z'::timestamptz at time zone 'UTC'),
+         ('fp-1', '{"name":"客人"}', 'pickup', 'FP-1', 'OrderDelivered', 'Foodpanda', 'tax', 300, '2026-10-09T04:00:00Z'::timestamptz at time zone 'UTC');
+       insert into delivery_order (order_id, platform, external_order_id, commission_rate) values
+         ('ue-1', 'UberEats', 'ue-1', 35), ('ue-2', 'UberEats', 'ue-2', null), ('fp-1', 'Foodpanda', 'fp-1', null);
+       insert into refund (id, order_id, scope, channel, status, amount) values ('ue-1-refund', 'ue-1', 'partial', 'manual', 'refunded', 400);`,
+    );
+
+    const report = await service
+      .getBreakEvenReport('tax', october, now)
+      .finally(() =>
+        client.exec(
+          `delete from refund where order_id = 'ue-1';
+           delete from "order" where id in ('ue-1', 'ue-2', 'fp-1');
+           delete from delivery_platform_store;`,
+        ),
+      );
+
+    // (1000 − 400) × 35% + 200 × 30%；foodpanda 還沒填抽成
+    expect(before.platformFees).toBe(0);
+    expect(report).toMatchObject({
+      paymentFees: before.paymentFees + 270,
+      platformFees: 270,
+      unknownFeeOrders: before.unknownFeeOrders + 1,
+    });
+  });
+
   it('adds the schedule estimates of employees without a published payslip to the published ones', async () => {
     vi.spyOn(personnel, 'monthCosts').mockResolvedValue({
       publishedCents: 3_000_000n,

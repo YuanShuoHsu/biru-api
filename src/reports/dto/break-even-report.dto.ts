@@ -222,12 +222,16 @@ export class BreakEvenReportResponseDto {
 
   @ApiProperty({
     description:
-      '當月金流手續費：綠界回報的交易服務金額（手續費＋處理費）合計，現金為 0',
+      '當月金流手續費與外送平台抽成：綠界回報的交易服務金額（手續費＋處理費），加上外送平台訂單扣掉退款後的抽成；現金為 0',
   })
   paymentFees: number;
 
+  @ApiProperty({ description: 'paymentFees 之中外送平台的抽成' })
+  platformFees: number;
+
   @ApiProperty({
-    description: '當月經綠界付款、但沒有手續費資料而未計入手續費的訂單數',
+    description:
+      '當月經綠界或外送平台付款、但沒有手續費（抽成）資料而未計入手續費的訂單數',
   })
   unknownFeeOrders: number;
 

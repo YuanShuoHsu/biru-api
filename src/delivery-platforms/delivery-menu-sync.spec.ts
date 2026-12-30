@@ -401,6 +401,7 @@ describe('外送平台菜單同步', () => {
 
       await sync.sync(ORG);
       expect(await stores.list(ORG)).toContainEqual({
+        commissionRate: null,
         externalStoreId: 'uber-store',
         isEnabled: true,
         menuSyncError: 'Uber Eats ECONNABORTED',
@@ -410,6 +411,7 @@ describe('外送平台菜單同步', () => {
 
       await sync.syncAll();
       expect(await stores.list(ORG)).toContainEqual({
+        commissionRate: null,
         externalStoreId: 'uber-store',
         isEnabled: true,
         menuSyncError: null,

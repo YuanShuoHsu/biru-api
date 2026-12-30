@@ -635,6 +635,7 @@ describe('外送平台訂單', () => {
 
       expect(await stores.list('other')).toEqual([
         {
+          commissionRate: null,
           externalStoreId: null,
           isEnabled: false,
           menuSyncError: null,
@@ -650,6 +651,26 @@ describe('外送平台訂單', () => {
       ).toMatchObject([
         { externalStoreId: 'second', isEnabled: false, platform: 'UberEats' },
       ]);
+    });
+
+    it('抽成可以填、不給就不變、給 null 清掉，並抄到之後收的單', async () => {
+      const { foodpanda, stores } = build();
+      const update = async (commissionRate?: number | null) =>
+        (
+          await stores.update(ORG, 'Foodpanda', {
+            commissionRate,
+            externalStoreId: PANDA_STORE,
+            isEnabled: true,
+          })
+        ).find(({ platform }) => platform === 'Foodpanda')?.commissionRate;
+
+      expect(await update(33.5)).toBe(33.5);
+      expect(await update()).toBe(33.5);
+      await sendPanda(foodpanda);
+      expect(await rows('select commission_rate from delivery_order')).toEqual([
+        { commission_rate: '33.50' },
+      ]);
+      expect(await update(null)).toBeNull();
     });
 
     it('別間門市用過的編號不能再綁', async () => {

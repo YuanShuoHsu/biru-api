@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { randomUUID } from 'node:crypto';
 
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { toInvoiceBuyer } from '../common/utils/invoices.js';
 import {
@@ -13,6 +13,7 @@ import {
 import { catalogModifier } from '../db/schema/catalog.js';
 import {
   deliveryOrder,
+  deliveryPlatformStore,
   type DeliveryPlatform,
 } from '../db/schema/delivery-platforms.js';
 import { invoice } from '../db/schema/invoices.js';
@@ -323,6 +324,15 @@ export class DeliveryOrdersService {
       });
       await tx.insert(deliveryOrder).values({
         acceptedAt,
+        commissionRate: sql`(${tx
+          .select({ commissionRate: deliveryPlatformStore.commissionRate })
+          .from(deliveryPlatformStore)
+          .where(
+            and(
+              eq(deliveryPlatformStore.organizationId, organizationId),
+              eq(deliveryPlatformStore.platform, platform),
+            ),
+          )})`,
         externalOrderId,
         orderId,
         platform,

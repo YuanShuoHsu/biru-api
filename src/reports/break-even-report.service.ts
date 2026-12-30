@@ -16,6 +16,10 @@ import {
 } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
+import {
+  deliveryOrder,
+  deliveryPlatformStore,
+} from '../db/schema/delivery-platforms.js';
 import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
 import { invoice } from '../db/schema/invoices.js';
 import { menu, menuItem } from '../db/schema/menus.js';
@@ -23,6 +27,7 @@ import { operatingCost } from '../db/schema/operating-costs.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
 import { prepaidPlan } from '../db/schema/prepaid-plans.js';
+import { refund } from '../db/schema/refunds.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
@@ -45,6 +50,7 @@ import { soldItemCostSql } from '../inventory/sold-item-cost.js';
 import { localize } from '../menus/menus-public.service.js';
 import {
   COUNTED_AT,
+  isConfirmedRefund,
   isCountedOrder,
   orderItemMovements,
 } from '../orders/counted-orders.js';
@@ -113,6 +119,7 @@ export interface CostedItem extends BreakEvenItemRowDto {
 interface PaymentFees {
   fees: number;
   feeRevenue: number;
+  platformFees: number;
   unknownFeeOrders: number;
 }
 
@@ -294,6 +301,7 @@ export class BreakEvenReportService {
       costOfGoodsSold,
       unpricedItems: unpricedIds.length - unpricedPlans,
       paymentFees,
+      platformFees: roundMoney(monthFees.platformFees),
       unknownFeeOrders: monthFees.unknownFeeOrders,
       rateSince: platformDateString(rateSince),
       rateUntil: platformDateString(new Date(rateUntil.getTime() - 1)),
@@ -536,11 +544,20 @@ export class BreakEvenReportService {
       WHERE ${ecpayPaymentAttempt.orderId} = ${order.id}
     )`;
     const isCash = sql`${order.paymentMethod} = 'Cash'`;
-    const known = sql`(${isCash} OR ${order.total} <= 0 OR ${paidAttemptFee} IS NOT NULL)`;
+    // 收單時還沒填抽成的訂單，用門市後來填的；退款的部分平台不抽成
+    const commissionRate = sql`COALESCE(${deliveryOrder.commissionRate}, ${deliveryPlatformStore.commissionRate})`;
+    const platformFee = sql`ROUND((${order.total} - (
+      SELECT COALESCE(SUM(${refund.amount}), 0) FROM ${refund}
+      WHERE ${and(eq(refund.orderId, order.id), isConfirmedRefund)}
+    )) * ${commissionRate} / 100, 2)`;
+    const known = sql`(${isCash} OR ${order.total} <= 0 OR ${paidAttemptFee} IS NOT NULL OR ${commissionRate} IS NOT NULL)`;
 
     const [row] = await this.db
       .select({
-        fees: sql<number>`COALESCE(SUM(CASE WHEN ${isCash} THEN 0 ELSE ${allAttemptFees} END) FILTER (WHERE ${known}), 0)`.mapWith(
+        fees: sql<number>`COALESCE(SUM(CASE WHEN ${isCash} THEN 0 ELSE ${allAttemptFees} + COALESCE(${platformFee}, 0) END) FILTER (WHERE ${known}), 0)`.mapWith(
+          Number,
+        ),
+        platformFees: sql<number>`COALESCE(SUM(${platformFee}), 0)`.mapWith(
           Number,
         ),
         feeRevenue:
@@ -551,6 +568,14 @@ export class BreakEvenReportService {
           sql<number>`COUNT(*) FILTER (WHERE NOT ${known})`.mapWith(Number),
       })
       .from(order)
+      .leftJoin(deliveryOrder, eq(deliveryOrder.orderId, order.id))
+      .leftJoin(
+        deliveryPlatformStore,
+        and(
+          eq(deliveryPlatformStore.organizationId, order.sellerId),
+          eq(deliveryPlatformStore.platform, deliveryOrder.platform),
+        ),
+      )
       .where(
         and(
           eq(order.sellerId, organizationId),
@@ -560,7 +585,9 @@ export class BreakEvenReportService {
         ),
       );
 
-    return row ?? { fees: 0, feeRevenue: 0, unknownFeeOrders: 0 };
+    return (
+      row ?? { fees: 0, feeRevenue: 0, platformFees: 0, unknownFeeOrders: 0 }
+    );
   }
 
   private async menuCostRateOf(organizationId: string): Promise<number | null> {

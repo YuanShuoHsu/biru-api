@@ -56,6 +56,9 @@ export class DeliveryPlatformStoresService {
       const found = stores.find((store) => store.platform === platform);
 
       return {
+        commissionRate: found?.commissionRate
+          ? Number(found.commissionRate)
+          : null,
         externalStoreId: found?.externalStoreId ?? null,
         isEnabled: found?.isEnabled ?? false,
         menuSyncedAt: found?.menuSyncedAt ?? null,
@@ -68,7 +71,11 @@ export class DeliveryPlatformStoresService {
   async update(
     organizationId: string,
     platform: DeliveryPlatform,
-    { externalStoreId, isEnabled }: UpdateDeliveryPlatformStoreDto,
+    {
+      commissionRate,
+      externalStoreId,
+      isEnabled,
+    }: UpdateDeliveryPlatformStoreDto,
   ): Promise<DeliveryPlatformStoreDto[]> {
     if (!this.deliveryPlatformsService.availablePlatforms().includes(platform))
       throw new NotFoundException();
@@ -88,7 +95,13 @@ export class DeliveryPlatformStoresService {
 
     await this.db
       .insert(deliveryPlatformStore)
-      .values({ externalStoreId, isEnabled, organizationId, platform })
+      .values({
+        commissionRate: commissionRate?.toString(),
+        externalStoreId,
+        isEnabled,
+        organizationId,
+        platform,
+      })
       .onConflictDoUpdate({
         target: [
           deliveryPlatformStore.organizationId,
@@ -96,6 +109,9 @@ export class DeliveryPlatformStoresService {
         ],
         // 儲存設定就重送整份菜單：編號可能換了，也讓管理員能手動重送
         set: {
+          // undefined 不更新，null 清掉
+          commissionRate:
+            commissionRate === null ? null : commissionRate?.toString(),
           externalStoreId,
           isEnabled,
           menuHash: null,

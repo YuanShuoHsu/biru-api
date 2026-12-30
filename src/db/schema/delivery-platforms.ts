@@ -1,7 +1,9 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   index,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
@@ -29,6 +31,8 @@ export const deliveryPlatformStore = pgTable(
     platform: deliveryPlatformEnum('platform').notNull(),
     externalStoreId: text('external_store_id').notNull(),
     isEnabled: boolean('is_enabled').notNull().default(false),
+    // 平台抽成占訂單金額的百分比（含稅）；null 是還沒填，報表列為沒有手續費資料
+    commissionRate: numeric('commission_rate', { precision: 5, scale: 2 }),
     // 上次成功送到平台的菜單與營業時間；null 是還沒送過或要重送
     menuHash: text('menu_hash'),
     menuSyncedAt: timestamp('menu_synced_at'),
@@ -42,6 +46,10 @@ export const deliveryPlatformStore = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.organizationId, table.platform] }),
+    check(
+      'delivery_platform_store_commission_rate',
+      sql`${table.commissionRate} BETWEEN 0 AND 100`,
+    ),
     unique('delivery_platform_store_externalStoreId_unique').on(
       table.platform,
       table.externalStoreId,
@@ -60,6 +68,8 @@ export const deliveryOrder = pgTable(
     platform: deliveryPlatformEnum('platform').notNull(),
     externalOrderId: text('external_order_id').notNull(),
     acceptedAt: timestamp('accepted_at'),
+    // 收單當時的抽成，之後改合約不影響舊訂單
+    commissionRate: numeric('commission_rate', { precision: 5, scale: 2 }),
     readySentAt: timestamp('ready_sent_at'),
     ...timestamps,
   },

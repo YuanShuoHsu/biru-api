@@ -17,6 +17,7 @@ Uber Eats 與 foodpanda 的訂單直接成為 Biru 訂單，菜單、售完與�
 - 品項與選項用 `delivery-platform-codes.ts` 的代碼對應，同步到平台的菜單也必須用它
 - Uber Eats 由 Biru 接單，售完或份數不足就婉拒；foodpanda 採 indirect flow，店員已在平板接單，所以售完也照收
 - 平台取消時走整筆退款（作廢發票、退回庫存），款項由平台退給客人
+- 抽成由平台管理員填在 `delivery_platform_store.commission_rate`（占訂單金額的百分比，含稅），收單時抄一份到 `delivery_order`，損益兩平報表用它估算平台費用
 - 可取餐時通知平台，沒送成功的每分鐘重送
 
 ## 菜單同步
