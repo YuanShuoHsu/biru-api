@@ -103,7 +103,7 @@ export const userCoupon = pgTable(
       .references(() => coupon.id, { onDelete: 'cascade' }),
     expiresAt: timestamp('expires_at'),
     grantedBy: text('granted_by'),
-    // 升到哪一級送的升級禮；其他來源為 null
+    // 哪一級的等級禮；其他來源為 null
     memberTier: memberTierEnum('member_tier'),
     orderId: text('order_id').references(() => order.id, {
       onDelete: 'set null',

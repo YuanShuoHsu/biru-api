@@ -2690,6 +2690,82 @@ describe('PointsService.redeem', () => {
     expect(earn.remainingPoints).toBe(15);
   });
 
+  describe('還能自行取消的預約單給的點數', () => {
+    const NOW = new Date('2026-12-24T01:00:00Z');
+    const FIRE_AT = new Date('2026-12-24T06:30:00Z');
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+      await client.exec(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+          ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+      );
+      await db.insert(order).values({
+        createdAt: NOW,
+        customer: { name: '客人' } as typeof order.$inferInsert.customer,
+        fireAt: FIRE_AT,
+        id: 'reservation',
+        mode: 'pickup',
+        orderNumber: '1',
+        orderStatus: 'OrderProcessing',
+        paymentDate: NOW,
+        paymentMethod: 'Credit',
+        pickupTime: new Date('2026-12-24T07:00:00Z'),
+        sellerId: 'org',
+        subtotal: '1000',
+        userId: USER,
+      });
+      await db
+        .update(pointTransaction)
+        .set({ orderId: 'reservation' })
+        .where(eq(pointTransaction.id, 'earn'));
+    });
+
+    afterEach(async () => {
+      vi.useRealTimers();
+      await client.exec('truncate "order", organization cascade');
+    });
+
+    it('不能換券，開始製作後就可以', async () => {
+      await expect(service.redeem(USER, 'c1')).rejects.toMatchObject({
+        response: { code: 'heldByOrder' },
+      });
+      expect(await db.select().from(schema.userCoupon)).toHaveLength(0);
+
+      vi.setSystemTime(new Date(FIRE_AT.getTime() + 60_000));
+
+      await expect(service.redeem(USER, 'c1')).resolves.toMatchObject({
+        source: 'redeemed',
+      });
+    });
+
+    it('有其他點數時只扣其他點數', async () => {
+      await db.insert(pointTransaction).values({
+        id: 'older',
+        points: 5,
+        remainingPoints: 5,
+        type: 'earn',
+        userId: USER,
+      });
+
+      await service.redeem(USER, 'c1');
+
+      const lots = await db
+        .select({
+          id: pointTransaction.id,
+          remainingPoints: pointTransaction.remainingPoints,
+        })
+        .from(pointTransaction)
+        .where(eq(pointTransaction.type, 'earn'));
+      expect(lots).toEqual(
+        expect.arrayContaining([
+          { id: 'earn', remainingPoints: 20 },
+          { id: 'older', remainingPoints: 0 },
+        ]),
+      );
+    });
+  });
+
   it('確認後價格變了就拒絕兌換並回報新價格，不扣點也不發券', async () => {
     await expect(service.redeem(USER, 'c1', 4)).rejects.toMatchObject({
       status: 400,

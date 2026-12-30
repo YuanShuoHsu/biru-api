@@ -541,19 +541,31 @@
     "upgraded": {
       "subject": "You've been upgraded to {toTier}",
       "title": "Congratulations on your upgrade!",
-      "intro": "Your member tier has been upgraded from {fromTier} to {toTier}.",
-      "gift": "Your upgrade gift is now in My coupons: free drink (any 12oz drink) × {giftCount}, valid until {giftDate}. Paid extras such as a larger size are charged as usual."
+      "intro": "Your member tier has been upgraded from {fromTier} to {toTier}."
+    },
+    "retained": {
+      "subject": "You've kept your {toTier} status",
+      "title": "You kept your tier!",
+      "intro": "You earned enough Cat Treats during your last term to keep your {toTier} status, so it has been renewed for another year."
     },
     "expired": {
       "subject": "Your member tier is now {toTier}",
       "title": "Your member tier has changed",
-      "intro": "Your {fromTier} status has expired. The Cat Treats you earned in the past 12 months didn't reach the amount needed to keep it, so your member tier is now {toTier}."
+      "intro": "Your {fromTier} status has expired. The Cat Treats you earned in the past 12 months didn't reach the amount needed to keep it, so your member tier is now {toTier}. Your Cat Treats balance is not reduced."
     },
     "refund": {
       "subject": "Your member tier is now {toTier}",
       "title": "Your member tier has changed",
       "intro": "Cat Treats were taken back because an order was refunded or canceled, so your member tier has changed from {fromTier} to {toTier}.",
-      "gift": "If you hadn't used the gift from that upgrade yet, it has been taken back as well."
+      "gift": "If you hadn't used the gift from that tier yet, it has been taken back as well."
+    },
+    "gift": {
+      "discount": "Your tier gift is now in My coupons: a coupon for {discount} off, valid until {giftDate}.",
+      "freeDrink": "Your tier gift is now in My coupons: free drink (any 12oz drink) × {giftCount}, valid until {giftDate}. Paid extras such as a larger size are charged as usual."
+    },
+    "return": {
+      "discount": "Cat Treats you need to return to {tier}: {points} (about {amount} in purchases). You'll get a coupon for {discount} off when you do.",
+      "freeDrink": "Cat Treats you need to return to {tier}: {points} (about {amount} in purchases). You'll get a coupon for any one free 12oz drink when you do."
     },
     "valid_until": "Your {toTier} status is valid until {date}.",
     "action": "View my member tier",
@@ -564,6 +576,10 @@
     "subject": "Cat Treats needed to keep your {tier} status: {points}",
     "title": "Your member tier is about to expire",
     "intro": "Your {tier} status expires on {date}. Cat Treats you still need to earn by then to keep it: {points} (about {amount} in purchases).",
+    "gift": {
+      "discount": "Keep your status and you'll get a coupon for {discount} off.",
+      "freeDrink": "Keep your status and you'll get a coupon for any one free 12oz drink."
+    },
     "action": "View my member tier"
   },
   "customer_reward": {

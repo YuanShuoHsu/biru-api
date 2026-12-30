@@ -10,6 +10,7 @@ export const pointErrorCodes = [
   'adjustInsufficient',
   'adjustOwnerOnly',
   'adjustSelf',
+  'heldByOrder',
   'insufficient',
   'notRedeemable',
   'perUserLimitReached',

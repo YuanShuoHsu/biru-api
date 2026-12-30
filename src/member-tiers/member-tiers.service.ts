@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { and, eq, gt, inArray, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, lt, lte, sql } from 'drizzle-orm';
 
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 import {
@@ -15,18 +15,26 @@ import {
 import { pointTransaction } from '../db/schema/points.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { toExpiresAt } from '../points/point-expiry.js';
+import { AMOUNT_PER_POINT } from '../points/point-rate.js';
 
 import type { MyMemberTierDto } from './dto/my-member-tier.dto.js';
 import {
+  findMemberTierGift,
   issueMemberTierGifts,
+  issueMemberTierRenewalGift,
   revokeMemberTierGifts,
 } from './member-tier-gifts.js';
 import {
   MEMBER_TIER_GIFT_VALID_DAYS,
+  MEMBER_TIER_RENEWAL_DISCOUNT,
+  MEMBER_TIER_RENEWAL_GIFTS,
+  MEMBER_TIER_RETENTION_POINTS,
   MEMBER_TIER_THRESHOLDS,
   MEMBER_TIERS,
+  retentionReminderCutoff,
   tierForPoints,
   tierRank,
+  type MemberTierGift,
 } from './member-tiers.js';
 
 type Tx = Pick<
@@ -50,6 +58,7 @@ export class MemberTiersService {
     db: Pick<DrizzleDB, 'select'>,
     userId: string,
     since: Date,
+    before?: Date,
   ): Promise<number> {
     const [{ points }] = await db
       .select({
@@ -64,6 +73,7 @@ export class MemberTiersService {
           eq(pointTransaction.userId, userId),
           inArray(pointTransaction.type, ['earn', 'revoke']),
           gt(pointTransaction.expiresAt, since),
+          before && lt(pointTransaction.expiresAt, before),
         ),
       );
 
@@ -82,7 +92,7 @@ export class MemberTiersService {
       await this.change(tx, userId, current, qualified, 'qualified', now);
   }
 
-  // 只有這次收回讓資格點數從達標變成未達標才降級；到期降一級得到的寬限等級本來就未達標，不因無關的退款再降
+  // 只有這次收回讓資格點數從達標變成未達標才降級，不因無關的退款再降
   async reassessAfterRefund(
     tx: Tx,
     userId: string,
@@ -91,21 +101,55 @@ export class MemberTiersService {
     const status = await this.lockStatus(tx, userId);
     if (!status) return;
 
-    const threshold = MEMBER_TIER_THRESHOLDS[status.tier];
-    const after = await this.qualifyingPoints(tx, userId, status.qualifiedAt);
-    const lost = -changes
-      .filter(({ expiresAt }) => expiresAt && expiresAt > status.qualifiedAt)
-      .reduce((sum, { points }) => sum + points, 0);
-    if (after >= threshold || after + lost < threshold) return;
+    const history = await tx
+      .select()
+      .from(memberTierHistory)
+      .where(eq(memberTierHistory.userId, userId))
+      .orderBy(desc(memberTierHistory.createdAt));
+    const settled = history.find(
+      ({ reason }) => reason === 'expired' || reason === 'retained',
+    );
+    let toTier: MemberTier = settled
+      ? await this.settledTier(tx, settled)
+      : 'starter';
 
-    await this.change(
+    if (!settled || settled !== history[0]) {
+      const threshold = MEMBER_TIER_THRESHOLDS[status.tier];
+      const after = await this.qualifyingPoints(tx, userId, status.qualifiedAt);
+      const lost = -changes
+        .filter(({ expiresAt }) => expiresAt && expiresAt > status.qualifiedAt)
+        .reduce((sum, { points }) => sum + points, 0);
+      if (after >= threshold || after + lost < threshold) return;
+
+      const qualified = tierForPoints(after);
+      if (tierRank(qualified) > tierRank(toTier)) toTier = qualified;
+    }
+
+    if (tierRank(toTier) < tierRank(status.tier))
+      await this.change(tx, userId, status.tier, toTier, 'refund', new Date());
+  }
+
+  // 上次到期評定留下的等級，不因之後退掉升級的訂單而降得更低；保級後才退掉那段期間的訂單，就照未達標降一級
+  private async settledTier(
+    tx: Tx,
+    {
+      createdAt,
+      reason,
+      toTier,
+      userId,
+    }: typeof memberTierHistory.$inferSelect,
+  ): Promise<MemberTier> {
+    if (reason === 'expired') return toTier;
+
+    const points = await this.qualifyingPoints(
       tx,
       userId,
-      status.tier,
-      tierForPoints(after),
-      'refund',
-      new Date(),
+      createdAt,
+      toExpiresAt(createdAt),
     );
+    return points >= MEMBER_TIER_RETENTION_POINTS[toTier]
+      ? toTier
+      : MEMBER_TIERS[tierRank(toTier) - 1];
   }
 
   async expireDue(): Promise<{ downgraded: number; failed: number }> {
@@ -123,9 +167,8 @@ export class MemberTiersService {
           const status = await this.lockStatus(tx, userId);
           if (!status || status.expiresAt > now) return;
 
-          const qualified = tierForPoints(
-            await this.qualifyingPoints(tx, userId, now),
-          );
+          const points = await this.qualifyingPoints(tx, userId, now);
+          const qualified = tierForPoints(points);
           if (tierRank(qualified) > tierRank(status.tier))
             await this.change(
               tx,
@@ -135,15 +178,15 @@ export class MemberTiersService {
               'qualified',
               now,
             );
-          else if (qualified === status.tier)
-            await tx
-              .update(memberTierStatus)
-              .set({
-                qualifiedAt: now,
-                expiresAt: toExpiresAt(now),
-                retentionRemindedAt: null,
-              })
-              .where(eq(memberTierStatus.userId, userId));
+          else if (points >= MEMBER_TIER_RETENTION_POINTS[status.tier])
+            await this.change(
+              tx,
+              userId,
+              status.tier,
+              status.tier,
+              'retained',
+              now,
+            );
           else {
             await this.change(
               tx,
@@ -175,26 +218,42 @@ export class MemberTiersService {
     ]);
     const tier = status?.tier ?? 'starter';
     const nextTier = MEMBER_TIERS[tierRank(tier) + 1] ?? null;
+    const pointsToRetain = status ? await this.pointsToRetain(status) : null;
+    const isRetentionDue =
+      !!status &&
+      status.expiresAt > now &&
+      status.expiresAt < retentionReminderCutoff(now);
 
     return {
       tier,
       name: tierName(tier),
+      starterName: tierName('starter'),
       expiresAt: status?.expiresAt ?? null,
       qualifyingPoints,
       nextTier,
       nextTierName: nextTier ? tierName(nextTier) : null,
+      nextTierGift:
+        nextTier && (await findMemberTierGift(this.db, userId, nextTier, now)),
       pointsToNextTier: nextTier
         ? Math.max(MEMBER_TIER_THRESHOLDS[nextTier] - qualifyingPoints, 0)
         : null,
-      pointsToRetain: status ? await this.pointsToRetain(status) : null,
+      pointsToRetain,
+      amountPerPoint: AMOUNT_PER_POINT,
+      amountToRetain:
+        isRetentionDue && pointsToRetain
+          ? pointsToRetain * AMOUNT_PER_POINT
+          : null,
       gifts: MEMBER_TIERS.filter((giftTier) => giftTier !== 'starter').map(
         (giftTier) => ({
           tier: giftTier,
           name: tierName(giftTier),
           requiredPoints: MEMBER_TIER_THRESHOLDS[giftTier],
+          retentionPoints: MEMBER_TIER_RETENTION_POINTS[giftTier],
+          renewalGift: MEMBER_TIER_RENEWAL_GIFTS[giftTier],
         }),
       ),
       giftValidDays: MEMBER_TIER_GIFT_VALID_DAYS,
+      renewalDiscount: MEMBER_TIER_RENEWAL_DISCOUNT,
     };
   }
 
@@ -204,10 +263,27 @@ export class MemberTiersService {
     userId,
   }: Pick<MemberTierStatus, 'expiresAt' | 'tier' | 'userId'>): Promise<number> {
     return Math.max(
-      MEMBER_TIER_THRESHOLDS[tier] -
+      MEMBER_TIER_RETENTION_POINTS[tier] -
         (await this.qualifyingPoints(this.db, userId, expiresAt)),
       0,
     );
+  }
+
+  // 降級後升回原等級還差幾點，升回時送什麼
+  async findReturnOffer(
+    userId: string,
+    tier: MemberTier,
+  ): Promise<{ gift: MemberTierGift | null; points: number }> {
+    const now = new Date();
+    const [gift, points] = await Promise.all([
+      findMemberTierGift(this.db, userId, tier, now),
+      this.qualifyingPoints(this.db, userId, now),
+    ]);
+
+    return {
+      gift,
+      points: Math.max(MEMBER_TIER_THRESHOLDS[tier] - points, 0),
+    };
   }
 
   private async lockStatus(tx: Tx, userId: string) {
@@ -259,6 +335,8 @@ export class MemberTiersService {
 
     if (reason === 'qualified')
       await issueMemberTierGifts(tx, userId, { fromTier, toTier }, now);
+    if (reason === 'retained')
+      await issueMemberTierRenewalGift(tx, userId, toTier, now);
     if (reason === 'refund') await revokeMemberTierGifts(tx, userId, toTier);
   }
 }

@@ -160,8 +160,13 @@ describe('MemberTierNotificationsService', () => {
           {
             expiresAt: toExpiresAt(NOW),
             fromTier: 'starter',
-            gifts: { count: 3, expiresAt: new Date('2027-03-22T16:00:00Z') },
+            gifts: {
+              discount: 0,
+              expiresAt: new Date('2027-03-22T16:00:00Z'),
+              freeDrink: 3,
+            },
             kind: 'upgraded',
+            returnOffer: null,
             toTier: 'gold',
           },
         ],
@@ -312,9 +317,28 @@ describe('MemberTierNotificationsService', () => {
 
       expect(sendChanged.mock.calls[0][1]).toMatchObject({
         fromTier: 'gold',
+        gifts: null,
         kind: 'expired',
+        returnOffer: { gift: 'freeDrink', points: 200 },
         toTier: 'silver',
       });
+    });
+
+    it('保級成功有送禮才通知', async () => {
+      await setStatus('gold', new Date('2026-12-21T15:59:59.999Z'));
+      await addPoints(200);
+      await tiers.expireDue();
+
+      await expect(service.notifyPending()).resolves.toBe(1);
+      expect(sendChanged.mock.calls[0][1]).toMatchObject({
+        gifts: { discount: 0, freeDrink: 1 },
+        kind: 'retained',
+        toTier: 'gold',
+      });
+
+      await addChange('bronze', 'bronze', 'retained', { userId: 'bob' });
+      await expect(service.notifyPending()).resolves.toBe(0);
+      expect(await unnotified()).toBe(0);
     });
 
     it('停權中與 email 未驗證的會員不寄', async () => {
@@ -353,7 +377,7 @@ describe('MemberTierNotificationsService', () => {
 
   describe('remindRetention', () => {
     it('到期前 30 天內且未達門檻時提醒還差的點數，每個資格期間只寄一次', async () => {
-      await addPoints(70);
+      await addPoints(30);
       await addPoints(100, DUE_LAST_DAY);
       await setStatus('silver', DUE_LAST_DAY);
 

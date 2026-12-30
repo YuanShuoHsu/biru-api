@@ -14,7 +14,7 @@ import {
   sql,
 } from 'drizzle-orm';
 
-import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
+import { DAY_MS } from '../common/constants/timezone.js';
 import { notBanned } from '../common/utils/users.js';
 import {
   memberTierHistory,
@@ -33,10 +33,9 @@ import { toExpiresAt } from '../points/point-expiry.js';
 
 import { findIssuedMemberTierGifts } from './member-tier-gifts.js';
 import { MemberTiersService } from './member-tiers.service.js';
-import { tierRank } from './member-tiers.js';
+import { retentionReminderCutoff, tierRank } from './member-tiers.js';
 
 const CHANGE_NOTICE_WINDOW_MS = DAY_MS;
-const RETENTION_REMINDER_DAYS = 30;
 
 @Injectable()
 export class MemberTierNotificationsService {
@@ -96,13 +95,7 @@ export class MemberTierNotificationsService {
         and(
           isNull(memberTierStatus.retentionRemindedAt),
           gt(memberTierStatus.expiresAt, now),
-          lt(
-            memberTierStatus.expiresAt,
-            new Date(
-              platformMidnight(now.getTime()) +
-                (RETENTION_REMINDER_DAYS + 1) * DAY_MS,
-            ),
-          ),
+          lt(memberTierStatus.expiresAt, retentionReminderCutoff(now)),
         ),
       );
 
@@ -168,24 +161,36 @@ export class MemberTierNotificationsService {
 
     const { fromTier } = changes[0];
     const { createdAt, toTier } = last;
-    if (fromTier === toTier) return false;
+    const retained = last.reason === 'retained';
+    if (fromTier === toTier && !retained) return false;
 
-    const downgrade = changes.findLast(({ reason }) => reason !== 'qualified');
+    const downgrade = changes.findLast(
+      ({ reason }) => reason === 'expired' || reason === 'refund',
+    );
+    const kind = retained
+      ? 'retained'
+      : tierRank(toTier) > tierRank(fromTier) || !downgrade
+        ? 'upgraded'
+        : downgrade.reason === 'refund'
+          ? 'refund'
+          : 'expired';
     try {
+      const gifts = await findIssuedMemberTierGifts(
+        this.db,
+        member.id,
+        changes.map((change) => change.createdAt),
+      );
+      if (retained && !gifts) return false;
+
       await this.mails.sendMemberTierChanged(member, {
         expiresAt: toExpiresAt(createdAt),
         fromTier,
-        gifts: await findIssuedMemberTierGifts(
-          this.db,
-          member.id,
-          changes.map((change) => change.createdAt),
-        ),
-        kind:
-          tierRank(toTier) > tierRank(fromTier) || !downgrade
-            ? 'upgraded'
-            : downgrade.reason === 'refund'
-              ? 'refund'
-              : 'expired',
+        gifts,
+        kind,
+        returnOffer:
+          kind === 'expired'
+            ? await this.memberTiers.findReturnOffer(member.id, fromTier)
+            : null,
         toTier,
       });
     } catch (error) {

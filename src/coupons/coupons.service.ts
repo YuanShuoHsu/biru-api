@@ -185,6 +185,7 @@ import {
   needsNewCustomerIdentity,
   takeNewCustomerIdentity,
 } from './new-customers.js';
+import { findHeldCouponIds } from './held-coupons.js';
 import { managedRefusal } from './reward-coupons.js';
 
 const ORDER_AMOUNT = sql`(
@@ -1637,7 +1638,10 @@ export class CouponsService {
           )
           .orderBy(desc(userCoupon.createdAt))
       : [];
-    const vouchers = wallet.filter((v) => !v.expiresAt || now < v.expiresAt);
+    const held = userId ? await findHeldCouponIds(this.db, userId, now) : null;
+    const vouchers = wallet.filter(
+      (v) => (!v.expiresAt || now < v.expiresAt) && !held?.has(v.id),
+    );
 
     const walletCouponIds = wallet.map((v) => v.coupon.id);
 
@@ -2041,13 +2045,15 @@ export class CouponsService {
       .orderBy(desc(userCoupon.createdAt));
 
     const coupons = vouchers.map((v) => v.coupon);
-    const [orgs, toCustomerCoupon, newCustomerRefusal] = await Promise.all([
-      this.getApplicableOrganizations(coupons),
-      customerCouponMapper(this.db, coupons),
-      coupons.some((c) => c.newCustomerOnly)
-        ? findNewCustomerRefusal(this.db, userId)
-        : null,
-    ]);
+    const [orgs, toCustomerCoupon, newCustomerRefusal, held] =
+      await Promise.all([
+        this.getApplicableOrganizations(coupons),
+        customerCouponMapper(this.db, coupons),
+        coupons.some((c) => c.newCustomerOnly)
+          ? findNewCustomerRefusal(this.db, userId)
+          : null,
+        findHeldCouponIds(this.db, userId),
+      ]);
 
     return vouchers.map(({ coupon: c, voucher }) => {
       const orderedIds = this.orderApplicableOrgIds(
@@ -2066,6 +2072,7 @@ export class CouponsService {
           c.applicableOrganizationIds !== null &&
           orderedIds.every((id) => orgs.get(id)?.closed),
         coupon: toCustomerCoupon(c),
+        heldByOrder: held.has(voucher.id),
         newCustomerRefusal:
           c.newCustomerOnly && !voucher.usedAt ? newCustomerRefusal : null,
         source: voucher.source,
@@ -2337,7 +2344,15 @@ export class CouponsService {
             orderBy: [asc(userCoupon.expiresAt), asc(userCoupon.createdAt)],
           })
         : undefined;
-    const voucher = await unusedVoucher(walletCouponUnexpired(now));
+    const held = userId ? await findHeldCouponIds(this.db, userId, now) : null;
+    const voucher = await unusedVoucher(
+      and(
+        walletCouponUnexpired(now),
+        held?.size ? notInArray(userCoupon.id, [...held]) : undefined,
+      ),
+    );
+    if (!voucher && (await unusedVoucher(walletCouponUnexpired(now))))
+      throw badRequestError('heldByOrder');
     if (!voucher && (await unusedVoucher())) throw badRequestError('expired');
 
     if (!voucher && found.pointsCost !== null)
