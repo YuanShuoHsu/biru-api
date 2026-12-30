@@ -34,6 +34,11 @@ const UNMATCHED_PAYMENTS = ['DESKTOP', 'TABLET'];
 const PARTNER_SETTLEMENTS = ['DESKTOP', 'TABLET'];
 const PARTNER_ORDER_TOTALS = [100_000, 200_000];
 
+// 測試環境連不到 Google，biru 用 Google 註冊的會員直接寫進資料庫；每個瀏覽器的每次重試各用一位
+const GOOGLE_MEMBERS = ['mobile-chrome', 'mobile-safari'].flatMap((project) =>
+  [0, 1].map((retry) => `google-${project}-${retry}`),
+);
+
 const requiredEnv = [
   'DATABASE_URL',
   'BETTER_AUTH_SECRET',
@@ -145,6 +150,37 @@ async function main() {
             role: memberRole,
             createdAt: now,
           });
+      }
+
+      // 先給密碼，測試才能登入，登入後自己拿掉
+      const googleMemberPassword = await hashPassword(
+        process.env.E2E_CUSTOMER_PASSWORD!,
+      );
+      for (const name of GOOGLE_MEMBERS) {
+        const userId = randomUUID();
+        await tx.insert(schema.user).values({
+          id: userId,
+          name: 'E2E google',
+          email: `${name}@e2e.test`,
+          emailVerified: true,
+          firstName: 'E2E',
+          lastName: 'google',
+        });
+        await tx.insert(schema.account).values([
+          {
+            id: randomUUID(),
+            accountId: userId,
+            providerId: 'credential',
+            userId,
+            password: googleMemberPassword,
+          },
+          {
+            id: randomUUID(),
+            accountId: name,
+            providerId: 'google',
+            userId,
+          },
+        ]);
       }
 
       const menuId = randomUUID();
