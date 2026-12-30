@@ -130,6 +130,24 @@ describe('EcpayGetIssueListService.listIssued', () => {
     expect(post).toHaveBeenCalledTimes(2);
   });
 
+  it('Data 沒加密、直接是物件時照樣讀取', async () => {
+    const respondPlain = (data: object) =>
+      post.mockReturnValueOnce(
+        of({ data: { Data: data, TransCode: 1, TransMsg: '' } }),
+      );
+
+    respondPlain({
+      RtnCode: 1,
+      RtnMsg: '',
+      TotalCount: 2,
+      InvoiceData: invoicesOf(0, 2),
+    });
+    expect(await list()).toEqual(invoicesOf(0, 2));
+
+    respondPlain({ RtnCode: 2, RtnMsg: '查無資料' });
+    await expect(list()).rejects.toEqual(new EcpayRejectedError('查無資料'));
+  });
+
   it('RtnCode 或 TransCode 不是 1 時丟 EcpayRejectedError', async () => {
     respond({ RtnCode: 2, RtnMsg: '查無資料' });
     await expect(list()).rejects.toEqual(new EcpayRejectedError('查無資料'));

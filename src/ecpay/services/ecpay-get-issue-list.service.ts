@@ -116,11 +116,15 @@ export class EcpayGetIssueListService {
 
     if (TransCode !== 1) throw new EcpayRejectedError(TransMsg);
 
-    const parsed = JSON.parse(
-      decodeUrlEncoded(
-        decryptData(Data, credentials.hashKey, credentials.hashIv),
-      ),
-    ) as GetIssueListEcpayDecryptedResponseDto;
+    // 文件的參數表寫 Data 未加密、說明又寫要解密；測試環境實際回傳未加密的物件
+    const parsed =
+      typeof Data === 'string'
+        ? (JSON.parse(
+            decodeUrlEncoded(
+              decryptData(Data, credentials.hashKey, credentials.hashIv),
+            ),
+          ) as GetIssueListEcpayDecryptedResponseDto)
+        : Data;
 
     if (parsed.RtnCode !== 1) throw new EcpayRejectedError(parsed.RtnMsg);
 
