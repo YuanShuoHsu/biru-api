@@ -7,7 +7,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import { migrationsBefore } from '../../test/migrations-before.js';
-import { createEmptyPGlite, createPGlite } from '../../test/pglite.js';
+import { createEmptyPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
