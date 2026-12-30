@@ -30,6 +30,10 @@ const PREPAID_TICKET_COUNT = 50;
 // biru-admin 的電腦版與平板版測試共用資料庫，各結案一筆
 const UNMATCHED_PAYMENTS = ['DESKTOP', 'TABLET'];
 
+// 同樣各登記一期分潤的付款；分潤 10%
+const PARTNER_SETTLEMENTS = ['DESKTOP', 'TABLET'];
+const PARTNER_ORDER_TOTALS = [100_000, 200_000];
+
 const requiredEnv = [
   'DATABASE_URL',
   'BETTER_AUTH_SECRET',
@@ -317,6 +321,87 @@ async function main() {
           merchantTradeNo,
           rawBody: {},
         });
+      }
+
+      // 分潤結算只由月初的排程產生，也直接寫進資料庫
+      const commissionPlanId = randomUUID();
+      const commissionTerms = {
+        commissionType: 'percentage' as const,
+        commissionValue: '10',
+      };
+      await tx.insert(schema.partnerCommissionPlan).values({
+        id: commissionPlanId,
+        name: 'E2E settled plan',
+        ...commissionTerms,
+      });
+      for (const name of PARTNER_SETTLEMENTS) {
+        const partnerId = randomUUID();
+        const couponId = randomUUID();
+        const settlementId = randomUUID();
+        await tx.insert(schema.partner).values({
+          id: partnerId,
+          commissionPlanId,
+          name: `E2E settled ${name}`,
+        });
+        await tx.insert(schema.coupon).values({
+          id: couponId,
+          code: `E2ESETTLED${name}`,
+          discountType: 'fixed',
+          discountValue: '20',
+          issueTrigger: 'partner',
+          perUserLimit: 1,
+        });
+        await tx.insert(schema.partnerCode).values({ couponId, partnerId });
+        const orders = PARTNER_ORDER_TOTALS.map((total, index) => ({
+          commission: total / 10,
+          confirmationNumber: `E2EPARTNER${name}${index + 1}`,
+          id: randomUUID(),
+          total,
+        }));
+        await tx.insert(schema.order).values(
+          orders.map(({ confirmationNumber, id, total }) => ({
+            id,
+            sellerId: organizationId,
+            confirmationNumber,
+            couponId,
+            customer: { name: `E2E settled ${name}` },
+            locale: 'zh-TW' as const,
+            mode: 'counter' as const,
+            createdAt: purchasedAt,
+            orderDate: purchasedAt,
+            orderNumber: confirmationNumber,
+            orderStatus: 'OrderDelivered' as const,
+            paymentDate: purchasedAt,
+            paymentMethod: 'Cash' as const,
+            subtotal: total.toFixed(2),
+          })),
+        );
+        await tx.insert(schema.partnerOrder).values(
+          orders.map(({ id }) => ({
+            orderId: id,
+            couponId,
+            isNewCustomer: false,
+            ...commissionTerms,
+          })),
+        );
+        await tx.insert(schema.partnerSettlement).values({
+          id: settlementId,
+          carriedOver: 0,
+          clawback: 0,
+          commission: orders.reduce(
+            (sum, { commission }) => sum + commission,
+            0,
+          ),
+          month: platformDateString(purchasedAt).slice(0, 7),
+          partnerId,
+        });
+        await tx.insert(schema.partnerSettlementItem).values(
+          orders.map(({ commission, id }) => ({
+            settlementId,
+            orderId: id,
+            amount: commission,
+          })),
+        );
       }
 
       const OPENING_STOCK = '10000';
