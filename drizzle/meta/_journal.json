@@ -3141,8 +3141,15 @@
     {
       "idx": 448,
       "version": "7",
-      "when": 1798626113357,
-      "tag": "0448_drop_quant_tables",
+      "when": 1798626128968,
+      "tag": "0448_delivery_menu_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 449,
+      "version": "7",
+      "when": 1798626128969,
+      "tag": "0449_drop_quant_tables",
       "breakpoints": true
     }
   ]

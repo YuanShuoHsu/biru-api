@@ -33,6 +33,7 @@ const UBER_STORE = 'uber-store';
 const PANDA_STORE = 'panda-store';
 const ENV: Record<string, string> = {
   FOODPANDA_API_URL: 'https://panda.test/',
+  FOODPANDA_CHAIN_CODE: 'biru',
   FOODPANDA_PASSWORD: 'password',
   FOODPANDA_USERNAME: 'username',
   FOODPANDA_WEBHOOK_SECRET: 'panda-secret',
@@ -208,7 +209,11 @@ describe('外送平台訂單', () => {
         foodpanda,
       ),
       platforms,
-      stores: new DeliveryPlatformStoresService(db, platforms),
+      stores: new DeliveryPlatformStoresService(
+        db,
+        { sync: vi.fn() } as never,
+        platforms,
+      ),
       uberEats: new UberEatsWebhooksController(
         deliveryOrders,
         platforms,
@@ -629,14 +634,20 @@ describe('外送平台訂單', () => {
       });
 
       expect(await stores.list('other')).toEqual([
-        { externalStoreId: null, isEnabled: false, platform: 'UberEats' },
+        {
+          externalStoreId: null,
+          isEnabled: false,
+          menuSyncError: null,
+          menuSyncedAt: null,
+          platform: 'UberEats',
+        },
       ]);
       expect(
         await stores.update('other', 'UberEats', {
           externalStoreId: 'second',
           isEnabled: false,
         }),
-      ).toEqual([
+      ).toMatchObject([
         { externalStoreId: 'second', isEnabled: false, platform: 'UberEats' },
       ]);
     });
