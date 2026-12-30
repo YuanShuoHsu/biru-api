@@ -103,6 +103,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/donate-codes/`：發票捐贈碼查詢
 - `src/gcis/`：經濟部商工登記查詢（統一編號查詢）
 - `src/ecpay/`：金流閘道（AIO 結帳 + 發票）
+- `src/delivery-platforms/`：Uber Eats、foodpanda 訂單串接，沒設金鑰時關閉（見該資料夾的 `AGENTS.md`）
 - `src/events/`：Socket.io gateway（訂單狀態／菜單更新）
 - `src/mails/`：交易類信件寄送
 - `src/attendance/`：員工、班表、打卡、請假申請與餘額
@@ -135,18 +136,19 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 
 只跟單一範圍有關的規則放在該資料夾的 `AGENTS.md`。改動符合下表時，即使改的檔案不在那個資料夾，也要先讀對應的檔案：
 
-| 改動涉及                                                                               | 先讀                       |
-| -------------------------------------------------------------------------------------- | -------------------------- |
-| 資料表、欄位、migration、刪除資料列、API 回應中的操作者                                | `src/db/AGENTS.md`         |
-| 薪資規則集、保險級距、最低工資、國定假日                                               | `src/payroll/AGENTS.md`    |
-| 班表、打卡、請假、薪資條件，或任何會影響已發布薪資單的操作                             | `src/attendance/AGENTS.md` |
-| 任何圖片欄位的寫入、回傳或搬移                                                         | `src/images/AGENTS.md`     |
-| 點數的發放、扣減與到期                                                                 | `src/points/AGENTS.md`     |
-| 庫存異動、配方、包材、每日限量與限購                                                   | `src/inventory/AGENTS.md`  |
-| 損益兩平、固定成本、金流手續費                                                         | `src/reports/AGENTS.md`    |
-| 全域設定（Global Setup）：guard、限流、CORS、client IP、cookie、錯誤 filter、WebSocket | `src/common/AGENTS.md`     |
-| 環境變數（Environment Variables）                                                      | `src/common/AGENTS.md`     |
-| 備份與還原的 workflow、輪替金鑰                                                        | `.github/AGENTS.md`        |
+| 改動涉及                                                                               | 先讀                               |
+| -------------------------------------------------------------------------------------- | ---------------------------------- |
+| 資料表、欄位、migration、刪除資料列、API 回應中的操作者                                | `src/db/AGENTS.md`                 |
+| 薪資規則集、保險級距、最低工資、國定假日                                               | `src/payroll/AGENTS.md`            |
+| 班表、打卡、請假、薪資條件，或任何會影響已發布薪資單的操作                             | `src/attendance/AGENTS.md`         |
+| 任何圖片欄位的寫入、回傳或搬移                                                         | `src/images/AGENTS.md`             |
+| 點數的發放、扣減與到期                                                                 | `src/points/AGENTS.md`             |
+| 庫存異動、配方、包材、每日限量與限購                                                   | `src/inventory/AGENTS.md`          |
+| 損益兩平、固定成本、金流手續費                                                         | `src/reports/AGENTS.md`            |
+| 全域設定（Global Setup）：guard、限流、CORS、client IP、cookie、錯誤 filter、WebSocket | `src/common/AGENTS.md`             |
+| 環境變數（Environment Variables）                                                      | `src/common/AGENTS.md`             |
+| 外送平台的訂單、付款方式與開關                                                         | `src/delivery-platforms/AGENTS.md` |
+| 備份與還原的 workflow、輪替金鑰                                                        | `.github/AGENTS.md`                |
 
 ### 資料庫 Schema（Database Schema）
 

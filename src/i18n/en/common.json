@@ -326,6 +326,7 @@
   "exceptions": {
     "badRequest": "Invalid request",
     "brandMerchantNotAllowed": "This is the brand's own merchant ID. Leave a company-owned store unset to use it; a franchise store needs its own merchant.",
+    "deliveryPlatformStoreAlreadyBound": "This ID is already linked to another store",
     "forbidden": "You do not have permission to access this",
     "internalServerError": "Internal server error",
     "organizationClosed": "This store is closed.",
@@ -1160,7 +1161,9 @@
       "iPASS": "iPASS MONEY",
       "Jkopay": "JKO Pay",
       "TWQR": "Mobile Payment",
-      "WeiXin": "WeChat Pay"
+      "WeiXin": "WeChat Pay",
+      "UberEats": "Uber Eats",
+      "Foodpanda": "foodpanda"
     },
     "payslipStatuses": {
       "draft": "Draft",

@@ -1,8 +1,8 @@
 import { ApiProperty, PickType } from '@nestjs/swagger';
 
 import {
-  paymentMethodEnum,
-  type PaymentMethod,
+  CHECKOUT_PAYMENT_METHODS,
+  type CheckoutPaymentMethod,
 } from '../../db/schema/orders.js';
 
 import {
@@ -17,8 +17,8 @@ export class PaymentAvailabilityQueryDto extends PickType(CreateOrderDto, [
 ]) {}
 
 export class PaymentAvailabilityResponseDto {
-  @ApiProperty({ enum: paymentMethodEnum.enumValues })
-  paymentMethod: PaymentMethod;
+  @ApiProperty({ enum: CHECKOUT_PAYMENT_METHODS })
+  paymentMethod: CheckoutPaymentMethod;
 
   @ApiProperty({
     description: '不能使用的原因，可以使用時為 null',

@@ -326,6 +326,7 @@
   "exceptions": {
     "badRequest": "잘못된 요청입니다",
     "brandMerchantNotAllowed": "브랜드의 상점 ID입니다. 직영 매장은 설정하지 않으면 브랜드 상점으로 수납되며, 가맹 매장은 자체 상점을 입력해야 합니다",
+    "deliveryPlatformStoreAlreadyBound": "이미 다른 매장에 연결된 ID입니다",
     "forbidden": "이 데이터에 접근할 권한이 없습니다",
     "internalServerError": "내부 서버 오류",
     "organizationClosed": "이 매장은 영업을 종료했습니다",
@@ -1160,7 +1161,9 @@
       "iPASS": "iPASS MONEY",
       "Jkopay": "JKO Pay",
       "TWQR": "모바일 결제",
-      "WeiXin": "위챗페이"
+      "WeiXin": "위챗페이",
+      "UberEats": "Uber Eats",
+      "Foodpanda": "foodpanda"
     },
     "payslipStatuses": {
       "draft": "초안",

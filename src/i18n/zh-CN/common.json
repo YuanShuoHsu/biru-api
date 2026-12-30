@@ -326,6 +326,7 @@
   "exceptions": {
     "badRequest": "请求格式不正确",
     "brandMerchantNotAllowed": "这是品牌的特店编号。直营门店不用设置就会用品牌的特店收款，加盟门店请填自己的特店",
+    "deliveryPlatformStoreAlreadyBound": "这个编号已绑定其他门店",
     "forbidden": "你没有权限访问此数据",
     "internalServerError": "内部服务器错误",
     "organizationClosed": "此门店已停止营业",
@@ -1160,7 +1161,9 @@
       "iPASS": "iPASS MONEY",
       "Jkopay": "街口支付",
       "TWQR": "移动支付",
-      "WeiXin": "微信支付"
+      "WeiXin": "微信支付",
+      "UberEats": "Uber Eats",
+      "Foodpanda": "foodpanda"
     },
     "payslipStatuses": {
       "draft": "草稿",

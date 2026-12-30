@@ -42,9 +42,9 @@ import {
 } from '../../db/schema/enums.js';
 import {
   orderModeEnum,
-  paymentMethodEnum,
+  CHECKOUT_PAYMENT_METHODS,
   type OrderMode,
-  type PaymentMethod,
+  type CheckoutPaymentMethod,
 } from '../../db/schema/orders.js';
 import { trim } from '../../common/utils/trim.js';
 
@@ -103,7 +103,7 @@ export class CreateOrderCustomerDto {
   telephone?: string;
 }
 
-const CARRIER_NUM_PATTERNS = {
+export const CARRIER_NUM_PATTERNS = {
   certificate: /^[A-Z]{2}\d{14}$/,
   mobile: /^\/[A-Z0-9+\-.]{7}$/,
 } as const;
@@ -315,9 +315,9 @@ export class CreateOrderDto {
   @Type(() => CreateOrderCustomerDto)
   customer: CreateOrderCustomerDto;
 
-  @ApiProperty({ enum: paymentMethodEnum.enumValues })
-  @IsEnum(paymentMethodEnum.enumValues)
-  payment: PaymentMethod;
+  @ApiProperty({ enum: CHECKOUT_PAYMENT_METHODS })
+  @IsEnum(CHECKOUT_PAYMENT_METHODS)
+  payment: CheckoutPaymentMethod;
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -19,6 +19,9 @@ import { TabletDeviceGuard } from './tablets/tablet-device.guard.js';
 const PUBLIC = [
   'ALL /printers/cloudprnt',
   'GET /banners/active',
+  'POST /delivery-platforms/foodpanda/order/:remoteId',
+  'PUT /delivery-platforms/foodpanda/remoteId/:remoteId/remoteOrder/:remoteOrderId/posOrderStatus',
+  'POST /delivery-platforms/uber-eats/webhooks',
   'GET /donate-codes',
   'POST /ecpay',
   'GET /ecpay/back/:merchantTradeNo',

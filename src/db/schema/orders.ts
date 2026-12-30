@@ -54,8 +54,29 @@ export const paymentMethodEnum = pgEnum('order_payment_method', [
   'Jkopay',
   'TWQR',
   'WeiXin',
+  'UberEats',
+  'Foodpanda',
 ]);
 export type PaymentMethod = (typeof paymentMethodEnum.enumValues)[number];
+
+// 客人結帳時能選的付款方式；其餘由外送平台代收，只有平台進來的訂單會用
+export const CHECKOUT_PAYMENT_METHODS = [
+  'ApplePay',
+  'Cash',
+  'Credit',
+  'iPASS',
+  'Jkopay',
+  'TWQR',
+  'WeiXin',
+] as const satisfies PaymentMethod[];
+export type CheckoutPaymentMethod = (typeof CHECKOUT_PAYMENT_METHODS)[number];
+
+export const isCheckoutPaymentMethod = (
+  paymentMethod: PaymentMethod,
+): paymentMethod is CheckoutPaymentMethod =>
+  (CHECKOUT_PAYMENT_METHODS as readonly PaymentMethod[]).includes(
+    paymentMethod,
+  );
 
 // https://schema.org/OrderStatus
 export const ORDER_FLOW_STATUSES = [

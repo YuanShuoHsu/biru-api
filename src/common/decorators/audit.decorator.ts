@@ -27,6 +27,7 @@ export type AuditSubTable =
   | 'checklistStoreSetting'
   | 'checklistTemplateItem'
   | 'customerReward'
+  | 'deliveryPlatformStore'
   | 'diningTable'
   | 'diningTableCombination'
   | 'equipmentMaintenanceTaskMenuItem'

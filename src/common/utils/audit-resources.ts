@@ -42,6 +42,7 @@ import {
   customerRewardSetting,
 } from '../../db/schema/customer-rewards.js';
 import { deletedRecord } from '../../db/schema/deleted-records.js';
+import { deliveryPlatformStore } from '../../db/schema/delivery-platforms.js';
 import {
   diningTable,
   diningTableCombination,
@@ -192,6 +193,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
   checklistStoreSetting,
   checklistTemplateItem,
   customerReward,
+  deliveryPlatformStore,
   diningTable,
   diningTableCombination,
   equipmentMaintenanceTaskMenuItem,
@@ -217,6 +219,7 @@ export const AUDIT_SUB_TABLES: Record<AuditSubTable, AnyPgTable> = {
 };
 
 export const AUDIT_KEY_COLUMNS: Partial<Record<AuditLabelScope, string>> = {
+  deliveryPlatformStore: 'platform',
   invoiceSetting: 'organizationId',
   operatingType: 'organizationId',
   orderLabelSetting: 'organizationId',

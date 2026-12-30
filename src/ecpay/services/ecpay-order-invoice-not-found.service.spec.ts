@@ -14,6 +14,7 @@ describe('EcpayOrderInvoiceService 訂單沒有發票', () => {
             id: 'order',
             invoices: [],
             orderStatus: 'OrderProcessing',
+            paymentMethod: 'Credit',
             paymentDate: new Date(),
           }),
         },
