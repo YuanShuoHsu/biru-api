@@ -1,9 +1,22 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
+import { BRAND_CURRENCY } from '../common/constants/currency-rules.js';
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
-import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
+import {
+  getOrganizationCurrency,
+  getOrganizationIdBySlug,
+} from '../common/utils/organizations.js';
 import { notBanned } from '../common/utils/users.js';
 import {
   inMilestoneScope,
@@ -46,7 +59,7 @@ import {
   rankedOrders,
   rankOf,
   selectRanking,
-  VALUE_OF,
+  valuesOf,
 } from './leaderboard-ranking.js';
 
 interface RankedMember {
@@ -111,15 +124,20 @@ export class LeaderboardsService {
     const scope = boardScope(board, requestedScope);
     const members = await this.ranking(board, scope, organizationSlug, period);
     const page = members.slice(offset, offset + limit);
-    const identities = await this.identities(
-      page.flatMap(({ userId }) => userId ?? []),
-      await this.sellerIdOf(scope, organizationSlug),
-    );
+    const sellerId = await this.sellerIdOf(scope, organizationSlug);
+    const [identities, currency] = await Promise.all([
+      this.identities(
+        page.flatMap(({ userId }) => userId ?? []),
+        sellerId,
+      ),
+      board === 'spending' ? this.spendingCurrencyOf(sellerId) : null,
+    ]);
 
     return {
       period,
       board,
       scope,
+      currency,
       total: members.length,
       data: page.map(({ userId, rank, value }) => {
         const identity = userId ? identities.get(userId) : undefined;
@@ -175,6 +193,12 @@ export class LeaderboardsService {
       : null;
   }
 
+  async spendingCurrencyOf(sellerId: string | null): Promise<string> {
+    return sellerId === null
+      ? BRAND_CURRENCY
+      : getOrganizationCurrency(this.db, sellerId);
+  }
+
   private async identities(userIds: string[], sellerId: string | null) {
     const rows = await this.db
       .select({
@@ -196,7 +220,7 @@ export class LeaderboardsService {
     );
   }
 
-  listMine(
+  async listMine(
     userId: string,
     {
       scope,
@@ -204,6 +228,8 @@ export class LeaderboardsService {
       period = currentPeriod(),
     }: MyLeaderboardQueryDto,
   ): Promise<MyLeaderboardRankDto[]> {
+    const sellerId = await this.sellerIdOf(scope, organizationSlug);
+
     return Promise.all(
       LEADERBOARD_BOARDS.map(async (board) => {
         const members = await this.ranking(
@@ -217,6 +243,10 @@ export class LeaderboardsService {
           board,
           rank: mine?.rank ?? null,
           value: mine?.value ?? 0,
+          currency:
+            board === 'spending'
+              ? await this.spendingCurrencyOf(sellerId)
+              : null,
           total: members.length,
         };
       }),
@@ -319,15 +349,16 @@ export class LeaderboardsService {
     if (spendingId && visitsId)
       return this.settledCustomerRanking(sellerId, spendingId, visitsId);
 
+    const { spending, visits } = valuesOf(sellerId);
     return this.db
       .select({
         userId: user.id,
         name: user.name,
         email: user.email,
-        spending: sql<number>`${VALUE_OF.spending}`.mapWith(Number),
-        spendingRank: rankOf(VALUE_OF.spending),
-        visits: sql<number>`${VALUE_OF.visits}`.mapWith(Number),
-        visitsRank: rankOf(VALUE_OF.visits),
+        spending: sql<number>`${spending}`.mapWith(Number),
+        spendingRank: rankOf(spending),
+        visits: sql<number>`${visits}`.mapWith(Number),
+        visitsRank: rankOf(visits),
         serial: customerSerial.serial,
       })
       .from(order)
@@ -335,7 +366,8 @@ export class LeaderboardsService {
       .leftJoin(customerSerial, isSerialOf(sellerId))
       .where(rankedOrders(sellerId, period))
       .groupBy(user.id, customerSerial.serial)
-      .orderBy(desc(VALUE_OF.spending), asc(user.id));
+      .having(isNotNull(spending))
+      .orderBy(desc(spending), asc(user.id));
   }
 
   private settledCustomerRanking(

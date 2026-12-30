@@ -3179,6 +3179,13 @@
       "when": 1798642885490,
       "tag": "0453_delivery_platform_commission",
       "breakpoints": true
+    },
+    {
+      "idx": 454,
+      "version": "7",
+      "when": 1798651674857,
+      "tag": "0454_promotion_discount_currency",
+      "breakpoints": true
     }
   ]
 }

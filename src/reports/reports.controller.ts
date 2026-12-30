@@ -131,14 +131,17 @@ export class ReportsController {
 
   @Get('store-sales')
   @Roles({ revenue: ['read'] }, 'organizationSlug')
-  @ApiOperation({ summary: '並排比較呼叫者可以看營收的各門市銷售' })
+  @ApiOperation({
+    summary: '並排比較呼叫者可以看營收、且和本店同幣別的各門市銷售',
+  })
   @ApiOkResponse({ type: StoreSalesReportResponseDto })
   async findStoreSales(
+    @OrganizationId() organizationId: string,
     @Session() session: UserSession,
     @Query() query: SalesReportQueryDto,
   ): Promise<StoreSalesReportResponseDto> {
     return this.storeSalesReportService.getStoreSalesReport(
-      await this.revenueStores(session),
+      await this.revenueStores(session, organizationId),
       query,
     );
   }
@@ -149,22 +152,23 @@ export class ReportsController {
   @ApiProduces('text/csv')
   @ApiOkResponse({ schema: { type: 'string' } })
   async exportStoreSales(
+    @OrganizationId() organizationId: string,
     @Session() session: UserSession,
     @Query() query: SalesReportQueryDto,
   ): Promise<StreamableFile> {
     const csv = await this.reportCsvService.storeSales(
-      await this.revenueStores(session),
+      await this.revenueStores(session, organizationId),
       query,
     );
 
     return csvFile(csv, 'store-sales-report.csv');
   }
 
-  private revenueStores({ user }: UserSession) {
-    return this.storeSalesReportService.findRevenueStores({
-      id: user.id,
-      isPlatformAdmin: user.role === 'admin',
-    });
+  private revenueStores({ user }: UserSession, organizationId: string) {
+    return this.storeSalesReportService.findRevenueStores(
+      { id: user.id, isPlatformAdmin: user.role === 'admin' },
+      organizationId,
+    );
   }
 
   @Get('inventory')

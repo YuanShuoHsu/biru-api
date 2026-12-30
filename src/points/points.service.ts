@@ -51,8 +51,10 @@ import {
   type QualifyingPointsChange,
 } from '../member-tiers/member-tiers.service.js';
 import { isMemberSpending } from '../orders/counted-orders.js';
+import { pointsSnapshotOf } from '../orders/points-snapshot.js';
 import { findSelfCancellableOrders } from '../orders/self-cancellable-orders.js';
 
+import { currencyRulesOf } from '../common/constants/currency-rules.js';
 import {
   DAY_MS,
   platformDayNumber,
@@ -91,7 +93,6 @@ import type { UserCouponResponseDto } from '../coupons/dto/coupon-response.dto.j
 import type { AdjustPointsDto } from './dto/adjust-points.dto.js';
 import { badRequestError, forbiddenError } from './point-errors.js';
 import { toExpiresAt } from './point-expiry.js';
-import { AMOUNT_PER_POINT } from './point-rate.js';
 import {
   POINT_TRANSACTION_DATE_FILTER_FIELDS,
   POINT_TRANSACTION_ENUM_FILTER_FIELDS,
@@ -108,17 +109,18 @@ import type {
   PointAdjustmentLimitDto,
 } from './dto/points-response.dto.js';
 
-const OWNER_ONLY_ADJUSTMENT_AMOUNT = 3000;
-
 const EXPIRING_SOON_DAYS = 30;
 
 const EXPIRY_REMINDER_FIRST_DAY = 24;
 
 const SETTLE_BATCH_SIZE = 1000;
 
-const MAX_NON_OWNER_ADJUST_POINTS = Math.floor(
-  OWNER_ONLY_ADJUSTMENT_AMOUNT / AMOUNT_PER_POINT,
-);
+const maxNonOwnerAdjustPoints = (currency: string) => {
+  const { amountPerPoint, ownerOnlyAdjustmentAmount } =
+    currencyRulesOf(currency);
+
+  return Math.floor(ownerOnlyAdjustmentAmount / amountPerPoint);
+};
 
 const isOwnerRole = (memberRole: string) =>
   memberRole.split(',').some((role) => role.trim() === 'owner');
@@ -131,10 +133,6 @@ const EARN_AMOUNT_PER_POINT = earnedFromSnapshotOr<string | null>(
   order.amountPerPoint,
   pointSetting.amountPerPoint,
 );
-
-const EXPECTED_AMOUNT_PER_POINT = sql<
-  string | null
->`CASE WHEN ${order.paymentDate} IS NULL THEN ${AMOUNT_PER_POINT.toFixed(2)}::numeric ELSE ${EARN_AMOUNT_PER_POINT} END`;
 
 const IS_REWARD = sql<boolean>`${pointTransaction.type} = 'adjust' AND ${pointTransaction.adjustedBy} IS NULL`;
 const EARN_SUBTOTAL = sql<string>`COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0)`;
@@ -883,12 +881,15 @@ export class PointsService {
 
     const rows = await this.db
       .select({
-        amountPerPoint: EXPECTED_AMOUNT_PER_POINT,
+        amountPerPoint: EARN_AMOUNT_PER_POINT,
+        currency: organization.currency,
         discount: order.discount,
+        isPaid: sql<boolean>`${isNotNull(order.paymentDate)}`,
         orderId: order.id,
         subtotal: EARN_SUBTOTAL,
       })
       .from(order)
+      .innerJoin(organization, eq(organization.id, order.sellerId))
       .leftJoin(pointSetting, eq(pointSetting.id, POINT_SETTING_ID))
       .leftJoin(orderItem, eq(orderItem.orderId, order.id))
       .where(
@@ -899,7 +900,7 @@ export class PointsService {
           notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
         ),
       )
-      .groupBy(order.id, pointSetting.id);
+      .groupBy(order.id, organization.id, pointSetting.id);
 
     const revoked = await this.revokedPoints(this.db, orderIds);
 
@@ -908,7 +909,9 @@ export class PointsService {
         const points = expectedPointsFor(
           row.subtotal,
           row.discount,
-          row.amountPerPoint,
+          row.isPaid
+            ? row.amountPerPoint
+            : pointsSnapshotOf(row.currency).amountPerPoint,
         );
 
         return points === null
@@ -923,12 +926,12 @@ export class PointsService {
     );
   }
 
-  estimatePoints(subtotal: number, discount: number): number {
+  estimatePoints(subtotal: number, discount: number, currency: string): number {
     return Math.max(
       earnedPoints(
         subtotal.toFixed(2),
         discount.toFixed(2),
-        AMOUNT_PER_POINT.toFixed(2),
+        pointsSnapshotOf(currency).amountPerPoint,
       ),
       0,
     );
@@ -1131,11 +1134,16 @@ export class PointsService {
     return !!transaction;
   }
 
-  getAdjustmentLimit(memberRole: string): PointAdjustmentLimitDto {
+  async getAdjustmentLimit(
+    organizationId: string,
+    memberRole: string,
+  ): Promise<PointAdjustmentLimitDto> {
     return {
       ownerOnlyAbovePoints: isOwnerRole(memberRole)
         ? null
-        : MAX_NON_OWNER_ADJUST_POINTS,
+        : maxNonOwnerAdjustPoints(
+            await getOrganizationCurrency(this.db, organizationId),
+          ),
     };
   }
 
@@ -1149,12 +1157,16 @@ export class PointsService {
       this.db,
       organizationSlug,
     );
+    const { ownerOnlyAbovePoints } = await this.getAdjustmentLimit(
+      organizationId,
+      adjusterRole,
+    );
     if (
-      Math.abs(points) > MAX_NON_OWNER_ADJUST_POINTS &&
-      !isOwnerRole(adjusterRole)
+      ownerOnlyAbovePoints !== null &&
+      Math.abs(points) > ownerOnlyAbovePoints
     )
       throw forbiddenError('adjustOwnerOnly', {
-        maxPoints: MAX_NON_OWNER_ADJUST_POINTS,
+        maxPoints: ownerOnlyAbovePoints,
       });
 
     const [target, adjuster] = await Promise.all([
@@ -1175,7 +1187,7 @@ export class PointsService {
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${`points_adjust:${organizationId}:${target.id}`}, 0))`,
       );
-      if (!isOwnerRole(adjusterRole)) {
+      if (ownerOnlyAbovePoints !== null) {
         const [{ adjustedToday }] = await tx
           .select({
             adjustedToday: sql<number>`COALESCE(SUM(ABS(${pointTransaction.points})), 0)::int`,
@@ -1193,9 +1205,9 @@ export class PointsService {
               ),
             ),
           );
-        if (adjustedToday + Math.abs(points) > MAX_NON_OWNER_ADJUST_POINTS)
+        if (adjustedToday + Math.abs(points) > ownerOnlyAbovePoints)
           throw forbiddenError('adjustOwnerOnly', {
-            maxPoints: MAX_NON_OWNER_ADJUST_POINTS,
+            maxPoints: ownerOnlyAbovePoints,
           });
       }
 

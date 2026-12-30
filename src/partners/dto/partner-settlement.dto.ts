@@ -25,7 +25,9 @@ export class PartnerSettlementDto {
   @ApiProperty() partnerId: string;
   @ApiProperty() partnerName: string;
   @ApiProperty({ description: 'YYYY-MM' }) month: string;
-  @ApiProperty({ description: '這一期新增的分潤，新台幣元' })
+  @ApiProperty({ description: '所有金額的幣別', example: 'TWD' })
+  currency: string;
+  @ApiProperty({ description: '這一期新增的分潤' })
   commission: number;
   @ApiProperty({ description: '已結算的訂單後來退款而扣回，0 或負數' })
   clawback: number;

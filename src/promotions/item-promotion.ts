@@ -33,6 +33,11 @@ export const loadListedPromotions = (
         sql`${organizationId} = ANY(${promotion.applicableOrganizationIds})`,
       ),
       or(isNull(promotion.validThrough), gte(promotion.validThrough, at)),
+      or(
+        eq(promotion.discountType, 'percentage'),
+        // RQB 會改寫 sql fragment 內的 Column，跨表欄位須寫死別名
+        sql`${promotion.discountCurrency} = (SELECT "org"."currency" FROM ${organization} AS "org" WHERE "org"."id" = ${organizationId})`,
+      ),
     ),
   });
 

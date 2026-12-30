@@ -50,6 +50,23 @@ export const getOrganizationCurrency = async (
   return row.currency;
 };
 
+// null 或空陣列 = 全部門市
+export const findOrganizationCurrencies = async (
+  db: Pick<DrizzleDB, 'selectDistinct'>,
+  organizationIds: string[] | null | undefined,
+): Promise<string[]> => {
+  const rows = await db
+    .selectDistinct({ currency: organization.currency })
+    .from(organization)
+    .where(
+      organizationIds?.length
+        ? inArray(organization.id, organizationIds)
+        : undefined,
+    );
+
+  return rows.map(({ currency }) => currency);
+};
+
 /** 同一間門市的桌位、訂位與停業要排隊處理，回傳鎖定後的最新設定 */
 export const lockOrganization = async (
   tx: Pick<DrizzleDB, 'select'>,

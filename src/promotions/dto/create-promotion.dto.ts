@@ -46,7 +46,7 @@ export class CreatePromotionDto {
 
   @ApiProperty({
     description:
-      'fixed: 每份折抵金額，整數新臺幣；percentage: 折扣百分比（0 < value ≤ 100，10 = 9 折）',
+      'fixed: 每份折抵金額，整數，幣別由適用門市決定；percentage: 折扣百分比（0 < value ≤ 100，10 = 9 折）',
   })
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)

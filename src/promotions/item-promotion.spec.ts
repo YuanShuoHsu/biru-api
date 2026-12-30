@@ -204,6 +204,21 @@ describe('下單時自動套用促銷', () => {
     });
   });
 
+  it('定額促銷只套用到同幣別的門市，百分比不受影響', async () => {
+    await promote('yen-off', {
+      discountCurrency: 'JPY',
+      discountType: 'fixed',
+      discountValue: '30',
+    });
+    await expect(resolve()).resolves.toMatchObject({
+      promotions: [],
+      unitPrice: '120.00',
+    });
+
+    await promote('tenth-off', { discountCurrency: 'JPY' });
+    await expect(resolve()).resolves.toMatchObject({ unitPrice: '108.00' });
+  });
+
   it('多個促銷只套對客人最划算的一個', async () => {
     await promote('tenth-off');
     await promote('twenty-off', { discountType: 'fixed', discountValue: '20' });

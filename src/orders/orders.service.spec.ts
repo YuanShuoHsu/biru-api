@@ -25,7 +25,7 @@ import { issueOrderQrSession } from './order-qr-token.js';
 import type { OrderQrService } from './order-qr.service.js';
 import type { OrderPricingService } from './order-pricing.service.js';
 import { OrdersService, toOrderViewer } from './orders.service.js';
-import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
+import { pointsSnapshotOf } from './points-snapshot.js';
 import type { PrepEstimateService } from './prep-estimate.service.js';
 
 vi.mock('../ecpay/utils/find-payment-resolution.js', () => ({
@@ -109,6 +109,7 @@ const createService = ({
   cashDeviceStatuses = ['active'],
   closedAt = null,
   comingSoon = false,
+  currency = 'TWD',
   consumeError,
   lowStock = [],
   offerStockChanged = false,
@@ -127,6 +128,7 @@ const createService = ({
   cashDeviceStatuses?: CashDeviceStatus[];
   closedAt?: Date | null;
   comingSoon?: boolean;
+  currency?: string;
   consumeError?: Error;
   lowStock?: { id: string; name: Record<string, string> }[];
   offerStockChanged?: boolean;
@@ -189,7 +191,7 @@ const createService = ({
         findFirst: vi.fn().mockResolvedValue({
           closedAt,
           comingSoon,
-          currency: 'TWD',
+          currency,
           id: ORG_ID,
           openingHours,
         }),
@@ -1214,12 +1216,28 @@ describe('OrdersService.createOrder', () => {
       );
 
       expect(inserted.get(order)).toMatchObject({
-        ...POINTS_SNAPSHOT_SET,
+        ...pointsSnapshotOf('TWD'),
         orderStatus: 'OrderProcessing',
         paymentDate: expect.any(Date),
         pointsSettledAt: expect.any(Date),
       });
       expect(inserted.has(invoice)).toBe(false);
+    });
+
+    it('門市幣別沒有設定點數規則時不建單，不會當成台幣', async () => {
+      const { inserted, service } = createService({ currency: 'JPY' });
+
+      await expect(
+        service.createOrder(
+          'slug',
+          baseDto,
+          null,
+          'zh-TW',
+          null,
+          sessionOf('counter'),
+        ),
+      ).rejects.toThrow('JPY');
+      expect(inserted.has(order)).toBe(false);
     });
 
     it('總額超過上限會被擋', async () => {
@@ -1361,7 +1379,7 @@ describe('OrdersService.estimatePoints', () => {
       isMember: true,
     });
     expect(couponsService.getApplicableCoupon).not.toHaveBeenCalled();
-    expect(pointsService.estimatePoints).toHaveBeenCalledWith(155.5, 0);
+    expect(pointsService.estimatePoints).toHaveBeenCalledWith(155.5, 0, 'TWD');
   });
 
   it('部分品項優惠碼以折扣後金額估點', async () => {
@@ -1385,7 +1403,7 @@ describe('OrdersService.estimatePoints', () => {
       resolvedItems,
       'user',
     );
-    expect(pointsService.estimatePoints).toHaveBeenCalledWith(155.5, 36);
+    expect(pointsService.estimatePoints).toHaveBeenCalledWith(155.5, 36, 'TWD');
   });
 
   it('優惠碼無效時當作沒折扣估點', async () => {
@@ -1397,7 +1415,7 @@ describe('OrdersService.estimatePoints', () => {
     await expect(
       service.estimatePoints('slug', { ...dto, discountCode: 'nope' }, null),
     ).resolves.toEqual({ expectedPoints: 155 });
-    expect(pointsService.estimatePoints).toHaveBeenCalledWith(155.5, 0);
+    expect(pointsService.estimatePoints).toHaveBeenCalledWith(155.5, 0, 'TWD');
   });
 
   it('優惠碼檢查出其他錯誤時照樣拋出', async () => {

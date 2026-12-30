@@ -122,6 +122,22 @@ describe('用合作連結領券', () => {
     await expect(refusals()).resolves.toEqual([]);
   });
 
+  it('合作碼只能用在台幣門市，分潤不混幣別', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, currency, created_at, address_country, address_locality, address_region, street_address)
+       values ('jp', 'Biru 東京', 'jp', 'JPY', now(), 'JP', '東京都', '千代田区', '丸の内')`,
+    );
+    for (const applicableOrganizationIds of [['jp'], ['org', 'jp'], null])
+      await expect(
+        createCode({ applicableOrganizationIds }),
+      ).rejects.toMatchObject(refusedWith(400, 'currencyUnsupported'));
+
+    await createCode({ applicableOrganizationIds: ['org'] });
+    await expect(
+      coupons.getApplicableCoupon('org', 'biru-amy', items, 'member'),
+    ).resolves.toMatchObject({ discount: 20 });
+  });
+
   it('輸入代碼用過就不能再領，訂單取消後恢復', async () => {
     const { id } = await createCode();
     await order('typed', id);

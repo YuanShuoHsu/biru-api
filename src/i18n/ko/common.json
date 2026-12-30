@@ -745,6 +745,7 @@
     "codeNotFound": "이 제휴 코드를 찾을 수 없습니다. 삭제되었을 수 있습니다",
     "commissionPlanInUse": "이 수익 배분 방식을 사용하는 제휴처가 있습니다. 다른 방식으로 변경한 후 삭제하세요",
     "commissionPlanNotFound": "이 수익 배분 방식을 찾을 수 없습니다. 삭제되었을 수 있습니다",
+    "currencyUnsupported": "제휴 수수료는 현재 대만 달러로만 정산할 수 있습니다. 대만 달러를 사용하는 매장만 선택해 주세요",
     "fixedValueNotInteger": "주문당 고정 금액은 정수여야 합니다",
     "hasCodes": "이 제휴처에 제휴 코드가 남아 있어 삭제할 수 없습니다. 대신 코드를 비활성화하세요",
     "notFound": "이 제휴처를 찾을 수 없습니다. 삭제되었을 수 있습니다",
@@ -783,6 +784,7 @@
   },
   "promotions": {
     "applicableOrganizationNotFound": "선택한 매장 중 일부를 찾을 수 없습니다. 삭제되었을 수 있습니다",
+    "currencyMixed": "선택한 매장의 통화가 서로 달라 하나의 정액 할인 프로모션을 함께 사용할 수 없습니다. 통화별로 프로모션을 따로 만들어 주세요",
     "exclusiveTarget": "매장 전용 상품이나 카테고리를 지정할 때는 해당 매장에만 적용할 수 있습니다",
     "fixedValueNotInteger": "할인 금액은 정수여야 합니다",
     "notFound": "이 프로모션을 찾을 수 없습니다. 삭제되었을 수 있습니다",

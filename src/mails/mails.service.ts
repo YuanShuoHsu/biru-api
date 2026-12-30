@@ -13,6 +13,10 @@ import { I18nContext, I18nService } from 'nestjs-i18n';
 import type { NodemailerError } from 'nodemailer';
 import type { AttendanceNotificationKind } from '../attendance/attendance-notification.events.js';
 import { FOOD_HYGIENE_NOTICE_DAYS } from '../attendance/food-hygiene-status.js';
+import {
+  BRAND_CURRENCY,
+  BRAND_CURRENCY_RULES,
+} from '../common/constants/currency-rules.js';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import {
@@ -60,11 +64,9 @@ import { YEARLY_PAYROLL_ITEM_URLS } from '../payroll/rule-source.js';
 import type { IssuedMemberTierGifts } from '../member-tiers/member-tier-gifts.js';
 import {
   MEMBER_TIER_GIFTS,
-  MEMBER_TIER_RENEWAL_DISCOUNT,
   MEMBER_TIER_RENEWAL_GIFTS,
   type MemberTierGift,
 } from '../member-tiers/member-tiers.js';
-import { AMOUNT_PER_POINT } from '../points/point-rate.js';
 import type { InvoicePeriodReportResponseDto } from '../reports/dto/invoice-period-report.dto.js';
 import { GROUP_PARTY_SIZE } from '../reservations/reservation-rules.js';
 import { UAParser } from 'ua-parser-js';
@@ -440,7 +442,10 @@ export class MailsService {
       args: {
         date: dateFormat.format(expiresAt),
         fromTier: this.i18n.t(`common.memberTiers.${fromTier}`, options),
-        discount: this.wholeTwd(MEMBER_TIER_RENEWAL_DISCOUNT, lang),
+        discount: this.wholeBrandMoney(
+          BRAND_CURRENCY_RULES.memberTierRenewalDiscount,
+          lang,
+        ),
         giftCount: gifts?.freeDrink,
         // 到期當下即失效，寫最後可用的那天
         giftDate:
@@ -559,12 +564,18 @@ export class MailsService {
     return this.sendMarketingMail(userId, (lang) => {
       const translate = {
         args: {
-          amount: this.wholeTwd(points * AMOUNT_PER_POINT, lang),
+          amount: this.wholeBrandMoney(
+            points * BRAND_CURRENCY_RULES.amountPerPoint,
+            lang,
+          ),
           date: new Intl.DateTimeFormat(lang, {
             dateStyle: 'medium',
             timeZone: PLATFORM_TIMEZONE,
           }).format(expiresAt),
-          discount: this.wholeTwd(MEMBER_TIER_RENEWAL_DISCOUNT, lang),
+          discount: this.wholeBrandMoney(
+            BRAND_CURRENCY_RULES.memberTierRenewalDiscount,
+            lang,
+          ),
           points: new Intl.NumberFormat(lang).format(points),
           tier: this.i18n.t(`common.memberTiers.${tier}`, { lang }),
         },
@@ -661,10 +672,10 @@ export class MailsService {
   }
 
   // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20
-  private wholeTwd(amount: number, lang: Language): string {
+  private wholeBrandMoney(amount: number, lang: Language): string {
     return new Intl.NumberFormat(lang, {
       style: 'currency',
-      currency: 'TWD',
+      currency: BRAND_CURRENCY,
       maximumFractionDigits: 0,
     }).format(amount);
   }
@@ -679,8 +690,14 @@ export class MailsService {
   ): string {
     return this.i18n.t(`mail.member_tier_changed.return.${gift}`, {
       args: {
-        amount: this.wholeTwd(points * AMOUNT_PER_POINT, lang),
-        discount: this.wholeTwd(MEMBER_TIER_RENEWAL_DISCOUNT, lang),
+        amount: this.wholeBrandMoney(
+          points * BRAND_CURRENCY_RULES.amountPerPoint,
+          lang,
+        ),
+        discount: this.wholeBrandMoney(
+          BRAND_CURRENCY_RULES.memberTierRenewalDiscount,
+          lang,
+        ),
         points: new Intl.NumberFormat(lang).format(points),
         tier: this.i18n.t(`common.memberTiers.${tier}`, { lang }),
       },

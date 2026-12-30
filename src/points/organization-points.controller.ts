@@ -9,6 +9,7 @@ import {
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { Audit } from '../common/decorators/audit.decorator.js';
+import { OrganizationId } from '../menus/decorators/organization-id.decorator.js';
 import { Roles } from '../menus/decorators/roles.decorator.js';
 import type { AuthRequest } from '../menus/guards/roles.guard.js';
 
@@ -44,8 +45,14 @@ export class OrganizationPointsController {
   })
   @ApiParam({ name: 'organizationSlug', type: String })
   @ApiOkResponse({ type: PointAdjustmentLimitDto })
-  getAdjustmentLimit(@Req() req: AuthRequest): PointAdjustmentLimitDto {
-    return this.pointsService.getAdjustmentLimit(req.memberRole!);
+  getAdjustmentLimit(
+    @OrganizationId() organizationId: string,
+    @Req() req: AuthRequest,
+  ): Promise<PointAdjustmentLimitDto> {
+    return this.pointsService.getAdjustmentLimit(
+      organizationId,
+      req.memberRole!,
+    );
   }
 
   @Post('adjustments')
@@ -53,7 +60,7 @@ export class OrganizationPointsController {
   @Audit('pointTransaction', { response: true })
   @ApiOperation({
     summary:
-      '為本店顧客（在本店有已付款訂單或點數明細）手動補點或扣點，其他 email 與不存在的一樣回 404；扣點只扣本店發出且未過期的剩餘點數；同一會員在本店當日合計超過 NT$3,000 換算點數只有 owner 能做',
+      '為本店顧客（在本店有已付款訂單或點數明細）手動補點或扣點，其他 email 與不存在的一樣回 404；扣點只扣本店發出且未過期的剩餘點數；同一會員在本店當日合計超過 adjustment-limit 的點數只有 owner 能做',
   })
   @ApiCreatedResponse({ type: OrganizationPointTransactionDto })
   adjust(

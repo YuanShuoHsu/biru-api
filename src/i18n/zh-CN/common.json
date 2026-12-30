@@ -745,6 +745,7 @@
     "codeNotFound": "找不到这组合作码，可能已被删除",
     "commissionPlanInUse": "还有合作对象使用这个分润方案，请先改用其他方案再删除",
     "commissionPlanNotFound": "找不到这个分润方案，可能已被删除",
+    "currencyUnsupported": "合作分润目前只能用新台币结算，请只选新台币门店",
     "fixedValueNotInteger": "每单固定金额必须是整数",
     "hasCodes": "这位合作对象还有合作码，无法删除；请改为停用合作码",
     "notFound": "找不到这位合作对象，可能已被删除",
@@ -783,6 +784,7 @@
   },
   "promotions": {
     "applicableOrganizationNotFound": "找不到部分所选门店，可能已被删除",
+    "currencyMixed": "所选门店的币种不同，固定金额抵扣不能共用一个促销，请按币种分别建立",
     "exclusiveTarget": "指定单店独家的商品或分类时，只能适用该门店",
     "fixedValueNotInteger": "抵扣金额必须是整数",
     "notFound": "找不到该促销，可能已被删除",

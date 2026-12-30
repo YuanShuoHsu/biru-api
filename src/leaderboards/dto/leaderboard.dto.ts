@@ -15,6 +15,9 @@ import {
 
 export const LEADERBOARD_DISPLAYS = leaderboardDisplayEnum.enumValues;
 
+const LEADERBOARD_CURRENCY_DESCRIPTION =
+  'spending 的幣別：門市榜為該門市的幣別，品牌榜只計新臺幣門市；其他榜為 null';
+
 export class LeaderboardEntryDto {
   @ApiProperty({ description: '同分同名次（1、1、3）' })
   rank: number;
@@ -49,6 +52,12 @@ export class LeaderboardDto {
   board: LeaderboardBoard;
   @ApiProperty({ enum: LEADERBOARD_SCOPES, enumName: 'LeaderboardScope' })
   scope: LeaderboardScope;
+  @ApiProperty({
+    description: LEADERBOARD_CURRENCY_DESCRIPTION,
+    nullable: true,
+    type: String,
+  })
+  currency: string | null;
   total: number;
   data: LeaderboardEntryDto[];
 }
@@ -59,5 +68,11 @@ export class MyLeaderboardRankDto {
   @ApiProperty({ nullable: true, type: Number, description: '沒上榜為 null' })
   rank: number | null;
   value: number;
+  @ApiProperty({
+    description: LEADERBOARD_CURRENCY_DESCRIPTION,
+    nullable: true,
+    type: String,
+  })
+  currency: string | null;
   total: number;
 }

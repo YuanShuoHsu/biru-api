@@ -94,6 +94,7 @@ import {
   sumOrderItems,
 } from '../common/utils/order-items.js';
 import {
+  findOrganizationCurrencies,
   getOrganizationCurrency,
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
@@ -261,9 +262,14 @@ const toUserCouponResponse = (
 });
 
 const isUsableInCurrency = (
-  found: Pick<Coupon, 'discountCurrency' | 'discountType' | 'minSubtotal'>,
+  found: Pick<
+    Coupon,
+    'discountCurrency' | 'discountType' | 'issueTrigger' | 'minSubtotal'
+  >,
   currency: string,
-) => found.discountCurrency === currency || hasNoCurrencyAmount(found);
+) =>
+  found.discountCurrency === currency ||
+  (found.issueTrigger !== 'partner' && hasNoCurrencyAmount(found));
 
 const isEligibleFor =
   (
@@ -553,14 +559,10 @@ export class CouponsService {
     applicableOrganizationIds: string[] | null | undefined,
     terms: CouponAmountTerms & { issueTrigger: Coupon['issueTrigger'] },
   ): Promise<string | undefined> {
-    const currencies = await this.db
-      .selectDistinct({ currency: organization.currency })
-      .from(organization)
-      .where(
-        applicableOrganizationIds?.length
-          ? inArray(organization.id, applicableOrganizationIds)
-          : undefined,
-      );
+    const currencies = await findOrganizationCurrencies(
+      this.db,
+      applicableOrganizationIds,
+    );
     if (currencies.length > 1) {
       // 依消費金額發券時，門檻金額只累計同幣別門市的訂單
       if (hasNoCurrencyAmount(terms) && terms.issueTrigger !== 'spend')
@@ -568,7 +570,7 @@ export class CouponsService {
       throw badRequestError('currencyMixed');
     }
 
-    return currencies[0]?.currency;
+    return currencies[0];
   }
 
   async create(dto: CreateCouponDto): Promise<CouponResponseDto> {

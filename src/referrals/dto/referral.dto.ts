@@ -88,6 +88,8 @@ export class ReferralStoreReportDto {
   @ApiProperty() organizationName: string;
   @ApiProperty({ description: '用推薦首單券並取餐的首單數' }) orders: number;
   @ApiProperty({ description: '這些首單折掉的金額' }) discount: string;
+  @ApiProperty({ description: 'discount 的幣別', example: 'TWD' })
+  currency: string;
 }
 
 export class ReferralReportQueryDto {

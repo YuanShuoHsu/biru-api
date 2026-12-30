@@ -297,7 +297,7 @@ import {
   paymentUnavailableReason,
 } from './payment-availability.js';
 import { pickupHoursError } from './pickup-hours.js';
-import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
+import { pointsSnapshotOf } from './points-snapshot.js';
 import { orderPrepMinutes } from './prep-estimate.js';
 import { OrderFiringService } from './order-firing.service.js';
 import { fireAtOf, firingSet } from './order-firing.js';
@@ -856,6 +856,7 @@ export class OrdersService {
       expectedPoints: this.pointsService.estimatePoints(
         sumOrderItems(items),
         discount,
+        org.currency,
       ),
     };
   }
@@ -1115,6 +1116,7 @@ export class OrdersService {
         ? await this.findVerifiedMemberId(dto.customer.email)
         : null);
 
+    const pointsSnapshot = pointsSnapshotOf(org.currency);
     const orderId = randomUUID();
     const confirmationNumber = generateConfirmationNumber();
 
@@ -1189,7 +1191,7 @@ export class OrdersService {
               orderStatus: 'OrderProcessing' as const,
               paymentDate: now,
               pointsSettledAt: new Date(),
-              ...POINTS_SNAPSHOT_SET,
+              ...pointsSnapshot,
               ...firingSet(fireAtOf(pickupTime, prepMinutes, now), now),
             }),
           })
@@ -2321,6 +2323,19 @@ export class OrdersService {
     return updated;
   }
 
+  private async sellerCurrency(
+    tx: Pick<DrizzleDB, 'select'>,
+    orderIds: string[],
+  ): Promise<string> {
+    const [{ currency }] = await tx
+      .select({ currency: organization.currency })
+      .from(order)
+      .innerJoin(organization, eq(organization.id, order.sellerId))
+      .where(inArray(order.id, orderIds));
+
+    return currency;
+  }
+
   private async runTransition(
     tx: Pick<
       DrizzleDB,
@@ -2349,9 +2364,17 @@ export class OrdersService {
           ).map(({ id }) => id)
         : [],
     );
+    const pointsSnapshot =
+      rule.recordsPayment &&
+      pointsSnapshotOf(await this.sellerCurrency(tx, orderIds));
     const transitioned = await tx
       .update(order)
-      .set({ orderStatus: rule.toStatus, ...rule.extraSet?.(), ...extra.set })
+      .set({
+        orderStatus: rule.toStatus,
+        ...rule.extraSet?.(),
+        ...pointsSnapshot,
+        ...extra.set,
+      })
       .where(
         and(
           inArray(order.id, orderIds),

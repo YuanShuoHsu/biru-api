@@ -26,6 +26,8 @@ export class PromotionResponseDto {
   })
   discountType: CouponDiscountType;
   @ApiProperty() discountValue: string;
+  @ApiProperty({ description: '定額折抵的幣別', example: 'TWD' })
+  discountCurrency: string;
   @ApiProperty({ description: '只有登入的會員才套用' })
   isMemberOnly: boolean;
   @ApiProperty({

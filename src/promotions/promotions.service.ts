@@ -1,11 +1,15 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { asc, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 
-import { organizationNotFoundError } from '../common/utils/organizations.js';
+import {
+  findOrganizationCurrencies,
+  organizationNotFoundError,
+} from '../common/utils/organizations.js';
 import { catalogItem, catalogSection } from '../db/schema/catalog.js';
 import { organization } from '../db/schema/organizations.js';
 import { promotion, type Promotion } from '../db/schema/promotions.js';
@@ -135,10 +139,10 @@ export class PromotionsService {
   }
 
   private async assertTerms(
-    db: Pick<DrizzleDB, 'select'>,
+    db: Pick<DrizzleDB, 'select' | 'selectDistinct'>,
     terms: PromotionTerms,
     saved?: Promotion,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     if (terms.discountType === 'percentage' && terms.discountValue > 100)
       throw badRequestError('percentageTooHigh');
     if (
@@ -222,6 +226,33 @@ export class PromotionsService {
       )
     )
       throw badRequestError('exclusiveTarget');
+
+    return this.resolveDiscountCurrency(db, terms, saved);
+  }
+
+  private async resolveDiscountCurrency(
+    db: Pick<DrizzleDB, 'selectDistinct'>,
+    { applicableOrganizationIds, discountType }: PromotionTerms,
+    saved?: Promotion,
+  ): Promise<string | undefined> {
+    // 開了其他幣別的門市後，原本的定額促銷仍能編輯，只是不套用到那些門市
+    if (
+      saved?.discountType === discountType &&
+      isDeepStrictEqual(
+        saved.applicableOrganizationIds,
+        applicableOrganizationIds,
+      )
+    )
+      return undefined;
+
+    const currencies = await findOrganizationCurrencies(
+      db,
+      applicableOrganizationIds,
+    );
+    if (discountType === 'fixed' && currencies.length > 1)
+      throw badRequestError('currencyMixed');
+
+    return currencies.length === 1 ? currencies[0] : undefined;
   }
 
   async create(dto: CreatePromotionDto): Promise<PromotionResponseDto> {
@@ -236,13 +267,14 @@ export class PromotionsService {
       validFrom: dateOf(dto.validFrom),
       validThrough: dateOf(dto.validThrough),
     };
-    await this.assertTerms(this.db, terms);
+    const discountCurrency = await this.assertTerms(this.db, terms);
 
     const id = randomUUID();
     await this.db.insert(promotion).values({
       ...terms,
       id,
       name: dto.name,
+      discountCurrency,
       discountValue: dto.discountValue.toFixed(2),
       isMemberOnly: dto.isMemberOnly,
       availableHours: dto.availableHours || null,
@@ -285,13 +317,14 @@ export class PromotionsService {
             ? found.validThrough
             : dateOf(dto.validThrough),
       };
-      await this.assertTerms(tx, terms, found);
+      const discountCurrency = await this.assertTerms(tx, terms, found);
 
       await tx
         .update(promotion)
         .set({
           ...terms,
           name: dto.name,
+          discountCurrency,
           discountValue: terms.discountValue.toFixed(2),
           isMemberOnly: dto.isMemberOnly,
           ...(dto.availableHours !== undefined && {

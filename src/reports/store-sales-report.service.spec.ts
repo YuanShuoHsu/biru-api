@@ -42,7 +42,7 @@ describe('StoreSalesReportService', () => {
   };
 
   const adminStores = () =>
-    service.findRevenueStores({ id: 'nobody', isPlatformAdmin: true });
+    service.findRevenueStores({ id: 'nobody', isPlatformAdmin: true }, 'a');
 
   beforeAll(async () => {
     client = createPGlite();
@@ -128,11 +128,24 @@ describe('StoreSalesReportService', () => {
     await client.close();
   });
 
+  it('只和同幣別的門市並排比較', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, currency, created_at, address_country, address_locality, address_region, street_address)
+       values ('jp', '東京店', 'jp', 'JPY', '2026-01-07', 'JP', '東京都', '千代田区', '丸の内')`,
+    );
+    const admin = { id: 'nobody', isPlatformAdmin: true };
+
+    expect((await adminStores()).some(({ id }) => id === 'jp')).toBe(false);
+    expect(
+      (await service.findRevenueStores(admin, 'jp')).map(({ id }) => id),
+    ).toEqual(['jp']);
+  });
+
   it('只包含使用者有權看營收的門市，平台管理員看得到全部', async () => {
-    const stores = await service.findRevenueStores({
-      id: 'viewer',
-      isPlatformAdmin: false,
-    });
+    const stores = await service.findRevenueStores(
+      { id: 'viewer', isPlatformAdmin: false },
+      'a',
+    );
     expect(stores.map(({ id }) => id)).toEqual(['a', 'quiet']);
 
     expect((await adminStores()).map(({ id }) => id)).toEqual([

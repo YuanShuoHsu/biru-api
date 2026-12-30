@@ -28,7 +28,6 @@ export const MEMBER_TIER_RENEWAL_GIFTS = {
   silver: 'discount',
   gold: 'freeDrink',
 } as const satisfies Record<MemberTier, MemberTierGift | null>;
-export const MEMBER_TIER_RENEWAL_DISCOUNT = 50;
 
 const RETENTION_REMINDER_DAYS = 30;
 
