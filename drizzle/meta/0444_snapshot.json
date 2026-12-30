@@ -1,5 +1,5 @@
 {
-  "id": "e7c4679c-dad0-4e1d-b074-96ae4293c4ca",
+  "id": "cd41e92c-5095-4ea4-a0bf-f7d40e7e037b",
   "prevId": "0fa5c7f3-85bb-440c-8822-95e7a3e2dea4",
   "version": "7",
   "dialect": "postgresql",
@@ -3480,8 +3480,7 @@
         },
         "resource": {
           "name": "resource",
-          "type": "audit_resource",
-          "typeSchema": "public",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -27265,188 +27264,6 @@
         }
       },
       "isRLSEnabled": true
-    },
-    "public.delivery_order": {
-      "name": "delivery_order",
-      "schema": "",
-      "columns": {
-        "order_id": {
-          "name": "order_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "platform": {
-          "name": "platform",
-          "type": "delivery_platform",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "external_order_id": {
-          "name": "external_order_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "accepted_at": {
-          "name": "accepted_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ready_sent_at": {
-          "name": "ready_sent_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "delivery_order_unsent_createdAt_idx": {
-          "name": "delivery_order_unsent_createdAt_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"delivery_order\".\"ready_sent_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "delivery_order_order_id_order_id_fk": {
-          "name": "delivery_order_order_id_order_id_fk",
-          "tableFrom": "delivery_order",
-          "tableTo": "order",
-          "columnsFrom": [
-            "order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "delivery_order_externalOrderId_unique": {
-          "name": "delivery_order_externalOrderId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "platform",
-            "external_order_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.delivery_platform_store": {
-      "name": "delivery_platform_store",
-      "schema": "",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "platform": {
-          "name": "platform",
-          "type": "delivery_platform",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "external_store_id": {
-          "name": "external_store_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "is_enabled": {
-          "name": "is_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "delivery_platform_store_organization_id_organization_id_fk": {
-          "name": "delivery_platform_store_organization_id_organization_id_fk",
-          "tableFrom": "delivery_platform_store",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "delivery_platform_store_organization_id_platform_pk": {
-          "name": "delivery_platform_store_organization_id_platform_pk",
-          "columns": [
-            "organization_id",
-            "platform"
-          ]
-        }
-      },
-      "uniqueConstraints": {
-        "delivery_platform_store_externalStoreId_unique": {
-          "name": "delivery_platform_store_externalStoreId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "platform",
-            "external_store_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -27493,65 +27310,6 @@
         "update",
         "delete",
         "export"
-      ]
-    },
-    "public.audit_resource": {
-      "name": "audit_resource",
-      "schema": "public",
-      "values": [
-        "menu",
-        "menuSection",
-        "menuItem",
-        "menuItemAddOn",
-        "modifierGroup",
-        "modifier",
-        "menuItemModifierGroup",
-        "order",
-        "userCoupon",
-        "coupon",
-        "banner",
-        "invoice",
-        "supplier",
-        "ingredient",
-        "recipe",
-        "organization",
-        "waitlistTicket",
-        "member",
-        "invitation",
-        "user",
-        "team",
-        "pointTransaction",
-        "pointSetting",
-        "storePhoto",
-        "catalogSection",
-        "catalogItem",
-        "catalogModifierGroup",
-        "catalogModifier",
-        "catalogItemModifierGroup",
-        "catalogItemAddOn",
-        "checklistTemplate",
-        "cashDevice",
-        "operatingCost",
-        "orderReview",
-        "equipment",
-        "equipmentMaintenanceTask",
-        "equipmentMaintenanceLog",
-        "purchaseOrder",
-        "kitchenStation",
-        "tablet",
-        "catalogItemComboGroup",
-        "prepaidPlan",
-        "promotion",
-        "reservation",
-        "customerRewardSetting",
-        "referralSetting",
-        "partner",
-        "partnerCommissionPlan",
-        "announcement",
-        "supplierBill",
-        "emailCampaign",
-        "ingredientIncident",
-        "diningRules"
       ]
     },
     "public.cash_device_event_type": {
@@ -27651,14 +27409,6 @@
         "memberTier",
         "customerReward",
         "referral"
-      ]
-    },
-    "public.delivery_platform": {
-      "name": "delivery_platform",
-      "schema": "public",
-      "values": [
-        "UberEats",
-        "Foodpanda"
       ]
     },
     "public.ecpay_callback_endpoint": {
@@ -28059,9 +27809,7 @@
         "iPASS",
         "Jkopay",
         "TWQR",
-        "WeiXin",
-        "UberEats",
-        "Foodpanda"
+        "WeiXin"
       ]
     },
     "public.member_role": {
