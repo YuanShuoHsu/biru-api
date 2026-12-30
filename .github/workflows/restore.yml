@@ -113,6 +113,11 @@ jobs:
           rm -rf "$RUNNER_TEMP/age.key" "$DOWNLOAD"
           (cd "$RESTORE/storage" && find . -type f -printf '%s %P\n' | sort -k2) > "$RUNNER_TEMP/storage.restored"
           diff -q "$RESTORE/storage.manifest" "$RUNNER_TEMP/storage.restored"
+          # 加入影片與 3D 模型以前的備份沒有 media
+          if [ -d "$RESTORE/media" ]; then
+            (cd "$RESTORE/media" && find . -type f -printf '%s %P\n' | sort -k2) > "$RUNNER_TEMP/media.restored"
+            diff -q "$RESTORE/media.manifest" "$RUNNER_TEMP/media.restored"
+          fi
 
       - name: Restore the database
         env:
@@ -158,15 +163,24 @@ jobs:
           set -euo pipefail
           # https://supabase.com/docs/guides/storage/s3/compatibility
           aws configure set default.s3.addressing_style path
-          aws s3 sync "$RESTORE/storage" "s3://$S3_BUCKET" --endpoint-url "$S3_ENDPOINT" --only-show-errors
-          aws s3api list-objects-v2 --bucket "$S3_BUCKET" --endpoint-url "$S3_ENDPOINT" --output json \
-            | jq -r '.Contents[]? | "\(.Size) \(.Key)"' | LC_ALL=C sort > "$RUNNER_TEMP/bucket.list"
-          missing=$(LC_ALL=C sort "$RESTORE/storage.manifest" | LC_ALL=C comm -23 - "$RUNNER_TEMP/bucket.list" | wc -l)
-          if [ "$missing" -ne 0 ]; then
-            echo "::error::$missing objects of the backup are missing from the bucket"
-            exit 1
-          fi
-          echo "Restored $(wc -l < "$RESTORE/storage.manifest") objects"
+          restore_bucket() {
+            local source=$1 target=$2 missing
+            aws s3 sync "$source" "s3://$target" --endpoint-url "$S3_ENDPOINT" --only-show-errors
+            aws s3api list-objects-v2 --bucket "$target" --endpoint-url "$S3_ENDPOINT" --output json \
+              | jq -r '.Contents[]? | "\(.Size) \(.Key)"' | LC_ALL=C sort > "$RUNNER_TEMP/bucket.list"
+            missing=$(cd "$source" && find . -type f -printf '%s %P\n' | LC_ALL=C sort \
+              | LC_ALL=C comm -23 - "$RUNNER_TEMP/bucket.list" | wc -l)
+            if [ "$missing" -ne 0 ]; then
+              echo "::error::$missing objects of the backup are missing from $target"
+              exit 1
+            fi
+            echo "Restored $(find "$source" -type f | wc -l) objects to $target"
+          }
+          restore_bucket "$RESTORE/storage" "$S3_BUCKET"
+          for media in "$RESTORE"/media/*/; do
+            [ -d "$media" ] || continue
+            restore_bucket "$media" "$(basename "$media")"
+          done
 
       - name: Write the keys to Render
         if: inputs.write_render_keys
