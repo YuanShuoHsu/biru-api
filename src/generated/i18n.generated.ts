@@ -726,8 +726,6 @@ export type I18nTranslations = {
                 "withOption": string;
             };
             "priceSetByBrand": string;
-            "promoDateRangeInvalid": string;
-            "promoPriceAbovePrice": string;
             "selectionCountInvalid": string;
         };
         "operatingCosts": {

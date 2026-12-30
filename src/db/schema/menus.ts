@@ -158,13 +158,6 @@ export interface QuantitativeValue {
 
 export type EligibleQuantity = Required<Pick<QuantitativeValue, 'maxValue'>>;
 
-// https://schema.org/PriceSpecification
-export interface PriceSpecification {
-  price: string;
-  validFrom?: string;
-  validThrough?: string;
-}
-
 // https://schema.org/Offer
 export const offer = pgTable(
   'offer',
@@ -184,9 +177,6 @@ export const offer = pgTable(
     dailyLimitResetOn: date('daily_limit_reset_on'),
     // https://schema.org/eligibleQuantity
     eligibleQuantity: jsonb('eligible_quantity').$type<EligibleQuantity>(),
-    priceSpecification: jsonb(
-      'price_specification',
-    ).$type<PriceSpecification>(),
     ...timestamps,
   },
   (table) => [uniqueIndex('offer_menuItemId_uidx').on(table.menuItemId)],

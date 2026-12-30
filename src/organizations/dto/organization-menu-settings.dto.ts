@@ -11,8 +11,7 @@ export class UpdateOrganizationMenuSettingsDto {
   allowLocalMenuItems?: boolean;
 
   @ApiPropertyOptional({
-    description:
-      '門市可自訂售價、促銷價與客製選項加價；關閉時沿用品牌建議售價與品牌促銷',
+    description: '門市可自訂售價與客製選項加價；關閉時沿用品牌建議售價',
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()

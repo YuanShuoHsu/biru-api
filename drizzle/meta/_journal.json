@@ -3106,8 +3106,15 @@
     {
       "idx": 443,
       "version": "7",
+      "when": 1798614386186,
+      "tag": "0443_stop_using_price_specification",
+      "breakpoints": true
+    },
+    {
+      "idx": 444,
+      "version": "7",
       "when": 1798618325130,
-      "tag": "0443_store_layout_bar_equipment",
+      "tag": "0444_store_layout_bar_equipment",
       "breakpoints": true
     }
   ]

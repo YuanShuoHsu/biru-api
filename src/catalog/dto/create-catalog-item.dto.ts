@@ -1,7 +1,12 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiHideProperty,
+  ApiProperty,
+  ApiPropertyOptional,
+} from '@nestjs/swagger';
 
 import { Transform, Type } from 'class-transformer';
 import {
+  Allow,
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
@@ -39,7 +44,6 @@ import {
   type SweetnessLevel,
 } from '../../db/schema/enums.js';
 import type { NutritionInformation } from '../../db/schema/menus.js';
-import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
 import { NutritionInformationDto } from '../../menus/dto/nutrition-information.dto.js';
 
 import {
@@ -256,15 +260,11 @@ export class CreateCatalogItemDto {
   @IsNumberString()
   suggestedPrice?: string | null;
 
-  @ApiPropertyOptional({
-    description: '品牌促銷價；只套用在跟隨品牌售價的門市',
-    type: PriceSpecificationDto,
-    nullable: true,
-  })
-  @IsOptional()
-  @Type(() => PriceSpecificationDto)
-  @ValidateNested()
-  priceSpecification?: PriceSpecificationDto | null;
+  // 舊版後台仍會送出，不列進白名單會回 400；收下但不寫入
+  @ApiHideProperty()
+  @Transform(() => undefined)
+  @Allow()
+  priceSpecification?: undefined;
 
   @ApiPropertyOptional({ description: '停止供應，所有門市一起下架' })
   @ValidateIf((_, value) => value !== undefined)
