@@ -27,7 +27,7 @@ import {
   type CupSize,
   type LocalizedText,
 } from './enums.js';
-import type { NutritionInformation, PriceSpecification } from './menus.js';
+import type { NutritionInformation } from './menus.js';
 import { organization } from './organizations.js';
 
 // https://schema.org/MenuSection
@@ -116,9 +116,6 @@ export const catalogItem = pgTable(
       .$type<DrinkFacts[]>(),
     ingredientOrigins: jsonb('ingredient_origins').$type<IngredientOrigins>(),
     suggestedPrice: numeric('suggested_price', { precision: 10, scale: 2 }),
-    priceSpecification: jsonb(
-      'price_specification',
-    ).$type<PriceSpecification>(),
     discontinued: boolean('discontinued').notNull().default(false),
     sortOrder: integer('sort_order').notNull().default(0),
     ...timestamps,

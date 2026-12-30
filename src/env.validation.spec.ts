@@ -48,11 +48,26 @@ const TICKET_MERCHANT = {
   ECPAY_TICKET_PAYMENT_HASH_IV: 'i'.repeat(16),
 };
 
+const UBER_EATS = {
+  UBER_EATS_CLIENT_ID: 'client',
+  UBER_EATS_CLIENT_SECRET: 'secret',
+  UBER_EATS_OPERATION_MODE: 'Production',
+};
+
+const FOODPANDA = {
+  FOODPANDA_API_URL: 'https://foodpanda.invalid',
+  FOODPANDA_USERNAME: 'username',
+  FOODPANDA_PASSWORD: 'password',
+  FOODPANDA_WEBHOOK_SECRET: 'secret',
+};
+
 const FULL = {
   ...REQUIRED,
   ...VAPID,
   ...TICKET,
   ...TICKET_MERCHANT,
+  ...UBER_EATS,
+  ...FOODPANDA,
   ECPAY_CREDIT_CHECK_CODE: '59997889',
   CRON_ENABLED: 'true',
   COOKIE_PREFIX: 'biru-stage',
@@ -62,7 +77,6 @@ const FULL = {
   EMAIL_CAMPAIGN_DAILY_LIMIT: '50',
   PORT: '3001',
   NODE_ENV: 'production',
-  CLAUDE_BIN: '/usr/local/bin/claude',
 };
 
 const failing = (env: Record<string, string | undefined>) => {
@@ -170,6 +184,27 @@ describe('envSchema', () => {
     ]);
     expect(failing({ ...REQUIRED, ...TICKET })).toEqual([]);
   });
+
+  it.each([
+    ['Uber Eats', UBER_EATS],
+    ['foodpanda', FOODPANDA],
+  ])(
+    'needs every %s variable once any is set, and treats empty ones as unset',
+    (_, variables) => {
+      const [first, ...rest] = Object.keys(variables);
+
+      expect(
+        failing({ ...REQUIRED, ...variables, [first]: undefined }),
+      ).toEqual([first]);
+      expect(failing({ ...REQUIRED, ...variables })).toEqual([]);
+      expect(
+        failing({
+          ...REQUIRED,
+          ...Object.fromEntries([first, ...rest].map((name) => [name, ''])),
+        }),
+      ).toEqual([]);
+    },
+  );
 
   it('needs MAIL_USER to be an email address only when VAPID is set without MAIL_FROM', () => {
     expect(failing({ ...FULL, MAIL_USER: 'mailer' })).toEqual(['MAIL_USER']);

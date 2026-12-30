@@ -30,6 +30,8 @@ export const ECPAY_PAYMENT_ROUTES = {
   Jkopay: { integration: 'aio', choosePayment: 'DigitalPayment' },
   TWQR: { integration: 'embedded', choosePaymentList: '11' },
   WeiXin: { integration: 'aio', choosePayment: 'WeiXin' },
+  UberEats: null,
+  Foodpanda: null,
 } as const satisfies Record<PaymentMethod, EcpayPaymentRoute | null>;
 
 export type EmbeddedPaymentMethod = {

@@ -25,13 +25,11 @@ import {
   type ItemAvailability,
   type Modifier,
   type Offer,
-  type PriceSpecification,
 } from '../db/schema/menus.js';
 import { orderModeEnum } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import { toModifierRules, type ModifierRules } from './modifier-rules.js';
-import { activePromoPrice, storePriceSpecification } from './store-price.js';
 
 type Db = Pick<DrizzleDB, 'query' | 'select'>;
 type Select = Pick<DrizzleDB, 'select'>;
@@ -87,29 +85,10 @@ export const storeModifier = <
     : catalogRow.updatedAt,
 });
 
-type CatalogPrice = {
-  suggestedPrice: string | null;
-  priceSpecification: PriceSpecification | null;
-};
-
 export const listedOffer = <Row extends Offer>(
   row: Row,
-  catalogRow: CatalogPrice,
-  at: Date,
-): Row => {
-  const priceSpecification = storePriceSpecification(row, catalogRow);
-  if (row.price !== null) return { ...row, priceSpecification };
-
-  return {
-    ...row,
-    price: nestedNumeric(catalogRow.suggestedPrice),
-    priceSpecification:
-      activePromoPrice(priceSpecification, at) === null &&
-      activePromoPrice(catalogRow.priceSpecification, at) !== null
-        ? catalogRow.priceSpecification
-        : (priceSpecification ?? catalogRow.priceSpecification),
-  };
-};
+  { suggestedPrice }: { suggestedPrice: string | null },
+): Row => ({ ...row, price: row.price ?? nestedNumeric(suggestedPrice) });
 
 export const loadModifierOverrides = async (
   db: Db,

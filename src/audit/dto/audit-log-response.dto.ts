@@ -6,13 +6,13 @@ import {
 } from '../../attendance/attendance-audit.js';
 import {
   auditActionEnum,
-  auditResourceEnum,
+  auditResources,
   type AuditChangeLabels,
   type AuditResourceLabel,
 } from '../../db/schema/audit.js';
 
 export const AUDIT_LOG_RESOURCES = [
-  ...auditResourceEnum.enumValues,
+  ...auditResources,
   ...ATTENDANCE_AUDIT_RESOURCES,
 ];
 export type AuditLogResource = (typeof AUDIT_LOG_RESOURCES)[number];

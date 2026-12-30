@@ -3,7 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 
 import { invoice, type Invoice } from '../db/schema/invoices.js';
-import { order } from '../db/schema/orders.js';
+import { isCheckoutPaymentMethod, order } from '../db/schema/orders.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import type {
@@ -80,7 +80,8 @@ export class CheckoutDefaultsService {
 
     return {
       invoice: last ? toInvoiceDefaults(last.invoice) : null,
-      payment: last?.payment ?? null,
+      payment:
+        last && isCheckoutPaymentMethod(last.payment) ? last.payment : null,
     };
   }
 }

@@ -24,7 +24,6 @@ import {
   quantAiKey,
   quantCredential,
 } from '../src/db/schema/index.js';
-import { quantEnvironment } from '../src/quant/quant-environment.js';
 
 type EncryptedField = {
   table: PgTable;
@@ -89,7 +88,7 @@ async function main() {
 
   let failed = 0;
   for (const { table, id, column, purpose, scope } of encryptedFields(
-    quantEnvironment(),
+    new URL(process.env.BETTER_AUTH_URL!).origin,
   )) {
     const name = `${getTableName(table)}.${column.name}`;
     const rows = await db

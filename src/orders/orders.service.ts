@@ -55,7 +55,7 @@ import {
   ORDER_FLOW_STATUSES,
   order,
   orderItem,
-  paymentMethodEnum,
+  CHECKOUT_PAYMENT_METHODS,
 } from '../db/schema/orders.js';
 import type { Organization } from '../db/schema/organizations.js';
 import { member, organization } from '../db/schema/organizations.js';
@@ -870,7 +870,7 @@ export class OrdersService {
       findPaymentResolution(this.db, org.id),
     ]);
 
-    return paymentMethodEnum.enumValues.map((paymentMethod) => ({
+    return CHECKOUT_PAYMENT_METHODS.map((paymentMethod) => ({
       paymentMethod,
       unavailableReason: paymentUnavailableReason(paymentMethod, {
         ...context,

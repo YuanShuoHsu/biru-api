@@ -383,3 +383,17 @@ describe('CreateOrderDto sharedCart', () => {
     },
   );
 });
+
+describe('CreateOrderDto payment', () => {
+  it.each([
+    ['Cash', false],
+    ['UberEats', true],
+    ['Foodpanda', true],
+  ])('%s 被拒絕：%s', async (payment, isRejected) => {
+    const errors = await validate(plainToInstance(CreateOrderDto, { payment }));
+
+    expect(errors.some(({ property }) => property === 'payment')).toBe(
+      isRejected,
+    );
+  });
+});

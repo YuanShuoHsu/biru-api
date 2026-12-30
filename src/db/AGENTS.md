@@ -36,6 +36,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `ecpay-payment-attempts.ts`、`ecpay-callback-logs.ts` — `ecpayPaymentAttempt`（付款後帶有 ECPay 的 `charge_fee`；`merchant_id`：收這筆款的門市特店，null 是環境變數的品牌特店。通知驗簽、查詢與退款都要用 `EcpayPaymentMerchantService` 以它查回金鑰，不能用門市現在的設定）、`ecpayCallbackLog`
 - `inventory.ts` — `supplier`（`uniform_invoice`：會開統一發票給門市，見 `src/reports/AGENTS.md`；`payment_terms`、`payment_term_days`：付款條件）、`supplierBill`（供應商帳單，`inventory_receipt.supplier_bill_id` 指向它；見 `src/inventory/AGENTS.md`）、`ingredient`（`piece_weight`、`piece_unit_text`：每個約重（g）與個數單位，只用來在食譜顯示約略個數，不參與庫存與成本）、`ingredientPriceHistory`（報價的每基本單位價格或供應商改變時才記一筆，由 `IngredientPriceHistoryService.record` 判斷）、`inventoryReceipt`、`inventoryTransaction`（有 `receipt_id`：在那張進貨單收到的貨）、`inventoryLot`、`inventoryLotAllocation`（見 `src/inventory/AGENTS.md`）、`inventoryTransfer`、`inventoryTransferItem`（門市間調撥；食材名稱、單位與成本是快照，食材刪除後仍保留；見 `src/inventory/AGENTS.md`）、`ingredientIncident`（問題食材的處理紀錄；食材名稱與批號是建立當時的快照，食材或批次刪除後仍保留）、`recipe`、`recipeIngredient`、`takeawayPackaging`（非內用飲品依供應溫度、`cup_size` 與 `cup_seal` 消耗的杯子與杯蓋或封膜配方；見 `src/inventory/AGENTS.md`）
 - `waitlist.ts` — `waitlistTicket`；自取與候位的時間、人數分組規則是全品牌常數（`src/common/constants/pickup.ts`、`src/waitlist/waitlist-rules.ts`），不要加回門市欄位（#842）；過號報到會改變排隊位置（#745），排隊順序一律用 `queueOrder`（`src/waitlist/waitlist.service.ts`），不要直接比 `createdAt`
+- `delivery-platforms.ts` — `deliveryPlatformStore`（門市在外送平台的編號與是否接單）、`deliveryOrder`（平台訂單編號，一張訂單一列；規則見 `src/delivery-platforms/AGENTS.md`）
 - `dining-tables.ts` — `diningTable`（哪些桌號存在、各坐幾人的唯一來源，桌號不一定連續，一律用 `findTableNumbers`（`src/dining-tables/table-numbers.ts`）讀）、`diningTableCombination`（`table_numbers` 由小到大存，可以併在一起坐的桌號）
 - `service-calls.ts` — `serviceCall`（桌邊呼叫店員；同一桌同一種需求只能有一筆 `pending`／`accepted`，由 partial unique index 保證；`reminded_at`：3 分鐘沒人處理已再推播一次；`expired`：打烊或接手 30 分鐘後沒按完成，由 `ServiceCallsService.expireStale` 結束）
 - `reservations.ts` — `reservation`（`user_id` 必填；`ended_at` 是取消、標記未到或提早離席的時間；已離席的 `status` 仍為 `seated`，`end_at` 保留原本的結束時間供退回入座）、`reservationTable`（訂位占用的桌與時段，併桌有多列；未到後桌位又被訂走、再補入座的，`end_at` 會早於 `reservation.end_at`，甚至等於 `start_at`；提早離席時 `start_at` 與 `end_at` 都改成離席時間，離席前的時段也不再占用，還在等位的訂位才能換過來；占用一律看這張表；`status` 由複合外鍵的 `ON UPDATE CASCADE` 跟著 `reservation` 走，不要自己更新；migration 裡手寫的 `reservation_table_no_overlap` 只擋 `booked`／`seated` 的重疊）、`reservationPrintJob`（預約小單，和發票共用發票印表機）
@@ -53,7 +54,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `member-barcodes.ts` — `memberBarcode`（`code`：條碼內的隨機代碼，重設時換掉，舊條碼就失效）、`memberBarcodeRedemption`（以條碼的 `nonce` 為主鍵，同一組只能核銷一次；保存 12 個月）、`tabletMemberGrant`（平板代會員下單的授權：`cart_hash` 綁住核銷時的購物車，10 分鐘到期、`used_at` 有值即用過，到期後刪除）、`tabletMemberApproval`（平板等會員在手機上核准的購物車：QR code 內容只存 SHA-256，5 分鐘到期，核准後 `member_grant_id` 指向發出的授權）
 - `audit.ts` — `auditLog`；`deleted-records.ts` — `deletedRecord`；`donate-codes.ts` — `donateCode`（最後一次成功抓到的捐贈碼清單，開機時先載入）
   — 回應中標示操作者（建立、填寫、作廢、退款的人）時，姓名與 email 一起給，命名照 `actorName`／`actorEmail`（例如 `operatorName`／`operatorEmail`）：姓名不唯一，email 才分得出是誰
-- `quant.ts` — `quantBot` 與其他 `quant*` 資料表
+- `quant.ts` — 已搬到私人儲存庫 biru-quant 的量化資料表，程式不再使用；刪除資料表前要先取得開發者同意
 - `enums.ts` — 共用的 pgEnum（`genders`、`languages`、`restrictedDiet`、供應溫度、甜度、辣度、`cupSize`、`cupSeal` 與 `staffBenefit`），以及 `LocalizedText`、`DEFAULT_LANGUAGE`
 - `columns.helpers.ts` — 共用的欄位 builder。其 `timestamps` 是**不帶**時區的 `timestamp`；出勤與薪資資料表改用 `withTimezone: true`，所以不要把它們換成這個 helper。
 

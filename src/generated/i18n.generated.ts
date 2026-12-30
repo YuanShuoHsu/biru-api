@@ -442,6 +442,7 @@ export type I18nTranslations = {
         "exceptions": {
             "badRequest": string;
             "brandMerchantNotAllowed": string;
+            "deliveryPlatformStoreAlreadyBound": string;
             "forbidden": string;
             "internalServerError": string;
             "organizationClosed": string;
@@ -726,8 +727,6 @@ export type I18nTranslations = {
                 "withOption": string;
             };
             "priceSetByBrand": string;
-            "promoDateRangeInvalid": string;
-            "promoPriceAbovePrice": string;
             "selectionCountInvalid": string;
         };
         "operatingCosts": {
@@ -915,56 +914,6 @@ export type I18nTranslations = {
             "waitlist": string;
             "wifiName": string;
             "wifiPassword": string;
-        };
-        "quant": {
-            "aiKeyInvalid": string;
-            "aiKeyMissing": string;
-            "botAlreadyStarted": string;
-            "botCredentialRequired": string;
-            "botNotFound": string;
-            "botNotPionexGrid": string;
-            "botNotPionexFuturesGrid": string;
-            "botNotRunning": string;
-            "botNotSignal": string;
-            "botNotWebhook": string;
-            "botOrderLimitUnsupported": string;
-            "botStillRunning": string;
-            "credentialInvalid": string;
-            "credentialNotFound": string;
-            "dcaInvestmentTooSmall": string;
-            "exchangeError": string;
-            "exchangeRejected": string;
-            "futuresGridInvestmentTooSmall": string;
-            "futuresGridNeutralProfitStop": string;
-            "futuresGridOperationIncomplete": string;
-            "futuresGridStopLimitRequired": string;
-            "futuresLeverageAboveSymbol": string;
-            "futuresPositionMismatch": string;
-            "futuresSymbolBusy": string;
-            "futuresSymbolInUse": string;
-            "gridInvestmentTooSmall": string;
-            "gridRangeInvalid": string;
-            "gridSpacingTooSmall": string;
-            "indicatorConditionIncomplete": string;
-            "orderAmountAboveInvestment": string;
-            "orderAmountRejected": string;
-            "orderFieldsFuturesLimit": string;
-            "orderFieldsLimit": string;
-            "orderFieldsMarketBuy": string;
-            "orderFieldsMarketSell": string;
-            "orderNotFound": string;
-            "orderSizeRejected": string;
-            "signalBotLiveOnly": string;
-            "symbolUnknown": string;
-            "futuresStrategyPaperOnly": string;
-            "agentTokenInvalid": string;
-            "aiRequestNotFound": string;
-            "aiRequestClosed": string;
-            "aiBacktestNotFound": string;
-            "aiBacktestNotResumable": string;
-            "aiBacktestCostLimitReached": string;
-            "agentConnectExpired": string;
-            "agentNotNeeded": string;
         };
         "referrals": {
             "alreadyReferred": string;
@@ -1279,6 +1228,8 @@ export type I18nTranslations = {
                 "Jkopay": string;
                 "TWQR": string;
                 "WeiXin": string;
+                "UberEats": string;
+                "Foodpanda": string;
             };
             "payslipStatuses": {
                 "draft": string;

@@ -32,6 +32,19 @@ const TICKET_MERCHANT_VARIABLES = [
   'ECPAY_TICKET_PAYMENT_HASH_IV',
 ] as const;
 
+const UBER_EATS_VARIABLES = [
+  'UBER_EATS_CLIENT_ID',
+  'UBER_EATS_CLIENT_SECRET',
+  'UBER_EATS_OPERATION_MODE',
+] as const;
+
+const FOODPANDA_VARIABLES = [
+  'FOODPANDA_API_URL',
+  'FOODPANDA_USERNAME',
+  'FOODPANDA_PASSWORD',
+  'FOODPANDA_WEBHOOK_SECRET',
+] as const;
+
 const isEmail = (value: string | undefined) =>
   /^[^\s@]+@[^\s@]+$/.test(value ?? '');
 
@@ -126,6 +139,16 @@ export const envSchema = z
     ECPAY_TICKET_PAYMENT_HASH_KEY: optionalEcpayKey,
     ECPAY_TICKET_PAYMENT_HASH_IV: optionalEcpayKey,
     ECPAY_TICKET_CREDIT_CHECK_CODE: z.string().optional(),
+    UBER_EATS_CLIENT_ID: z.string().optional(),
+    UBER_EATS_CLIENT_SECRET: z.string().optional(),
+    UBER_EATS_OPERATION_MODE: z
+      .enum(['Test', 'Production'], { error: 'must be Test or Production' })
+      .or(z.literal(''))
+      .optional(),
+    FOODPANDA_API_URL: optionalUrl,
+    FOODPANDA_USERNAME: z.string().optional(),
+    FOODPANDA_PASSWORD: z.string().optional(),
+    FOODPANDA_WEBHOOK_SECRET: z.string().optional(),
     MAIL_PREVIEW: z.string().optional(),
     MAIL_HOST: z.string().optional(),
     MAIL_USER: z.string().optional(),
@@ -167,7 +190,6 @@ export const envSchema = z
       .refine((value) => Number(value) <= 65535, 'must be a port number')
       .optional(),
     NODE_ENV: z.string().optional(),
-    CLAUDE_BIN: z.string().optional(),
   })
   .superRefine(
     (env, ctx) => {
@@ -211,6 +233,19 @@ export const envSchema = z
             path: [name],
             message: 'is required when any LINE variable is set',
           });
+      for (const [platform, names] of [
+        ['Uber Eats', UBER_EATS_VARIABLES],
+        ['foodpanda', FOODPANDA_VARIABLES],
+      ] as const) {
+        const unset = names.filter((name) => !env[name]);
+        if (unset.length < names.length)
+          for (const name of unset)
+            ctx.addIssue({
+              code: 'custom',
+              path: [name],
+              message: `is required when any ${platform} variable is set`,
+            });
+      }
       const unsetTicket = TICKET_VARIABLES.filter((name) => !env[name]);
       if (unsetTicket.length && unsetTicket.length < TICKET_VARIABLES.length)
         for (const name of unsetTicket)

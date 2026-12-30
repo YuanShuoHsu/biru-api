@@ -1,3 +1,4 @@
+import { HttpService } from '@nestjs/axios';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
@@ -5,12 +6,22 @@ import type { PGlite } from '@electric-sql/pglite';
 import cookieParser from 'cookie-parser';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import { of } from 'rxjs';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 
 import { AppModule } from '../src/app.module.js';
 import { siteCookieName } from '../src/common/utils/cookies.js';
 import { db } from '../src/db/index.js';
+import { ECPAY_TRADE_STATUS } from '../src/ecpay/dto/query-trade-info-ecpay.dto.js';
+import { ECPAY_PAYMENT_ROUTES } from '../src/ecpay/ecpay-payment-routes.js';
+import { EcpayBaseService } from '../src/ecpay/services/ecpay-base.service.js';
+import { EcpayUnpaidOrderReconcileService } from '../src/ecpay/services/ecpay-unpaid-order-reconcile.service.js';
+import {
+  decodeUrlEncoded,
+  decryptData,
+  encryptData,
+} from '../src/ecpay/utils/ecpay.js';
 import { ImageStorageService } from '../src/images/image-storage.service.js';
 import {
   issueOrderQrSession,
@@ -22,35 +33,9 @@ import {
   storedImageUrl,
 } from './fake-image-storage.js';
 
-vi.hoisted(() => {
-  Object.assign(process.env, {
-    BETTER_AUTH_SECRET: 'e2e-secret-e2e-secret-e2e-secret',
-    BETTER_AUTH_URL: 'http://localhost:3001',
-    DATABASE_URL: 'postgres://e2e.invalid:5432/e2e',
-    ECPAY_BASE_HASH_IV: 'e2e',
-    ECPAY_BASE_HASH_KEY: 'e2e',
-    ECPAY_BASE_MERCHANT_ID: 'e2e',
-    ECPAY_BASE_RETURN_URL: 'http://localhost:3001/api/ecpay/return',
-    ECPAY_INVOICE_HASH_IV: 'e2e',
-    ECPAY_INVOICE_HASH_KEY: 'e2e',
-    ECPAY_INVOICE_MERCHANT_ID: 'e2e',
-    ECPAY_OPERATION_MODE: 'Test',
-    FALLBACK_LANGUAGE: 'zh-TW',
-    FIELD_ENCRYPTION_KEYS: `v2:${Buffer.alloc(32, 2).toString('base64')}`,
-    GOOGLE_CLIENT_ID: 'e2e',
-    GOOGLE_CLIENT_SECRET: 'e2e',
-    MAIL_HOST: 'smtp.e2e.invalid',
-    MAIL_PASS: 'e2e',
-    MAIL_USER: 'e2e@e2e.invalid',
-    NEXT_ADMIN_URL: 'http://localhost:3002',
-    NEXT_URL: 'http://localhost:3000',
-    S3_ACCESS_KEY_ID: 'e2e',
-    S3_BUCKET: 'e2e',
-    S3_ENDPOINT: 'https://s3.e2e.invalid',
-    S3_PUBLIC_URL: 'https://images.e2e.invalid',
-    S3_REGION: 'e2e',
-    S3_SECRET_ACCESS_KEY: 'e2e',
-  });
+await vi.hoisted(async () => {
+  const { E2E_ENV } = await import('./e2e-env.js');
+  Object.assign(process.env, E2E_ENV);
 });
 
 vi.mock('../src/db/index.js', async () => {
@@ -93,6 +78,22 @@ describe('App (e2e)', () => {
 
   it('匿名可讀取上架中的橫幅', () =>
     request(app.getHttpServer()).get('/api/banners/active').expect(200, []));
+
+  it.each([
+    ['post', '/api/delivery-platforms/uber-eats/webhooks'],
+    ['post', '/api/delivery-platforms/foodpanda/order/store'],
+    [
+      'put',
+      '/api/delivery-platforms/foodpanda/remoteId/store/remoteOrder/order/posOrderStatus',
+    ],
+  ] as const)('沒設外送平台金鑰時 %s %s 回 404', async (method, path) => {
+    await request(app.getHttpServer())[method](path).send({}).expect(404);
+  });
+
+  it('未登入不能讀取門市的外送平台設定', () =>
+    request(app.getHttpServer())
+      .get('/api/organizations/org/delivery-platforms')
+      .expect(401));
 
   it('未登入不能讀取使用者清單', () =>
     request(app.getHttpServer()).get('/api/users/list').expect(401));
@@ -435,6 +436,292 @@ describe('App (e2e)', () => {
         .set('content-type', 'application/json')
         .send({ mode: 'dineIn' })
         .expect(400));
+  });
+
+  describe('逾時未付款的訂單', () => {
+    const credentials = {
+      merchantId: 'e2e',
+      hashIv: 'e2e-base-hash-iv',
+      hashKey: 'e2e-base-hashkey',
+    };
+    const trades = new Map<
+      string,
+      { PaymentDate?: string; TradeStatus: string }
+    >();
+
+    const encrypted = (data: object) => ({
+      Data: encryptData(
+        encodeURIComponent(JSON.stringify(data)),
+        credentials.hashKey,
+        credentials.hashIv,
+      ),
+      TransCode: 1,
+      TransMsg: '',
+    });
+
+    const queryResultOf = (merchantTradeNo: string) => {
+      const trade = trades.get(merchantTradeNo);
+      if (!trade) throw new Error(`unexpected trade ${merchantTradeNo}`);
+
+      return { MerchantTradeNo: merchantTradeNo, PaymentDate: '', ...trade };
+    };
+
+    // 測試不連綠界，只有綠界的回覆是假的
+    const answerAsEcpay = (url: string, body: unknown) => {
+      if (url.endsWith('/QueryTradeInfo/V5')) {
+        const fields = {
+          MerchantID: credentials.merchantId,
+          ...queryResultOf(
+            new URLSearchParams(body as string).get('MerchantTradeNo')!,
+          ),
+        };
+
+        return new URLSearchParams({
+          ...fields,
+          CheckMacValue: app
+            .get(EcpayBaseService, { strict: false })
+            .generateCheckMacValue(fields, credentials),
+        }).toString();
+      }
+
+      if (url.endsWith('/GetTokenbyTrade'))
+        return encrypted({
+          RtnCode: 1,
+          Token: 'token',
+          TokenExpireDate: '2099/01/01 00:00:00',
+        });
+
+      if (url.endsWith('/CreatePayment'))
+        return encrypted({
+          RtnCode: 1,
+          ThreeDInfo: { ThreeDURL: 'https://3d.e2e.invalid' },
+        });
+
+      if (url.endsWith('/QueryTrade')) {
+        const { MerchantTradeNo } = JSON.parse(
+          decodeUrlEncoded(
+            decryptData(
+              (body as { Data: string }).Data,
+              credentials.hashKey,
+              credentials.hashIv,
+            ),
+          ),
+        ) as { MerchantTradeNo: string };
+        const OrderInfo = queryResultOf(MerchantTradeNo);
+
+        return encrypted(
+          OrderInfo.TradeStatus === ECPAY_TRADE_STATUS.NotFound
+            ? { RtnCode: 10000185, RtnMsg: 'Cant not find the trade data' }
+            : { OrderInfo, RtnCode: 1 },
+        );
+      }
+
+      throw new Error(`e2e must not call out: ${url}`);
+    };
+
+    const afterMinutes = async <T>(minutes: number, run: () => Promise<T>) => {
+      vi.useFakeTimers({
+        now: Date.now() + minutes * 60 * 1000,
+        toFake: ['Date'],
+      });
+      try {
+        return await run();
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+
+    const reconcileAfter = (minutes: number) =>
+      afterMinutes(minutes, () =>
+        app
+          .get(EcpayUnpaidOrderReconcileService, { strict: false })
+          .reconcileExpiredUnpaidOrders(),
+      );
+
+    const ordersUrl = '/api/organizations/unpaid-store/orders';
+    const HOUR_MS = 60 * 60 * 1000;
+    // 取餐時間只收整點到 15 分鐘的倍數；離取餐還早，付款期限就是下單後一小時
+    const pickupTime = new Date(
+      (Math.floor(Date.now() / HOUR_MS) + 6) * HOUR_MS,
+    ).toISOString();
+
+    const placeOrder = async (payment: 'ApplePay' | 'Credit' | 'Jkopay') => {
+      const { body } = await request(app.getHttpServer())
+        .post(ordersUrl)
+        .send({
+          customer: { email: 'guest@example.com', name: 'Guest' },
+          invoice: { type: 'personal' },
+          items: [
+            { addOns: [], menuItemId: 'latte', modifiers: {}, quantity: 2 },
+          ],
+          mode: 'pickup',
+          payment,
+          pickupTime,
+        })
+        .expect(201);
+
+      return body as { accessToken: string; id: string };
+    };
+
+    const startPayment = async (
+      { accessToken, id: orderId }: { accessToken: string; id: string },
+      integration: 'aio' | 'embedded',
+    ): Promise<string> => {
+      const { body } = await request(app.getHttpServer())
+        .post(
+          integration === 'aio' ? '/api/ecpay' : '/api/ecpay/embedded/token',
+        )
+        .send({
+          TradeDesc: 'E2E',
+          accessToken,
+          orderId,
+          ...(integration === 'aio' && { Language: 'ENG' }),
+        })
+        .expect(201);
+
+      return integration === 'aio'
+        ? body.fields.MerchantTradeNo
+        : body.merchantTradeNo;
+    };
+
+    const payByCard = async (order: { accessToken: string; id: string }) => {
+      const merchantTradeNo = await startPayment(order, 'embedded');
+      await request(app.getHttpServer())
+        .post('/api/ecpay/embedded/payment')
+        .send({
+          accessToken: order.accessToken,
+          merchantTradeNo,
+          payToken: 'pay-token',
+        })
+        .expect(201);
+
+      return merchantTradeNo;
+    };
+
+    const statusOf = async ({
+      accessToken,
+      id,
+    }: {
+      accessToken: string;
+      id: string;
+    }) => {
+      const { body } = await request(app.getHttpServer())
+        .get(`${ordersUrl}/${id}`)
+        .query({ accessToken })
+        .expect(200);
+
+      return body.orderStatus as string;
+    };
+
+    const beansLeft = async () =>
+      Number(
+        (
+          await pglite.$client.query<{ inventory_level: string }>(
+            `select inventory_level from ingredient where id = 'beans'`,
+          )
+        ).rows[0].inventory_level,
+      );
+
+    beforeAll(async () => {
+      // 綠界與外送平台各有自己的 HttpService，取其中一個來換會漏掉另一個
+      vi.spyOn(HttpService.prototype, 'post').mockImplementation(((
+        url: string,
+        body: unknown,
+      ) => of({ data: answerAsEcpay(url, body) })) as never);
+      await pglite.$client.exec(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, opening_hours) values ('unpaid-org', 'Biru', 'unpaid-store', now(), 'TW', '桃園市', '大園區', '中正東路一段', '24/7');
+         insert into organization_operating_type (organization_id, operating_type) values ('unpaid-org', 'direct');
+         insert into organization_qr_secret (organization_id, secret) values ('unpaid-org', 'qr-secret');
+         insert into menu (id, organization_id, name) values ('menu', 'unpaid-org', '{"zh-TW":"菜單"}');
+         insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+         insert into menu_item (id, menu_id, catalog_item_id) values ('latte', 'menu', 'latte');
+         insert into offer (id, menu_item_id, price, created_at) values ('latte-offer', 'latte', 100, now());
+         insert into ingredient (id, organization_id, name, unit_code, inventory_level) values ('beans', 'unpaid-org', '{"zh-TW":"咖啡豆"}', 'GRM', 1000);
+         insert into recipe (id, organization_id, menu_item_id, name) values ('latte-recipe', 'unpaid-org', 'latte', '{"zh-TW":"拿鐵"}');
+         insert into recipe_ingredient (id, recipe_id, ingredient_id, required_quantity) values ('latte-beans', 'latte-recipe', 'beans', 18);`,
+      );
+    });
+
+    it('過了一小時的付款期限與 15 分鐘寬限仍未付款才取消，扣掉的庫存加回來', async () => {
+      const order = await placeOrder('Jkopay');
+      trades.set(await startPayment(order, 'aio'), {
+        TradeStatus: ECPAY_TRADE_STATUS.Unpaid,
+      });
+      expect(await beansLeft()).toBe(964);
+
+      for (const minutes of [59, 74]) {
+        await reconcileAfter(minutes);
+        expect(await statusOf(order)).toBe('OrderPaymentDue');
+      }
+      expect(await beansLeft()).toBe(964);
+
+      await reconcileAfter(76);
+      expect(await statusOf(order)).toBe('OrderCancelled');
+      expect(await beansLeft()).toBe(1000);
+    });
+
+    it('刷卡失敗回文件沒列的代碼時逾時取消，查到付款時間的不取消', async () => {
+      const failed = await placeOrder('Credit');
+      const charged = await placeOrder('Credit');
+      trades.set(await payByCard(failed), { TradeStatus: '10100058' });
+      trades.set(await payByCard(charged), {
+        PaymentDate: '2026/01/01 12:00:00',
+        TradeStatus: '10100058',
+      });
+
+      await reconcileAfter(76);
+
+      expect(await statusOf(failed)).toBe('OrderCancelled');
+      expect(await statusOf(charged)).toBe('OrderPaymentDue');
+    });
+
+    it('綠界查無站內付的交易時視為沒付款，過了付款期限就取消', async () => {
+      const order = await placeOrder('Credit');
+      trades.set(await payByCard(order), {
+        TradeStatus: ECPAY_TRADE_STATUS.NotFound,
+      });
+
+      await reconcileAfter(59);
+      expect(await statusOf(order)).toBe('OrderPaymentDue');
+
+      await reconcileAfter(61);
+      expect(await statusOf(order)).toBe('OrderCancelled');
+    });
+
+    it('期限前才送出的站內付交易送出滿 40 分鐘才取消', async () => {
+      const order = await placeOrder('Credit');
+      trades.set(await afterMinutes(50, () => payByCard(order)), {
+        TradeStatus: ECPAY_TRADE_STATUS.Unpaid,
+      });
+
+      await reconcileAfter(89);
+      expect(await statusOf(order)).toBe('OrderPaymentDue');
+
+      await reconcileAfter(91);
+      expect(await statusOf(order)).toBe('OrderCancelled');
+    });
+
+    it('Apple Pay 改用站內付時，Token 有效的 30 分鐘內仍可能扣款，再多等 30 分鐘才取消', async () => {
+      const route: { integration: string } = ECPAY_PAYMENT_ROUTES.ApplePay;
+      const { integration } = route;
+      route.integration = 'embedded';
+
+      try {
+        const order = await placeOrder('ApplePay');
+        trades.set(
+          await afterMinutes(50, () => startPayment(order, 'embedded')),
+          { TradeStatus: ECPAY_TRADE_STATUS.Unpaid },
+        );
+
+        await reconcileAfter(119);
+        expect(await statusOf(order)).toBe('OrderPaymentDue');
+
+        await reconcileAfter(121);
+        expect(await statusOf(order)).toBe('OrderCancelled');
+      } finally {
+        route.integration = integration;
+      }
+    });
   });
 
   describe('better-auth 的限流', () => {

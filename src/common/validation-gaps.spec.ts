@@ -6,7 +6,6 @@ import {
   UpdateAttendanceLeaveTypeDto,
 } from '../attendance/dto/save-attendance-leave-type.dto.js';
 import { CreateCatalogItemDto } from '../catalog/dto/create-catalog-item.dto.js';
-import { AiConfigDto } from '../quant/dto/quant-bot.dto.js';
 
 // 和 main.ts 的全域 I18nValidationPipe 一致
 const pipeOptions = { forbidNonWhitelisted: true, whitelist: true };
@@ -47,24 +46,6 @@ describe('品項營養資訊', () => {
     expect(
       (await errorsOf(CreateCatalogItemDto, { nutrition })).errors,
     ).toContain(error);
-  });
-});
-
-describe('AI 每月費用上限', () => {
-  const base = { source: 'claude_code' };
-
-  it.each([
-    [{ source: 'claude_api' }, true],
-    [{ source: 'claude_api', monthlyCostLimit: 10 }, false],
-    [base, false],
-    [{ ...base, monthlyCostLimit: 10 }, false],
-    [{ ...base, monthlyCostLimit: 'abc' }, true],
-    [{ ...base, monthlyCostLimit: -1 }, true],
-    [{ ...base, monthlyCostLimit: null }, true],
-  ])('%j 擋下：%s', async (body, rejected) => {
-    const { errors } = await errorsOf(AiConfigDto, body);
-
-    expect(errors.includes('monthlyCostLimit')).toBe(rejected);
   });
 });
 

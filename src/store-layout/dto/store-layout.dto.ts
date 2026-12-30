@@ -19,8 +19,10 @@ import {
 import { DINE_IN_MAX_TABLE_COUNT } from '../../common/constants/dine-in.js';
 import {
   STORE_LAYOUT_FLOORS,
+  STORE_LAYOUT_ITEM_FACINGS,
   STORE_LAYOUT_ITEM_KINDS,
   type StoreLayoutFloor,
+  type StoreLayoutItemFacing,
   type StoreLayoutItemKind,
 } from '../../db/schema/store-layout.js';
 
@@ -97,6 +99,15 @@ class StoreLayoutItemDto extends StoreLayoutBoxDto {
   })
   @IsIn(STORE_LAYOUT_ITEM_KINDS)
   kind: StoreLayoutItemKind;
+
+  @ApiPropertyOptional({
+    description: '設備正面朝向：front 朝前場、back 朝後牆；省略時朝前場',
+    enum: STORE_LAYOUT_ITEM_FACINGS,
+    enumName: 'StoreLayoutItemFacing',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(STORE_LAYOUT_ITEM_FACINGS)
+  facing?: StoreLayoutItemFacing;
 
   @ApiPropertyOptional({
     description: '內用桌號；有值的項目就是內用桌，同一門市不可重複',
