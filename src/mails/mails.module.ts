@@ -10,6 +10,7 @@ import { PRODUCT_NAME } from '../common/constants/product.js';
 import { maskStringArgs } from '../common/utils/i18n-literal-args.js';
 import { mailSender } from '../common/utils/mail-sender.js';
 
+import { EmailSubscriptionsController } from './email-subscriptions.controller.js';
 import { MailsController } from './mails.controller.js';
 import { MailsService } from './mails.service.js';
 
@@ -28,7 +29,9 @@ import { MailsService } from './mails.service.js';
               }
             : {
                 host: config.get('MAIL_HOST'),
-                port: 587,
+                // Render 免費方案擋對外的 25、465、587
+                // https://resend.com/docs/send-with-smtp
+                port: 2587,
                 secure: false,
                 // https://nodemailer.com/smtp
                 connectionTimeout: 10_000,
@@ -84,7 +87,7 @@ import { MailsService } from './mails.service.js';
       },
     }),
   ],
-  controllers: [MailsController],
+  controllers: [EmailSubscriptionsController, MailsController],
   providers: [MailsService],
   exports: [MailsService],
 })

@@ -1,12 +1,14 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
   ParseEnumPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -65,6 +67,8 @@ import {
 import { OrderQuoteDto, OrderQuoteResponseDto } from './dto/order-quote.dto.js';
 import {
   KitchenOrderResponseDto,
+  KitchenPreparationDto,
+  KitchenPreparationResponseDto,
   KitchenOrdersQueryDto,
 } from './dto/kitchen-orders.dto.js';
 import { OrderBoardItemDto } from './dto/order-board-response.dto.js';
@@ -86,6 +90,7 @@ import {
   OrderReceiptResponseDto,
   OrderResponseDto,
 } from './dto/order-response.dto.js';
+import { TrialAccessResponseDto } from './dto/trial-access.dto.js';
 import { orderAccessToken } from './order-access-token.js';
 import { OrderCsvService } from './order-csv.service.js';
 import { OrderDetailPrintService } from './order-detail-print.service.js';
@@ -279,6 +284,23 @@ export class OrdersController {
     });
   }
 
+  @Get('trial-access')
+  @ApiOperation({
+    summary: '查詢這個帳號或平板能否在開幕前試點餐（公開）；已開幕為 false',
+  })
+  async findTrialAccess(
+    @Param('organizationSlug') organizationSlug: string,
+    @Session() session: UserSession<Auth> | null,
+    @Req() req: Request,
+  ): Promise<TrialAccessResponseDto> {
+    const tablet = await this.findTablet(req);
+    return this.ordersService.findTrialAccess(
+      organizationSlug,
+      tablet ? null : session?.user.id || null,
+      tablet,
+    );
+  }
+
   @Get('prep-times')
   @Roles({ order: ['read'] }, 'organizationSlug')
   @ApiOperation({ summary: '查詢各品項設定的備餐時間與近 14 天實際平均' })
@@ -319,6 +341,42 @@ export class OrdersController {
       organizationSlug,
       orderId,
       dto,
+    );
+  }
+
+  @Put(':orderId/preparation')
+  @Roles({ order: ['update'] }, 'organizationSlug')
+  @Audit('order', { param: 'orderId' })
+  @ApiOperation({
+    summary: '工作站按完成；每個工作站都完成時訂單變成可取餐',
+  })
+  prepare(
+    @Param('organizationSlug') organizationSlug: string,
+    @Param('orderId') orderId: string,
+    @Body() { stationId }: KitchenPreparationDto,
+  ): Promise<KitchenPreparationResponseDto> {
+    return this.ordersService.prepareOrder(
+      organizationSlug,
+      orderId,
+      stationId,
+    );
+  }
+
+  @Delete(':orderId/preparation')
+  @HttpCode(204)
+  @Roles({ order: ['update'] }, 'organizationSlug')
+  @Audit('order', { param: 'orderId' })
+  @ApiNoContentResponse()
+  @ApiOperation({ summary: '復原工作站按的完成；訂單已可取餐時不能復原' })
+  undoPreparation(
+    @Param('organizationSlug') organizationSlug: string,
+    @Param('orderId') orderId: string,
+    @Query() { stationId }: KitchenPreparationDto,
+  ): Promise<void> {
+    return this.ordersService.undoPreparation(
+      organizationSlug,
+      orderId,
+      stationId,
     );
   }
 

@@ -1,0 +1,171 @@
+# https://openapi-ts.dev/cli
+name: Sync API types
+
+on:
+  push:
+    branches: [develop]
+    paths: ['src/**', 'nest-cli.json', 'package.json', 'pnpm-lock.yaml']
+  # 前台或後台的配套 PR 開著時會先跳過，每天補一次，避免之後都沒有 push 就一直沒同步
+  schedule:
+    - cron: '43 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-api-types
+  cancel-in-progress: true
+
+jobs:
+  # 這個 job 會執行三個 repo 的程式與套件，所以拿不到 AUTOMATION_TOKEN
+  generate:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      BETTER_AUTH_SECRET: codegen-codegen-codegen-codegen-
+      FIELD_ENCRYPTION_KEYS: v2:ZTJlLXNlY3JldC1lMmUtc2VjcmV0LWUyZS1zZWNyZXQ=
+      BETTER_AUTH_URL: http://localhost:3001
+      NEXT_URL: http://localhost:3000
+      NEXT_ADMIN_URL: http://localhost:3002
+      FALLBACK_LANGUAGE: zh-TW
+      GOOGLE_CLIENT_ID: codegen
+      GOOGLE_CLIENT_SECRET: codegen
+      ECPAY_OPERATION_MODE: Test
+      ECPAY_BASE_MERCHANT_ID: codegen
+      ECPAY_BASE_HASH_KEY: codegen
+      ECPAY_BASE_HASH_IV: codegen
+      ECPAY_BASE_RETURN_URL: http://localhost:3001/api/ecpay/return
+      ECPAY_INVOICE_MERCHANT_ID: codegen
+      ECPAY_INVOICE_HASH_KEY: codegen
+      ECPAY_INVOICE_HASH_IV: codegen
+      MAIL_PREVIEW: 'true'
+      S3_ENDPOINT: http://localhost:3003
+      S3_REGION: codegen
+      S3_ACCESS_KEY_ID: codegen
+      S3_SECRET_ACCESS_KEY: codegen
+      S3_BUCKET: codegen
+      S3_PUBLIC_URL: http://localhost:3003/codegen
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: biru-api
+      - uses: actions/checkout@v7
+        with:
+          repository: YuanShuoHsu/biru
+          ref: develop
+          path: biru
+      - uses: actions/checkout@v7
+        with:
+          repository: YuanShuoHsu/biru-admin
+          ref: develop
+          path: biru-admin
+      - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@24
+          working-directory: biru-api
+          cache: true
+          install: false
+      - run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "alter user postgres password 'postgres'"
+      - name: Start biru-api
+        working-directory: biru-api
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm tsx scripts/migrate-fresh-db.ts
+          pnpm run build
+          nohup node dist/main > "$RUNNER_TEMP/api.log" 2>&1 &
+          curl --retry 60 --retry-delay 1 --retry-connrefused --fail --silent --show-error \
+            --output /dev/null http://localhost:3001/api-json || { cat "$RUNNER_TEMP/api.log"; exit 1; }
+      - run: |
+          mkdir types
+          for repo in biru biru-admin; do
+            (
+              cd "$repo"
+              pnpm install --frozen-lockfile
+              pnpm codegen
+              pnpm exec prettier --write types/api.ts
+            )
+            cp "$repo/types/api.ts" "types/$repo.ts"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: types
+          path: types/
+          retention-days: 1
+
+  pull-request:
+    needs: generate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: [biru, biru-admin]
+    steps:
+      # 用 github.token 推的 commit 和開的 PR 不會自動跑檢查，也寫不進別的 repo
+      # https://docs.github.com/en/actions/concepts/security/github_token
+      - uses: actions/checkout@v7
+        with:
+          repository: YuanShuoHsu/${{ matrix.repo }}
+          ref: develop
+          fetch-depth: 0
+          token: ${{ secrets.AUTOMATION_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: types
+          path: ${{ runner.temp }}/types
+      - name: Open or update the pull request
+        env:
+          BRANCH: sync-api-types
+          GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
+          REPO: ${{ matrix.repo }}
+          TITLE: 'chore(types): sync the api types'
+        run: |
+          report() { echo "- $REPO: $1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+
+          # 後端已合併、前端還開著的配套 PR 會自己帶型別（可能還要補標籤），等它合併後再同步
+          pulls=$(gh api --paginate "repos/YuanShuoHsu/$REPO/pulls?state=open&base=develop&per_page=100" --jq '.[] | "\(.number) \(.head.ref)"')
+          while read -r number head; do
+            [ -n "$number" ] && [ "$head" != "$BRANCH" ] || continue
+            files=$(gh api --paginate "repos/YuanShuoHsu/$REPO/pulls/$number/files?per_page=100" --jq '.[].filename')
+            grep -qx types/api.ts <<< "$files" || continue
+            merged=$(gh api --method GET repos/YuanShuoHsu/biru-api/pulls -f state=closed -f head="YuanShuoHsu:$head" --jq 'any(.[]; .merged_at != null)')
+            if [ "$merged" = true ]; then
+              report "waiting for the companion pull request #$number"
+              exit 0
+            fi
+          done <<< "$pulls"
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # 同步 PR 上可能有人補過標籤，所以接著它往下 commit，不 force push
+          base=develop
+          if [ -n "$(git ls-remote --heads origin "$BRANCH")" ]; then base=$BRANCH; fi
+          git checkout -q -b "$BRANCH" "origin/$base"
+          git merge -q --no-edit origin/develop || {
+            git checkout -q --theirs types/api.ts
+            git add types/api.ts
+            git commit -q --no-edit
+          }
+          cp "$RUNNER_TEMP/types/$REPO.ts" types/api.ts
+          git diff --quiet || git commit -q -am "$TITLE"
+
+          url=$(gh pr list --base develop --head "$BRANCH" --json url --jq '.[0].url // empty')
+          if git diff --quiet origin/develop; then
+            report 'already in sync'
+            if [ -n "$url" ]; then gh pr close "$url" --delete-branch; fi
+            exit 0
+          fi
+          git push -q origin "$BRANCH"
+          if [ -z "$url" ]; then
+            url=$(gh pr create --base develop --head "$BRANCH" --title "$TITLE" --body "biru-api 的 \`develop\` 更新後，由 [Sync API types]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) 重新產生 \`types/api.ts\`，檢查全過就自動合併。
+
+          檢查失敗時，通常是新的 enum 值還沒有標籤，直接在這個分支補上（biru-admin AGENTS.md「API Types (Codegen)」）。")
+          fi
+          report "$url"
+          # https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/automatically-merging-a-pull-request
+          gh pr merge "$url" --auto --squash

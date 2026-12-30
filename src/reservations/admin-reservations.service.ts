@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { and, asc, eq, gt, inArray, isNull, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lt, lte, ne } from 'drizzle-orm';
 
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
 import {
@@ -14,6 +14,7 @@ import { pgErrorCode } from '../common/utils/pg-errors.js';
 import { diningTable } from '../db/schema/dining-tables.js';
 import { organization } from '../db/schema/organizations.js';
 import {
+  RESERVATION_ACTIVE_STATUSES,
   type Reservation,
   reservation,
   reservationTable,
@@ -32,8 +33,10 @@ import {
 import type {
   AdminReservationDto,
   AdminReservationsResponseDto,
+  OverdueReservationDayDto,
   ReservedTableDto,
 } from './dto/admin-reservation.dto.js';
+import { reservationClosure } from './reservation-closure.js';
 import {
   badRequestError,
   conflictError,
@@ -51,11 +54,11 @@ import {
   voidReservationSlips,
 } from './reservation-slips.service.js';
 import {
+  canDepart,
   isOverdue,
   type StaffReservationStatus,
   staffTransitions,
 } from './reservation-transitions.js';
-import { closedBySpecialHours } from './special-hours-closure.js';
 import { findTablesInUse } from './tables-in-use.js';
 
 type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
@@ -95,6 +98,23 @@ export class AdminReservationsService {
     if (voided) this.eventEmitter.emit(RESERVATION_SLIP_VOIDED_EVENT, voided);
   }
 
+  private async closureBetween(
+    db: Pick<DrizzleDB, 'query'>,
+    organizationId: string,
+    from: Date,
+    through: Date,
+  ) {
+    const org = await db.query.organization.findFirst({
+      where: eq(organization.id, organizationId),
+      columns: { openingHours: true },
+    });
+
+    return reservationClosure(
+      org?.openingHours ?? null,
+      await findSpecialHours(db, organizationId, from, through),
+    );
+  }
+
   async findDay(
     organizationId: string,
     date?: string,
@@ -102,11 +122,7 @@ export class AdminReservationsService {
     const now = new Date();
     const serviceDate = date ?? platformDateString(now);
     const dayStart = new Date(serviceDate);
-    const [org, reservations, specialHours, isTableInUse] = await Promise.all([
-      this.db.query.organization.findFirst({
-        where: eq(organization.id, organizationId),
-        columns: { openingHours: true },
-      }),
+    const [reservations, closedBy, isTableInUse] = await Promise.all([
       this.db.query.reservation.findMany({
         where: and(
           eq(reservation.organizationId, organizationId),
@@ -115,7 +131,7 @@ export class AdminReservationsService {
         with: { tables: { columns: { tableNumber: true } } },
         orderBy: [asc(reservation.startAt), asc(reservation.createdAt)],
       }),
-      findSpecialHours(
+      this.closureBetween(
         this.db,
         organizationId,
         new Date(dayStart.getTime() - DAY_MS),
@@ -126,21 +142,23 @@ export class AdminReservationsService {
     const slips = await this.reservationSlipsService.findStatuses(
       reservations.map(({ id }) => id),
     );
-    const closed = closedBySpecialHours(
-      org?.openingHours ?? null,
-      specialHours,
-    );
 
     return {
       date: serviceDate,
-      reservations: reservations.map(({ tables, ...row }) => {
+      reservations: reservations.map(({ tables, ...found }) => {
+        const row = {
+          ...found,
+          closedBy: found.status === 'booked' ? closedBy(found) : null,
+        };
         const tableNumbers = sortedTableNumbers(tables);
 
         return {
           availableTransitions: staffTransitions(row, now),
+          canDepart: canDepart(row, now),
           cancelReason: row.cancelReason,
           checkInOpensAt: checkInOpensAt(row.startAt),
-          closedBySpecialHours: row.status === 'booked' && closed(row),
+          closedBy: row.closedBy,
+          departedAt: row.status === 'seated' ? row.endedAt : null,
           endAt: row.endAt,
           heldUntil: heldUntil(row.startAt),
           id: row.id,
@@ -163,6 +181,41 @@ export class AdminReservationsService {
     };
   }
 
+  async findOverdueDays(
+    organizationId: string,
+  ): Promise<OverdueReservationDayDto[]> {
+    const now = new Date();
+    const booked = await this.db.query.reservation.findMany({
+      where: and(
+        eq(reservation.organizationId, organizationId),
+        eq(reservation.status, 'booked'),
+        lt(reservation.serviceDate, platformDateString(now)),
+      ),
+      columns: {
+        endAt: true,
+        partySize: true,
+        serviceDate: true,
+        startAt: true,
+        status: true,
+      },
+      orderBy: asc(reservation.serviceDate),
+    });
+    if (!booked.length) return [];
+
+    const closedBy = await this.closureBetween(
+      this.db,
+      organizationId,
+      new Date(Date.parse(booked[0].serviceDate) - DAY_MS),
+      new Date(now.getTime() + DAY_MS),
+    );
+    const counts = new Map<string, number>();
+    for (const row of booked)
+      if (isOverdue({ ...row, closedBy: closedBy(row) }, now))
+        counts.set(row.serviceDate, (counts.get(row.serviceDate) ?? 0) + 1);
+
+    return [...counts].map(([date, count]) => ({ count, date }));
+  }
+
   async findTables(organizationId: string): Promise<ReservedTableDto[]> {
     const now = new Date();
     const [tables, reserved] = await Promise.all([
@@ -174,6 +227,9 @@ export class AdminReservationsService {
       this.db
         .select({
           endAt: reservationTable.endAt,
+          name: reservation.name,
+          reservationId: reservation.id,
+          reservedAt: reservation.startAt,
           serviceDate: reservation.serviceDate,
           startAt: reservationTable.startAt,
           status: reservationTable.status,
@@ -201,12 +257,24 @@ export class AdminReservationsService {
       );
       const nextStartAt =
         own.find(({ status }) => status === 'booked')?.startAt ?? null;
-      const seatedUntil =
-        own.find(({ status }) => status === 'seated')?.endAt ?? null;
+      const seated = own.find(({ status }) => status === 'seated');
+      const seatedUntil = seated?.endAt ?? null;
 
       return {
         ...table,
         nextStartAt,
+        seatedReservation: seated
+          ? {
+              id: seated.reservationId,
+              name: seated.name,
+              startAt: seated.reservedAt,
+              tableNumbers: sortedTableNumbers(
+                reserved.filter(
+                  ({ reservationId }) => reservationId === seated.reservationId,
+                ),
+              ),
+            }
+          : null,
         seatedUntil,
         walkIn: seatedUntil
           ? 'unavailable'
@@ -242,48 +310,126 @@ export class AdminReservationsService {
     return locked;
   }
 
+  private async yieldRebookedTables(
+    tx: Tx,
+    { endAt, id, organizationId, startAt }: Reservation,
+    now: Date,
+  ): Promise<void> {
+    const own = await tx.query.reservationTable.findMany({
+      where: eq(reservationTable.reservationId, id),
+      columns: { id: true, tableNumber: true },
+    });
+    const rebooked = await tx.query.reservationTable.findMany({
+      where: and(
+        eq(reservationTable.organizationId, organizationId),
+        ne(reservationTable.reservationId, id),
+        inArray(reservationTable.status, [...RESERVATION_ACTIVE_STATUSES]),
+        lt(reservationTable.startAt, endAt),
+        gt(reservationTable.endAt, startAt),
+        lt(reservationTable.startAt, reservationTable.endAt),
+      ),
+      columns: { endAt: true, startAt: true, tableNumber: true },
+      orderBy: asc(reservationTable.startAt),
+    });
+
+    for (const { id: tableId, tableNumber } of own) {
+      const others = rebooked.filter(
+        (other) => other.tableNumber === tableNumber,
+      );
+      // 下一組正在用這張桌時不縮短，留給 EXCLUDE 擋下，請店員先幫那一組換桌
+      const inUse = others.some(
+        (other) => other.startAt <= now && now < other.endAt,
+      );
+      const until = (inUse ? null : others[0]?.startAt) ?? endAt;
+      await tx
+        .update(reservationTable)
+        .set({ endAt: until < startAt ? startAt : until, startAt })
+        .where(eq(reservationTable.id, tableId));
+    }
+  }
+
   async transition(
     organizationId: string,
     id: string,
     status: StaffReservationStatus,
   ): Promise<void> {
     const now = new Date();
-    const voided = await this.db
+    const { previousStatus, voided } = await this.db
       .transaction(async (tx) => {
         const locked = await this.lock(tx, organizationId, id);
-        if (!staffTransitions(locked, now).includes(status))
+        const closedBy =
+          locked.status === 'booked'
+            ? (
+                await this.closureBetween(
+                  tx,
+                  organizationId,
+                  new Date(locked.startAt.getTime() - DAY_MS),
+                  new Date(locked.endAt.getTime() + DAY_MS),
+                )
+              )(locked)
+            : null;
+        if (!staffTransitions({ ...locked, closedBy }, now).includes(status))
           throw conflictError('reservationTransitionInvalid');
 
         const voided =
           status === 'cancelled' || status === 'noShow'
             ? await voidReservationSlips(tx, id)
             : null;
+        if (locked.status === 'noShow' || locked.endedAt)
+          await this.yieldRebookedTables(tx, locked, now);
 
         await tx
           .update(reservation)
           .set({
             cancelledAt: status === 'cancelled' ? now : null,
-            cancelReason: status === 'cancelled' ? 'staff' : null,
+            cancelReason:
+              status === 'cancelled'
+                ? closedBy
+                  ? 'storeClosed'
+                  : 'staff'
+                : null,
             endedAt: status === 'cancelled' || status === 'noShow' ? now : null,
             seatedAt:
               status === 'seated'
-                ? now < locked.endAt
-                  ? now
-                  : locked.startAt
+                ? (locked.seatedAt ??
+                  (now < locked.endAt ? now : locked.startAt))
                 : null,
             status,
           })
           .where(eq(reservation.id, id));
 
-        return voided;
+        return { previousStatus: locked.status, voided };
       })
       .catch(rejectTaken);
 
     this.emitSlipVoided(voided);
-    this.emit(status === 'booked' ? 'restored' : status, {
-      id,
-      organizationId,
+    const change =
+      previousStatus === 'noShow'
+        ? 'noShowCorrected'
+        : status === 'booked'
+          ? 'restored'
+          : status;
+    this.emit(change, { id, organizationId });
+  }
+
+  async depart(organizationId: string, id: string): Promise<void> {
+    const now = new Date();
+    await this.db.transaction(async (tx) => {
+      const locked = await this.lock(tx, organizationId, id);
+      if (!canDepart(locked, now))
+        throw conflictError('reservationTransitionInvalid');
+
+      await tx
+        .update(reservationTable)
+        .set({ endAt: now, startAt: now })
+        .where(eq(reservationTable.reservationId, id));
+      await tx
+        .update(reservation)
+        .set({ endedAt: now })
+        .where(eq(reservation.id, id));
     });
+
+    this.emit('departed', { id, organizationId });
   }
 
   /** 臨時公休取消訂位，客人不記點；已經不是已訂位時回傳 false */
@@ -327,13 +473,14 @@ export class AdminReservationsService {
   ): Promise<void> {
     const { moved, slipVoided } = await this.db
       .transaction(async (tx) => {
-        const { endAt, startAt, status } = await this.lock(
+        const { endAt, endedAt, startAt, status } = await this.lock(
           tx,
           organizationId,
           id,
         );
         if (
           (status !== 'booked' && status !== 'seated') ||
+          endedAt ||
           endAt.getTime() <= Date.now()
         )
           throw conflictError('reservationTransitionInvalid');

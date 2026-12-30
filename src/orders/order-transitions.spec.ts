@@ -150,6 +150,7 @@ describe('訂單狀態轉換規則表', () => {
       fireAt: null,
       firedAt: null,
       paymentDate: null,
+      preparedItems: null,
     });
     expect(rule?.withdrawsPoints).toBe(true);
   });
@@ -168,7 +169,7 @@ describe('訂單狀態轉換規則表', () => {
         'OrderPickupAvailable',
         'OrderProcessing',
       )?.extraSet?.(),
-    ).toEqual({ readyAt: null });
+    ).toEqual({ preparedItems: null, readyAt: null });
     expect(
       findTransition('admin', 'OrderDelivered', 'OrderPickupAvailable')
         ?.extraSet,

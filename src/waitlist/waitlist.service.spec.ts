@@ -198,22 +198,14 @@ describe('WaitlistService.createTicket', () => {
     ).rejects.toThrow('reached transaction');
   });
 
-  it.each([
-    ['another store’s', { organizationId: 'other-org', purpose: 'waitlist' }],
-    ['an ordering', { organizationId: 'org', purpose: 'order' }],
-  ] as const)('rejects %s tablet even with a session', async (_, tablet) => {
+  it('rejects another store’s tablet even with a session', async () => {
     const { db, service } = createService({});
 
     await expect(
-      service.createTicket(
-        'slug',
-        dto,
-        null,
-        'zh-TW',
-        null,
-        qrSession,
-        tablet as PairedTablet,
-      ),
+      service.createTicket('slug', dto, null, 'zh-TW', null, qrSession, {
+        organizationId: 'other-org',
+        purpose: 'waitlist',
+      } as PairedTablet),
     ).rejects.toMatchObject({
       response: { code: 'tabletPurposeNotAllowed' },
     });
@@ -221,20 +213,24 @@ describe('WaitlistService.createTicket', () => {
   });
 
   it.each([
-    ['takes a ticket without a session', ALWAYS_OPEN, 'reached transaction'],
-    ['still stops outside opening hours', NEVER_OPEN, 'waitlistClosed'],
-    ['still stops before closing', CLOSING_SOON, 'waitlistCutoff'],
-  ])('waitlist tablet %s', async (_, openingHours, message) => {
-    const { db, service } = createService({ openingHours });
-    db.transaction.mockRejectedValue(new Error('reached transaction'));
+    ['order', 'takes a ticket', ALWAYS_OPEN, 'reached transaction'],
+    ['waitlist', 'takes a ticket', ALWAYS_OPEN, 'reached transaction'],
+    ['order', 'stops outside opening hours', NEVER_OPEN, 'waitlistClosed'],
+    ['order', 'stops before closing', CLOSING_SOON, 'waitlistCutoff'],
+  ] as const)(
+    '%s tablet %s without a session',
+    async (purpose, _, openingHours, message) => {
+      const { db, service } = createService({ openingHours });
+      db.transaction.mockRejectedValue(new Error('reached transaction'));
 
-    await expect(
-      service.createTicket('slug', dto, null, 'zh-TW', null, undefined, {
-        organizationId: 'org',
-        purpose: 'waitlist',
-      } as PairedTablet),
-    ).rejects.toThrow(message);
-  });
+      await expect(
+        service.createTicket('slug', dto, null, 'zh-TW', null, undefined, {
+          organizationId: 'org',
+          purpose,
+        } as PairedTablet),
+      ).rejects.toThrow(message);
+    },
+  );
 
   it('replays an existing ticket without a session', async () => {
     const { db, service } = createService({
@@ -848,9 +844,10 @@ describe('WaitlistService.getTicket', () => {
       select: vi.fn(() => ({
         from: () => ({
           where: () => ({
-            orderBy: () => ({
-              limit: () => Promise.resolve([{ number: 4, prefix: 'A' }]),
-            }),
+            orderBy: () =>
+              Promise.resolve([
+                { calledAt: new Date('2026-10-06T12:01:00Z'), number: 4 },
+              ]),
           }),
         }),
       })),
@@ -859,6 +856,7 @@ describe('WaitlistService.getTicket', () => {
     await expect(service.getTicket('slug', 't')).resolves.toMatchObject({
       aheadCount: 0,
       currentTicketNumber: 'A004',
+      estimatedWaitMinutes: null,
       holdUntil: new Date('2026-10-06T12:10:00Z'),
       ticketNumber: 'A003',
     });

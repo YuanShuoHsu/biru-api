@@ -2,6 +2,8 @@ import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
+import { type OrderStatus, orderStatusEnum } from '../../db/schema/orders.js';
+
 import { AdminOrderResponseDto } from './admin-order-response.dto.js';
 import { OrderItemResponseDto } from './order-response.dto.js';
 
@@ -22,10 +24,35 @@ class KitchenOrderItemDto extends OrderItemResponseDto {
 
   @ApiProperty({
     description:
+      '已按完成；指定工作站時只看這一站要做的部分，其他站還沒做完也算完成',
+  })
+  isPrepared: boolean;
+
+  @ApiProperty({
+    description:
       '指定工作站時，主品項與套餐選項中由其他工作站製作的 menuItemId；沒指定工作站時為空',
     type: [String],
   })
   otherStationMenuItemIds: string[];
+}
+
+export class KitchenPreparationDto {
+  @ApiPropertyOptional({
+    description: '哪個工作站做好了；沒給就是整張訂單',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  stationId?: string;
+}
+
+export class KitchenPreparationResponseDto {
+  @ApiProperty({
+    description: '每個工作站都完成時為 OrderPickupAvailable',
+    enum: orderStatusEnum.enumValues,
+    enumName: 'OrderStatus',
+  })
+  orderStatus: OrderStatus;
 }
 
 export class KitchenOrderResponseDto extends OmitType(AdminOrderResponseDto, [

@@ -11,6 +11,7 @@ import type { CustomerCouponDto } from '../coupons/dto/coupon-response.dto.js';
 import {
   findIdentityRefusal,
   findNewCustomerRefusal,
+  holdsNewCustomerOffer,
   lockNewCustomer,
   takeNewCustomerIdentity,
 } from '../coupons/new-customers.js';
@@ -55,6 +56,7 @@ export class ReferralsService {
       bound,
       newCustomerRefusal,
       identityRefusal,
+      holdsOffer,
     ] = await Promise.all([
       ensureReferralCode(this.db, userId),
       this.db.query.user.findFirst({
@@ -82,6 +84,7 @@ export class ReferralsService {
       this.db.$count(referral, eq(referral.referredUserId, userId)),
       findNewCustomerRefusal(this.db, userId),
       findIdentityRefusal(this.db, userId),
+      holdsNewCustomerOffer(this.db, userId),
     ]);
     const referredCoupon = coupons.find(
       ({ id }) => id === setting.referredCouponId,
@@ -112,6 +115,7 @@ export class ReferralsService {
         !newCustomerRefusal &&
         identityRefusal !== 'identityUsed',
       verificationRequired: identityRefusal === 'verificationRequired',
+      holdsNewCustomerOffer: holdsOffer,
     };
   }
 

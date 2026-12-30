@@ -42,15 +42,16 @@ const brandMerchantNotAllowedError = () =>
 
 @Injectable()
 export class EcpayMerchantsService {
-  private readonly brandPaymentMerchantId: string;
+  private readonly brandPaymentMerchantIds: (string | undefined)[];
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     configService: ConfigService,
   ) {
-    this.brandPaymentMerchantId = configService.getOrThrow(
-      'ECPAY_BASE_MERCHANT_ID',
-    );
+    this.brandPaymentMerchantIds = [
+      configService.getOrThrow('ECPAY_BASE_MERCHANT_ID'),
+      configService.get('ECPAY_TICKET_MERCHANT_ID'),
+    ];
   }
 
   async merchants(organizationId: string): Promise<EcpayMerchantsResponseDto> {
@@ -107,7 +108,7 @@ export class EcpayMerchantsService {
       columns: { id: true },
     });
     if (!found) throw organizationNotFoundError();
-    if (kind === 'payment' && merchantId === this.brandPaymentMerchantId)
+    if (kind === 'payment' && this.brandPaymentMerchantIds.includes(merchantId))
       throw brandMerchantNotAllowedError();
 
     const credentials = {

@@ -206,6 +206,24 @@
     "intro": "{organizationName} が {period} のあなたのシフトを公開しました（全 {shiftCount} 回）。",
     "action": "自分のシフトを見る"
   },
+  "shifts_cancelled": {
+    "subject": "{organizationName}：{period} のシフトが取り消されました",
+    "title": "シフトが取り消されました",
+    "intro": "{organizationName} が {period} のあなたのシフトを取り消しました（全 {shiftCount} 回）。出勤は不要です。",
+    "action": "自分のシフトを見る"
+  },
+  "shift_rescheduled": {
+    "subject": "{organizationName}：シフトが {period} に変わりました",
+    "title": "シフトの時間が変わりました",
+    "intro": "{organizationName} があなたのシフトを {previousPeriod} から {period} に変更しました。",
+    "action": "自分のシフトを見る"
+  },
+  "availability_requested": {
+    "subject": "{organizationName}：勤務可能時間を入力してください",
+    "title": "勤務可能時間を入力してください",
+    "intro": "{organizationName} でシフトを作成していますが、勤務可能時間がまだ入力されていません。入力すると、責任者がシフトに入れられるようになります。",
+    "action": "勤務可能時間を入力する"
+  },
   "open_shifts_available": {
     "subject": "{organizationName}：{period} の空きシフトを募集しています",
     "title": "引き受けられる空きシフトがあります",
@@ -269,7 +287,7 @@
       "intro": {
         "customer": "{organizationName} のご予約をキャンセルしました。",
         "staff": "{organizationName} がお客様のご予約をキャンセルしました。お食事をご希望の場合は、再度ご予約いただくか、店頭で順番待ちをご利用ください。",
-        "storeClosed": "{organizationName} は当日、特別営業時間のため営業しておりません。ご予約はキャンセルとなりました。ご不便をおかけして申し訳ございません。"
+        "storeClosed": "{organizationName} はご予約の時間に営業しておりません。ご予約はキャンセルとなりました。ご不便をおかけして申し訳ございません。"
       },
       "action": "予約を確認する"
     },
@@ -277,6 +295,12 @@
       "subject": "{organizationName}：ご来店が確認できませんでした",
       "title": "ご来店が確認できませんでした",
       "intro": "{organizationName} のご予約はチェックインがなかったため、テーブルを開放しました。",
+      "action": "予約を確認する"
+    },
+    "noShowCorrected": {
+      "subject": "{organizationName}：未来店の記録を訂正しました",
+      "title": "未来店の記録を訂正しました",
+      "intro": "{organizationName} のご予約を誤って未来店と記録しておりましたので、ご来店済みに訂正しました。ご迷惑をおかけして申し訳ございません。",
       "action": "予約を確認する"
     },
     "details": {
@@ -294,7 +318,9 @@
       "store": "店舗からのお知らせ：{note}"
     },
     "penalty": {
+      "available": "オンライン予約は通常どおりご利用いただけます。",
       "counted": "今回は未来店 {points} 回として数えます。直近 12 か月の合計は {score} 回です。",
+      "removed": "今回は未来店として数えません。直近 12 か月の合計は {score} 回です。",
       "rules": "合計が 2 回になるとオンライン予約を 1 か月、3 回以上になるとそのたびに 3 か月停止します。店頭の順番待ちとご注文はご利用いただけます。",
       "suspended": "オンライン予約は {suspendedUntil} まで停止しています。店頭の順番待ちとご注文はご利用いただけます。"
     },
@@ -415,6 +441,18 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "supplier_bill_digest": {
+    "subject": "{organizationName}：支払期限切れまたは {days} 日以内に期限の仕入代金 {count} 件",
+    "title": "仕入代金の支払いのお知らせ",
+    "intro": "{organizationName} には支払期限切れまたは {days} 日以内に期限の仕入代金が {count} 件あります。支払い後、買掛金ページで支払済みにしてください。",
+    "overdue": "期限切れ：{count} 件",
+    "due_soon": "{days} 日以内に期限：{count} 件",
+    "item": "{supplier}：{amount}（支払期限 {date}）",
+    "item_invoice": "{supplier}：{amount}（支払期限 {date}、インボイス {invoice}）",
+    "action": "買掛金を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "food_hygiene_digest": {
     "subject": "{organizationName}：健康診断または衛生教育の対応が必要な従業員 {count} 名",
     "title": "健康診断と衛生教育のお知らせ",
@@ -473,6 +511,12 @@
     "payroll_rules_unchecked": "最新の給与ルールセットは、政府データとの照合が完了していません。完了するまで、未照合の月の給与の下書きは公開できません。",
     "minimum_wage_unconfirmed": "{periods} からの時間額最低賃金がまだ確認されていません。労働部の公告に従って入力してください。",
     "holidays_missing": "{years} 年の祝日データがまだないため、その年のシフト作成と給与計算ができません。",
+    "yearly_payroll_items": {
+      "withholdingTable": "{year} 年の給与所得源泉徴収税額表がまだありません。財政部の公告に従ってシステムを更新してください。更新するまで、税額表で源泉徴収する給与明細は公開できません。",
+      "employmentInsuredWageCap": "{year} 年の就業保険の投保給与上限がまだ確認されていません。労働部の公告を確認し、システムを更新してください。",
+      "healthRates": "{year} 年の全民健康保険の料率と平均扶養人数がまだ確認されていません。健保署の公告を確認し、システムを更新してください。",
+      "healthGrades": "全民健康保険の投保金額等級表に {year} 年の最低賃金がまだ反映されていません。政府データの公開後、システムが自動で更新します。"
+    },
     "action": "すべての店舗を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
@@ -552,8 +596,9 @@
   },
   "marketing": {
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "test_subject": "[テスト] {subject}",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。",
-    "unsubscribe_hint": "このメールは、メール配信を登録されている方にお送りしています。配信停止はプロフィール設定から行えます：",
+    "unsubscribe_hint": "このメールは、メール配信を登録されている方にお送りしています。配信停止はログインせずにこちらから行えます：",
     "unsubscribe": "配信を停止する"
   },
   "invoice_filing_reminder": {
@@ -585,6 +630,16 @@
     "employees": "上限を超えた従業員",
     "item": "{name}：原価 {cost}、超過 {excess}",
     "action": "従業員の食事を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
+  "partner_usage_alert": {
+    "subject": "{organizationName}：{date} にコラボコードの利用が急増しました",
+    "title": "コラボコードの利用が急増しています",
+    "intro": "{date}、{organizationName} でコラボコードの利用がふだんの数倍になりました。投稿の反響の可能性もありますが、コードが流出した可能性もあります。流出していた場合は、プラットフォーム管理者にコードの停止と新しいコードの発行を依頼してください。古いコードの実績は残ります。",
+    "codes": "利用が急増したコード",
+    "item": "{code}（{partnerName}）：{uses} 回、ふだんは 1 日平均 {average} 回",
+    "action": "提携の実績を見る",
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },

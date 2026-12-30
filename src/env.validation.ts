@@ -26,6 +26,12 @@ const TICKET_VARIABLES = [
   'ECPAY_TICKET_HASH_IV',
 ] as const;
 
+const TICKET_MERCHANT_VARIABLES = [
+  'ECPAY_TICKET_MERCHANT_ID',
+  'ECPAY_TICKET_PAYMENT_HASH_KEY',
+  'ECPAY_TICKET_PAYMENT_HASH_IV',
+] as const;
+
 const isEmail = (value: string | undefined) =>
   /^[^\s@]+@[^\s@]+$/.test(value ?? '');
 
@@ -116,6 +122,10 @@ export const envSchema = z
     ECPAY_CREDIT_CHECK_CODE: z.string().optional(),
     ECPAY_TICKET_HASH_KEY: optionalEcpayKey,
     ECPAY_TICKET_HASH_IV: optionalEcpayKey,
+    ECPAY_TICKET_MERCHANT_ID: z.string().optional(),
+    ECPAY_TICKET_PAYMENT_HASH_KEY: optionalEcpayKey,
+    ECPAY_TICKET_PAYMENT_HASH_IV: optionalEcpayKey,
+    ECPAY_TICKET_CREDIT_CHECK_CODE: z.string().optional(),
     MAIL_PREVIEW: z.string().optional(),
     MAIL_HOST: z.string().optional(),
     MAIL_USER: z.string().optional(),
@@ -147,6 +157,10 @@ export const envSchema = z
     ),
     SENTRY_DSN: optionalUrl,
     SENTRY_ENVIRONMENT: z.string().optional(),
+    EMAIL_CAMPAIGN_DAILY_LIMIT: z
+      .string()
+      .regex(/^\d*$/, 'must be a non-negative integer')
+      .optional(),
     PORT: z
       .string()
       .regex(/^[1-9]\d*$/, 'must be a port number')
@@ -204,6 +218,22 @@ export const envSchema = z
             code: 'custom',
             path: [name],
             message: 'is required when any ECPay ticket variable is set',
+          });
+      const unsetTicketMerchant = TICKET_MERCHANT_VARIABLES.filter(
+        (name) => !env[name],
+      );
+      if (unsetTicketMerchant.length < TICKET_MERCHANT_VARIABLES.length)
+        for (const name of [
+          ...unsetTicketMerchant,
+          ...(unsetTicket.length === TICKET_VARIABLES.length
+            ? unsetTicket
+            : []),
+        ])
+          ctx.addIssue({
+            code: 'custom',
+            path: [name],
+            message:
+              'is required when any ECPay ticket merchant variable is set',
           });
       // https://www.rfc-editor.org/rfc/rfc8292#section-2.1
       if (

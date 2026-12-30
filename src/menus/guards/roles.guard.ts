@@ -65,9 +65,10 @@ const CLOSED_WRITABLE_RESOURCES = new Set([
   'taxRegistration',
 ]);
 
-// 停業後仍要收走機台裡剩下的現金並留下紀錄，也要能撤銷平板，否則平板無法改綁別間門市
+// 停業後仍要收走機台裡剩下的現金並留下紀錄、結清供應商貨款，也要能撤銷平板，否則平板無法改綁別間門市
 const CLOSED_WRITABLE_ACTIONS: Record<string, string[]> = {
   cashDevice: ['collection'],
+  purchasing: ['settle'],
   tablet: ['delete'],
 };
 

@@ -206,6 +206,24 @@
     "intro": "{organizationName}에서 {period} 근무표를 게시했습니다. 근무 횟수: {shiftCount}회.",
     "action": "내 근무 보기"
   },
+  "shifts_cancelled": {
+    "subject": "{organizationName}: {period} 근무가 취소되었습니다",
+    "title": "근무가 취소되었습니다",
+    "intro": "{organizationName}에서 {period} 근무를 취소했습니다. 근무 횟수: {shiftCount}회. 출근하지 않으셔도 됩니다.",
+    "action": "내 근무 보기"
+  },
+  "shift_rescheduled": {
+    "subject": "{organizationName}: 근무가 {period}(으)로 변경되었습니다",
+    "title": "근무 시간이 변경되었습니다",
+    "intro": "{organizationName}에서 근무 시간을 {previousPeriod}에서 {period}(으)로 변경했습니다.",
+    "action": "내 근무 보기"
+  },
+  "availability_requested": {
+    "subject": "{organizationName}: 근무 가능 시간을 입력해 주세요",
+    "title": "근무 가능 시간을 입력해 주세요",
+    "intro": "{organizationName}에서 근무표를 작성 중인데 근무 가능 시간이 아직 입력되지 않았습니다. 입력하시면 관리자가 근무표에 배정할 수 있습니다.",
+    "action": "근무 가능 시간 입력하기"
+  },
   "open_shifts_available": {
     "subject": "{organizationName}: {period} 빈 근무를 모집합니다",
     "title": "신청할 수 있는 빈 근무가 있습니다",
@@ -269,7 +287,7 @@
       "intro": {
         "customer": "{organizationName} 예약을 취소하셨습니다.",
         "staff": "{organizationName}에서 예약을 취소했습니다. 식사를 원하시면 다시 예약하시거나 매장에서 대기 등록을 해 주세요.",
-        "storeClosed": "{organizationName}은(는) 해당 시간에 특별 영업시간으로 영업하지 않아 예약이 취소되었습니다. 불편을 드려 죄송합니다."
+        "storeClosed": "{organizationName}은(는) 예약하신 시간에 영업하지 않아 예약이 취소되었습니다. 불편을 드려 죄송합니다."
       },
       "action": "예약 보기"
     },
@@ -277,6 +295,12 @@
       "subject": "{organizationName}: 예약 미방문 안내",
       "title": "예약 미방문 안내",
       "intro": "{organizationName} 예약에 체크인하지 않으셔서 테이블이 해제되었습니다.",
+      "action": "예약 보기"
+    },
+    "noShowCorrected": {
+      "subject": "{organizationName}: 미방문 기록이 정정되었습니다",
+      "title": "미방문 기록이 정정되었습니다",
+      "intro": "{organizationName} 예약이 실수로 미방문으로 기록되어 방문하신 것으로 정정했습니다. 불편을 드려 죄송합니다.",
       "action": "예약 보기"
     },
     "details": {
@@ -294,7 +318,9 @@
       "store": "매장 안내: {note}"
     },
     "penalty": {
+      "available": "온라인 예약을 평소처럼 이용하실 수 있습니다.",
       "counted": "이번 예약은 미방문 {points}회로 계산되며, 최근 12개월 합계는 {score}회입니다.",
+      "removed": "이번 예약은 더 이상 미방문으로 계산되지 않으며, 최근 12개월 합계는 {score}회입니다.",
       "rules": "합계가 2회가 되면 온라인 예약이 1개월, 3회 이상이 되면 매번 3개월 동안 중지됩니다. 매장 대기와 주문은 그대로 이용할 수 있습니다.",
       "suspended": "온라인 예약이 {suspendedUntil}까지 중지되었습니다. 매장 대기와 주문은 그대로 이용할 수 있습니다."
     },
@@ -415,6 +441,18 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "supplier_bill_digest": {
+    "subject": "{organizationName}: 기한이 지났거나 {days}일 이내에 기한인 매입 대금 {count}건",
+    "title": "매입 대금 결제 알림",
+    "intro": "{organizationName}에 기한이 지났거나 {days}일 이내에 기한인 매입 대금이 {count}건 있습니다. 결제 후 미지급 대금 페이지에서 결제 완료로 표시하세요.",
+    "overdue": "기한 지남: {count}건",
+    "due_soon": "{days}일 이내 기한: {count}건",
+    "item": "{supplier}: {amount} (결제 기한 {date})",
+    "item_invoice": "{supplier}: {amount} (결제 기한 {date}, 세금계산서 {invoice})",
+    "action": "미지급 대금 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "food_hygiene_digest": {
     "subject": "{organizationName}: 건강검진 또는 위생 교육 처리가 필요한 직원 {count}명",
     "title": "건강검진 및 위생 교육 알림",
@@ -473,6 +511,12 @@
     "payroll_rules_unchecked": "최신 급여 규칙 세트가 아직 정부 데이터와 대조되지 않았습니다. 완료될 때까지 대조되지 않은 달의 급여 초안은 게시할 수 없습니다.",
     "minimum_wage_unconfirmed": "{periods}부터 적용되는 시간당 최저임금이 아직 확인되지 않았습니다. 노동부 공고에 따라 입력해 주세요.",
     "holidays_missing": "{years}년 공휴일 데이터가 아직 없어 해당 연도의 근무표 작성과 급여 계산을 할 수 없습니다.",
+    "yearly_payroll_items": {
+      "withholdingTable": "{year}년 급여소득 원천징수세액표가 아직 없습니다. 재정부 공고에 따라 시스템을 업데이트해 주세요. 그 전까지 세액표로 원천징수하는 급여명세서는 게시할 수 없습니다.",
+      "employmentInsuredWageCap": "{year}년 고용보험 보험 급여 상한이 아직 확인되지 않았습니다. 노동부 공고를 확인하고 시스템을 업데이트해 주세요.",
+      "healthRates": "{year}년 전민건강보험 요율과 평균 부양가족 수가 아직 확인되지 않았습니다. 건강보험서 공고를 확인하고 시스템을 업데이트해 주세요.",
+      "healthGrades": "전민건강보험 보험금액 등급표에 {year}년 최저임금이 아직 반영되지 않았습니다. 정부 데이터가 공개되면 시스템이 자동으로 업데이트합니다."
+    },
     "action": "전체 매장 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
@@ -552,8 +596,9 @@
   },
   "marketing": {
     "salutation": "감사합니다.<br>{productName} 팀",
+    "test_subject": "[테스트] {subject}",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요.",
-    "unsubscribe_hint": "이 이메일은 이메일 수신에 동의하신 분께 발송됩니다. 더 이상 받지 않으려면 프로필 설정에서 수신을 거부할 수 있습니다:",
+    "unsubscribe_hint": "이 이메일은 이메일 수신에 동의하신 분께 발송됩니다. 더 이상 받지 않으려면 로그인 없이 여기에서 수신을 거부할 수 있습니다:",
     "unsubscribe": "수신 거부"
   },
   "invoice_filing_reminder": {
@@ -585,6 +630,16 @@
     "employees": "한도를 넘은 직원",
     "item": "{name}: 원가 {cost}, 초과 {excess}",
     "action": "직원 식사 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
+  "partner_usage_alert": {
+    "subject": "{organizationName}: {date} 제휴 코드 사용량 급증",
+    "title": "제휴 코드 사용량이 비정상적으로 늘었습니다",
+    "intro": "{date} {organizationName}에서 제휴 코드 사용 횟수가 평소의 몇 배로 늘었습니다. 게시물 반응일 수도 있고 코드가 유출되었을 수도 있습니다. 유출이 확인되면 플랫폼 관리자에게 코드 중지와 새 코드 발급을 요청하세요. 이전 코드의 성과는 유지됩니다.",
+    "codes": "사용량이 급증한 코드",
+    "item": "{code} ({partnerName}): {uses}회, 평소 하루 평균 {average}회",
+    "action": "제휴 성과 보기",
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },

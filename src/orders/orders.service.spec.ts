@@ -108,6 +108,7 @@ const createService = ({
   applied = null,
   cashDeviceStatuses = ['active'],
   closedAt = null,
+  comingSoon = false,
   consumeError,
   lowStock = [],
   offerStockChanged = false,
@@ -125,6 +126,7 @@ const createService = ({
   } | null;
   cashDeviceStatuses?: CashDeviceStatus[];
   closedAt?: Date | null;
+  comingSoon?: boolean;
   consumeError?: Error;
   lowStock?: { id: string; name: Record<string, string> }[];
   offerStockChanged?: boolean;
@@ -149,6 +151,7 @@ const createService = ({
         };
       },
     })),
+    execute: vi.fn(),
     query: { order: { findFirst: vi.fn().mockResolvedValue(txDuplicate) } },
     select: vi.fn(() => selectChain([{ value: 4 }])),
   };
@@ -185,6 +188,7 @@ const createService = ({
       organization: {
         findFirst: vi.fn().mockResolvedValue({
           closedAt,
+          comingSoon,
           currency: 'TWD',
           id: ORG_ID,
           openingHours,
@@ -879,6 +883,22 @@ describe('OrdersService.createOrder', () => {
       expect(db.query.order.findFirst).toHaveBeenLastCalledWith(
         expect.objectContaining({ with: expect.anything() }),
       );
+    });
+
+    it('尚未開幕時拒絕下單', async () => {
+      const { db, service } = createService({ comingSoon: true });
+
+      await expect(
+        service.createOrder(
+          'slug',
+          baseDto,
+          null,
+          'zh-TW',
+          null,
+          sessionOf('counter'),
+        ),
+      ).rejects.toMatchObject({ response: { code: 'organizationComingSoon' } });
+      expect(db.transaction).not.toHaveBeenCalled();
     });
 
     it('已停業仍可取回停業前建立的訂單', async () => {

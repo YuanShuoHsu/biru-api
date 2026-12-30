@@ -34,6 +34,10 @@
     "title": "{organizationName}：レシートプリンターがオフラインです",
     "body": "レシートプリンターが応答しません。電源とネットワークを確認してください。"
   },
+  "staff_label_printer_offline": {
+    "title": "{organizationName}：ラベルプリンターがオフラインです",
+    "body": "ラベルプリンターが応答せず、カップラベルを印刷できません。電源とネットワークを確認してください。"
+  },
   "staff_invoice_failed": {
     "title": "{organizationName}：インボイスが発行されていません",
     "body": "注文 {orderNumber} のインボイスについて ECPay から結果が返ってきていません。システムが 10 分ごとに照会します。現在の未発行は {unissued} 件です。",
@@ -70,6 +74,22 @@
     "title": "{organizationName}：食材の在庫がマイナスです",
     "body": "{ingredients}の帳簿在庫がマイナスになりました。入荷の登録漏れか分量の誤差が考えられます。入荷を登録するか、棚卸をしてください。"
   },
+  "staff_transfer_sent": {
+    "title": "{organizationName}：検収する食材があります",
+    "body": "{storeName}から食材 {itemCount} 品目が移動されました。届いたら検収してください。"
+  },
+  "staff_transfer_short": {
+    "title": "{organizationName}：移動した食材に不足があります",
+    "body": "{storeName}の受取数量が出庫数量より少なく、差分は在庫に戻すか廃棄として記録しました。移動の詳細を確認してください。"
+  },
+  "staff_transfer_cancelled": {
+    "title": "{organizationName}：店舗間移動が取り消されました",
+    "body": "{storeName}が移動を取り消しました。検収は不要です。"
+  },
+  "staff_transfer_held": {
+    "title": "{organizationName}：移動で届いた食材に問題があります",
+    "body": "{storeName}が、こちらに移動した{ingredient}を使用停止にしました。使用を控え、ロットを確認してください。"
+  },
   "attendance_submitted": {
     "title": "{organizationName}：{requestName}申請の承認待ち",
     "body": "{employeeName} さんが{requestName}申請を送信しました（期間：{period}）。"
@@ -94,6 +114,14 @@
     "title": "{organizationName}：新しいシフトが公開されました",
     "body": "{period}、全 {shiftCount} 回です。"
   },
+  "shifts_cancelled": {
+    "title": "{organizationName}：あなたのシフトが取り消されました",
+    "body": "{period}、全 {shiftCount} 回です。出勤は不要です。"
+  },
+  "shift_rescheduled": {
+    "title": "{organizationName}：あなたのシフトの時間が変わりました",
+    "body": "変更前：{previousPeriod}。変更後：{period}。"
+  },
   "shift_swap_requested": {
     "title": "{organizationName}：{employeeName} さんがシフトの交換を希望しています",
     "body": "相手のシフト（{offeredPeriod}）とあなたのシフト（{period}）の交換です。同意すると責任者が審査します。"
@@ -106,6 +134,10 @@
     "title": "{organizationName}：{employeeName} さんがあなたのシフトを引き受けました",
     "body": "期間：{period}。このシフトはあなたの担当ではなくなりました。"
   },
+  "availability_requested": {
+    "title": "{organizationName}：勤務可能時間を入力してください",
+    "body": "シフトの作成にあたり、勤務可能時間がまだ入力されていません。"
+  },
   "open_shifts_available": {
     "title": "{organizationName}：引き受けられる空きシフトがあります",
     "body": "{period}、全 {shiftCount} 回です。"
@@ -114,6 +146,22 @@
     "title": "{organizationName}：返金が必要な入金があります",
     "body_manual": "注文 {orderNumber} に充当できない {amount}（{paymentMethod}）の入金がありました。該当の決済サービスで返金し、管理画面で返金済みにしてください。",
     "body_failed": "注文 {orderNumber} に充当できない {amount} の入金があり、自動返金を ECPay が拒否しました。ECPay で返金し、管理画面で返金済みにしてください。"
+  },
+  "staff_service_call_assistance": {
+    "title": "{organizationName}：{tableNumber} 番テーブルで呼び出し",
+    "body": "お客様がスタッフを呼んでいます。テーブルへ向かってください。"
+  },
+  "staff_service_call_assistance_reminder": {
+    "title": "{organizationName}：{tableNumber} 番テーブルが未対応",
+    "body": "お客様がお手伝いを必要としており、3 分以上お待ちです。"
+  },
+  "staff_service_call_cleaning": {
+    "title": "{organizationName}：{tableNumber} 番テーブルの清掃依頼",
+    "body": "お客様が清掃を希望しています。テーブルへ向かってください。"
+  },
+  "staff_service_call_cleaning_reminder": {
+    "title": "{organizationName}：{tableNumber} 番テーブルが未対応",
+    "body": "お客様が清掃を希望しており、3 分以上お待ちです。"
   },
   "staff_reservation_table_in_use": {
     "title": "{organizationName}：予約テーブルに別のお客様がいます",

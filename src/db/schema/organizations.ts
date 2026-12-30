@@ -56,6 +56,8 @@ export const organization = pgTable(
     currency: text('currency').notNull().default('TWD'),
 
     closedAt: timestamp('closed_at'),
+    comingSoon: boolean('coming_soon').notNull().default(false),
+    openingDate: date('opening_date'),
     allowLocalMenuItems: boolean('allow_local_menu_items')
       .notNull()
       .default(false),
@@ -70,6 +72,10 @@ export const organization = pgTable(
     check(
       'organization_address_not_blank',
       sql`btrim(${table.addressCountry}) <> '' and btrim(${table.addressLocality}) <> '' and btrim(${table.addressRegion}) <> '' and btrim(${table.streetAddress}) <> ''`,
+    ),
+    check(
+      'organization_opening_date_coming_soon',
+      sql`${table.openingDate} is null or ${table.comingSoon}`,
     ),
   ],
 ).enableRLS();

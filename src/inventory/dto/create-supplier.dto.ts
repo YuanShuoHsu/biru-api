@@ -6,6 +6,7 @@ import {
   IsArray,
   IsBoolean,
   IsEmail,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -16,7 +17,13 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+
+import { IsBusinessNumber } from '../../common/decorators/is-business-number.decorator.js';
 import { trim } from '../../common/utils/trim.js';
+import {
+  paymentTermsEnum,
+  type PaymentTerms,
+} from '../../db/schema/inventory.js';
 
 export class CreateSupplierDto {
   @ApiProperty({ example: '全國食材廣場' })
@@ -50,6 +57,42 @@ export class CreateSupplierDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   uniformInvoice?: boolean;
+
+  @ApiPropertyOptional({
+    description: '統一編號（8 位數字，須通過檢查碼）',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @IsBusinessNumber()
+  taxId?: string | null;
+
+  @ApiPropertyOptional({
+    enum: paymentTermsEnum.enumValues,
+    enumName: 'PaymentTerms',
+    description:
+      '付款條件：到貨付款、到貨後固定天數、月結（次月起算 paymentTermDays 天，每 30 天算一個月底）；後兩者須一起填 paymentTermDays',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsIn(paymentTermsEnum.enumValues)
+  paymentTerms?: PaymentTerms | null;
+
+  @ApiPropertyOptional({
+    description: '付款天數；與 paymentTerms 一起送出',
+    nullable: true,
+    type: Number,
+  })
+  @ValidateIf(
+    ({ paymentTerms }: CreateSupplierDto, value) =>
+      value != null ||
+      paymentTerms === 'netDays' ||
+      paymentTerms === 'monthEnd',
+  )
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  paymentTermDays?: number | null;
 
   @ApiPropertyOptional()
   @IsOptional()

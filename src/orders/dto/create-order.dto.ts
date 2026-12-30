@@ -13,6 +13,7 @@ import {
   IsInt,
   IsISO8601,
   IsNotEmpty,
+  IsNumberString,
   IsObject,
   IsOptional,
   IsRFC3339,
@@ -323,6 +324,14 @@ export class CreateOrderDto {
   @IsString()
   @MaxLength(64, { message: i18nValidationMessage('validation.maxLength') })
   discountCode?: string;
+
+  @ApiPropertyOptional({
+    description:
+      '顧客確認時看到的應付金額；與目前算出的不同就拒絕下單（orderTotalChanged）。同一把 Idempotency-Key 重送時可以不同',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsNumberString()
+  expectedTotal?: string;
 
   @ApiProperty({ type: CreateOrderInvoiceDto })
   @IsDefined()

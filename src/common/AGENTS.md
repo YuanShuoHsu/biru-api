@@ -24,18 +24,19 @@
 
 沒有 `.env.example`。`ConfigModule.forRoot` 在開機時用 `src/env.validation.ts` 的 Zod schema 驗證環境變數，所以缺少或格式錯誤的變數會讓 app 停止，並列出每個失敗的名稱（絕不列出它的值）。新變數必須加進該 schema，並寫上程式碼實際需要的規則。`.env` 必填：
 
-- `DATABASE_URL` — PostgreSQL 連線字串（由 `src/db/database-url.ts` 直接透過 `process.env` 讀取，app、腳本與 drizzle-kit 共用）。主機是 Supabase 時一律以 `verify-full` 加密連線，連線字串裡的 `sslmode` 關不掉；根憑證 `certs/supabase-prod-ca-2021.crt` 是後台 Database Settings → SSL Configuration 下載的那一份，2031-04-26 到期。其他主機（本機 Postgres、備份驗證）維持連線字串的設定
+- `DATABASE_URL` — PostgreSQL 連線字串（由 `src/db/database-url.ts` 直接透過 `process.env` 讀取，app、腳本與 drizzle-kit 共用）。主機是 Supabase 時一律以 `verify-full` 加密連線，連線字串裡的 `sslmode` 關不掉；根憑證 `certs/supabase-prod-ca-2021.crt` 是後台 Database Settings → SSL Configuration 下載的那一份，2031-04-26 到期。其他主機（本機 Postgres、備份驗證）維持連線字串的設定。部署環境走 Supavisor 的 [transaction mode](https://supabase.com/docs/guides/database/connecting-to-postgres)：連線參數與 `SET` 設的逾時都不可靠，要在 transaction 內用 `set local`。等不到連線或鎖時，兩個 filter 回 503 `serverBusy`（`isDatabaseBusy`），前台會自動重送，所以建立資料的路由要能用同一把 idempotency key 重送
 - `BETTER_AUTH_SECRET`／`BETTER_AUTH_URL` — 由 better-auth 隱含讀取
 - `GOOGLE_CLIENT_ID`／`GOOGLE_CLIENT_SECRET` — Google OAuth
 - `GOOGLE_CLOUD_API_KEY` — 選填；Cloud Natural Language `moderateText` 的 API 金鑰（`src/users/name-moderation.service.ts`）。未設定時會員名稱與排行榜暱稱一律維持待審，排行榜上不公開
 - `LINE_CLIENT_ID`／`LINE_CLIENT_SECRET` — 選填；LINE Login channel 的 Channel ID 與 Channel secret，兩個要全設或全不設（`src/auth/line-login.ts`，#1288）。設定後新客優惠與註冊禮要先連結 LINE 才能拿，全不設時不要求驗證。LINE 不能用來登入。回呼網址是 `<BETTER_AUTH_URL>/api/auth/callback/line`；LINE 使用者代碼依 provider 而定，channel 不能換 provider，之後的 LINE 官方帳號也要放在同一個
-- `MAIL_HOST`／`MAIL_USER`／`MAIL_PASS` — SMTP，除非 `MAIL_PREVIEW=true`（改用 jsonTransport + 本機預覽），否則必填
+- `MAIL_HOST`／`MAIL_USER`／`MAIL_PASS` — SMTP，除非 `MAIL_PREVIEW=true`（改用 jsonTransport + 本機預覽），否則必填；連接埠固定 2587（STARTTLS），`MAIL_HOST` 要支援它（例如 `smtp.resend.com`）
 - `MAIL_FROM` — 選填；寄件信箱，也是信裡聯絡客服與推播聯絡方式的信箱（`src/common/utils/mail-sender.ts`）。未設定時用 `MAIL_USER`；SMTP 帳號不是 email 的寄信服務（例如 Resend 的 `resend`）必須設定
 - `ECPAY_BASE_MERCHANT_ID`／`ECPAY_BASE_HASH_KEY`／`ECPAY_BASE_HASH_IV`／`ECPAY_BASE_RETURN_URL` — 品牌的金流特店（全方位金流與站內付）；直營門市沒有自己的特店時用它，加盟門市不退回它，測試環境一律用它（`EcpayPaymentMerchantService`，#45）；`ECPAY_BASE_RETURN_URL` 是付款結果通知端點 `/api/ecpay/return` 的完整網址，`OrderResultURL`、`ClientBackURL`（與站內付的對應網址）都以相對路徑從它推導（`src/ecpay/services/`）
 - `ECPAY_INVOICE_MERCHANT_ID`／`ECPAY_INVOICE_HASH_KEY`／`ECPAY_INVOICE_HASH_IV` — 綠界的發票測試特店，只在 `ECPAY_OPERATION_MODE` 為 `Test` 時必填、使用；正式環境一律用各門市在後台設定的發票特店，沒有設定就開不出發票（`EcpayInvoiceMerchantService`，#45）
-- `ECPAY_TICKET_HASH_KEY`／`ECPAY_TICKET_HASH_IV` — 選填；ECTicket 票券（寄杯與餐券，#459）自己的金鑰，和金流不同組，特店編號沿用 `ECPAY_BASE_MERCHANT_ID`：票券只能以同一特店已付款的訂單發行。兩個要全設或全不設，全不設時不能販售預購券
-- `ECPAY_OPERATION_MODE` — 選擇 ECPay 測試或正式端點。也控制寫入共用資料庫或外部服務的 `@Cron`：local 與 stage 共用一個資料庫，所以它們只在它為 `Production` 時執行（必須傳 `disabled: !CRON_ENABLED`），除非設定了 `CRON_ENABLED`。每個行程都要跑、寫入內容各環境相同的 `@Cron`（例如捐贈碼清單：更新本行程記憶體，並把最後一次成功的清單存進 `donate_code`）與已經依環境區分的 `@Interval` 不受控制
-- `CRON_ENABLED` — `true`／`false`；覆寫上面 `ECPAY_OPERATION_MODE` 的規則。不要在 local 與 stage 同時設成 `true`，否則 cron 會在共用的資料庫上跑兩次（#573）
+- `ECPAY_TICKET_HASH_KEY`／`ECPAY_TICKET_HASH_IV` — 選填；ECTicket 票券（寄杯與餐券，#459）自己的金鑰，和金流不同組。兩個要全設或全不設，全不設時不能販售預購券
+- `ECPAY_TICKET_MERCHANT_ID`／`ECPAY_TICKET_PAYMENT_HASH_KEY`／`ECPAY_TICKET_PAYMENT_HASH_IV` — 選填；票券專用特店的編號與它的**金流**金鑰，三個要全設或全不設，設了就必須有上面的票券金鑰。票券只能以同一特店已付款的訂單發行，所以設了之後預購券改由它收款與發行，其他訂單照舊；全不設時沿用 `ECPAY_BASE_*`。賣出後不能換特店，否則舊券無法核銷與退券。`ECPAY_TICKET_CREDIT_CHECK_CODE` 是它的信用卡檢查碼，選填
+- `ECPAY_OPERATION_MODE` — 選擇 ECPay 測試或正式端點。也控制寫入共用資料庫或外部服務的 `@Cron`：local 與 stage 共用一個資料庫，所以它們只在它為 `Production` 時執行（必須傳 `disabled: !CRON_ENABLED`），除非設定了 `CRON_ENABLED`。例外是預購券的排程（`TICKET_CRON_ENABLED`）：有票券金鑰的環境就會跑，所以 local 不要設票券金鑰。每個行程都要跑、寫入內容各環境相同的 `@Cron`（例如捐贈碼清單：更新本行程記憶體，並把最後一次成功的清單存進 `donate_code`）與已經依環境區分的 `@Interval` 不受控制
+- `CRON_ENABLED` — `true`／`false`；覆寫上面 `ECPAY_OPERATION_MODE` 的規則。stage 設為 `true`，local 不要設，否則 cron 會在共用的資料庫上跑兩次（#573）。stage 的排程會真的寄信，和正式環境共用 Resend 的額度與退信率，所以共用資料庫裡的假帳號，信箱一律用 [`delivered+<標籤>@resend.dev`](https://resend.com/docs/dashboard/emails/send-test-emails)
 - `COOKIE_PREFIX` — 英文字母、數字、`-` 或 `_`；better-auth 的 `advanced.cookiePrefix`（未設定則維持 `better-auth`），也以 `<prefix>.<name>` 用在每個 site cookie 名稱上，呼叫端在設定或讀取前都用 `siteCookieName` 包起來，讓用另一個資料庫的環境不會覆寫另一邊在 `.birucoffee.com` 上的 cookie。變更它會讓該環境的所有人登出
 - `NEXT_URL` — 前台 origin（CORS + ECPay 導向白名單）
 - `NEXT_ADMIN_URL` — 後台 origin（同樣兩個用途）
@@ -49,6 +50,7 @@
 - `SENTRY_DSN` — Sentry 專案 DSN，由 `src/instrument.ts` 在 Nest 開機前直接讀取；未設定代表 Sentry 關閉。照[官方 NestJS 設定](https://docs.sentry.io/platforms/javascript/guides/nestjs/)：`AppModule` 先載入 `SentryModule.forRoot()`，`AllExceptionsFilter`／`AllWsExceptionsFilter` 的 `catch` 掛 `@SentryExceptionCaptured()` 送出非 `HttpException` 的錯誤，5xx 的 `HttpException` 由 filter 自己 `captureException`；絕不送 4xx，資料庫拒收的使用者輸入（filter 回 400 的那些）由 `beforeSend`（`src/common/utils/sentry-events.ts`）丟掉。不含 cookie、body、IP、URL query string 或 SQL 參數，只含 `SentryUserInterceptor` 設的 user id
 - `SENTRY_ENVIRONMENT` — 事件的 Sentry `environment`（例如 `production`、`stage`）
 - `NEXT_PUBLIC_VAPID_PUBLIC_KEY`／`VAPID_PRIVATE_KEY` — Web Push 的 VAPID 金鑰（`npx web-push generate-vapid-keys`；公鑰就是前端同名的變數）；兩個要全設或全不設，設定時寄件信箱（`MAIL_FROM`，未設定則 `MAIL_USER`）必須是 email，它會以 `mailto:` 作為送給推播服務的聯絡方式。全不設會關閉推播，所以 `NotificationsService`（`src/push/`）會把每個有 email 的通知改用 email 寄送，其他的（訂單可取餐、員工事件）就完全不送。設定時，它會推播到收件者的訂閱，只有在沒有訂閱或每個推播都失敗時才寄信，並刪除推播服務回 404／410 的訂閱。它只連線到每個 DNS 位址都是公開位址的推播 host，固定連那些位址，不跟隨 redirect，socket timeout 10 秒
+- `EMAIL_CAMPAIGN_DAILY_LIMIT` — 選填，預設 50；會員通知信（`src/email-campaigns/`）每天最多寄幾封，以 UTC 日計算（和 Resend 的額度同時重設）。寄信服務的每日額度與訂單信、驗證信共用（Resend 免費方案每天 100 封、每月 3,000 封），要留額度給它們；升級方案後再調高，設 0 會暫停寄送
 - `PORT` — HTTP port（預設 3001）
 
 `JWT_ACCESS_SECRET`、`JWT_REFRESH_SECRET`、`JWT_ACCESS_EXPIRES_IN`、`JWT_REFRESH_EXPIRES_IN` 與 `POSTMAN_API_KEY` 存在於 `.env`，但 `src/` 裡沒有任何地方參照它們，是 better-auth 之前留下的。

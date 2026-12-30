@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { type SQL, and, eq, gte, lt, or, sql } from 'drizzle-orm';
+import { type SQL, and, eq, gte, lt, not, or, sql } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
 import type { LocalizedText } from '../db/schema/enums.js';
 import {
   ingredient,
+  inventoryLot,
   inventoryTransaction,
   recipe,
   recipeIngredient,
@@ -20,6 +21,7 @@ import { toLanguage } from '../common/utils/language.js';
 import { localizedTextSql } from '../common/utils/localized-text.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { itemPackagingSql } from '../inventory/takeaway-packaging.js';
+import { isTransferIn } from '../inventory/transfer-sql.js';
 import { localize } from '../menus/menus-public.service.js';
 import { storeModifiersSql } from '../menus/store-modifier-sql.js';
 
@@ -53,7 +55,8 @@ export class InventoryReportService {
     const isBatch = sql`${inventoryTransaction.productionBatchId} IS NOT NULL`;
     const isWaste = sql`${inventoryTransaction.wasteReason} IS NOT NULL`;
     const isReceipt = sql`${inventoryTransaction.receiptId} IS NOT NULL`;
-    const isCount = sql`NOT ${isOrder} AND NOT ${isBatch} AND NOT ${isWaste} AND NOT ${isReceipt}`;
+    const isTransfer = sql`${inventoryTransaction.transferItemId} IS NOT NULL AND NOT ${isWaste}`;
+    const isCount = sql`NOT ${isOrder} AND NOT ${isBatch} AND NOT ${isWaste} AND NOT ${isReceipt} AND ${inventoryTransaction.transferItemId} IS NULL`;
     const notOpening = sql`NOT (${inventoryTransaction.openingStock} AND ${inPeriod})`;
     const quantity = inventoryTransaction.quantity;
     const unitCost = inventoryTransaction.unitCost;
@@ -61,8 +64,12 @@ export class InventoryReportService {
     const round = (value: SQL) => sql`ROUND(${value}, 3)`;
     const movement = (column: string) =>
       sql`COALESCE(movement.${sql.raw(column)}, 0)`;
-    const opening = sql`${ingredient.inventoryLevel} - ${movement('since_now')}`;
-    const closing = sql`${ingredient.inventoryLevel} - ${movement('until_now')}`;
+    const onHand = sql`${ingredient.inventoryLevel} + COALESCE((
+      SELECT SUM(${inventoryLot.heldQuantity}) FROM ${inventoryLot}
+      WHERE ${eq(inventoryLot.ingredientId, ingredient.id)}
+    ), 0)`;
+    const opening = sql`${onHand} - ${movement('since_now')}`;
+    const closing = sql`${onHand} - ${movement('until_now')}`;
     const actualConsumption = round(
       sql`${movement('consumed')} - ${movement('adjusted')}`,
     );
@@ -77,6 +84,8 @@ export class InventoryReportService {
         unitCode: UnitCode;
         opening: string;
         received: string;
+        transferredIn: string;
+        transferredOut: string;
         consumed: string;
         wasted: string;
         wastedCost: string | null;
@@ -92,6 +101,8 @@ export class InventoryReportService {
           SUM(${quantity}) FILTER (WHERE ${notOpening}) AS since_now,
           SUM(${quantity}) FILTER (WHERE ${inventoryTransaction.createdAt} >= ${utcTimestampParam(until)}) AS until_now,
           SUM(${quantity}) FILTER (WHERE ${and(inPeriod, sql`${quantity} > 0`, or(isReceipt, isBatch))}) AS received,
+          SUM(${quantity}) FILTER (WHERE ${and(inPeriod, isTransfer, isTransferIn)}) AS transferred_in,
+          -SUM(${quantity}) FILTER (WHERE ${and(inPeriod, isTransfer, not(isTransferIn))}) AS transferred_out,
           SUM(${quantity}) FILTER (WHERE ${and(inPeriod, isCount, notOpening)}) AS adjusted,
           -SUM(${quantity}) FILTER (WHERE ${and(inPeriod, isWaste)}) AS wasted,
           -SUM(${quantity} * ${unitCost}) FILTER (WHERE ${and(inPeriod, isWaste)}) AS wasted_cost,
@@ -101,6 +112,7 @@ export class InventoryReportService {
         FROM ${inventoryTransaction}
         WHERE ${and(
           eq(inventoryTransaction.organizationId, organizationId),
+          eq(inventoryTransaction.lotHold, false),
           gte(inventoryTransaction.createdAt, utcTimestampParam(since)),
         )}
         GROUP BY 1
@@ -168,6 +180,8 @@ export class InventoryReportService {
         ${ingredient.unitCode} AS "unitCode",
         ${round(opening)}::text AS opening,
         ${round(movement('received'))}::text AS received,
+        ${round(movement('transferred_in'))}::text AS "transferredIn",
+        ${round(movement('transferred_out'))}::text AS "transferredOut",
         ${round(movement('consumed'))}::text AS consumed,
         ${round(movement('wasted'))}::text AS wasted,
         CASE WHEN ${movement('unpriced_waste')} = 0 THEN ROUND(${movement('wasted_cost')}, 2)::text END AS "wastedCost",

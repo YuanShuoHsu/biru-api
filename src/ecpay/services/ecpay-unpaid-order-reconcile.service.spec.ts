@@ -67,9 +67,9 @@ const setup = (
       PaymentTypeChargeFee: paidTradeNos.includes(merchantTradeNo) ? '3.3' : '',
       TradeAmt: '100',
       TradeNo: 'e',
-      TradeStatus: paidTradeNos.includes(merchantTradeNo)
+      TradeStatus: (paidTradeNos.includes(merchantTradeNo)
         ? ECPAY_TRADE_STATUS.Paid
-        : ECPAY_TRADE_STATUS.Unpaid,
+        : ECPAY_TRADE_STATUS.Unpaid) as string,
     }),
   );
 
@@ -149,6 +149,43 @@ describe('EcpayUnpaidOrderReconcileService', () => {
 
     expect(cancelled(0)).toEqual(['a']);
   });
+
+  it.each([
+    { paymentDate: '', settled: true, expected: ['a'] },
+    { paymentDate: '', settled: false, expected: [] },
+    { paymentDate: '2026/01/01 12:00:00', settled: true, expected: [] },
+  ])(
+    '綠界回傳未知狀態時，沒有付款時間且等候期已過才取消：付款時間「$paymentDate」、等候期已過 $settled',
+    async ({ paymentDate, settled, expected }) => {
+      const { cancelled, ordersService, queryTrade, service } = setup([]);
+      ordersService.findOrdersToReconcile.mockResolvedValue([
+        {
+          ...candidateOf('a', 0),
+          attempts: [
+            {
+              integration: 'embedded',
+              merchantTradeNo: 'a-0',
+              paymentRequestedAt: new Date(
+                Date.now() - (settled ? 41 : 10) * 60_000,
+              ),
+            },
+          ],
+        },
+      ]);
+      queryTrade.mockResolvedValue({
+        MerchantTradeNo: 'a-0',
+        PaymentDate: paymentDate,
+        PaymentTypeChargeFee: '2.1025',
+        TradeAmt: '45',
+        TradeNo: 'e',
+        TradeStatus: '10100284',
+      });
+
+      await service.reconcileExpiredUnpaidOrders();
+
+      expect(cancelled(0)).toEqual(expected);
+    },
+  );
 
   it('站內付送出交易未滿 40 分鐘時查到未付款不取消，即使已過付款期限', async () => {
     const { cancelled, ordersService, queryTrade, service } = setup([]);

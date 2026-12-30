@@ -54,6 +54,7 @@ export const wasteReasonEnum = pgEnum('waste_reason', [
   'spilled',
   'madeWrong',
   'damaged',
+  'unsafe',
   'other',
 ]);
 export type WasteReason = (typeof wasteReasonEnum.enumValues)[number];
@@ -75,6 +76,38 @@ export const purchaseOrderSourceEnum = pgEnum('purchase_order_source', [
 export type PurchaseOrderSource =
   (typeof purchaseOrderSourceEnum.enumValues)[number];
 
+export const paymentTermsEnum = pgEnum('payment_terms', [
+  'onDelivery',
+  'netDays',
+  'monthEnd',
+]);
+export type PaymentTerms = (typeof paymentTermsEnum.enumValues)[number];
+
+export const supplierPaymentMethodEnum = pgEnum('supplier_payment_method', [
+  'bankTransfer',
+  'cash',
+  'check',
+  'creditCard',
+  'other',
+]);
+export type SupplierPaymentMethod =
+  (typeof supplierPaymentMethodEnum.enumValues)[number];
+
+export const inventoryTransferStatusEnum = pgEnum('inventory_transfer_status', [
+  'inTransit',
+  'received',
+  'cancelled',
+]);
+export type InventoryTransferStatus =
+  (typeof inventoryTransferStatusEnum.enumValues)[number];
+
+export const transferShortageReasonEnum = pgEnum('transfer_shortage_reason', [
+  'notSent',
+  'damaged',
+]);
+export type TransferShortageReason =
+  (typeof transferShortageReasonEnum.enumValues)[number];
+
 // https://schema.org/Organization
 export const supplier = pgTable(
   'supplier',
@@ -87,12 +120,21 @@ export const supplier = pgTable(
     organizationId: text('organization_id')
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
+    paymentTermDays: integer('payment_term_days'),
+    paymentTerms: paymentTermsEnum('payment_terms'),
+    taxId: text('tax_id'),
     telephone: text('telephone'),
     uniformInvoice: boolean('uniform_invoice').notNull().default(false),
     url: text('url'),
     ...timestamps,
   },
-  (table) => [index('supplier_organizationId_idx').on(table.organizationId)],
+  (table) => [
+    index('supplier_organizationId_idx').on(table.organizationId),
+    check(
+      'supplier_paymentTermDays_check',
+      sql`${table.paymentTermDays} >= 0 and (${table.paymentTerms} is null or ${table.paymentTerms} = 'onDelivery' or ${table.paymentTermDays} is not null)`,
+    ),
+  ],
 ).enableRLS();
 
 export type Supplier = typeof supplier.$inferSelect;
@@ -225,6 +267,9 @@ export const inventoryReceipt = pgTable(
       { onDelete: 'set null' },
     ),
     receivedAt: timestamp('received_at').notNull(),
+    supplierBillId: text('supplier_bill_id').references(() => supplierBill.id, {
+      onDelete: 'set null',
+    }),
     supplierId: text('supplier_id').references(() => supplier.id, {
       onDelete: 'set null',
     }),
@@ -237,11 +282,79 @@ export const inventoryReceipt = pgTable(
     ),
     index('inventoryReceipt_createdBy_idx').on(table.createdBy),
     index('inventoryReceipt_purchaseOrderId_idx').on(table.purchaseOrderId),
+    index('inventoryReceipt_supplierBillId_idx').on(table.supplierBillId),
     index('inventoryReceipt_supplierId_idx').on(table.supplierId),
   ],
 ).enableRLS();
 
 export type InventoryReceipt = typeof inventoryReceipt.$inferSelect;
+
+export const supplierBill = pgTable(
+  'supplier_bill',
+  {
+    id: text('id').primaryKey(),
+    createdBy: text('created_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    dueNotifiedAt: timestamp('due_notified_at'),
+    dueOn: date('due_on').notNull(),
+    filingPeriod: text('filing_period'),
+    inputTaxDeductible: boolean('input_tax_deductible')
+      .notNull()
+      .default(false),
+    invoiceDate: date('invoice_date'),
+    invoiceNumber: text('invoice_number'),
+    note: text('note'),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    overdueNotifiedAt: timestamp('overdue_notified_at'),
+    paidOn: date('paid_on'),
+    paymentMethod: supplierPaymentMethodEnum('payment_method'),
+    // https://orm.drizzle.team/docs/indexes-constraints#foreign-key
+    supplierId: text('supplier_id')
+      .notNull()
+      .references(() => supplier.id, { onDelete: 'no action' }),
+    taxAmount: numeric('tax_amount', { precision: 10, scale: 2 }).notNull(),
+    totalAmount: numeric('total_amount', { precision: 10, scale: 2 }).notNull(),
+    untaxedAmount: numeric('untaxed_amount', {
+      precision: 10,
+      scale: 2,
+    }).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    index('supplierBill_createdBy_idx').on(table.createdBy),
+    index('supplierBill_organizationId_filingPeriod_idx').on(
+      table.organizationId,
+      table.filingPeriod,
+    ),
+    index('supplierBill_supplierId_idx').on(table.supplierId),
+    index('supplierBill_unpaid_dueOn_idx')
+      .on(table.dueOn)
+      .where(sql`"paid_on" is null`),
+    uniqueIndex('supplierBill_supplier_invoiceNumber_year_uidx').on(
+      table.organizationId,
+      table.supplierId,
+      table.invoiceNumber,
+      sql`(extract(year from "invoice_date"))`,
+    ),
+    check(
+      'supplierBill_amount_check',
+      sql`${table.untaxedAmount} >= 0 and ${table.taxAmount} >= 0 and ${table.totalAmount} > 0 and ${table.totalAmount} = ${table.untaxedAmount} + ${table.taxAmount}`,
+    ),
+    check(
+      'supplierBill_invoice_check',
+      sql`num_nulls(${table.invoiceNumber}, ${table.invoiceDate}, ${table.filingPeriod}) in (0, 3) and (${table.invoiceNumber} is not null or not ${table.inputTaxDeductible})`,
+    ),
+    check(
+      'supplierBill_payment_check',
+      sql`(${table.paidOn} is null) = (${table.paymentMethod} is null)`,
+    ),
+  ],
+).enableRLS();
+
+export type SupplierBill = typeof supplierBill.$inferSelect;
 
 export const purchaseOrder = pgTable(
   'purchase_order',
@@ -302,6 +415,101 @@ export const purchaseOrderItem = pgTable(
   ],
 ).enableRLS();
 
+export const inventoryTransfer = pgTable(
+  'inventory_transfer',
+  {
+    id: text('id').primaryKey(),
+    cancelledAt: timestamp('cancelled_at'),
+    cancelledBy: text('cancelled_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    fromOrganizationId: text('from_organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    idempotencyKey: text('idempotency_key'),
+    idempotencyFingerprint: text('idempotency_fingerprint'),
+    note: text('note'),
+    receivedAt: timestamp('received_at'),
+    receivedBy: text('received_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    receivedNote: text('received_note'),
+    sentAt: timestamp('sent_at').notNull(),
+    sentBy: text('sent_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    status: inventoryTransferStatusEnum('status')
+      .notNull()
+      .default('inTransit'),
+    toOrganizationId: text('to_organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'restrict' }),
+    ...timestamps,
+  },
+  (table) => [
+    index('inventoryTransfer_cancelledBy_idx').on(table.cancelledBy),
+    uniqueIndex('inventoryTransfer_fromOrganizationId_idempotencyKey_uidx').on(
+      table.fromOrganizationId,
+      table.idempotencyKey,
+    ),
+    index('inventoryTransfer_receivedBy_idx').on(table.receivedBy),
+    index('inventoryTransfer_sentBy_idx').on(table.sentBy),
+    index('inventoryTransfer_toOrganizationId_idx').on(table.toOrganizationId),
+    check(
+      'inventoryTransfer_organizations_check',
+      sql`${table.fromOrganizationId} <> ${table.toOrganizationId}`,
+    ),
+    check(
+      'inventoryTransfer_status_check',
+      sql`(${table.receivedAt} is not null) = (${table.status} = 'received') and (${table.cancelledAt} is not null) = (${table.status} = 'cancelled')`,
+    ),
+  ],
+).enableRLS();
+
+export type InventoryTransfer = typeof inventoryTransfer.$inferSelect;
+
+export const inventoryTransferItem = pgTable(
+  'inventory_transfer_item',
+  {
+    id: text('id').primaryKey(),
+    cost: numeric('cost', { precision: 12, scale: 2 }),
+    ingredientId: text('ingredient_id').references(() => ingredient.id, {
+      onDelete: 'set null',
+    }),
+    ingredientName: jsonb('ingredient_name').notNull().$type<LocalizedText>(),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    receivedIngredientId: text('received_ingredient_id').references(
+      () => ingredient.id,
+      { onDelete: 'set null' },
+    ),
+    receivedQuantity: numeric('received_quantity', { precision: 12, scale: 3 }),
+    shortageReason: transferShortageReasonEnum('shortage_reason'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    transferId: text('transfer_id')
+      .notNull()
+      .references(() => inventoryTransfer.id, { onDelete: 'cascade' }),
+    unitCode: unitCodeEnum('unit_code').notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    index('inventoryTransferItem_ingredientId_idx').on(table.ingredientId),
+    index('inventoryTransferItem_receivedIngredientId_idx').on(
+      table.receivedIngredientId,
+    ),
+    index('inventoryTransferItem_transferId_idx').on(table.transferId),
+    check(
+      'inventoryTransferItem_quantity_check',
+      sql`${table.quantity} > 0 and ${table.receivedQuantity} between 0 and ${table.quantity}`,
+    ),
+    check(
+      'inventoryTransferItem_shortage_check',
+      sql`(${table.shortageReason} is not null) = coalesce(${table.receivedQuantity} < ${table.quantity}, false)`,
+    ),
+  ],
+).enableRLS();
+
+export type InventoryTransferItem = typeof inventoryTransferItem.$inferSelect;
+
 export const inventoryTransaction = pgTable(
   'inventory_transaction',
   {
@@ -311,6 +519,7 @@ export const inventoryTransaction = pgTable(
     ingredientId: text('ingredient_id')
       .notNull()
       .references(() => ingredient.id, { onDelete: 'cascade' }),
+    lotHold: boolean('lot_hold').notNull().default(false),
     note: text('note'),
     openingStock: boolean('opening_stock').notNull().default(false),
     orderId: text('order_id').references(() => order.id, {
@@ -321,6 +530,10 @@ export const inventoryTransaction = pgTable(
       .references(() => organization.id, { onDelete: 'cascade' }),
     quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
     receiptId: text('receipt_id').references(() => inventoryReceipt.id),
+    supplierLotNumber: text('supplier_lot_number'),
+    transferItemId: text('transfer_item_id').references(
+      () => inventoryTransferItem.id,
+    ),
     unitCost: numeric('unit_cost', { precision: 16, scale: 6 }),
     wasteBatchId: text('waste_batch_id'),
     wasteMenuItemId: text('waste_menu_item_id').references(() => menuItem.id, {
@@ -341,6 +554,7 @@ export const inventoryTransaction = pgTable(
     ),
     index('inventoryTransaction_orderId_idx').on(table.orderId),
     index('inventoryTransaction_receiptId_idx').on(table.receiptId),
+    index('inventoryTransaction_transferItemId_idx').on(table.transferItemId),
     index('inventoryTransaction_wasteMenuItemId_idx').on(table.wasteMenuItemId),
   ],
 ).enableRLS();
@@ -352,6 +566,12 @@ export const inventoryLot = pgTable(
   {
     id: text('id').primaryKey(),
     expiresOn: date('expires_on'),
+    heldAt: timestamp('held_at'),
+    heldBy: text('held_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    heldQuantity: numeric('held_quantity', { precision: 12, scale: 3 }),
+    holdReason: text('hold_reason'),
     ingredientId: text('ingredient_id')
       .notNull()
       .references(() => ingredient.id, { onDelete: 'cascade' }),
@@ -380,11 +600,16 @@ export const inventoryLot = pgTable(
     index('inventoryLot_ingredientId_expiresOn_createdAt_idx')
       .on(table.ingredientId, table.expiresOn, table.createdAt)
       .where(sql`"remaining" > 0`),
+    index('inventoryLot_heldBy_idx').on(table.heldBy),
     index('inventoryLot_openedBy_idx').on(table.openedBy),
     index('inventoryLot_organizationId_idx').on(table.organizationId),
     index('inventoryLot_receiptId_idx').on(table.receiptId),
     index('inventoryLot_transactionId_idx').on(table.transactionId),
     check('inventoryLot_remaining_check', sql`${table.remaining} >= 0`),
+    check(
+      'inventoryLot_held_check',
+      sql`(${table.heldAt} is null) = (${table.heldQuantity} is null)`,
+    ),
   ],
 ).enableRLS();
 
@@ -405,6 +630,49 @@ export const inventoryLotAllocation = pgTable(
     index('inventoryLotAllocation_lotId_idx').on(table.lotId),
     index('inventoryLotAllocation_transactionId_idx').on(table.transactionId),
     check('inventoryLotAllocation_quantity_check', sql`${table.quantity} <> 0`),
+  ],
+).enableRLS();
+
+export const ingredientIncident = pgTable(
+  'ingredient_incident',
+  {
+    id: text('id').primaryKey(),
+    action: text('action'),
+    createdBy: text('created_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    discoveredAt: timestamp('discovered_at').notNull(),
+    ingredientName: jsonb('ingredient_name').$type<LocalizedText>(),
+    lotId: text('lot_id').references(() => inventoryLot.id, {
+      onDelete: 'set null',
+    }),
+    orderId: text('order_id').references(() => order.id, {
+      onDelete: 'set null',
+    }),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    reason: text('reason').notNull(),
+    resolvedAt: timestamp('resolved_at'),
+    resolvedBy: text('resolved_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    supplierLotNumber: text('supplier_lot_number'),
+    ...timestamps,
+  },
+  (table) => [
+    index('ingredientIncident_createdBy_idx').on(table.createdBy),
+    index('ingredientIncident_lotId_idx').on(table.lotId),
+    index('ingredientIncident_orderId_idx').on(table.orderId),
+    index('ingredientIncident_organizationId_discoveredAt_idx').on(
+      table.organizationId,
+      table.discoveredAt,
+    ),
+    index('ingredientIncident_resolvedBy_idx').on(table.resolvedBy),
+    check(
+      'ingredientIncident_resolved_check',
+      sql`${table.resolvedAt} is null or ${table.action} is not null`,
+    ),
   ],
 ).enableRLS();
 

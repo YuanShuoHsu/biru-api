@@ -38,9 +38,9 @@ export const checklistTemplate = pgTable(
   'checklist_template',
   {
     id: text('id').primaryKey(),
-    organizationId: text('organization_id')
-      .notNull()
-      .references(() => organization.id, { onDelete: 'cascade' }),
+    organizationId: text('organization_id').references(() => organization.id, {
+      onDelete: 'cascade',
+    }),
     name: text('name').notNull(),
     timing: checklistTimingEnum('timing').notNull(),
     enabled: boolean('enabled').notNull().default(true),
@@ -63,6 +63,9 @@ export const checklistTemplateItem = pgTable(
     templateId: text('template_id')
       .notNull()
       .references(() => checklistTemplate.id, { onDelete: 'cascade' }),
+    organizationId: text('organization_id').references(() => organization.id, {
+      onDelete: 'cascade',
+    }),
     label: text('label').notNull(),
     type: checklistItemTypeEnum('type').notNull(),
     unit: text('unit'),
@@ -72,6 +75,7 @@ export const checklistTemplateItem = pgTable(
   },
   (t) => [
     index('checklist_template_item_template_idx').on(t.templateId),
+    index('checklist_template_item_organization_idx').on(t.organizationId),
     check(
       'checklist_template_item_range',
       sql`${t.minValue} IS NULL OR ${t.maxValue} IS NULL OR ${t.minValue} <= ${t.maxValue}`,
@@ -151,14 +155,33 @@ export const checklistRunItem = pgTable(
   ],
 ).enableRLS();
 
-export const checklistSetting = pgTable('checklist_setting', {
-  organizationId: text('organization_id')
-    .primaryKey()
-    .references(() => organization.id, { onDelete: 'cascade' }),
-  defaultTemplatesCreatedAt: timestamp('default_templates_created_at', {
-    withTimezone: true,
-  }),
-}).enableRLS();
+export const checklistStoreSetting = pgTable(
+  'checklist_store_setting',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    templateId: text('template_id')
+      .notNull()
+      .references(() => checklistTemplate.id, { onDelete: 'cascade' }),
+    enabled: boolean('enabled').notNull().default(true),
+    excludedItemIds: text('excluded_item_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('checklist_store_setting_organization_template_uidx').on(
+      t.organizationId,
+      t.templateId,
+    ),
+    index('checklist_store_setting_template_idx').on(t.templateId),
+  ],
+).enableRLS();
 
 export const checklistTemplateRelations = relations(
   checklistTemplate,

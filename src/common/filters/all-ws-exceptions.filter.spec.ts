@@ -103,6 +103,21 @@ describe('AllWsExceptionsFilter', () => {
     });
   });
 
+  it('等不到資料庫連線時送出翻譯後的 serverBusy', () => {
+    const { emit, catch: handle } = setup();
+
+    handle(new Error('timeout exceeded when trying to connect'));
+
+    expect(emit).toHaveBeenCalledWith('exception', {
+      message: 'en:common.exceptions.serverBusy',
+      error: 'Service Unavailable',
+      code: 'serverBusy',
+      statusCode: 503,
+      status: 'error',
+      cause,
+    });
+  });
+
   it.each(['22021', '22P05', '22009'])(
     '資料庫拒收的值（%s：含 NUL 的文字或超過西元 9999 年的時間）送出翻譯後的 badRequest',
     (code) => {

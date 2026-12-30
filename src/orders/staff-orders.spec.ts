@@ -132,6 +132,7 @@ describe('員工在自己門市點餐', () => {
   const placeOrder = (
     userId: string | null = 'amy',
     extra: Partial<CreateOrderDto> = {},
+    idempotencyKey: string | null = null,
   ) =>
     orders.createOrder(
       SLUG,
@@ -145,7 +146,7 @@ describe('員工在自己門市點餐', () => {
       } as CreateOrderDto,
       userId,
       'zh-TW',
-      null,
+      idempotencyKey,
       issueOrderQrSession(ORG, QR_SECRET, 'counter', null).value,
     );
 
@@ -236,6 +237,48 @@ describe('員工在自己門市點餐', () => {
 
     expect(created).toMatchObject({ discount: '10.00', total: '140.00' });
     expect(await staffEmployeeIdOf(created.id)).toBeNull();
+  });
+
+  it('照試算的金額下單，金額和客人看到的不同就不成立', async () => {
+    await employ();
+    const { total: expectedTotal } = await quote();
+    const orderCount = async () =>
+      (await client.query('select 1 from "order"')).rows.length;
+
+    await expect(
+      placeOrder('amy', { expectedTotal: '150.00' }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'orderTotalChanged' },
+    });
+    expect(await orderCount()).toBe(0);
+
+    await expect(placeOrder('amy', { expectedTotal })).resolves.toMatchObject({
+      total: '127.00',
+    });
+    await expect(
+      placeOrder('amy', { discountCode: 'TEN', expectedTotal: '140' }),
+    ).resolves.toMatchObject({ total: '140.00' });
+  });
+
+  it('成立後用同一把 key 重送時，金額變了也回同一張訂單', async () => {
+    const created = await placeOrder('guest', { expectedTotal: '150' }, 'key');
+    await client.exec(`update offer set price = 60 where id = 'cookie-offer'`);
+    onTestFinished(async () => {
+      await client.exec(
+        `update offer set price = 50 where id = 'cookie-offer'`,
+      );
+    });
+
+    await expect(
+      placeOrder('guest', { expectedTotal: '160' }, 'key'),
+    ).resolves.toMatchObject({ id: created.id, total: '150.00' });
+    await expect(
+      placeOrder('guest', { expectedTotal: '150' }, 'next'),
+    ).rejects.toMatchObject({ response: { code: 'orderTotalChanged' } });
+    await expect(
+      placeOrder('guest', { expectedTotal: '160' }, 'next'),
+    ).resolves.toMatchObject({ total: '160.00' });
   });
 
   it('付款後不累積點數，也不進排行榜', async () => {

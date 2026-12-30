@@ -40,6 +40,7 @@ import {
   AttendanceShiftExportQueryDto,
   AttendanceShiftPaginationQueryDto,
 } from './dto/attendance-shift-pagination-query.dto.js';
+import { AttendanceOtherStoreShiftResponseDto } from './dto/attendance-other-store-shift.dto.js';
 import { AttendanceShiftRangeQueryDto } from './dto/attendance-shift-range-query.dto.js';
 import {
   AttendanceCalendarDayKindsResponseDto,
@@ -187,6 +188,20 @@ export class AttendanceShiftsController {
     @Query() query: AttendanceShiftRangeQueryDto,
   ): Promise<AttendanceShiftResponseDto[]> {
     return this.attendanceShiftsService.calendarShifts(
+      actor(req, session),
+      query,
+    );
+  }
+
+  @Get('shifts/other-stores')
+  @Roles({ shift: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '本店員工在同一雇主其他門市的班次' })
+  otherStoreShifts(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Query() query: AttendanceShiftRangeQueryDto,
+  ): Promise<AttendanceOtherStoreShiftResponseDto[]> {
+    return this.attendanceShiftsService.otherStoreShifts(
       actor(req, session),
       query,
     );

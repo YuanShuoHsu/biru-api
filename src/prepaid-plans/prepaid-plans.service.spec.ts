@@ -28,7 +28,7 @@ const issued = (
 ): TicketOrder => ({
   status: 'issued',
   remark: null,
-  escrowExpiredDate: '2028/01/31',
+  escrowExpiredDate: '20280131',
   tickets: Array.from({ length: count }, (_, index) => ({
     ticketNo: `T${index + 1}`,
     writeOffNo: `W${index + 1}`,
@@ -223,6 +223,23 @@ describe('預購券的方案、購買與發行', () => {
         { id, isActive: true, isCatalogItemDiscontinued: true },
       ]);
       expect(purchasable.data).toEqual([]);
+    });
+
+    it('門市開幕前不能買', async () => {
+      const { id } = await plans.create(plan);
+      await client.exec(
+        `update organization set coming_soon = true where slug = 'biru'`,
+      );
+      try {
+        expect((await plans.findForOrganization('biru')).data).toEqual([]);
+        expect(
+          await errorCode(
+            plans.purchase('biru', id, dto, 'ann', 'zh-TW', null),
+          ),
+        ).toBe('organizationComingSoon');
+      } finally {
+        await client.exec(`update organization set coming_soon = false`);
+      }
     });
 
     it('沒有設定綠界票券金鑰時不能買', async () => {

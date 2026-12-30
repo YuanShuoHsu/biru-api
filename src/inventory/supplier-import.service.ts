@@ -26,15 +26,26 @@ export const SUPPLIER_IMPORT_COLUMNS = [
   'email',
   'leadDays',
   'uniformInvoice',
+  'taxId',
+  'paymentTerms',
+  'paymentTermDays',
   'url',
   'note',
 ] as const;
 
-const toPlain = ({ leadDays, uniformInvoice, ...record }: CsvRecord) => ({
+const toPlain = ({
+  leadDays,
+  paymentTermDays,
+  uniformInvoice,
+  ...record
+}: CsvRecord) => ({
   ...Object.fromEntries(
     Object.entries(record).map(([key, value]) => [key, value || null]),
   ),
   ...(leadDays !== undefined && { leadDays: csvInteger(leadDays) }),
+  ...(paymentTermDays !== undefined && {
+    paymentTermDays: csvInteger(paymentTermDays),
+  }),
   ...(uniformInvoice && { uniformInvoice: csvBoolean(uniformInvoice) }),
 });
 
@@ -51,6 +62,9 @@ export class SupplierImportService {
         'order@example.com',
         3,
         'true',
+        null,
+        'monthEnd',
+        30,
         'https://www.cross-country.com.tw',
         '月結',
       ],

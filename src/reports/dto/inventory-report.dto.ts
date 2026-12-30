@@ -23,6 +23,8 @@ export const INVENTORY_REPORT_ENUM_FILTER_FIELDS = ['unitCode'] as const;
 export const INVENTORY_REPORT_NUMBER_FILTER_FIELDS = [
   'opening',
   'received',
+  'transferredIn',
+  'transferredOut',
   'consumed',
   'wasted',
   'wastedCost',
@@ -91,6 +93,15 @@ class InventoryReportRowDto {
   })
   received: string;
 
+  @ApiProperty({ description: '調入：區間內點收其他門市調撥來的數量' })
+  transferredIn: string;
+
+  @ApiProperty({
+    description:
+      '調出：區間內調撥給其他門市的數量，減去取消與退回的；途中損壞的算報廢',
+  })
+  transferredOut: string;
+
   @ApiProperty({
     description: '耗用：區間內訂單扣庫存減去取消／全額退款回補的數量',
   })
@@ -115,7 +126,8 @@ class InventoryReportRowDto {
   adjusted: string;
 
   @ApiProperty({
-    description: '期末：until 當下的帳上數量，等於期初＋入庫－耗用－報廢＋調整',
+    description:
+      '期末：until 當下的帳上數量，等於期初＋入庫＋調入－調出－耗用－報廢＋調整',
   })
   closing: string;
 
@@ -127,7 +139,7 @@ class InventoryReportRowDto {
 
   @ApiProperty({
     description:
-      '實際耗用：期初＋入庫－報廢－期末，即耗用減去調整；報廢另列，不算耗用',
+      '實際耗用：期初＋入庫＋調入－調出－報廢－期末，即耗用減去調整；報廢另列，不算耗用',
   })
   actualConsumption: string;
 

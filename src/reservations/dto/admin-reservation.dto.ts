@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PickType,
+} from '@nestjs/swagger';
 
 import {
   ArrayMaxSize,
@@ -11,6 +16,10 @@ import {
   Min,
 } from 'class-validator';
 
+import {
+  STORE_CLOSED_BY,
+  type StoreClosedBy,
+} from '../../common/utils/store-closure.js';
 import { MAX_COMBINED_TABLES } from '../../dining-tables/dto/dining-table.dto.js';
 import { DATE_PATTERN } from '../../organizations/dto/special-hours.dto.js';
 import {
@@ -60,13 +69,29 @@ export class AdminReservationDto extends OmitType(ReservationResponseDto, [
   @ApiProperty({ enum: STAFF_RESERVATION_STATUSES, isArray: true })
   availableTransitions: StaffReservationStatus[];
 
-  @ApiProperty({ description: '超過遲到保留時間還沒入座' })
+  @ApiProperty({ description: '客人已入座，可以標記已離席' })
+  canDepart: boolean;
+
+  @ApiProperty({
+    description: '標記已離席、釋出桌位的時間；此時 status 仍為 seated',
+    nullable: true,
+    type: Date,
+  })
+  departedAt: Date | null;
+
+  @ApiProperty({
+    description: '超過遲到保留時間還沒入座，門市那段時間不營業時不算',
+  })
   overdue: boolean;
 
   @ApiProperty({
-    description: '特殊營業日讓這個時間不營業，還沒取消並通知客人',
+    description:
+      '這個時間不營業的原因（openingHours 每週營業時間、specialHours 特殊營業日），還沒取消並通知客人；有營業時為 null',
+    enum: STORE_CLOSED_BY,
+    enumName: 'StoreClosedBy',
+    nullable: true,
   })
-  closedBySpecialHours: boolean;
+  closedBy: StoreClosedBy | null;
 
   @ApiProperty({
     description:
@@ -93,6 +118,23 @@ export class AdminReservationsResponseDto {
   reservations: AdminReservationDto[];
 }
 
+export class OverdueReservationDayDto {
+  @ApiProperty({ description: '營業日', example: '2027-01-15' }) date: string;
+
+  @ApiProperty({
+    description: '逾時後還沒標記入座、未到或取消的訂位筆數',
+    example: 2,
+  })
+  count: number;
+}
+
+export class SeatedReservationDto extends PickType(ReservationResponseDto, [
+  'id',
+  'name',
+  'startAt',
+  'tableNumbers',
+] as const) {}
+
 export class ReservedTableDto {
   @ApiProperty() tableNumber: number;
   @ApiProperty() minPartySize: number;
@@ -111,6 +153,13 @@ export class ReservedTableDto {
     type: Date,
   })
   seatedUntil: Date | null;
+
+  @ApiProperty({
+    description: '現在用這張桌的訂位，可以標記已離席',
+    nullable: true,
+    type: SeatedReservationDto,
+  })
+  seatedReservation: SeatedReservationDto | null;
 
   @ApiProperty({
     description:

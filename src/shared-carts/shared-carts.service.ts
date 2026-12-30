@@ -22,14 +22,13 @@ import {
 } from 'drizzle-orm';
 import { I18nContext } from 'nestjs-i18n';
 
-import { organizationClosedError } from '../common/utils/organization-closure.js';
 import { isUniqueViolation } from '../common/utils/pg-errors.js';
 import {
   getOrganizationIdBySlug,
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
 import { order, type OrderMode } from '../db/schema/orders.js';
-import { organization } from '../db/schema/organizations.js';
+import { organization, type Organization } from '../db/schema/organizations.js';
 import {
   SHARED_CART_ANIMAL_AVATARS,
   sharedCart,
@@ -58,6 +57,7 @@ import {
 } from '../orders/order-pricing.service.js';
 import { verifyOrderQrSession } from '../orders/order-qr-token.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
+import { assertCanOrder } from '../orders/trial-orders.js';
 
 import {
   SHARED_CART_MAX_ITEMS,
@@ -106,12 +106,10 @@ type SharedCartUser = {
   sessionId: string;
 };
 
-type Org = {
-  closedAt: Date | null;
-  currency: string;
-  id: string;
-  qrSecret: string;
-};
+type Org = Pick<
+  Organization,
+  'closedAt' | 'comingSoon' | 'currency' | 'id' | 'openingDate'
+> & { qrSecret: string };
 type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
 type DeviceRow = {
   mode: OrderMode;
@@ -485,8 +483,10 @@ export class SharedCartsService {
       where: eq(organization.slug, slug),
       columns: {
         closedAt: true,
+        comingSoon: true,
         currency: true,
         id: true,
+        openingDate: true,
       },
     });
     if (!org) throw organizationNotFoundError();
@@ -918,7 +918,7 @@ export class SharedCartsService {
     cookies: SharedCartCookies,
   ) {
     const org = await this.getOrg(organizationSlug);
-    if (org.closedAt) throw organizationClosedError();
+    await assertCanOrder(this.db, org, { userId: member?.id ?? null });
     const tableNumber = await this.qrTableNumber(org, qrSessionValue, dto.mode);
     const profile = this.profile(member, dto);
     const deviceKey =
@@ -973,7 +973,7 @@ export class SharedCartsService {
     cookies: SharedCartCookies,
   ) {
     const org = await this.getOrg(organizationSlug);
-    if (org.closedAt) throw organizationClosedError();
+    await assertCanOrder(this.db, org, { userId: member?.id ?? null });
     await this.qrTableNumber(org, qrSessionValue, dto.mode);
     const profile = this.profile(member, dto);
     const deviceKey =
@@ -1140,7 +1140,7 @@ export class SharedCartsService {
     approve: boolean,
   ) {
     const org = await this.getOrg(organizationSlug);
-    if (org.closedAt) throw organizationClosedError();
+    await assertCanOrder(this.db, org, { userId: member?.id ?? null });
     const { active: approver, deviceKey } = await this.requireActive(
       org,
       cookies,
@@ -1219,7 +1219,7 @@ export class SharedCartsService {
     prepare?: (org: Org, active: DeviceRow) => Promise<T>,
   ) {
     const org = await this.getOrg(organizationSlug);
-    if (org.closedAt) throw organizationClosedError();
+    await assertCanOrder(this.db, org, { userId: member?.id ?? null });
     const { active, deviceKey } = await this.requireActive(org, cookies);
     const prepared = (await prepare?.(org, active)) as T;
 

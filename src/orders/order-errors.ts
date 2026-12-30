@@ -18,6 +18,8 @@ export const orderErrorCodes = [
   'invalidTable',
   'invoicePrinterNotConfigured',
   'invoicePrinterOffline',
+  'labelPrinterNotConfigured',
+  'labelPrinterOffline',
   'memberEligibleQuantityExceeded',
   'menuChanged',
   'menuItemInsufficientStock',
@@ -35,6 +37,7 @@ export const orderErrorCodes = [
   'orderDetailNotPrintable',
   'orderExportTooLarge',
   'orderItemNotFound',
+  'orderLabelsNotPrintable',
   'orderNotDelivered',
   'orderNotFound',
   'orderQrSecretNeverRotated',
@@ -44,7 +47,9 @@ export const orderErrorCodes = [
   'orderReviewNotFound',
   'orderReviewReplyChanged',
   'orderReviewReplyExpired',
+  'orderTotalChanged',
   'orderTotalTooLarge',
+  'outsideOpeningHours',
   'paymentAttemptsExhausted',
   'paymentContactRequired',
   'paymentPageOutdated',
@@ -78,8 +83,10 @@ export const badRequestError = (
 ) =>
   new BadRequestException({ error: 'Bad Request', ...errorBody(code, args) });
 
-export const conflictError = (code: OrderErrorCode) =>
-  new ConflictException({ error: 'Conflict', ...errorBody(code) });
+export const conflictError = (
+  code: OrderErrorCode,
+  args?: Record<string, unknown>,
+) => new ConflictException({ error: 'Conflict', ...errorBody(code, args) });
 
 export const notFoundError = (code: OrderErrorCode) =>
   new NotFoundException({ error: 'Not Found', ...errorBody(code) });

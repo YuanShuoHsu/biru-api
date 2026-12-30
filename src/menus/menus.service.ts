@@ -47,6 +47,7 @@ import {
 } from '../inventory/offer-daily-limit.js';
 import { RecipesService } from '../inventory/recipes.service.js';
 
+import { findStoreDiningRules, type StoreDiningRules } from './dining-rules.js';
 import type { PriceSpecificationDto } from './dto/create-offer.dto.js';
 import type { UpdateMenuItemListingDto } from './dto/update-menu-item-listing.dto.js';
 import type { UpdateMenuDto } from './dto/update-menu.dto.js';
@@ -115,6 +116,8 @@ type RecipeSummary = {
   name: LocalizedText;
   recipeYield: number;
 };
+
+type MenuWithDiningRules = Menu & { diningRules: StoreDiningRules };
 
 type OfferWithCurrency = Offer & { priceCurrency: string };
 
@@ -216,24 +219,33 @@ export class MenusService {
 
   // ── Menu ──────────────────────────────────────────────────────────
 
-  async menus(organizationId: string): Promise<Menu[]> {
-    return this.db.query.menu.findMany({
-      where: eq(menu.organizationId, organizationId),
-    });
+  private async withDiningRules(row: Menu): Promise<MenuWithDiningRules> {
+    return {
+      ...row,
+      diningRules: await findStoreDiningRules(this.db, row),
+    };
   }
 
-  async menu(where: { id: string }): Promise<Menu | null> {
+  async menus(organizationId: string): Promise<MenuWithDiningRules[]> {
+    const rows = await this.db.query.menu.findMany({
+      where: eq(menu.organizationId, organizationId),
+    });
+
+    return Promise.all(rows.map((row) => this.withDiningRules(row)));
+  }
+
+  async menu(where: { id: string }): Promise<MenuWithDiningRules | null> {
     const result = await this.db.query.menu.findFirst({
       where: eq(menu.id, where.id),
     });
 
-    return result || null;
+    return result ? this.withDiningRules(result) : null;
   }
 
   async updateMenu(params: {
     where: { id: string };
     data: UpdateMenuDto;
-  }): Promise<Menu> {
+  }): Promise<MenuWithDiningRules> {
     const [updated] = await this.db
       .update(menu)
       .set({
@@ -245,7 +257,7 @@ export class MenusService {
       .returning();
     if (!updated) throw notFoundError('menuNotFound');
 
-    return updated;
+    return this.withDiningRules(updated);
   }
 
   private async validateKitchenStation(

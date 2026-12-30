@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
   and,
@@ -81,6 +82,14 @@ import {
   shiftError,
 } from './attendance-errors.js';
 import {
+  ATTENDANCE_SHIFT_RESCHEDULED_EVENT,
+  ATTENDANCE_SHIFTS_CANCELLED_EVENT,
+  ATTENDANCE_SHIFTS_PUBLISHED_EVENT,
+  type AttendanceShiftRescheduledEvent,
+  type AttendanceShiftsCancelledEvent,
+  type AttendanceShiftsPublishedEvent,
+} from './attendance-notification.events.js';
+import {
   blockingRequestStatuses,
   attendanceIncomplete,
   distanceMeters,
@@ -113,6 +122,7 @@ import {
   workPermitRequired,
 } from './attendance-rules.js';
 import { AttendanceHolidaySubstituteCandidatesQueryDto } from './dto/attendance-holiday-substitute.dto.js';
+import type { AttendanceOtherStoreShiftResponseDto } from './dto/attendance-other-store-shift.dto.js';
 import { AttendanceShiftRangeQueryDto } from './dto/attendance-shift-range-query.dto.js';
 import {
   ATTENDANCE_SHIFT_DATE_FILTER_FIELDS,
@@ -143,11 +153,19 @@ import { assertNoAnnualLeaveOnDates } from './leave-ledger.js';
 import {
   loadCountedLeaves,
   loadPlannedOvertimeInputs,
-  plannedShiftSeconds,
+  type PlannedShift,
+  plannedWorkDays,
   withPunchedIntervals,
 } from './overtime-limit.js';
 import { parseInterval, scheduledBreaks } from './shift-intervals.js';
 import { shiftStartDate, unfinishedShift } from './shift-queries.js';
+import {
+  assertOtherStorePayrollUnlocked,
+  loadSameEmployerSiblings,
+  loadStoreTravelMinutes,
+  lockSharedEmployees,
+  storeTravels,
+} from './sibling-stores.js';
 
 const shiftStateCase = sql.join(
   Object.entries(SHIFT_STATE_BY_LAST_ACTION).map(
@@ -250,10 +268,12 @@ type ShiftRecord = Omit<
   'missingClockOutRemindedAt'
 >;
 
+type ShiftPeriod = Pick<ShiftRecord, 'employeeId' | 'endsAt' | 'startsAt'>;
+
 export interface ShiftMove {
   shiftId: string;
   employeeId: string;
-  from: Pick<ShiftRecord, 'employeeId' | 'endsAt' | 'startsAt'>;
+  from: ShiftPeriod;
 }
 
 type TakenShift = Pick<
@@ -374,7 +394,64 @@ export const groupBy = <T, K>(items: T[], key: (item: T) => K) => {
 
 @Injectable()
 export class AttendanceShiftsService {
-  constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private db: DrizzleDB,
+    private readonly events: EventEmitter2,
+  ) {}
+
+  private announceAdded(actor: AttendanceActor, shifts: ShiftPeriod[]) {
+    const upcoming = shifts.filter(({ endsAt }) => endsAt > new Date());
+    if (upcoming.length)
+      this.events.emit(ATTENDANCE_SHIFTS_PUBLISHED_EVENT, {
+        organizationId: actor.organizationId,
+        publisherUserId: actor.userId,
+        shifts: upcoming.map(({ employeeId, startsAt }) => ({
+          employeeId,
+          startsAt,
+        })),
+      } satisfies AttendanceShiftsPublishedEvent);
+  }
+
+  private announceCancelled(actor: AttendanceActor, shifts: ShiftPeriod[]) {
+    const upcoming = shifts.filter(({ endsAt }) => endsAt > new Date());
+    if (upcoming.length)
+      this.events.emit(ATTENDANCE_SHIFTS_CANCELLED_EVENT, {
+        organizationId: actor.organizationId,
+        cancelledByUserId: actor.userId,
+        shifts: upcoming.map(({ employeeId, startsAt, endsAt }) => ({
+          employeeId,
+          startsAt,
+          endsAt,
+        })),
+      } satisfies AttendanceShiftsCancelledEvent);
+  }
+
+  private announceUpdated(
+    actor: AttendanceActor,
+    before: ShiftPeriod,
+    after: ShiftPeriod,
+  ) {
+    if (before.employeeId !== after.employeeId) {
+      this.announceCancelled(actor, [before]);
+      this.announceAdded(actor, [after]);
+      return;
+    }
+    const { employeeId, startsAt, endsAt } = after;
+    if (
+      (startsAt.getTime() === before.startsAt.getTime() &&
+        endsAt.getTime() === before.endsAt.getTime()) ||
+      (endsAt <= new Date() && before.endsAt <= new Date())
+    )
+      return;
+    this.events.emit(ATTENDANCE_SHIFT_RESCHEDULED_EVENT, {
+      organizationId: actor.organizationId,
+      rescheduledByUserId: actor.userId,
+      employeeId,
+      startsAt,
+      endsAt,
+      previous: { startsAt: before.startsAt, endsAt: before.endsAt },
+    } satisfies AttendanceShiftRescheduledEvent);
+  }
 
   async shifts(
     actor: AttendanceActor,
@@ -513,7 +590,6 @@ export class AttendanceShiftsService {
           .where(eq(attendanceSettings.organizationId, actor.organizationId)),
         loadCountedLeaves(
           this.db,
-          actor.organizationId,
           rows.map((row) => row.shift.employeeId),
           new Date(
             Math.min(...rows.map((row) => row.shift.startsAt.getTime())),
@@ -757,6 +833,53 @@ export class AttendanceShiftsService {
     );
   }
 
+  async otherStoreShifts(
+    actor: AttendanceActor,
+    { from, to }: AttendanceShiftRangeQueryDto,
+  ): Promise<AttendanceOtherStoreShiftResponseDto[]> {
+    assertCalendarRange({ from, to });
+    const employees = await this.db
+      .select({ id: attendanceEmployee.id, name: user.name })
+      .from(attendanceEmployee)
+      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+      .where(eq(attendanceEmployee.organizationId, actor.organizationId));
+    if (!employees.length) return [];
+    const siblings = await loadSameEmployerSiblings(
+      this.db,
+      employees.map(({ id }) => id),
+    );
+    if (!siblings.length) return [];
+    const shifts = await this.db
+      .select({
+        id: attendanceShift.id,
+        employeeId: attendanceShift.employeeId,
+        startsAt: attendanceShift.startsAt,
+        endsAt: attendanceShift.endsAt,
+      })
+      .from(attendanceShift)
+      .where(
+        and(
+          inArray(
+            attendanceShift.employeeId,
+            siblings.map(({ employeeId }) => employeeId),
+          ),
+          ne(attendanceShift.status, 'cancelled'),
+          sql`${attendanceShift.endsAt} > ${new Date(from)}`,
+          lt(attendanceShift.startsAt, new Date(to)),
+        ),
+      )
+      .orderBy(asc(attendanceShift.startsAt), asc(attendanceShift.id));
+    return shifts.map(({ employeeId, ...shift }) => {
+      const sibling = siblings.find((row) => row.employeeId === employeeId)!;
+      return {
+        ...shift,
+        employeeId: sibling.ownId,
+        employeeName: employees.find(({ id }) => id === sibling.ownId)!.name,
+        organizationName: sibling.organizationName,
+      };
+    });
+  }
+
   async holidaySubstituteCandidates(
     actor: AttendanceActor,
     { employeeId, holidayDate }: AttendanceHolidaySubstituteCandidatesQueryDto,
@@ -940,10 +1063,12 @@ export class AttendanceShiftsService {
     dtos: CreateAttendanceShiftDto[],
     dryRun = false,
   ) {
-    return this.db.transaction(async (tx) => {
+    const shifts = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       return this.createShiftsIn(tx, actor, dtos, dryRun);
     });
+    if (!dryRun) this.announceAdded(actor, shifts);
+    return shifts;
   }
 
   async createShiftsIn(
@@ -972,7 +1097,7 @@ export class AttendanceShiftsService {
     { from, weeks, dryRun = false }: CopyAttendanceWeekDto,
   ) {
     const sourceStart = new Date(`${from}T00:00:00${STORE_UTC_OFFSET}`);
-    return this.db.transaction(async (tx) => {
+    const { added, ...result } = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       const source = await tx
         .select({
@@ -1050,6 +1175,7 @@ export class AttendanceShiftsService {
         endsAt: dtos[index].endsAt,
       });
       return {
+        added: values,
         created: createdIndexes.map((index, position) => ({
           ...summary(index),
           ...(!dryRun && { id: values[position].id }),
@@ -1060,6 +1186,8 @@ export class AttendanceShiftsService {
         })),
       };
     });
+    if (!dryRun) this.announceAdded(actor, added);
+    return result;
   }
 
   private async insertShifts(
@@ -1090,7 +1218,7 @@ export class AttendanceShiftsService {
     id: string,
     dto: UpdateAttendanceShiftDto,
   ) {
-    return this.db.transaction(async (tx) => {
+    const { before, after } = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       const [shift] = await tx
         .select(shiftRecordColumns)
@@ -1112,6 +1240,7 @@ export class AttendanceShiftsService {
         shift.startsAt,
         shift.dayKind === 'workday' ? undefined : shift.endsAt,
       );
+      await assertOtherStorePayrollUnlocked(tx, shift.employeeId, shift);
       const { dryRun, ...change } = dto;
       const [value] = await this.prepareShifts(
         tx,
@@ -1134,18 +1263,7 @@ export class AttendanceShiftsService {
         paidBreak,
         dayKind,
       } = value;
-      if (dryRun)
-        return {
-          ...shift,
-          employeeId,
-          teamId,
-          startsAt,
-          endsAt,
-          breaks,
-          paidBreak,
-          dayKind,
-        };
-      return this.writeShiftUpdate(tx, actor, shift, {
+      const update = {
         employeeId,
         teamId,
         startsAt,
@@ -1153,8 +1271,16 @@ export class AttendanceShiftsService {
         breaks,
         paidBreak,
         dayKind,
-      });
+      };
+      return {
+        before: shift,
+        after: dryRun
+          ? { ...shift, ...update }
+          : await this.writeShiftUpdate(tx, actor, shift, update),
+      };
     });
+    if (!dto.dryRun) this.announceUpdated(actor, before, after);
+    return after;
   }
 
   private async writeShiftUpdate(
@@ -1271,6 +1397,7 @@ export class AttendanceShiftsService {
       shift.startsAt,
       shift.dayKind === 'workday' ? undefined : shift.endsAt,
     );
+    await assertOtherStorePayrollUnlocked(tx, shift.employeeId, shift);
   }
 
   async createTakenShiftIn(
@@ -1459,11 +1586,29 @@ export class AttendanceShiftsService {
       platformDateString(new Date(nearbyFrom)),
       platformDateString(new Date(nearbyTo)),
     );
-    const existingShifts = await withPunchedIntervals(
+    const siblings = await lockSharedEmployees(tx, employeeIds);
+    const sameEmployer = siblings.filter((sibling) => sibling.sameEmployer);
+    const ownIdOf = new Map([
+      ...employeeIds.map((id) => [id, id] as const),
+      ...sameEmployer.map(
+        ({ employeeId, ownId }) => [employeeId, ownId] as const,
+      ),
+    ]);
+    const relatedIds = [...ownIdOf.keys()];
+    const toOwn = <T extends { employeeId: string }>(row: T): T => ({
+      ...row,
+      employeeId: ownIdOf.get(row.employeeId)!,
+    });
+    const travelMinutes = await loadStoreTravelMinutes(tx, [
+      actor.organizationId,
+      ...sameEmployer.map(({ organizationId }) => organizationId),
+    ]);
+    const existingRows = await withPunchedIntervals(
       tx,
       await tx
         .select({
           id: attendanceShift.id,
+          organizationId: attendanceShift.organizationId,
           employeeId: attendanceShift.employeeId,
           startsAt: attendanceShift.startsAt,
           endsAt: attendanceShift.endsAt,
@@ -1474,7 +1619,7 @@ export class AttendanceShiftsService {
         .from(attendanceShift)
         .where(
           and(
-            inArray(attendanceShift.employeeId, employeeIds),
+            inArray(attendanceShift.employeeId, relatedIds),
             ne(attendanceShift.status, 'cancelled'),
             excludeReplaced,
             gte(attendanceShift.startsAt, new Date(nearbyFrom)),
@@ -1482,6 +1627,38 @@ export class AttendanceShiftsService {
           ),
         ),
     );
+    const existingShifts = existingRows.map(toOwn);
+    const students = new Set(
+      employees
+        .filter(({ legalStatus }) => legalStatus === 'foreignStudent')
+        .map(({ id }) => id),
+    );
+    const otherEmployerIds = new Map(
+      siblings
+        .filter(
+          (sibling) => !sibling.sameEmployer && students.has(sibling.ownId),
+        )
+        .map(({ employeeId, ownId }) => [employeeId, ownId]),
+    );
+    const otherEmployerShifts = otherEmployerIds.size
+      ? await tx
+          .select({
+            employeeId: attendanceShift.employeeId,
+            startsAt: attendanceShift.startsAt,
+            endsAt: attendanceShift.endsAt,
+            breaks: attendanceShift.breaks,
+            paidBreak: attendanceShift.paidBreak,
+          })
+          .from(attendanceShift)
+          .where(
+            and(
+              inArray(attendanceShift.employeeId, [...otherEmployerIds.keys()]),
+              ne(attendanceShift.status, 'cancelled'),
+              gte(attendanceShift.startsAt, new Date(nearbyFrom)),
+              lt(attendanceShift.startsAt, new Date(nearbyTo)),
+            ),
+          )
+      : [];
     const existingShiftIds = existingShifts.map(({ id }) => id);
     const existingOvertime = existingShiftIds.length
       ? await tx
@@ -1501,13 +1678,14 @@ export class AttendanceShiftsService {
       : [];
     const leavesByEmployee = groupBy(
       existingShiftIds.length
-        ? await loadCountedLeaves(
-            tx,
-            actor.organizationId,
-            employeeIds,
-            new Date(nearbyFrom),
-            new Date(nearbyTo),
-          )
+        ? (
+            await loadCountedLeaves(
+              tx,
+              relatedIds,
+              new Date(nearbyFrom),
+              new Date(nearbyTo),
+            )
+          ).map(toOwn)
         : [],
       (leave) => leave.employeeId,
     );
@@ -1517,20 +1695,21 @@ export class AttendanceShiftsService {
     const to = new Date(
       Math.max(...intervals.map((interval) => interval.endsAt.getTime())),
     );
-    const reservedRest = await tx
-      .select()
-      .from(attendanceRequest)
-      .where(
-        and(
-          eq(attendanceRequest.organizationId, actor.organizationId),
-          inArray(attendanceRequest.employeeId, employeeIds),
-          inArray(attendanceRequest.status, countedRequestStatuses),
-          eq(attendanceRequest.kind, 'overtime'),
-          sql`(${attendanceRequest.emergency} ->> 'makeupStartsAt')::timestamptz < ${to}`,
-          sql`(${attendanceRequest.emergency} ->> 'makeupEndsAt')::timestamptz > ${from}`,
-        ),
-      );
-    const booked = await tx
+    const reservedRest = (
+      await tx
+        .select()
+        .from(attendanceRequest)
+        .where(
+          and(
+            inArray(attendanceRequest.employeeId, relatedIds),
+            inArray(attendanceRequest.status, countedRequestStatuses),
+            eq(attendanceRequest.kind, 'overtime'),
+            sql`(${attendanceRequest.emergency} ->> 'makeupStartsAt')::timestamptz < ${to}`,
+            sql`(${attendanceRequest.emergency} ->> 'makeupEndsAt')::timestamptz > ${from}`,
+          ),
+        )
+    ).map(toOwn);
+    const bookedRows = await tx
       .select({
         employeeId: attendanceShift.employeeId,
         startsAt: attendanceShift.startsAt,
@@ -1539,31 +1718,37 @@ export class AttendanceShiftsService {
       .from(attendanceShift)
       .where(
         and(
-          eq(attendanceShift.organizationId, actor.organizationId),
-          inArray(attendanceShift.employeeId, employeeIds),
+          inArray(attendanceShift.employeeId, relatedIds),
           ne(attendanceShift.status, 'cancelled'),
           excludeReplaced,
           lt(attendanceShift.startsAt, to),
           sql`${attendanceShift.endsAt} > ${from}`,
         ),
       );
-    const bookedLeave = await tx
-      .select({
-        employeeId: attendanceRequest.employeeId,
-        startsAt: attendanceRequest.startsAt,
-        endsAt: attendanceRequest.endsAt,
-      })
-      .from(attendanceRequest)
-      .where(
-        and(
-          eq(attendanceRequest.organizationId, actor.organizationId),
-          inArray(attendanceRequest.employeeId, employeeIds),
-          eq(attendanceRequest.kind, 'leave'),
-          inArray(attendanceRequest.status, blockingRequestStatuses),
-          lt(attendanceRequest.startsAt, to),
-          sql`${attendanceRequest.endsAt} > ${from}`,
-        ),
-      );
+    const booked = bookedRows.filter(({ employeeId }) =>
+      employeeIds.includes(employeeId),
+    );
+    const bookedElsewhere = bookedRows
+      .filter(({ employeeId }) => !employeeIds.includes(employeeId))
+      .map(toOwn);
+    const bookedLeave = (
+      await tx
+        .select({
+          employeeId: attendanceRequest.employeeId,
+          startsAt: attendanceRequest.startsAt,
+          endsAt: attendanceRequest.endsAt,
+        })
+        .from(attendanceRequest)
+        .where(
+          and(
+            inArray(attendanceRequest.employeeId, relatedIds),
+            eq(attendanceRequest.kind, 'leave'),
+            inArray(attendanceRequest.status, blockingRequestStatuses),
+            lt(attendanceRequest.startsAt, to),
+            sql`${attendanceRequest.endsAt} > ${from}`,
+          ),
+        )
+    ).map(toOwn);
     const collides = (
       rows: { employeeId: string; startsAt: Date; endsAt: Date }[],
       employeeId: string,
@@ -1661,16 +1846,13 @@ export class AttendanceShiftsService {
           )
         )
           throw badRequestError('holidaySubstituteInvalid');
-        const sameDayKinds = new Set(
-          [...existingShifts, ...values]
-            .filter(
-              (shift) =>
-                shift.employeeId === dto.employeeId &&
-                platformDateString(shift.startsAt) === dates[index],
-            )
-            .map((shift) => shift.dayKind),
+        const sameDay = [...existingShifts, ...values].filter(
+          (shift) =>
+            shift.employeeId === dto.employeeId &&
+            platformDateString(shift.startsAt) === dates[index],
         );
-        const dayKind =
+        const sameDayKinds = new Set(sameDay.map((shift) => shift.dayKind));
+        const dayKind: AttendanceDayKind =
           scheduledKind === 'workday' &&
           (isHoliday(employee, dates[index]) ||
             sameDayKinds.has('holiday') ||
@@ -1683,28 +1865,26 @@ export class AttendanceShiftsService {
         }
         if ([...sameDayKinds].some((kind) => kind !== dayKind))
           throw conflictError('inconsistentDayKind');
+        const id = randomUUID();
+        const sameDayShifts: PlannedShift[] = [
+          ...sameDay,
+          {
+            ...interval,
+            id,
+            organizationId: actor.organizationId,
+            dayKind,
+            breaks,
+            paidBreak: false,
+          },
+        ];
         if (
           dayKind !== 'regularLeave' &&
-          [...existingShifts, ...values]
-            .filter(
-              (shift) =>
-                shift.employeeId === dto.employeeId &&
-                platformDateString(shift.startsAt) === dates[index],
-            )
-            .reduce(
-              (seconds, shift) =>
-                seconds +
-                plannedShiftSeconds(
-                  shift,
-                  existingOvertime,
-                  leavesByEmployee.get(dto.employeeId) ?? [],
-                ),
-              scheduledWorkSeconds({
-                ...interval,
-                breaks,
-                paidBreak: false,
-              }),
-            ) > MAX_DAILY_WORK_SECONDS
+          plannedWorkDays(
+            sameDayShifts,
+            existingOvertime,
+            leavesByEmployee.get(dto.employeeId) ?? [],
+            travelMinutes,
+          ).some(({ seconds }) => seconds > MAX_DAILY_WORK_SECONDS)
         )
           throw badRequestError('scheduledDailyHoursExceeded');
         await assertPayrollUnlocked(
@@ -1714,6 +1894,7 @@ export class AttendanceShiftsService {
           interval.startsAt,
           dayKind === 'workday' ? undefined : interval.endsAt,
         );
+        await assertOtherStorePayrollUnlocked(tx, dto.employeeId, interval);
         if (
           reservedRest.some(
             (request) =>
@@ -1728,6 +1909,25 @@ export class AttendanceShiftsService {
           collides(booked, dto.employeeId, interval.startsAt, interval.endsAt)
         )
           throw conflictError('overlappingShift');
+        if (
+          collides(
+            bookedElsewhere,
+            dto.employeeId,
+            interval.startsAt,
+            interval.endsAt,
+          )
+        )
+          throw conflictError('overlappingOtherStoreShift');
+        for (const travel of storeTravels(
+          sameDayShifts.map((shift) => ({ ...shift, punched: undefined })),
+          travelMinutes,
+        )) {
+          if (travel.shiftId !== id && travel.fromShiftId !== id) continue;
+          if (travel.minutes === null)
+            throw badRequestError('storeTravelTimeRequired');
+          if (travel.gapMs < travel.minutes * 60_000)
+            throw badRequestError('storeTravelTimeTooShort');
+        }
         if (
           collides(
             bookedLeave,
@@ -1745,7 +1945,7 @@ export class AttendanceShiftsService {
           dayKind,
           breaks,
           paidBreak: false,
-          id: randomUUID(),
+          id,
           organizationId: actor.organizationId,
         });
       } catch (error) {
@@ -1769,6 +1969,9 @@ export class AttendanceShiftsService {
         existing: existingShifts.filter(
           ({ employeeId }) => employeeId === employee.id,
         ),
+        otherEmployerShifts: otherEmployerShifts.filter(
+          ({ employeeId }) => otherEmployerIds.get(employeeId) === employee.id,
+        ),
         agreedHolidays: agreedHolidays.get(employee.id) ?? [],
         overtime: await loadPlannedOvertimeInputs(
           tx,
@@ -1791,6 +1994,16 @@ export class AttendanceShiftsService {
   async cancelShift(
     actor: AttendanceActor,
     id: string,
+    dto: CancelAttendanceShiftDto,
+  ) {
+    const cancelled = await this.writeShiftCancel(actor, id, dto);
+    if (cancelled) this.announceCancelled(actor, [cancelled]);
+    return { id };
+  }
+
+  private writeShiftCancel(
+    actor: AttendanceActor,
+    id: string,
     { irreversible = false, reason: rawReason = '' }: CancelAttendanceShiftDto,
   ) {
     return this.db.transaction(async (tx) => {
@@ -1805,7 +2018,7 @@ export class AttendanceShiftsService {
           ),
         );
       if (!shift) throw notFoundError();
-      if (shift.status === 'cancelled') return { id };
+      if (shift.status === 'cancelled') return null;
       const reason = rawReason.trim();
       if (shift.startsAt <= new Date() && !reason)
         throw badRequestError('cancelReasonRequired');
@@ -1818,6 +2031,7 @@ export class AttendanceShiftsService {
         shift.startsAt,
         shift.dayKind === 'workday' ? undefined : shift.endsAt,
       );
+      await assertOtherStorePayrollUnlocked(tx, shift.employeeId, shift);
       if (!irreversible)
         try {
           await this.prepareRestore(tx, actor, shift);
@@ -1854,12 +2068,18 @@ export class AttendanceShiftsService {
         ...(reason && { reason }),
         ...(irreversible && { irreversible }),
       });
-      return { id };
+      return shift;
     });
   }
 
-  cancelShifts(actor: AttendanceActor, ids: string[]) {
-    return runBatch(ids, (id) => this.cancelShift(actor, id, {}));
+  async cancelShifts(actor: AttendanceActor, ids: string[]) {
+    const cancelled: ShiftPeriod[] = [];
+    const result = await runBatch(ids, async (id) => {
+      const shift = await this.writeShiftCancel(actor, id, {});
+      if (shift) cancelled.push(shift);
+    });
+    this.announceCancelled(actor, cancelled);
+    return result;
   }
 
   private async setOtherSameDayShiftsKind(
@@ -1920,7 +2140,7 @@ export class AttendanceShiftsService {
   }
 
   async restoreShift(actor: AttendanceActor, id: string) {
-    return this.db.transaction(async (tx) => {
+    const restored = await this.db.transaction(async (tx) => {
       await lockOrganization(tx, actor.organizationId);
       const [shift] = await tx
         .select()
@@ -1932,7 +2152,7 @@ export class AttendanceShiftsService {
           ),
         );
       if (!shift) throw notFoundError();
-      if (shift.status !== 'cancelled') return { id };
+      if (shift.status !== 'cancelled') return null;
       const [substitute] = await tx
         .select({ id: attendanceHolidaySubstitute.id })
         .from(attendanceHolidaySubstitute)
@@ -1955,8 +2175,10 @@ export class AttendanceShiftsService {
         .set({ status: 'scheduled', breaks, dayKind })
         .where(eq(attendanceShift.id, id));
       await writeAudit(tx, actor, 'shift.restore', id, {});
-      return { id };
+      return shift;
     });
+    if (restored) this.announceAdded(actor, [restored]);
+    return { id };
   }
 
   async punch(

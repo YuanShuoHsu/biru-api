@@ -65,6 +65,12 @@ import {
 } from './attendance-errors.js';
 import { countedRequestStatuses } from './attendance-rules.js';
 import {
+  ATTENDANCE_EMPLOYEE_LEAVE_DATE_FILTER_FIELDS,
+  ATTENDANCE_EMPLOYEE_LEAVE_NUMBER_FILTER_FIELDS,
+  ATTENDANCE_EMPLOYEE_LEAVE_STRING_FILTER_FIELDS,
+  AttendanceEmployeeLeavePaginationQueryDto,
+} from './dto/attendance-employee-leave.dto.js';
+import {
   ATTENDANCE_HOLIDAY_SUBSTITUTE_DATE_FILTER_FIELDS,
   ATTENDANCE_HOLIDAY_SUBSTITUTE_STRING_FILTER_FIELDS,
   AttendanceHolidaySubstituteExportQueryDto,
@@ -116,6 +122,7 @@ import {
   weeklyMinutesOf,
 } from './employee-hours.js';
 import { findEmployeeById, requireEmployee } from './employee-lookup.js';
+import { employeeStatusSql } from './employee-status.js';
 import {
   holidayDatesAmong,
   loadHolidaySubstitutes,
@@ -124,6 +131,7 @@ import {
   annualLeaveDeferrals,
   assertNoAnnualLeaveOnDates,
   countedLeaves,
+  leaveYear,
   statutoryBalance,
 } from './leave-ledger.js';
 import {
@@ -1029,6 +1037,112 @@ export class AttendanceLeavesService {
     return this.pageLeaveBalances(
       await this.loadLeaveBalances(actor, employeeId),
       query,
+    );
+  }
+
+  async employeeLeaves(
+    actor: AttendanceActor,
+    query: AttendanceEmployeeLeavePaginationQueryDto,
+  ) {
+    const now = new Date();
+    const [employees, balances, leaveCases] = await Promise.all([
+      this.db
+        .select({
+          id: attendanceEmployee.id,
+          employeeName: user.name,
+          employeeEmail: user.email,
+        })
+        .from(attendanceEmployee)
+        .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+        .where(
+          and(
+            eq(attendanceEmployee.organizationId, actor.organizationId),
+            eq(employeeStatusSql, 'active'),
+          ),
+        ),
+      this.loadLeaveBalances(actor),
+      this.selectLeaveCases(
+        and(
+          eq(attendanceLeaveCase.organizationId, actor.organizationId),
+          gt(attendanceLeaveCase.endsAt, now),
+        ),
+        [asc(attendanceLeaveCase.endsAt)],
+      ),
+    ]);
+    const casesWithUsage = leaveCases.length
+      ? await this.withLeaveCaseUsage(leaveCases)
+      : [];
+
+    return pageInMemory(
+      employees.map((employee) => {
+        const own = balances.filter(
+          ({ employeeId }) => employeeId === employee.id,
+        );
+        const balanceOf = (kind: StatutoryLeaveKind) =>
+          own.find(
+            ({ leaveTypeStatutoryKind }) => leaveTypeStatutoryKind === kind,
+          );
+        const annual = balanceOf('annual');
+
+        return {
+          ...employee,
+          annualRemainingMinutes: annual?.remainingMinutes ?? null,
+          annualEndsAt: annual?.endsAt ?? null,
+          personalRemainingMinutes:
+            balanceOf('personal')?.remainingMinutes ?? null,
+          sickRemainingMinutes: balanceOf('sick')?.remainingMinutes ?? null,
+          customBalances: own
+            .filter(
+              ({ statutory, year }) => !statutory && year === leaveYear(now),
+            )
+            .map(
+              ({
+                id,
+                leaveTypeName,
+                leaveTypeStatutoryKind,
+                remainingMinutes,
+              }) => ({
+                id,
+                leaveTypeName,
+                leaveTypeStatutoryKind,
+                remainingMinutes,
+              }),
+            ),
+          leaveCases: casesWithUsage
+            .filter(({ employeeId }) => employeeId === employee.id)
+            .map(
+              ({
+                calendarLeave,
+                endsAt,
+                grantedMinutes,
+                id,
+                leaveTypeName,
+                leaveTypeStatutoryKind,
+                usedMinutes,
+              }) => ({
+                calendarLeave,
+                endsAt,
+                id,
+                leaveTypeName,
+                leaveTypeStatutoryKind,
+                remainingMinutes: remainingMinutesOf({
+                  grantedMinutes,
+                  usedMinutes,
+                }),
+              }),
+            ),
+        };
+      }),
+      query,
+      {
+        defaultSort: (first, second) =>
+          first.employeeName.localeCompare(second.employeeName),
+        stringFields: ATTENDANCE_EMPLOYEE_LEAVE_STRING_FILTER_FIELDS,
+        dateFields: ATTENDANCE_EMPLOYEE_LEAVE_DATE_FILTER_FIELDS,
+        enumFields: [],
+        numberFields: ATTENDANCE_EMPLOYEE_LEAVE_NUMBER_FILTER_FIELDS,
+        textFields: ['employeeName', 'employeeEmail'],
+      },
     );
   }
 

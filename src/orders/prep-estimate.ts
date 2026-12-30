@@ -6,9 +6,12 @@ const DISPLAY_STEP_MINUTES = 5;
 
 const MIN_OBSERVED_ORDERS = 5;
 
+const UNOBSERVED_ORDER_INTERVAL_MINUTES = 3;
+
+const UNOBSERVED_QUEUE_MAX_MINUTES = 45;
+
 export interface QueuedOrder {
   pickupTime: Date | null;
-  prepMinutes: number;
 }
 
 interface ReadyOrder {
@@ -121,10 +124,14 @@ export const estimatePrepMinutes = (
       break;
 
     queuedOrders++;
-    minutes = pace
-      ? ownPrepMinutes +
-        (queuedOrders * pace.busyMs) / (pace.intervals * MINUTE_MS)
-      : minutes + queued.prepMinutes;
+    minutes =
+      ownPrepMinutes +
+      (pace
+        ? (queuedOrders * pace.busyMs) / (pace.intervals * MINUTE_MS)
+        : Math.min(
+            queuedOrders * UNOBSERVED_ORDER_INTERVAL_MINUTES,
+            UNOBSERVED_QUEUE_MAX_MINUTES,
+          ));
   }
 
   return { minutes, queuedOrders };

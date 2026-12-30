@@ -70,7 +70,7 @@ describe('OrdersService kitchen lists', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
+      eventEmitter,
       {} as never,
       {} as never,
       {} as never,
@@ -425,5 +425,120 @@ describe('OrdersService kitchen lists', () => {
     expect(ids).toHaveLength(ADMIN_BOARD_COLUMN_LIMIT);
     expect(ids[0]).toBe('busy-0');
     expect(ids).not.toContain(`busy-${ADMIN_BOARD_COLUMN_LIMIT}`);
+  });
+
+  describe('工作站按完成', () => {
+    let applyTransitions: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(async () => {
+      applyTransitions = vi
+        .spyOn(service, 'applyTransitions')
+        .mockResolvedValue([]);
+      await addOrder('shared');
+      await client.exec(
+        `insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, add_ons) values
+           ('shared-latte', 'shared', 'm1', '拿鐵', 1, 100, null),
+           ('shared-cake', 'shared', 'm2', '蛋糕', 1, 100, null),
+           ('shared-combo', 'shared', 'm8', '套餐', 1, 200, '[{"comboGroupId":"main","menuItemId":"m2"},{"comboGroupId":"drink","menuItemId":"m1"}]')`,
+      );
+    });
+
+    afterEach(async () => {
+      applyTransitions.mockRestore();
+      await client.exec(
+        `delete from refund where order_id = 'shared'; delete from "order" where id = 'shared'`,
+      );
+    });
+
+    const preparedAt = async (stationId?: string) => {
+      const found = (
+        await service.listKitchenOrders('biru', { stationId })
+      ).find(({ id }) => id === 'shared');
+
+      return (
+        found &&
+        Object.fromEntries(
+          found.items.map(({ id, isPrepared }) => [id, isPrepared]),
+        )
+      );
+    };
+
+    it('做完的工作站不再列這張訂單，最後一站完成才變成可取餐', async () => {
+      await expect(
+        service.prepareOrder('biru', 'shared', 'bar-station'),
+      ).resolves.toEqual({ orderStatus: 'OrderProcessing' });
+      expect(applyTransitions).not.toHaveBeenCalled();
+      expect(emit).toHaveBeenLastCalledWith(ORDER_UPDATED_EVENT, {
+        orderId: 'shared',
+        organizationId: 'org',
+      });
+
+      await expect(preparedAt('bar-station')).resolves.toBeUndefined();
+      await expect(preparedAt('kitchen-station')).resolves.toEqual({
+        'shared-cake': false,
+        'shared-combo': false,
+      });
+      await expect(preparedAt()).resolves.toEqual({
+        'shared-cake': false,
+        'shared-combo': false,
+        'shared-latte': true,
+      });
+
+      await expect(
+        service.prepareOrder('biru', 'shared', 'kitchen-station'),
+      ).resolves.toEqual({ orderStatus: 'OrderPickupAvailable' });
+      expect(applyTransitions).toHaveBeenCalledWith(
+        'biru',
+        ['shared'],
+        'OrderPickupAvailable',
+      );
+    });
+
+    it('沒選工作站時一次完成整張訂單', async () => {
+      await expect(service.prepareOrder('biru', 'shared')).resolves.toEqual({
+        orderStatus: 'OrderPickupAvailable',
+      });
+    });
+
+    it('復原後訂單回到這個工作站，不影響其他站', async () => {
+      await service.prepareOrder('biru', 'shared', 'bar-station');
+      await service.undoPreparation('biru', 'shared', 'bar-station');
+
+      await expect(preparedAt('bar-station')).resolves.toEqual({
+        'shared-combo': false,
+        'shared-latte': false,
+      });
+    });
+
+    it('還沒做的那份退款後照樣列出，可以按完成', async () => {
+      await client.exec(`delete from order_item where id = 'shared-combo'`);
+      await service.prepareOrder('biru', 'shared', 'bar-station');
+      await client.exec(
+        `insert into refund (id, order_id, amount, scope, channel, items, status) values
+           ('shared-refund', 'shared', 100, 'partial', 'manual', '[{"orderItemId":"shared-cake","quantity":1,"amount":"100","menuItemName":"蛋糕","unitPrice":"100"}]', 'refunded')`,
+      );
+
+      await expect(preparedAt('bar-station')).resolves.toEqual({
+        'shared-latte': true,
+      });
+      await expect(
+        service.prepareOrder('biru', 'shared', 'bar-station'),
+      ).resolves.toEqual({ orderStatus: 'OrderPickupAvailable' });
+    });
+
+    it('不是製作中或別家店的訂單不能按完成', async () => {
+      await expect(service.prepareOrder('other', 'shared')).rejects.toThrow(
+        'orderNotFound',
+      );
+      await client.exec(
+        `update "order" set order_status = 'OrderPickupAvailable' where id = 'shared'`,
+      );
+      await expect(service.prepareOrder('biru', 'shared')).rejects.toThrow(
+        'statusChanged',
+      );
+      await expect(service.undoPreparation('biru', 'shared')).rejects.toThrow(
+        'statusChanged',
+      );
+    });
   });
 });

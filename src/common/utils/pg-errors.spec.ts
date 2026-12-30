@@ -1,4 +1,7 @@
+import { DrizzleQueryError } from 'drizzle-orm';
+
 import {
+  isDatabaseBusy,
   isUnstorableDateTime,
   isUnstorableText,
   isUniqueViolation,
@@ -38,5 +41,40 @@ describe('isUnstorableDateTime', () => {
     expect(isUnstorableDateTime({ cause: { code: '22021' } })).toBe(false);
     expect(isUnstorableDateTime(new Error('boom'))).toBe(false);
     expect(isUnstorableDateTime(null)).toBe(false);
+  });
+});
+
+describe('isDatabaseBusy', () => {
+  it.each([
+    new Error('timeout exceeded when trying to connect'),
+    new Error('Connection terminated due to connection timeout'),
+    new Error(
+      '(ECHECKOUTTIMEOUT) unable to check out connection from the pool after 60000ms in Transaction mode',
+    ),
+    new Error('(EMAXCONN) max client connections reached, limit: 200'),
+    Object.assign(new Error('lock timeout'), { code: '55P03' }),
+    Object.assign(new Error('too many connections'), { code: '53300' }),
+  ])('%s 算忙碌，被 drizzle 或 better-auth 包起來也算', (error) => {
+    expect(isDatabaseBusy(error)).toBe(true);
+    expect(isDatabaseBusy(new DrizzleQueryError('select 1', [], error))).toBe(
+      true,
+    );
+    expect(
+      isDatabaseBusy(
+        new Error('Failed to get session', {
+          cause: new DrizzleQueryError('select 1', [], error),
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    new Error('boom'),
+    Object.assign(new Error('duplicate key'), { code: '23505' }),
+    new Error('Connection terminated unexpectedly'),
+    null,
+    undefined,
+  ])('%s 不算忙碌', (error) => {
+    expect(isDatabaseBusy(error)).toBe(false);
   });
 });
