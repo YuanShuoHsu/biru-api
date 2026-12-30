@@ -161,7 +161,7 @@ export class PointReportsService {
         settledPoints: ofKind('settle'),
         unusedRedeemedPoints: sumIntWhere(
           pointAllocation.points,
-          sql`${pointAllocation.kind} = 'redeem' AND ${pointAllocation.createdAt} < ${asOf} AND ${userCoupon.id} IS NOT NULL AND (${userCoupon.usedAt} IS NULL OR ${userCoupon.usedAt} >= ${asOf})`,
+          sql`${pointAllocation.kind} = 'redeem' AND ${pointAllocation.createdAt} < ${asOf} AND ${userCoupon.id} IS NOT NULL AND (${userCoupon.usedAt} IS NULL OR ${userCoupon.usedAt} >= ${asOf}) AND (${userCoupon.expiresAt} IS NULL OR ${userCoupon.expiresAt} > ${asOf})`,
         ),
       })
       .from(pointAllocation)

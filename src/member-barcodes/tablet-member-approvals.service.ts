@@ -147,7 +147,7 @@ export class TabletMemberApprovalsService {
     token: string,
   ): Promise<TabletApprovalResponseDto> {
     const { cart, organizationId, ...approval } = await this.findWaiting(token);
-    const [items, { balance, redeemableCoupons }] = await Promise.all([
+    const [items, { balance, ...redeemables }] = await Promise.all([
       this.orderPricingService.resolveOrderItems(
         organizationId,
         cart.items,
@@ -168,7 +168,7 @@ export class TabletMemberApprovalsService {
       })),
       total: orderTotalsOf(items).total.toFixed(2),
       pointsBalance: balance,
-      redeemableCoupons,
+      ...redeemables,
     };
   }
 
