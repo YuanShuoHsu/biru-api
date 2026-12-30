@@ -21,12 +21,6 @@ const samePrice = (
   b: string | null | undefined,
 ) => (a == null || b == null ? a == null && b == null : sameAmount(a, b));
 
-export const offerPricingChanged = (
-  next: OfferPricing | undefined,
-  current: OfferPricing | undefined,
-): boolean =>
-  next?.price !== undefined && !samePrice(next.price, current?.price);
-
 @Injectable()
 export class LocalPricingService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
@@ -42,9 +36,7 @@ export class LocalPricingService {
 
     const [row] = current
       ? await this.db
-          .select({
-            price: offer.price,
-          })
+          .select({ price: offer.price })
           .from(offer)
           .where(
             'offerId' in current
@@ -54,7 +46,8 @@ export class LocalPricingService {
           .orderBy(asc(offer.createdAt), asc(offer.id))
           .limit(1)
       : [];
-    if (offerPricingChanged(next, row)) throw forbiddenError('priceSetByBrand');
+    if (!samePrice(next.price, row?.price))
+      throw forbiddenError('priceSetByBrand');
   }
 
   async assertModifierPricing(
