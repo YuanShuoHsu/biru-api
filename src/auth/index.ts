@@ -50,7 +50,6 @@ import { normalizeUserFields, truncateNames } from './user-fields.js';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import { statutoryLeaveTypeSeeds } from '../attendance/statutory-leave-types.js';
 
-import { DINE_IN_MAX_TABLE_COUNT } from '../common/constants/dine-in.js';
 import { IMAGE_DATA_URL_MAX_LENGTH } from '../common/constants/image.js';
 import { PRODUCT_NAME } from '../common/constants/product.js';
 import {
@@ -167,19 +166,6 @@ const assertValidOrganizationInput = (data: Record<string, unknown>) => {
     throw new APIError('BAD_REQUEST', {
       message: 'currency must be one the payment gateway accepts',
       code: 'UNSUPPORTED_CURRENCY',
-    });
-
-  const { dineInTableCount } = data;
-  if (
-    dineInTableCount != null &&
-    (typeof dineInTableCount !== 'number' ||
-      !Number.isInteger(dineInTableCount) ||
-      dineInTableCount < 1 ||
-      dineInTableCount > DINE_IN_MAX_TABLE_COUNT)
-  )
-    throw new APIError('BAD_REQUEST', {
-      message: `dineInTableCount must be an integer from 1 to ${DINE_IN_MAX_TABLE_COUNT}`,
-      code: 'INVALID_DINE_IN_TABLE_COUNT',
     });
 };
 
@@ -729,10 +715,6 @@ export const createAuth = (
                 type: 'date',
                 required: false,
                 input: false,
-              },
-              dineInTableCount: {
-                type: 'number',
-                required: false,
               },
             },
           },

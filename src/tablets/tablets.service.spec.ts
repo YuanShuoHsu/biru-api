@@ -396,9 +396,6 @@ describe('TabletsService（PGlite）', () => {
 
   it('以憑證找到平板與門市', async () => {
     const { device, credential } = await pairTablet('點餐平板');
-    await client.query(
-      `update organization set dine_in_table_count = 12 where id = 'org'`,
-    );
 
     expect(await service.findByCredential(credential)).toEqual({
       id: device.id,
@@ -407,7 +404,6 @@ describe('TabletsService（PGlite）', () => {
       organizationId: 'org',
       organizationSlug: 'biru',
       organizationName: 'Biru',
-      dineInTableCount: 12,
     });
     for (const invalid of [`${credential}x`, '', undefined, [credential]])
       expect(await service.findByCredential(invalid)).toBeNull();

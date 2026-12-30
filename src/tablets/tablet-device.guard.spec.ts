@@ -23,7 +23,6 @@ const paired: PairedTablet = {
   organizationId: 'org',
   organizationSlug: 'biru',
   organizationName: 'Biru',
-  dineInTableCount: 8,
 };
 
 class Handlers {
@@ -120,7 +119,6 @@ describe('CurrentTabletController', () => {
       purpose: 'order',
       organizationSlug: 'biru',
       organizationName: 'Biru',
-      dineInTableCount: 8,
       tableNumbers: [1, 2, 8],
       socketToken: expect.any(String),
     });

@@ -25,7 +25,6 @@ export type I18nTranslations = {
         "IMPERSONATED_SESSION_CANNOT_EXPORT_USER_DATA": string;
         "INVALID_BACKUP_CODE": string;
         "INVALID_CODE": string;
-        "INVALID_DINE_IN_TABLE_COUNT": string;
         "INVALID_EMAIL_OR_PASSWORD": string;
         "INVALID_IMAGE": string;
         "INVALID_ORGANIZATION_SLUG": string;
