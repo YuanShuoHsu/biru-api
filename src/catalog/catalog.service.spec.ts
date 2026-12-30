@@ -1155,46 +1155,6 @@ describe('CatalogService', () => {
           ),
         ).toBe('fixedSweetnessLevelRequired');
       });
-
-      it('促銷結束日早於開始日時拒絕', async () => {
-        expect(
-          await errorCode(
-            service.createItem('coffee', {
-              name: name('美式'),
-              priceSpecification: {
-                price: '80.00',
-                validFrom: '2026-12-31',
-                validThrough: '2026-12-01',
-              },
-            }),
-          ),
-        ).toBe('promoDateRangeInvalid');
-      });
-
-      it('促銷價高於建議售價時拒絕，修改時也一樣', async () => {
-        const pricing = {
-          priceSpecification: { price: '120.00' },
-          suggestedPrice: '90.00',
-        };
-        expect(
-          await errorCode(
-            service.createItem('coffee', { name: name('美式'), ...pricing }),
-          ),
-        ).toBe('promoPriceAbovePrice');
-
-        const { id } = await service.createItem('coffee', {
-          name: name('美式'),
-          suggestedPrice: pricing.suggestedPrice,
-        });
-        expect(
-          await errorCode(
-            service.updateItem(id, {
-              priceSpecification: pricing.priceSpecification,
-            }),
-          ),
-        ).toBe('promoPriceAbovePrice');
-        await service.deleteItem(id);
-      });
     });
 
     describe('items', () => {

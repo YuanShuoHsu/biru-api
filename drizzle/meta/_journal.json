@@ -3106,8 +3106,15 @@
     {
       "idx": 443,
       "version": "7",
-      "when": 1798614158739,
-      "tag": "0443_audit_resource_text",
+      "when": 1798614386186,
+      "tag": "0443_stop_using_price_specification",
+      "breakpoints": true
+    },
+    {
+      "idx": 444,
+      "version": "7",
+      "when": 1798614386187,
+      "tag": "0444_audit_resource_text",
       "breakpoints": true
     }
   ]

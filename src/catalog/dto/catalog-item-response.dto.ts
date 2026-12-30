@@ -16,7 +16,6 @@ import {
   type Sweetness,
   type SweetnessLevel,
 } from '../../db/schema/enums.js';
-import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
 import { NutritionInformationDto } from '../../menus/dto/nutrition-information.dto.js';
 
 import { CatalogMediaResponseDto } from './catalog-media.dto.js';
@@ -143,9 +142,6 @@ export class CatalogItemResponseDto {
 
   @ApiProperty({ nullable: true, type: String, example: '150.00' })
   suggestedPrice: string | null;
-
-  @ApiProperty({ type: PriceSpecificationDto, nullable: true })
-  priceSpecification: PriceSpecificationDto | null;
 
   @ApiProperty()
   discontinued: boolean;

@@ -90,7 +90,6 @@
 | `drink_facts`                     | jsonb default `[]`                                     | 否   | 飲品各杯型整杯咖啡因、糖量與熱量的最高值；選項不另記，填的是含加料的最高值（#445） |
 | `ingredient_origins`              | jsonb                                                  | 是   | 茶、咖啡原料的原產地（國），依含量由高到低；不從食材推算                           |
 | `suggested_price`                 | numeric(10,2)                                          | 是   | 建議售價；門市沒有自訂售價時使用                                                   |
-| `price_specification`             | jsonb `PriceSpecification`（`menus.ts:197-202`）       | 是   | 品牌促銷價；只套用在跟隨品牌售價的門市（見「門市層級」的門市售價）                 |
 | `discontinued`                    | boolean default false                                  | 否   | 品牌「停止供應」，所有門市一起下架                                                 |
 | `sort_order`                      | integer default 0                                      | 否   |                                                                                    |
 
@@ -156,14 +155,10 @@
 - **新的門市列要到 PR 5c 才會出現**：`menu_section.name`、`menu_item.name`、`modifier.modifier_group_id`、`modifier.display_name` 在 PR 9 前仍是 not null，而且 PR 5a 以前的點餐菜單會直接以 `menu_id` 讀到任何新寫入的 `menu_item`。所以上架新品項、建立選項覆寫、建立分類設定的端點放在 PR 5c，同一個 PR 的 migration 先放寬這四欄；新寫入的門市列這幾欄留 null，不複製內容。
 - **上架**＝有 `menu_item` 列且它的 `offer.availability` 不是 `Discontinued`。**下架**＝把 `availability` 設成 `Discontinued`，上架列、售價、工作站、食譜都保留，重新上架就是改回 `InStock`，id 不變（點餐菜單本來就據此隱藏，`menus-public.service.ts:50-54`、`:233`）。**移除上架列**是另一個動作，會讓該列的食譜失去綁定（`recipe.menu_item_id` set null，`inventory.ts:148-150`），重新上架會得到新的 id；介面上只在需要清理時提供（見問題 17）。
 - **下架權限**：設成 `Discontinued` 或從 `Discontinued` 改回，需要 `menu: ['update']`；只有 `itemAvailability` 的角色（`member`，`src/auth/permissions.ts:94-101`）只能在 `InStock` 與 `SoldOut` 之間切換，品項或選項已下架時不能改。兩個供應狀態端點與 PR 5c 的選項 `/availability` 都在服務檢查，不加欄位、不改 `permissions.ts`（見問題 17）。
-- **門市售價**＝`offer.price`，null 代表跟隨品牌，用 `catalog_item.suggested_price`。促銷價與售價來自同一個來源：
-  1. 門市自己的促銷價 `offer.price_specification` 在期間內、且不高於原價（`offer.price ?? suggested_price`）就用它；品牌調降建議售價後高於原價的，略過並在上架頁標示未套用；
-  2. 否則 `offer.price` 有值就用它，品牌促銷不套用（避免品牌促銷價高於門市自訂的原價）；
-  3. `offer.price` 為 null 時，品牌促銷價 `catalog_item.price_specification` 在期間內就用它，否則用 `suggested_price`。
-     下單時再和自動促銷（`promotion`，`src/promotions/item-promotion.ts`）比：以原價（`offer.price ?? suggested_price`）折後的金額取最低的一個，比上面的價格低才套用。加購價也這樣比；套餐只折套餐本身，選項的加價不折。公開菜單的 `offers[].promotions` 列出啟用中的促銷價（含還沒開始、不在時段內與限會員的），由 biru `utils/menus.ts` 的 `getActivePromo` 以同一套規則挑出現價，改規則時兩邊要一起改。
+- **門市售價**＝`offer.price`，null 代表跟隨品牌，用 `catalog_item.suggested_price`（`listPrice`，`src/menus/store-price.ts`）。
+  促銷只有平台管理員設定的自動促銷（`promotion`，`src/promotions/item-promotion.ts`），門市不能自訂（#585）：以原價（`offer.price ?? suggested_price`）折後的金額取最低的一個。加購價也這樣比；套餐只折套餐本身，選項的加價不折。公開菜單的 `offers[].promotions` 列出啟用中的促銷價（含還沒開始、不在時段內與限會員的），由 biru `utils/menus.ts` 的 `getActivePromo` 以同一套規則挑出現價，改規則時兩邊要一起改。
 
-  也就是 `activePromoPrice(offer.price_specification) ?? offer.price ?? activePromoPrice(catalog_item.price_specification) ?? suggested_price`，期間判斷沿用 `activePromoPrice`（`order-pricing.service.ts:71-`）。
-  門市的 `offer.price` 與 `offer.price_specification` 寫入都受 `allow_local_pricing` 管制；關閉的門市不能自訂促銷價，但會自動套用品牌促銷，不需要另外的開關（見問題 16）。
+  門市的 `offer.price` 寫入受 `allow_local_pricing` 管制。
 
 - **客製選項覆寫**：`modifier` 列是可有可無的覆寫，沒有覆寫列時視為供應中、不售完、加價等於目錄建議值、所有點餐模式可選。覆寫列在門市第一次設定、或為該選項建立食譜時建立（食譜必須掛在門市的列上，因為 `recipe_modifierId_uidx` 是全域唯一，`inventory.ts:170`）；訂單快照記的是目錄 id，扣料時的對應見「食譜與扣料」。
 - **分類設定**：`menu_section` 同樣可有可無，只存工作站與 `hidden`；PR 9 以前不刪除這種列（見「舊外鍵在過渡期的連鎖刪除」）。
@@ -321,8 +316,7 @@ PR 9 刪掉 `menu_section`、`menu_item`、`modifier` 的 `image` 後，這三�
 - `AdminCatalogController`（`@UseGuards(AdminGuard)`，比照 `src/coupons/admin-coupons.controller.ts:32-33`）：品牌項目的新增、修改、刪除，任何目錄項目的修改，以及「升級為品牌項目」。
 - 門市獨家入口：`@Roles({ menu: [...] }, 'catalogItemId')` 等；服務再檢查該門市的 `allow_local_menu_items`，關閉時只有平台管理員可用（`request.memberRole` 為 owner 且 `session.user.role === 'admin'`）。新增獨家項目用 `organizations/:organizationSlug/...`，由 slug 決定擁有者。
 
-門市售價（`offer.price`、`offer.price_specification`、`modifier.price_adjustment`）的寫入在服務檢查 `allow_local_pricing`，規則相同。
-`catalog_item.price_specification` 的寫入權限與 `suggested_price` 相同，沿用 `PriceSpecificationDto`（`src/menus/dto/create-offer.dto.ts:59-`）的驗證。
+門市售價（`offer.price`、`modifier.price_adjustment`）的寫入在服務檢查 `allow_local_pricing`，規則相同。
 
 ## 異動紀錄
 
@@ -553,7 +547,7 @@ PR 9 的 migration 不可復原，執行順序是：刪掉沒連到目錄的選�
     理由：`menu.organization_id` 已唯一，兩者等價，`menu_section`、`menu_item` 本來就有 `menu_id`。
 16. **門市售價關閉時，門市還能不能設定促銷價（`price_specification`）？**
     預設：不能，促銷價也是售價。
-    決定：照預設，並補上品牌促銷價 `catalog_item.price_specification`，否則售價關閉的門市沒有人能設促銷。它只套用在跟隨品牌售價的門市，順序見「門市層級」的門市售價。
+    決定：照預設。原本另有品牌促銷價 `catalog_item.price_specification`，已由自動促銷取代（#585），兩個 `price_specification` 欄位不再讀寫，等正式環境換版後刪除。
     理由：開關的目的是讓加盟店統一售價。
 17. **「下架」沿用 `offer.availability = 'Discontinued'`，不新增 `listed` 欄位？**
     預設：是；「移除上架列」只在門市管理頁的進階操作提供。

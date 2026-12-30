@@ -1,27 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq } from 'drizzle-orm';
 
-import {
-  menu,
-  modifier,
-  offer,
-  type PriceSpecification,
-} from '../db/schema/menus.js';
+import { menu, modifier, offer } from '../db/schema/menus.js';
 import { organization } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
-import type { CreateOfferDto } from './dto/create-offer.dto.js';
 import { forbiddenError } from './menu-errors.js';
 
-type OfferPricing = Partial<Pick<CreateOfferDto, 'priceSpecification'>> & {
-  price?: string | null;
-};
-
-type CurrentOfferPricing = {
-  price: string | null;
-  priceSpecification: PriceSpecification | null;
-};
+type OfferPricing = { price?: string | null };
 
 const sameAmount = (
   a: string | null | undefined,
@@ -34,27 +21,11 @@ const samePrice = (
   b: string | null | undefined,
 ) => (a == null || b == null ? a == null && b == null : sameAmount(a, b));
 
-const sameSpecification = (
-  a: OfferPricing['priceSpecification'],
-  b: PriceSpecification | null | undefined,
-) =>
-  a && b
-    ? sameAmount(a.price, b.price) &&
-      (a.validFrom ?? null) === (b.validFrom ?? null) &&
-      (a.validThrough ?? null) === (b.validThrough ?? null)
-    : !a && !b;
-
 export const offerPricingChanged = (
   next: OfferPricing | undefined,
-  current: CurrentOfferPricing | undefined,
+  current: OfferPricing | undefined,
 ): boolean =>
-  !!next &&
-  ((next.price !== undefined && !samePrice(next.price, current?.price)) ||
-    (next.priceSpecification !== undefined &&
-      !sameSpecification(
-        next.priceSpecification,
-        current?.priceSpecification,
-      )));
+  next?.price !== undefined && !samePrice(next.price, current?.price);
 
 @Injectable()
 export class LocalPricingService {
@@ -66,18 +37,13 @@ export class LocalPricingService {
     next: OfferPricing | undefined,
     current: { offerId: string } | { menuItemId: string } | null,
   ): Promise<void> {
-    if (
-      platformAdmin ||
-      (next?.price === undefined && next?.priceSpecification === undefined)
-    )
-      return;
+    if (platformAdmin || next?.price === undefined) return;
     if (await this.allowsLocalPricing(organizationId)) return;
 
     const [row] = current
       ? await this.db
           .select({
             price: offer.price,
-            priceSpecification: offer.priceSpecification,
           })
           .from(offer)
           .where(

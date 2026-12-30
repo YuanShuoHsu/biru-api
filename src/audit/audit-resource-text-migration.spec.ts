@@ -9,7 +9,7 @@ import { createEmptyPGlite } from '../../test/pglite.js';
 import { auditResources } from '../db/schema/audit.js';
 import * as schema from '../db/schema/index.js';
 
-const MIGRATION = '0443_audit_resource_text';
+const MIGRATION = '0444_audit_resource_text';
 
 const selectLogs = `select id, resource::text as resource, resource_id, action, changes, created_at from audit_log order by id`;
 
