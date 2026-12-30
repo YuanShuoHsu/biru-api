@@ -78,7 +78,7 @@ jobs:
         run: |
           set -euo pipefail
           WORK=$RUNNER_TEMP/backup DOWNLOAD=$RUNNER_TEMP/download RESTORE=$RUNNER_TEMP/restore
-          mkdir -p "$WORK/storage" "$DOWNLOAD" "$RESTORE"
+          mkdir -p "$WORK/storage" "$WORK/media" "$DOWNLOAD" "$RESTORE"
           printf '%s\n' "WORK=$WORK" "DOWNLOAD=$DOWNLOAD" "RESTORE=$RESTORE" >> "$GITHUB_ENV"
           major=$(psql "$BACKUP_DATABASE_URL" -Atc 'SHOW server_version_num')
           echo "PG_MAJOR=$((major / 10000))" >> "$GITHUB_ENV"
@@ -120,16 +120,28 @@ jobs:
           fi
           # https://supabase.com/docs/guides/storage/s3/compatibility
           aws configure set default.s3.addressing_style path
-          aws s3 sync "s3://$S3_BUCKET" "$WORK/storage" --endpoint-url "$S3_ENDPOINT" --only-show-errors
-          # shellcheck disable=SC2016
-          bucket=$(aws s3api list-objects-v2 --bucket "$S3_BUCKET" --endpoint-url "$S3_ENDPOINT" \
-            --query '[length(Contents || `[]`), sum(Contents[].Size || `[]`)]' --output json | jq -r '@tsv')
-          copied="$(find "$WORK/storage" -type f | wc -l)	$(find "$WORK/storage" -type f -printf '%s\n' | awk '{ s += $1 } END { print s + 0 }')"
-          if [ "$bucket" != "$copied" ]; then
-            echo "::error::bucket has $bucket objects and bytes, copied $copied"
-            exit 1
-          fi
-          echo "Copied $(find "$WORK/storage" -type f | wc -l) objects ($(du -sh "$WORK/storage" | cut -f1))"
+          copy_bucket() {
+            local source=$1 target=$2 bucket copied
+            mkdir -p "$target"
+            aws s3 sync "s3://$source" "$target" --endpoint-url "$S3_ENDPOINT" --only-show-errors
+            # shellcheck disable=SC2016
+            bucket=$(aws s3api list-objects-v2 --bucket "$source" --endpoint-url "$S3_ENDPOINT" \
+              --query '[length(Contents || `[]`), sum(Contents[].Size || `[]`)]' --output json | jq -r '@tsv')
+            copied="$(find "$target" -type f | wc -l)	$(find "$target" -type f -printf '%s\n' | awk '{ s += $1 } END { print s + 0 }')"
+            if [ "$bucket" != "$copied" ]; then
+              echo "::error::$source has $bucket objects and bytes, copied $copied"
+              exit 1
+            fi
+            echo "Copied $(find "$target" -type f | wc -l) objects from $source ($(du -sh "$target" | cut -f1))"
+          }
+          copy_bucket "$S3_BUCKET" "$WORK/storage"
+          media_buckets=$(node --input-type=module -e '
+            const { MEDIA_FILES } = await import("./src/images/media-file.ts");
+            for (const { bucket } of Object.values(MEDIA_FILES)) console.log(bucket);
+          ')
+          for media_bucket in $media_buckets; do
+            copy_bucket "$media_bucket" "$WORK/media/$media_bucket"
+          done
 
       - name: Bundle and encrypt
         env:
@@ -145,9 +157,10 @@ jobs:
           } > "$WORK/keys.env"
           cp "$RUNNER_TEMP/counts-after.tsv" "$WORK/counts.tsv"
           (cd "$WORK/storage" && find . -type f -printf '%s %P\n' | sort -k2) > "$WORK/storage.manifest"
+          (cd "$WORK/media" && find . -type f -printf '%s %P\n' | sort -k2) > "$WORK/media.manifest"
           mkdir -p "$RUNNER_TEMP/parts"
           # Release 的每個附件要小於 2 GiB
-          tar -C "$WORK" -cf - db.dump keys.env counts.tsv storage.manifest storage \
+          tar -C "$WORK" -cf - db.dump keys.env counts.tsv storage.manifest storage media.manifest media \
             | age -r "$AGE_PUBLIC_KEY" \
             | split -b 1900m -d -a 3 - "$RUNNER_TEMP/parts/backup.tar.age."
           rm "$WORK/keys.env"
@@ -192,6 +205,8 @@ jobs:
 
           (cd "$RESTORE/storage" && find . -type f -printf '%s %P\n' | sort -k2) > "$RUNNER_TEMP/storage.restored"
           diff -q "$RESTORE/storage.manifest" "$RUNNER_TEMP/storage.restored"
+          (cd "$RESTORE/media" && find . -type f -printf '%s %P\n' | sort -k2) > "$RUNNER_TEMP/media.restored"
+          diff -q "$RESTORE/media.manifest" "$RUNNER_TEMP/media.restored"
 
           docker run -d --name restore-db -e POSTGRES_PASSWORD=restore \
             -p 127.0.0.1:55432:5432 "postgres:$PG_MAJOR" > /dev/null
@@ -240,19 +255,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # 每週保留 12 週；每月第一份保留 5 年（勞基法 §30 出勤紀錄保存五年）
+          # 每天的保留 12 週；每月第一份保留 5 年（勞基法 §30 出勤紀錄保存五年）
           # https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=30
-          weekly=$(TZ=Asia/Taipei date -d '84 days ago' +%F)
+          recent=$(TZ=Asia/Taipei date -d '84 days ago' +%F)
           monthly=$(TZ=Asia/Taipei date -d '5 years ago' +%F)
-          # 沒通過驗證的 draft 不發布，保留到超過每週的保留期，讓人能檢查
+          # 沒通過驗證的 draft 不發布，保留到超過 12 週，讓人能檢查
           releases=$(gh release list --limit 1000 --json tagName,isDraft --jq '.[] | "\(.tagName) \(.isDraft)"')
           expired=$({ grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]+)? (true|false)$' <<< "$releases" || true; } \
             | sort -V -k1,1 \
-            | awk -v weekly="$weekly" -v monthly="$monthly" '{
+            | awk -v recent="$recent" -v monthly="$monthly" '{
                 date = substr($1, 1, 10); month = substr($1, 1, 7)
                 first = $2 == "false" && !(month in seen)
                 if ($2 == "false") seen[month] = 1
-                if (date >= weekly || (first && date >= monthly)) next
+                if (date >= recent || (first && date >= monthly)) next
                 print
               }')
           while read -r tag draft; do

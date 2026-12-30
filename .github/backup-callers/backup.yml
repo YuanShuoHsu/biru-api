@@ -4,8 +4,8 @@ name: Backup
 
 on:
   schedule:
-    # 台灣時間週日 03:17；避開整點，GitHub 在整點負載高時可能丟掉排程
-    - cron: '17 19 * * 6'
+    # 台灣時間每天 03:17；避開整點，GitHub 在整點負載高時可能丟掉排程
+    - cron: '17 19 * * *'
   workflow_dispatch:
 
 permissions:
