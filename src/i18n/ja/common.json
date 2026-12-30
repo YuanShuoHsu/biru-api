@@ -326,6 +326,7 @@
   "exceptions": {
     "badRequest": "リクエストが正しくありません",
     "brandMerchantNotAllowed": "これはブランドの加盟店 ID です。直営店舗は未設定のままでブランドの加盟店が使われます。フランチャイズ店舗は自店の加盟店を設定してください",
+    "deliveryPlatformStoreAlreadyBound": "この ID はすでに別の店舗に登録されています",
     "forbidden": "このデータにアクセスする権限がありません",
     "internalServerError": "内部サーバーエラー",
     "organizationClosed": "この店舗は営業を終了しました",
@@ -1160,7 +1161,9 @@
       "iPASS": "iPASS MONEY",
       "Jkopay": "街口Pay",
       "TWQR": "モバイル決済",
-      "WeiXin": "WeChat Pay"
+      "WeiXin": "WeChat Pay",
+      "UberEats": "Uber Eats",
+      "Foodpanda": "foodpanda"
     },
     "payslipStatuses": {
       "draft": "下書き",

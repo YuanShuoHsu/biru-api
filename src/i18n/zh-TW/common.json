@@ -326,6 +326,7 @@
   "exceptions": {
     "badRequest": "請求格式不正確",
     "brandMerchantNotAllowed": "這是品牌的特店編號。直營門市不用設定就會用品牌的特店收款，加盟門市請填自己的特店",
+    "deliveryPlatformStoreAlreadyBound": "這個編號已綁定其他門市",
     "forbidden": "你沒有權限存取此資料",
     "internalServerError": "內部伺服器錯誤",
     "organizationClosed": "此門市已停止營業",
@@ -1160,7 +1161,9 @@
       "iPASS": "iPASS MONEY",
       "Jkopay": "街口支付",
       "TWQR": "行動支付",
-      "WeiXin": "微信支付"
+      "WeiXin": "微信支付",
+      "UberEats": "Uber Eats",
+      "Foodpanda": "foodpanda"
     },
     "payslipStatuses": {
       "draft": "草稿",

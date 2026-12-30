@@ -38,6 +38,7 @@ import { CouponsService } from './coupons/coupons.service.js';
 import { DiningTablesModule } from './dining-tables/dining-tables.module.js';
 import { DonateCodesModule } from './donate-codes/donate-codes.module.js';
 import { DeletedRecordsModule } from './deleted-records/deleted-records.module.js';
+import { DeliveryPlatformsModule } from './delivery-platforms/delivery-platforms.module.js';
 import { DrizzleModule } from './drizzle/drizzle.module.js';
 import { RowLevelSecurityCheckService } from './drizzle/row-level-security-check.service.js';
 import { EcpayModule } from './ecpay/ecpay.module.js';
@@ -115,7 +116,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
           imageStorage,
           nameModeration,
         ),
-        bodyParser: { json: { limit: '2mb' } },
+        bodyParser: { json: { limit: '2mb' }, rawBody: true },
         middleware: (req, _res, next) => {
           setAuthClientIpHeader(req);
           return runWithAuthHookState(next);
@@ -142,6 +143,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     DeletedRecordsModule,
     DiningTablesModule,
     DonateCodesModule,
+    DeliveryPlatformsModule,
     DrizzleModule,
     EcpayModule,
     EquipmentModule,

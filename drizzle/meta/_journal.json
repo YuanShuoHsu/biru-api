@@ -3123,6 +3123,13 @@
       "when": 1798615629287,
       "tag": "0445_brand_checklist_items",
       "breakpoints": true
+    },
+    {
+      "idx": 446,
+      "version": "7",
+      "when": 1798615629288,
+      "tag": "0446_delivery_platforms",
+      "breakpoints": true
     }
   ]
 }

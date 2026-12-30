@@ -539,7 +539,10 @@ export class OrderPricingService {
     mode: OrderMode,
     availableAt: Date | null = null,
     userId: string | null = null,
-    { isMember = !!userId }: { isMember?: boolean } = {},
+    {
+      isAccepted = false,
+      isMember = !!userId,
+    }: { isAccepted?: boolean; isMember?: boolean } = {},
   ): Promise<ResolvedOrderItem[]> {
     const { limits, modifierLimits, resolveLines } = await this.itemPricer(
       organizationId,
@@ -547,6 +550,7 @@ export class OrderPricingService {
       mode,
       availableAt,
       isMember,
+      isAccepted,
     );
     const resolved = items.flatMap(resolveLines);
     if (limits.size)
@@ -755,6 +759,8 @@ export class OrderPricingService {
     mode: OrderMode,
     availableAt: Date | null,
     isMember: boolean,
+    // 外送平台上已經成立的單：售完或下架也要照做，只確認對得到品項與選項
+    isAccepted = false,
   ) {
     const orderedAt = new Date();
     const [catalog, packaging, promotions] = await Promise.all([
@@ -796,6 +802,7 @@ export class OrderPricingService {
     const getMenuItem = (menuItemId: string) => {
       const item = menuItemMap.get(menuItemId);
       if (!item) throw badRequestError('menuChanged');
+      if (isAccepted) return item;
       if (!item.availableModes.includes(mode))
         throw badRequestError('menuItemUnavailableForMode', {
           name: this.localName(item.name),
@@ -820,7 +827,7 @@ export class OrderPricingService {
       });
 
     const getOfferPrice = (item: ReturnType<typeof getMenuItem>): string => {
-      const price = listPriceOf(item.id);
+      const price = listPriceOf(item.id) ?? (isAccepted ? '0.00' : null);
       if (!price)
         throw badRequestError('menuItemUnavailable', {
           name: this.localName(item.name),
@@ -918,11 +925,11 @@ export class OrderPricingService {
             !allowsModifier(mod, context)
           )
             throw optionsInvalid(item);
-          if (!mod.availableModes.includes(mode))
+          if (!isAccepted && !mod.availableModes.includes(mode))
             throw badRequestError('modifierUnavailableForMode', {
               name: this.localName(mod.displayName),
             });
-          if (isUnavailable(mod.availability))
+          if (!isAccepted && isUnavailable(mod.availability))
             throw badRequestError('modifierUnavailable', {
               name: this.localName(mod.displayName),
             });
@@ -964,7 +971,8 @@ export class OrderPricingService {
 
       const option = comboOptionOf(parent, item, comboGroupId);
       if (!option) throw optionsInvalid(parent);
-      const { choice, group, price } = option;
+      const { choice, group } = option;
+      const price = option.price ?? (isAccepted ? '0.00' : null);
       if (price === null)
         throw badRequestError('menuItemUnavailable', {
           name: this.localName(item.name),
@@ -1144,14 +1152,14 @@ export class OrderPricingService {
 
     const limits = new Map<string, EligibleQuantityLimit>();
     for (const [menuItemId, { eligibleQuantity }] of offerMap)
-      if (eligibleQuantity)
+      if (eligibleQuantity && !isAccepted)
         limits.set(menuItemId, {
           maxValue: eligibleQuantity.maxValue,
           name: this.localName(menuItemMap.get(menuItemId)?.name),
         });
     const modifierLimits = new Map<string, EligibleQuantityLimit>();
     for (const [modifierId, { displayName, eligibleQuantity }] of modifierMap)
-      if (eligibleQuantity)
+      if (eligibleQuantity && !isAccepted)
         modifierLimits.set(modifierId, {
           maxValue: eligibleQuantity.maxValue,
           name: this.localName(displayName),

@@ -442,6 +442,7 @@ export type I18nTranslations = {
         "exceptions": {
             "badRequest": string;
             "brandMerchantNotAllowed": string;
+            "deliveryPlatformStoreAlreadyBound": string;
             "forbidden": string;
             "internalServerError": string;
             "organizationClosed": string;
@@ -1277,6 +1278,8 @@ export type I18nTranslations = {
                 "Jkopay": string;
                 "TWQR": string;
                 "WeiXin": string;
+                "UberEats": string;
+                "Foodpanda": string;
             };
             "payslipStatuses": {
                 "draft": string;

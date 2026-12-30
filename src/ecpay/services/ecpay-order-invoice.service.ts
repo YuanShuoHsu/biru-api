@@ -86,9 +86,11 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Invoice } from '../../db/schema/invoices.js';
 import { invoice } from '../../db/schema/invoices.js';
 import {
+  isCheckoutPaymentMethod,
   order,
   type OrderCustomerSnapshot,
   type OrderItem,
+  type PaymentMethod,
 } from '../../db/schema/orders.js';
 import { refund } from '../../db/schema/refunds.js';
 import { user } from '../../db/schema/users.js';
@@ -138,6 +140,23 @@ const toLocalPhoneNumber = (telephone?: string | null): string | undefined => {
     (parsed?.formatNational() ?? telephone).replace(/\D/g, '') || undefined
   );
 };
+
+// 外送平台給的是轉接號碼或不給電話，綠界又必填信箱或電話，改填門市電話
+const withInvoiceContact = <
+  TOrder extends {
+    customer: OrderCustomerSnapshot;
+    paymentMethod: PaymentMethod;
+    seller: { telephone: string | null };
+  },
+>(
+  found: TOrder,
+): TOrder =>
+  isCheckoutPaymentMethod(found.paymentMethod)
+    ? found
+    : {
+        ...found,
+        customer: { ...found.customer, telephone: found.seller.telephone },
+      };
 
 type SellerAddress = {
   addressLocality: string | null;
@@ -399,7 +418,7 @@ export class EcpayOrderInvoiceService {
 
     const found = isDeemedSale
       ? await this.toDeemedSale(row)
-      : toActiveInvoice(row);
+      : toActiveInvoice(withInvoiceContact(row));
 
     const { invoice: data } = found;
     if (!data) throw invoiceNotFoundError('invoiceNotFound');

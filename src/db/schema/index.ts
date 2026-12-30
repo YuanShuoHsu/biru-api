@@ -9,6 +9,7 @@ export * from './coupons.js';
 export * from './customer-rewards.js';
 export * from './customer-serials.js';
 export * from './deleted-records.js';
+export * from './delivery-platforms.js';
 export * from './dining-tables.js';
 export * from './donate-codes.js';
 export * from './ecpay-callback-logs.js';
