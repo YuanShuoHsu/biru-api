@@ -25,7 +25,7 @@ import {
 } from '../common/utils/data-grid-sort.js';
 import { isAuthorized, type PermissionRequest } from '../auth/permissions.js';
 import {
-  auditResourceEnum,
+  auditResources,
   type AuditChangeLabels,
   type AuditResource,
 } from '../db/schema/audit.js';
@@ -66,10 +66,8 @@ const AUDIT_SORT_NULLS: Partial<Record<string, NullsAs>> = {
   actorEmail: 'last',
 };
 
-const isAuditResource = (
-  resource: string,
-): resource is (typeof auditResourceEnum.enumValues)[number] =>
-  auditResourceEnum.enumValues.some((value) => value === resource);
+const isAuditResource = (resource: string): resource is AuditResource =>
+  auditResources.some((value) => value === resource);
 
 const AUDIT_LOG_READ_PERMISSIONS: Record<
   AuditResource,
@@ -409,7 +407,7 @@ export class AuditService {
     const auditLogConditions = and(
       scope ? sql`a.organization_id = ${scope.organizationId}` : undefined,
       unreadable.length
-        ? sql`a.resource::text NOT IN (${sql.join(
+        ? sql`a.resource NOT IN (${sql.join(
             unreadable.map((value) => sql`${value}`),
             sql`, `,
           )})`
@@ -445,7 +443,7 @@ export class AuditService {
         a.actor_name AS "actorName",
         a.actor_email AS "actorEmail",
         a.organization_id AS "organizationId",
-        a.resource::text AS resource,
+        a.resource,
         a.resource_id AS "resourceId",
         a.resource_label AS "resourceLabel",
         a.ancestor_ids AS "ancestorIds",
