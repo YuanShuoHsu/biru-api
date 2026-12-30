@@ -30,7 +30,9 @@ export class LeaderboardSettlementService {
 
     let settled = 0;
     for (const organizationId of [null, ...stores.map(({ id }) => id)])
-      for (const board of leaderboardBoardEnum.enumValues)
+      for (const board of leaderboardBoardEnum.enumValues) {
+        if (board === 'game' && organizationId) continue;
+
         try {
           if (await this.settle(board, organizationId, period)) settled++;
         } catch (error) {
@@ -39,6 +41,7 @@ export class LeaderboardSettlementService {
             error,
           );
         }
+      }
 
     return settled;
   }

@@ -3,7 +3,6 @@ import {
   asc,
   desc,
   eq,
-  exists,
   gt,
   gte,
   isNotNull,
@@ -81,11 +80,7 @@ export const rankedOrders = (sellerId: string | null, period: string) => {
 export const rankOf = (value: SQL) =>
   sql<number>`RANK() OVER (ORDER BY ${value} DESC)`.mapWith(Number);
 
-const selectGameRanking = (
-  db: Pick<DrizzleDB, 'select'>,
-  sellerId: string | null,
-  period: string,
-) => {
+const selectGameRanking = (db: Pick<DrizzleDB, 'select'>, period: string) => {
   const { from, to } = periodRange(period);
   const value = sql`MAX(${gameRun.score})`;
   return db
@@ -102,20 +97,6 @@ const selectGameRanking = (
         notBanned(new Date()),
         from && gte(gameRun.submittedAt, from),
         to && lt(gameRun.submittedAt, to),
-        // 遊戲沒有門市，門市榜只列在那裡消費過的會員
-        sellerId === null
-          ? undefined
-          : exists(
-              db
-                .select({ id: order.id })
-                .from(order)
-                .where(
-                  and(
-                    eq(order.userId, user.id),
-                    rankedOrders(sellerId, ALL_TIME_PERIOD),
-                  ),
-                ),
-            ),
       ),
     )
     .groupBy(user.id)
@@ -129,7 +110,7 @@ export const selectRanking = (
   sellerId: string | null,
   period: string,
 ) => {
-  if (board === 'game') return selectGameRanking(db, sellerId, period);
+  if (board === 'game') return selectGameRanking(db, period);
 
   const value = VALUE_OF[board];
   return (

@@ -141,24 +141,22 @@ describe('GameRunsService', () => {
     );
   });
 
-  it('門市榜只列在那裡有過有效消費的會員，不限當月', async () => {
+  it('分數不分門市，查詢門市也回同一個榜', async () => {
     await play('amy', 100);
     await play('bob', 200);
-    await play('cara', 300);
     await addOrder('amy', 'a');
-    await addOrder('amy', 'b');
-    await addOrder('bob', 'b');
-    await addOrder('cara', 'a', 'OrderPaymentDue');
 
-    await expect(
-      ranks({ scope: 'store', organizationSlug: 'a' }),
-    ).resolves.toEqual([[1, 100]]);
-    await expect(
-      ranks({ scope: 'store', organizationSlug: 'b' }),
-    ).resolves.toEqual([
+    const store = { scope: 'store', organizationSlug: 'a' } as const;
+    await expect(ranks(store)).resolves.toEqual([
       [1, 200],
       [2, 100],
     ]);
+    await expect(leaderboards.listMine('bob', store)).resolves.toContainEqual({
+      board: 'game',
+      rank: 1,
+      value: 200,
+      total: 2,
+    });
   });
 
   it('月榜依送出時間歸月，結算後讀快照，不發獎勵', async () => {
