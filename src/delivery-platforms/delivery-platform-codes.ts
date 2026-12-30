@@ -18,8 +18,11 @@ export const comboCode = (comboGroupId: string, menuItemId: string) =>
   `combo:${comboGroupId}:${menuItemId}`;
 export const modifierCode = (modifierId: string) => `modifier:${modifierId}`;
 export const sweetnessCode = (level: SweetnessLevel) => `sweetness:${level}`;
-export const temperatureCode = (level: ServingTemperatureLevel) =>
-  `temperature:${level}`;
+// 同一個溫度底下能選的客製選項依品項而不同，所以代碼要帶品項
+export const temperatureCode = (
+  level: ServingTemperatureLevel,
+  menuItemId: string,
+) => `temperature:${level}:${menuItemId}`;
 
 type Selections = Pick<
   CreateOrderItemDto,
@@ -46,6 +49,20 @@ export const modifierIdsOf = (
     ...(code.startsWith('modifier:') ? [code.slice('modifier:'.length)] : []),
     ...modifierIdsOf(nested),
   ]);
+
+// 只有某個溫度才能選的選項在平台菜單上放在溫度底下，在店裡屬於品項本身
+export const liftTemperatureOptions = <T extends DeliveryPlatformOrderOption>(
+  parent: T,
+): T => ({
+  ...parent,
+  options: parent.options
+    .map(liftTemperatureOptions)
+    .flatMap((option) =>
+      option.code.startsWith('temperature:')
+        ? [{ ...option, options: [] }, ...option.options]
+        : [option],
+    ),
+});
 
 const toSelections = (
   options: DeliveryPlatformOrderOption[],

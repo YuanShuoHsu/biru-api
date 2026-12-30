@@ -16,6 +16,7 @@ import {
 import { organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
+import { DeliveryMenuSyncService } from './delivery-menu-sync.service.js';
 import { DeliveryPlatformsService } from './delivery-platforms.service.js';
 import type {
   DeliveryPlatformStoreDto,
@@ -35,6 +36,7 @@ const storeAlreadyBoundError = () =>
 export class DeliveryPlatformStoresService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly deliveryMenuSyncService: DeliveryMenuSyncService,
     private readonly deliveryPlatformsService: DeliveryPlatformsService,
   ) {}
 
@@ -56,6 +58,8 @@ export class DeliveryPlatformStoresService {
       return {
         externalStoreId: found?.externalStoreId ?? null,
         isEnabled: found?.isEnabled ?? false,
+        menuSyncedAt: found?.menuSyncedAt ?? null,
+        menuSyncError: found?.menuSyncError ?? null,
         platform,
       };
     });
@@ -90,8 +94,16 @@ export class DeliveryPlatformStoresService {
           deliveryPlatformStore.organizationId,
           deliveryPlatformStore.platform,
         ],
-        set: { externalStoreId, isEnabled },
+        // 儲存設定就重送整份菜單：編號可能換了，也讓管理員能手動重送
+        set: {
+          externalStoreId,
+          isEnabled,
+          menuHash: null,
+          menuSyncError: null,
+          soldOutCodes: [],
+        },
       });
+    if (isEnabled) void this.deliveryMenuSyncService.sync(organizationId);
 
     return this.list(organizationId);
   }
