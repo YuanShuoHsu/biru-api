@@ -79,6 +79,12 @@ const assertPastPeriod = (period: string) => {
     });
 };
 
+// 小遊戲在哪裡都能玩，不記門市，只有全品牌一個榜
+const boardScope = (
+  board: LeaderboardBoard,
+  scope: LeaderboardScope,
+): LeaderboardScope => (board === 'game' ? 'brand' : scope);
+
 const isSerialOf = (sellerId: string | null) =>
   and(eq(customerSerial.userId, user.id), inSerialScope(sellerId));
 
@@ -96,12 +102,13 @@ export class LeaderboardsService {
 
   async list({
     board,
-    scope,
+    scope: requestedScope,
     organizationSlug,
     period = currentPeriod(),
     limit = 10,
     offset = 0,
   }: LeaderboardQueryDto): Promise<LeaderboardDto> {
+    const scope = boardScope(board, requestedScope);
     const members = await this.ranking(board, scope, organizationSlug, period);
     const page = members.slice(offset, offset + limit);
     const identities = await this.identities(
@@ -201,7 +208,7 @@ export class LeaderboardsService {
       LEADERBOARD_BOARDS.map(async (board) => {
         const members = await this.ranking(
           board,
-          scope,
+          boardScope(board, scope),
           organizationSlug,
           period,
         );
