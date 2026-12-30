@@ -22,6 +22,7 @@
 pnpm run start:dev       # 啟動並 hot reload
 pnpm run build           # 編譯 TypeScript 到 ./dist（錯誤訊息帶 ANSI 顏色；成功與否看 exit code，不要 grep 輸出）
 pnpm run start:prod      # 執行 production build
+pnpm run start:quant     # 量化程式（獨立行程，:3004），與 biru-api 一起執行
 
 # 測試
 pnpm run test            # 單元測試
@@ -115,7 +116,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/store-layout/`：各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）
 - `src/audit/`：異動紀錄：`audit_log` 與 `attendance_audit` 的聯集
 - `src/deleted-records/`：`deleted_record` 的擷取、列表與還原
-- `src/quant/`：Pionex 交易機器人、市場資料與 AI 決策
+- `src/quant/`：Pionex 交易機器人、市場資料與 AI 決策；獨立的程式，`AppModule` 不載入（見 `src/quant/AGENTS.md`）
 - `src/reports/`：銷售、庫存、人事成本、損益兩平、進項發票與顧客排行報表，以及其 CSV 匯出
 - `src/push/`：Web Push 訂閱；`NotificationsService`（`NotificationsModule`，由各通知模組 import）
 - `src/health/`：`GET /api/health`（Terminus）：用 `select 1` 檢查資料庫
@@ -145,6 +146,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | 庫存異動、配方、包材、每日限量與限購                                                   | `src/inventory/AGENTS.md`  |
 | 損益兩平、固定成本、金流手續費                                                         | `src/reports/AGENTS.md`    |
 | 全域設定（Global Setup）：guard、限流、CORS、client IP、cookie、錯誤 filter、WebSocket | `src/common/AGENTS.md`     |
+| 量化程式的執行方式、登入與環境變數                                                     | `src/quant/AGENTS.md`      |
 | 環境變數（Environment Variables）                                                      | `src/common/AGENTS.md`     |
 | 備份與還原的 workflow、輪替金鑰                                                        | `.github/AGENTS.md`        |
 

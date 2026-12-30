@@ -111,6 +111,9 @@ describe('App (e2e)', () => {
   it('已移除的 /api/hello 回 404', () =>
     request(app.getHttpServer()).get('/api/hello').expect(404));
 
+  it('量化是獨立的程式，點餐 API 沒有它的路由', () =>
+    request(app.getHttpServer()).get('/api/quant/markets').expect(404));
+
   it('註冊時帶的頭像經替身的儲存空間轉存成網址', async () => {
     const image = 'data:image/png;base64,iVBORw0KGgo=';
     const { body } = await request(app.getHttpServer())

@@ -6,7 +6,7 @@
 //
 // 沒有可用的 token 時會自動打開後台請你核准連線，核准後把 token 存到 ~/.biru-quant-agent-token
 // 環境變數（都可省略）：
-//   QUANT_AGENT_URL        後台 API 位址，預設 http://localhost:3001
+//   QUANT_AGENT_URL        量化程式位址（pnpm start:quant），預設 http://localhost:3004
 //   QUANT_AGENT_ADMIN_URL  後台網頁位址（核准連線用），預設 http://localhost:3002
 //   QUANT_AGENT_INTERVAL   監看模式的檢查間隔（秒），預設 60
 //   QUANT_AGENT_MAX_STEPS  每次檢查最多回答幾筆（回測會連續產生請求），預設 20
@@ -31,7 +31,7 @@ let token =
   process.env.QUANT_AGENT_TOKEN ??
   (existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim() : '');
 const baseUrl = (
-  process.env.QUANT_AGENT_URL ?? 'http://localhost:3001'
+  process.env.QUANT_AGENT_URL ?? 'http://localhost:3004'
 ).replace(/\/$/, '');
 const adminUrl = (
   process.env.QUANT_AGENT_ADMIN_URL ?? 'http://localhost:3002'
