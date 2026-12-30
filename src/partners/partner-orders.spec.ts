@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import type { I18nService } from 'nestjs-i18n';
 
 import { createPGlite } from '../../test/pglite.js';
 import { platformDateString } from '../common/constants/timezone.js';
@@ -9,6 +10,7 @@ import { CouponsService } from '../coupons/coupons.service.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
+import type { I18nTranslations } from '../generated/i18n.generated.js';
 import type { CreateOrderDto } from '../orders/dto/create-order.dto.js';
 import { OrderFiringService } from '../orders/order-firing.service.js';
 import { OrderPricingService } from '../orders/order-pricing.service.js';
@@ -16,10 +18,13 @@ import { issueOrderQrSession } from '../orders/order-qr-token.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { PrepEstimateService } from '../orders/prep-estimate.service.js';
+import { PayrollRulesService } from '../payroll/payroll-rules.service.js';
 import { PointsService } from '../points/points.service.js';
 
 import type { CreatePartnerCodeDto } from './dto/partner.dto.js';
+import { PartnerCodesService } from './partner-codes.service.js';
 import { PartnerReportsService } from './partner-reports.service.js';
+import { PartnerSettlementsService } from './partner-settlements.service.js';
 import { PartnersService } from './partners.service.js';
 
 const ORG = 'org';
@@ -32,11 +37,13 @@ const TREAT: CreatePartnerCodeDto = {
   isTreat: true,
 };
 
-describe('合作對象的招待券', () => {
+describe('用合作碼與招待券下單', () => {
   let client: PGlite;
+  let codes: PartnerCodesService;
   let orders: OrdersService;
   let partners: PartnersService;
   let reports: PartnerReportsService;
+  let settlements: PartnerSettlementsService;
   let partnerId: string;
   const onPaid = vi.fn();
 
@@ -52,7 +59,13 @@ describe('合作對象的招待券', () => {
     const coupons = new CouponsService(db, pricing);
     const prepEstimate = new PrepEstimateService(db);
     partners = new PartnersService(db, coupons);
+    codes = new PartnerCodesService(db, coupons);
     reports = new PartnerReportsService(db);
+    settlements = new PartnerSettlementsService(
+      db,
+      {} as I18nService<I18nTranslations>,
+      new PayrollRulesService(db),
+    );
     orders = new OrdersService(
       db,
       coupons,
@@ -117,12 +130,12 @@ describe('合作對象的招待券', () => {
     }));
   });
 
-  const placeOrder = (items: Record<string, number>) =>
+  const placeOrder = (items: Record<string, number>, discountCode = 'TREAT') =>
     orders.createOrder(
       'biru',
       {
         customer: { name: 'Amy', telephone: '+886912345678' },
-        discountCode: 'TREAT',
+        discountCode,
         invoice: { type: 'personal' },
         items: Object.entries(items).map(([menuItemId, quantity]) => ({
           addOns: [],
@@ -149,7 +162,50 @@ describe('合作對象的招待券', () => {
       `select type, customer_identifier as buyer, deemed_sale_amount as amount from invoice order by deemed_sale_amount nulls first`,
     );
 
-  it('建立後固定限用一次、不限新客，改總上限也不變', async () => {
+  it('領券、下單、取餐到隔月結算接得起來，取餐前不算分潤', async () => {
+    await partners.createCode(partnerId, {
+      code: 'AMY',
+      discountType: 'fixed',
+      discountValue: 20,
+    });
+    await codes.claim('AMY', 'amy');
+    const { id } = await placeOrder({ latte: 1 }, 'AMY');
+    const month = platformDateString(new Date()).slice(0, 7);
+    const reportOf = async () => (await reports.getReport(month)).partners;
+
+    for (const status of ['OrderProcessing', 'OrderPickupAvailable'] as const)
+      await orders.applyTransitions('biru', [id], status);
+    expect(await reportOf()).toMatchObject([
+      { claims: 1, commission: 0, orders: 0 },
+    ]);
+    await orders.applyTransitions('biru', [id], 'OrderDelivered');
+    // 拿鐵 120 折 20，實付 100 的 10%
+    expect(await reportOf()).toMatchObject([
+      {
+        claims: 1,
+        commission: 10,
+        newCustomers: 1,
+        orders: 1,
+        revenue: '100.00',
+      },
+    ]);
+
+    const [year, monthNumber] = month.split('-').map(Number);
+    vi.useFakeTimers({
+      now: Date.UTC(year, monthNumber, 1),
+      toFake: ['Date'],
+    });
+    try {
+      expect(await settlements.settlePreviousMonth()).toBe(1);
+      expect(await settlements.findByPartner(partnerId)).toMatchObject([
+        { commission: 10, month, paidOn: null, payable: 10 },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('招待券建立後固定限用一次、不限新客，改總上限也不變', async () => {
     const created = await partners.createCode(partnerId, {
       ...TREAT,
       newCustomerOnly: true,
