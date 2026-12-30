@@ -3151,6 +3151,13 @@
       "when": 1798626128969,
       "tag": "0449_drop_quant_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 450,
+      "version": "7",
+      "when": 1798627272061,
+      "tag": "0450_store_layout_stair_and_payment",
+      "breakpoints": true
     }
   ]
 }
