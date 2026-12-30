@@ -1,7 +1,7 @@
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 
-import { envSchema, quantEnvSchema } from './env.validation.js';
+import { envSchema } from './env.validation.js';
 
 const REQUIRED = {
   DATABASE_URL: 'postgres://user:secret@localhost:5432/biru',
@@ -319,25 +319,5 @@ describe('ConfigModule with envSchema', () => {
     expect(config.get('JWT_ACCESS_SECRET')).toBe('leftover');
     expect(config.get('PORT')).toBe('3001');
     expect(config.get('NEXT_URL')).toBe(' http://localhost:3000 ');
-  });
-});
-
-describe('quantEnvSchema', () => {
-  const QUANT = {
-    DATABASE_URL: REQUIRED.DATABASE_URL,
-    BETTER_AUTH_URL: REQUIRED.BETTER_AUTH_URL,
-    NEXT_ADMIN_URL: REQUIRED.NEXT_ADMIN_URL,
-    FALLBACK_LANGUAGE: REQUIRED.FALLBACK_LANGUAGE,
-    FIELD_ENCRYPTION_KEYS: REQUIRED.FIELD_ENCRYPTION_KEYS,
-  };
-
-  it('needs none of the ordering, payment, mail or storage variables', () => {
-    expect(quantEnvSchema.safeParse(QUANT).success).toBe(true);
-  });
-
-  it.each(Object.keys(QUANT))('fails when %s is missing', (name) => {
-    expect(
-      quantEnvSchema.safeParse({ ...QUANT, [name]: undefined }).success,
-    ).toBe(false);
   });
 });

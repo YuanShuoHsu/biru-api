@@ -35,22 +35,6 @@ import {
   CreatePromotionDto,
   UpdatePromotionDto,
 } from '../promotions/dto/create-promotion.dto.js';
-import {
-  AiConfigDto,
-  DcaConfigDto,
-  FuturesGridConfigDto,
-  FuturesGridOperationDto,
-  FuturesGridStopDto,
-  GridConfigDto,
-  GridOperationDto,
-  IndicatorConditionDto,
-  IndicatorConfigDto,
-  ResumeAiBacktestDto,
-  SignalBotConfigDto,
-  StopQuantBotDto,
-  WebhookSignalDto,
-} from '../quant/dto/quant-bot.dto.js';
-import { PreviewFuturesOrderDto } from '../quant/dto/quant-futures.dto.js';
 
 type Dto = new () => object;
 
@@ -105,34 +89,6 @@ const notNullable: [Dto, string][] = [
   [CreatePromotionDto, 'catalogItemIds'],
   [CreatePromotionDto, 'isMemberOnly'],
   [CreatePromotionDto, 'isActive'],
-  [PreviewFuturesOrderDto, 'price'],
-  [FuturesGridStopDto, 'limitPrice'],
-  [GridConfigDto, 'slippage'],
-  [FuturesGridConfigDto, 'extraMargin'],
-  [FuturesGridConfigDto, 'lossStopHigh'],
-  [FuturesGridConfigDto, 'lossStopLimitHigh'],
-  [FuturesGridConfigDto, 'slippage'],
-  [SignalBotConfigDto, 'takeProfit'],
-  [SignalBotConfigDto, 'stopLoss'],
-  [DcaConfigDto, 'stopLoss'],
-  [IndicatorConditionDto, 'period'],
-  [IndicatorConditionDto, 'fast'],
-  [IndicatorConditionDto, 'slow'],
-  [IndicatorConditionDto, 'operator'],
-  [IndicatorConditionDto, 'value'],
-  [IndicatorConditionDto, 'direction'],
-  [IndicatorConditionDto, 'stdDev'],
-  [IndicatorConditionDto, 'band'],
-  [IndicatorConfigDto, 'takeProfit'],
-  [IndicatorConfigDto, 'stopLoss'],
-  [AiConfigDto, 'takeProfit'],
-  [AiConfigDto, 'stopLoss'],
-  [StopQuantBotDto, 'closeModel'],
-  [WebhookSignalDto, 'amount'],
-  [GridOperationDto, 'top'],
-  [GridOperationDto, 'bottom'],
-  [GridOperationDto, 'row'],
-  [ResumeAiBacktestDto, 'monthlyCostLimit'],
 ];
 
 describe('不能存成 null 的欄位', () => {
@@ -162,8 +118,6 @@ const clearable: [Dto, string][] = [
   [UpdatePromotionDto, 'applicableOrganizationIds'],
   [UpdatePromotionDto, 'availableHours'],
   [UpdatePromotionDto, 'validThrough'],
-  [FuturesGridOperationDto, 'lossStop'],
-  [FuturesGridOperationDto, 'profitStop'],
 ];
 
 describe('null 代表清除的欄位', () => {

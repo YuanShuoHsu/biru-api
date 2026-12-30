@@ -2,7 +2,6 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
 import { MenuItemSalesQueryDto } from '../../orders/dto/menu-item-sales.dto.js';
-import { QuantBotFillMarkerQueryDto } from '../../quant/dto/quant-bot.dto.js';
 import { WaitlistStatsQueryDto } from '../../waitlist/dto/waitlist-stats.dto.js';
 
 import { StatsBucketQueryDto } from './stats-bucket-query.dto.js';
@@ -19,7 +18,6 @@ const queries = [
   [MenuItemSalesQueryDto, 'until', {}],
   [WaitlistStatsQueryDto, 'since', {}],
   [WaitlistStatsQueryDto, 'until', {}],
-  [QuantBotFillMarkerQueryDto, 'since', {}],
 ] as const;
 
 const errorsOf = async (

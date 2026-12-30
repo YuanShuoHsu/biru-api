@@ -16,7 +16,6 @@ import { RecipesController } from './inventory/recipes.controller.js';
 import { MenusController } from './menus/menus.controller.js';
 import { OperatingCostsController } from './operating-costs/operating-costs.controller.js';
 import { OrdersController } from './orders/orders.controller.js';
-import { QuantBotsController } from './quant/bots/quant-bots.controller.js';
 import { AdminStorePhotosController } from './store-photos/admin-store-photos.controller.js';
 import { WaitlistController } from './waitlist/waitlist.controller.js';
 
@@ -108,18 +107,6 @@ const LIST_ENDPOINTS: [string, string, string][] = [
     'WaitlistTicketListResponseDto',
     'WaitlistTicketListItemDto',
   ],
-  ['/quant/bots', 'QuantBotListResponseDto', 'QuantBotDto'],
-  [
-    '/quant/bots/{id}/orders',
-    'QuantBotOrderListResponseDto',
-    'QuantBotOrderDto',
-  ],
-  ['/quant/bots/{id}/fills', 'QuantBotFillListResponseDto', 'QuantBotFillDto'],
-  [
-    '/quant/bots/{id}/events',
-    'QuantBotEventListResponseDto',
-    'QuantBotEventDto',
-  ],
   ['/store-photos', 'StorePhotoListResponseDto', 'StorePhotoResponseDto'],
 ];
 
@@ -144,7 +131,6 @@ describe('list endpoints OpenAPI', () => {
         MenusController,
         OperatingCostsController,
         OrdersController,
-        QuantBotsController,
         AdminStorePhotosController,
         WaitlistController,
       ],

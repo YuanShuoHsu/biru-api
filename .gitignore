@@ -1,6 +1,5 @@
 # compiled output
 /dist
-/dist-quant
 /node_modules
 /build
 

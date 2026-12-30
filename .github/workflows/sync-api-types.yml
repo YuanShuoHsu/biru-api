@@ -71,29 +71,25 @@ jobs:
       - run: |
           sudo systemctl start postgresql.service
           sudo -u postgres psql -c "alter user postgres password 'postgres'"
-      - name: Start biru-api and the quant app
+      - name: Start biru-api
         working-directory: biru-api
         run: |
           pnpm install --frozen-lockfile
           pnpm tsx scripts/migrate-fresh-db.ts
           pnpm run build
           nohup node dist/main > "$RUNNER_TEMP/api.log" 2>&1 &
-          nohup node dist/quant/main > "$RUNNER_TEMP/quant.log" 2>&1 &
-          for port in 3001 3004; do
-            curl --retry 60 --retry-delay 1 --retry-connrefused --fail --silent --show-error \
-              --output /dev/null "http://localhost:$port/api-json" || { cat "$RUNNER_TEMP"/{api,quant}.log; exit 1; }
-          done
+          curl --retry 60 --retry-delay 1 --retry-connrefused --fail --silent --show-error \
+            --output /dev/null http://localhost:3001/api-json || { cat "$RUNNER_TEMP/api.log"; exit 1; }
       - run: |
-          mkdir -p types/biru types/biru-admin
+          mkdir types
           for repo in biru biru-admin; do
             (
               cd "$repo"
               pnpm install --frozen-lockfile
               pnpm codegen
-              if [ "$repo" = biru-admin ]; then pnpm codegen:quant; fi
-              pnpm exec prettier --write types/*pi.ts
+              pnpm exec prettier --write types/api.ts
             )
-            cp "$repo"/types/*pi.ts "types/$repo/"
+            cp "$repo/types/api.ts" "types/$repo.ts"
           done
       - uses: actions/upload-artifact@v4
         with:
@@ -151,11 +147,11 @@ jobs:
           if [ -n "$(git ls-remote --heads origin "$BRANCH")" ]; then base=$BRANCH; fi
           git checkout -q -b "$BRANCH" "origin/$base"
           git merge -q --no-edit origin/develop || {
-            git checkout -q --theirs types/*pi.ts
-            git add types/*pi.ts
+            git checkout -q --theirs types/api.ts
+            git add types/api.ts
             git commit -q --no-edit
           }
-          cp "$RUNNER_TEMP/types/$REPO"/*.ts types/
+          cp "$RUNNER_TEMP/types/$REPO.ts" types/api.ts
           git diff --quiet || git commit -q -am "$TITLE"
 
           url=$(gh pr list --base develop --head "$BRANCH" --json url --jq '.[0].url // empty')
@@ -166,7 +162,7 @@ jobs:
           fi
           git push -q origin "$BRANCH"
           if [ -z "$url" ]; then
-            url=$(gh pr create --base develop --head "$BRANCH" --title "$TITLE" --body "biru-api 的 \`develop\` 更新後，由 [Sync API types]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) 重新產生 \`types/api.ts\`（後台還有 \`types/quantApi.ts\`），檢查全過就自動合併。
+            url=$(gh pr create --base develop --head "$BRANCH" --title "$TITLE" --body "biru-api 的 \`develop\` 更新後，由 [Sync API types]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) 重新產生 \`types/api.ts\`，檢查全過就自動合併。
 
           檢查失敗時，通常是新的 enum 值還沒有標籤，直接在這個分支補上（biru-admin AGENTS.md「API Types (Codegen)」）。")
           fi
