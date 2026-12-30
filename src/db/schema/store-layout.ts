@@ -22,6 +22,9 @@ export const STORE_LAYOUT_ITEM_KINDS = [
 ] as const;
 export type StoreLayoutItemKind = (typeof STORE_LAYOUT_ITEM_KINDS)[number];
 
+export const STORE_LAYOUT_ITEM_FACINGS = ['front', 'back'] as const;
+export type StoreLayoutItemFacing = (typeof STORE_LAYOUT_ITEM_FACINGS)[number];
+
 export type StoreLayoutBox = {
   floor: StoreLayoutFloor;
   x: number;
@@ -35,6 +38,7 @@ export type StoreLayoutBox = {
 
 export type StoreLayoutItem = StoreLayoutBox & {
   kind: StoreLayoutItemKind;
+  facing?: StoreLayoutItemFacing;
   tableNumber?: number;
 };
 

@@ -3130,6 +3130,13 @@
       "when": 1798615629288,
       "tag": "0446_delivery_platforms",
       "breakpoints": true
+    },
+    {
+      "idx": 447,
+      "version": "7",
+      "when": 1798618325130,
+      "tag": "0447_store_layout_bar_equipment",
+      "breakpoints": true
     }
   ]
 }
