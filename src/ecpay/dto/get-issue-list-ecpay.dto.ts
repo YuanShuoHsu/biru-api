@@ -1,7 +1,7 @@
 // https://developers.ecpay.com.tw/17229/
 
 export interface GetIssueListEcpayEncryptedResponseDto {
-  Data: string;
+  Data: GetIssueListEcpayDecryptedResponseDto | string;
   TransCode: number;
   TransMsg: string;
 }
