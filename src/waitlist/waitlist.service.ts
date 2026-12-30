@@ -461,6 +461,7 @@ export class WaitlistService {
       this.db
         .select({
           calledAt: waitlistTicket.calledAt,
+          confirmedAt: waitlistTicket.confirmedAt,
           number: waitlistTicket.number,
           prefix: waitlistTicket.prefix,
           status: waitlistTicket.status,
@@ -488,7 +489,9 @@ export class WaitlistService {
         return {
           ...group,
           calledTicketNumbers: groupTickets
-            .filter(({ status }) => status === 'called')
+            .filter(
+              (ticket) => ticket.status === 'called' && !isOverdue(ticket, now),
+            )
             .slice(0, PUBLIC_CALLED_TICKET_LIMIT)
             .map((ticket) => formatTicketNumber(ticket.prefix, ticket.number)),
           currentTicketNumber: current

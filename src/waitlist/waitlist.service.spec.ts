@@ -750,19 +750,20 @@ describe('WaitlistService.getPublicStatusByOrganizationId', () => {
   });
 
   it('lists up to five numbers still on call per group, latest first', async () => {
+    vi.useFakeTimers({ now: new Date('2026-10-06T04:18:00Z') });
     const { db, service } = createService({});
     const calledAt = (minute: number) =>
       new Date(`2026-10-06T04:${String(minute).padStart(2, '0')}:00Z`);
     Object.assign(db, {
       select: selectReturning([
-        { calledAt: calledAt(50), number: 14, prefix: 'A', status: 'seated' },
-        { calledAt: calledAt(45), number: 13, prefix: 'A', status: 'called' },
-        { calledAt: calledAt(40), number: 12, prefix: 'A', status: 'called' },
-        { calledAt: calledAt(35), number: 11, prefix: 'A', status: 'noShow' },
-        { calledAt: calledAt(30), number: 10, prefix: 'A', status: 'called' },
-        { calledAt: calledAt(25), number: 9, prefix: 'A', status: 'called' },
-        { calledAt: calledAt(20), number: 8, prefix: 'A', status: 'called' },
-        { calledAt: calledAt(15), number: 7, prefix: 'A', status: 'called' },
+        { calledAt: calledAt(17), number: 14, prefix: 'A', status: 'seated' },
+        { calledAt: calledAt(16), number: 13, prefix: 'A', status: 'called' },
+        { calledAt: calledAt(15), number: 12, prefix: 'A', status: 'called' },
+        { calledAt: calledAt(14), number: 11, prefix: 'A', status: 'noShow' },
+        { calledAt: calledAt(13), number: 10, prefix: 'A', status: 'called' },
+        { calledAt: calledAt(12), number: 9, prefix: 'A', status: 'called' },
+        { calledAt: calledAt(11), number: 8, prefix: 'A', status: 'called' },
+        { calledAt: calledAt(10), number: 7, prefix: 'A', status: 'called' },
         { calledAt: calledAt(10), number: 1, prefix: 'B', status: 'seated' },
         { calledAt: null, number: 15, prefix: 'A', status: 'waiting' },
         { calledAt: null, number: 2, prefix: 'B', status: 'waiting' },
@@ -782,6 +783,36 @@ describe('WaitlistService.getPublicStatusByOrganizationId', () => {
         { calledTicketNumbers: [], currentTicketNumber: null, prefix: 'C' },
       ],
     });
+    vi.useRealTimers();
+  });
+
+  it('stops listing a called number once its hold time is over', async () => {
+    vi.useFakeTimers({ now: new Date('2026-10-06T04:30:00Z') });
+    const ticket = { confirmedAt: null, prefix: 'A', status: 'called' };
+    const { db, service } = createService({});
+    Object.assign(db, {
+      select: selectReturning([
+        { ...ticket, calledAt: new Date('2026-10-06T04:21:00Z'), number: 4 },
+        { ...ticket, calledAt: new Date('2026-10-06T04:20:00Z'), number: 3 },
+        {
+          ...ticket,
+          calledAt: new Date('2026-10-06T04:15:00Z'),
+          confirmedAt: new Date('2026-10-06T04:16:00Z'),
+          number: 2,
+        },
+      ]),
+    });
+
+    await expect(
+      service.getPublicStatusByOrganizationId('org'),
+    ).resolves.toMatchObject({
+      groups: [
+        { calledTicketNumbers: ['A004', 'A002'], currentTicketNumber: 'A004' },
+        { calledTicketNumbers: [] },
+        { calledTicketNumbers: [] },
+      ],
+    });
+    vi.useRealTimers();
   });
 
   it("applies and returns today's special hours only", async () => {

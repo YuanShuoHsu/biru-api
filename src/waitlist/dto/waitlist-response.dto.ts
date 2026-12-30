@@ -20,7 +20,8 @@ import { WaitlistGroupDto } from './waitlist-group.dto.js';
 class WaitlistGroupStatusDto extends WaitlistGroupDto {
   @ApiProperty({
     type: [String],
-    description: '叫號中尚未入座、過號或取消的號碼，最近叫號的在前，最多 5 筆',
+    description:
+      '叫號中且未超過報到期限的號碼（不含已入座、過號或取消），最近叫號的在前，最多 5 筆',
     example: ['A008', 'A007'],
   })
   calledTicketNumbers: string[];
