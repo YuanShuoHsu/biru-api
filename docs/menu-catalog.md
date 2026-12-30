@@ -90,7 +90,6 @@
 | `drink_facts`                     | jsonb default `[]`                                     | 否   | 飲品各杯型整杯咖啡因、糖量與熱量的最高值；選項不另記，填的是含加料的最高值（#445） |
 | `ingredient_origins`              | jsonb                                                  | 是   | 茶、咖啡原料的原產地（國），依含量由高到低；不從食材推算                           |
 | `suggested_price`                 | numeric(10,2)                                          | 是   | 建議售價；門市沒有自訂售價時使用                                                   |
-| `price_specification`             | jsonb `PriceSpecification`（`menus.ts:197-202`）       | 是   | 品牌促銷價；只套用在跟隨品牌售價的門市（見「門市層級」的門市售價）                 |
 | `discontinued`                    | boolean default false                                  | 否   | 品牌「停止供應」，所有門市一起下架                                                 |
 | `sort_order`                      | integer default 0                                      | 否   |                                                                                    |
 
@@ -156,14 +155,9 @@
 - **新的門市列要到 PR 5c 才會出現**：`menu_section.name`、`menu_item.name`、`modifier.modifier_group_id`、`modifier.display_name` 在 PR 9 前仍是 not null，而且 PR 5a 以前的點餐菜單會直接以 `menu_id` 讀到任何新寫入的 `menu_item`。所以上架新品項、建立選項覆寫、建立分類設定的端點放在 PR 5c，同一個 PR 的 migration 先放寬這四欄；新寫入的門市列這幾欄留 null，不複製內容。
 - **上架**＝有 `menu_item` 列且它的 `offer.availability` 不是 `Discontinued`。**下架**＝把 `availability` 設成 `Discontinued`，上架列、售價、工作站、食譜都保留，重新上架就是改回 `InStock`，id 不變（點餐菜單本來就據此隱藏，`menus-public.service.ts:50-54`、`:233`）。**移除上架列**是另一個動作，會讓該列的食譜失去綁定（`recipe.menu_item_id` set null，`inventory.ts:148-150`），重新上架會得到新的 id；介面上只在需要清理時提供（見問題 17）。
 - **下架權限**：設成 `Discontinued` 或從 `Discontinued` 改回，需要 `menu: ['update']`；只有 `itemAvailability` 的角色（`member`，`src/auth/permissions.ts:94-101`）只能在 `InStock` 與 `SoldOut` 之間切換，品項或選項已下架時不能改。兩個供應狀態端點與 PR 5c 的選項 `/availability` 都在服務檢查，不加欄位、不改 `permissions.ts`（見問題 17）。
-- **門市售價**＝`offer.price`，null 代表跟隨品牌，用 `catalog_item.suggested_price`。促銷價與售價來自同一個來源：
-  1. 門市自己的促銷價 `offer.price_specification` 在期間內、且不高於原價（`offer.price ?? suggested_price`）就用它；品牌調降建議售價後高於原價的，略過並在上架頁標示未套用；
-  2. 否則 `offer.price` 有值就用它，品牌促銷不套用（避免品牌促銷價高於門市自訂的原價）；
-  3. `offer.price` 為 null 時，品牌促銷價 `catalog_item.price_specification` 在期間內就用它，否則用 `suggested_price`。
-     下單時再和自動促銷（`promotion`，`src/promotions/item-promotion.ts`）比：以原價（`offer.price ?? suggested_price`）折後的金額取最低的一個，比上面的價格低才套用。加購價也這樣比；套餐只折套餐本身，選項的加價不折。公開菜單的 `offers[].promotions` 列出啟用中的促銷價（含還沒開始、不在時段內與限會員的），由 biru `utils/menus.ts` 的 `getActivePromo` 以同一套規則挑出現價，改規則時兩邊要一起改。
-
-  也就是 `activePromoPrice(offer.price_specification) ?? offer.price ?? activePromoPrice(catalog_item.price_specification) ?? suggested_price`，期間判斷沿用 `activePromoPrice`（`order-pricing.service.ts:71-`）。
-  門市的 `offer.price` 與 `offer.price_specification` 寫入都受 `allow_local_pricing` 管制；關閉的門市不能自訂促銷價，但會自動套用品牌促銷，不需要另外的開關（見問題 16）。
+- **門市售價**＝`offer.price`，null 代表跟隨品牌，用 `catalog_item.suggested_price`。`offer.price` 的寫入受 `allow_local_pricing` 管制。
+  促銷只由自動促銷（`promotion`，`src/promotions/item-promotion.ts`）處理：下單時以門市售價折後的金額取最低的一個，比原價低才套用。加購和加購價取低的；套餐只折套餐本身，選項的加價不折。公開菜單的 `offers[].promotions` 列出啟用中的促銷價（含還沒開始、不在時段內與限會員的），由 biru `utils/menus.ts` 的 `getActivePromo` 以同一套規則挑出現價，改規則時兩邊要一起改。
+  原本的門市與品牌促銷價欄位（兩個 `price_specification`）已併入自動促銷並刪除（#585）。
 
 - **客製選項覆寫**：`modifier` 列是可有可無的覆寫，沒有覆寫列時視為供應中、不售完、加價等於目錄建議值、所有點餐模式可選。覆寫列在門市第一次設定、或為該選項建立食譜時建立（食譜必須掛在門市的列上，因為 `recipe_modifierId_uidx` 是全域唯一，`inventory.ts:170`）；訂單快照記的是目錄 id，扣料時的對應見「食譜與扣料」。
 - **分類設定**：`menu_section` 同樣可有可無，只存工作站與 `hidden`；PR 9 以前不刪除這種列（見「舊外鍵在過渡期的連鎖刪除」）。
@@ -256,24 +250,24 @@ S3 的物件鍵是 `<kind>/<imageVersion>.<ext>`（`ImageStorageService.storeDat
 `GET organizations/:organizationId/order-menu` 的形狀（`src/menus/dto/order-menu-response.dto.ts`）不變，PR 5a 起每個欄位的來源如下。
 「較新者」指兩列 `updated_at` 取較晚的一個；搬移時目錄列照抄來源列的時間，門市列的 `updated_at` 不被搬移改動，所以切換當下兩者相同，回應值與切換前一致。
 
-| 層級（DTO 行號）       | 欄位                                                            | 來源                                                                                                                                      |
-| ---------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 菜單（`:359-383`）     | 全部                                                            | 本店 `menu`，不變                                                                                                                         |
-| 分類（`:327-357`）     | `id`、`parentSectionId`、`name`、`description`、`sortOrder`     | `catalog_section`                                                                                                                         |
-|                        | `menuId`（`:332`）                                              | 本店 `menu.id`                                                                                                                            |
-|                        | `createdAt`／`updatedAt`                                        | `catalog_section.created_at`／`catalog_section` 與本店分類設定列的較新者                                                                  |
-| 品項（`:230-325`）     | `id`、`menuId`（`:235`）、`availableModes`、`sold`              | 本店上架列 `menu_item`                                                                                                                    |
-|                        | `menuSectionId`（`:238`）                                       | `catalog_item.catalog_section_id`                                                                                                         |
-|                        | 其餘內容欄位                                                    | `catalog_item`                                                                                                                            |
-|                        | `createdAt`／`updatedAt`                                        | 上架列的 `created_at`／上架列與 `catalog_item` 的較新者                                                                                   |
-| offer（`:27-66`）      | 全部（含 `createdAt`、`updatedAt`，`:60-65`）                   | 本店 `offer`，不變；`price` 為 null 時改填 `suggested_price`，此時 `priceSpecification` 為 null 就改填 `catalog_item.price_specification` |
-|                        | `menuSectionId`（`:35`）                                        | 現在永遠是 null（見現況盤點），PR 9 刪欄後固定回 null，DTO 不改                                                                           |
-| 加購（`:201-228`）     | `id`、`sortOrder`、`addOnMenuSectionId`、時間                   | `catalog_item_add_on`                                                                                                                     |
-|                        | `menuItemId`、`addOnMenuItemId`                                 | 對應目錄品項在本店的上架列 id；本店沒上架時該加購不出現                                                                                   |
-| 客製群組（`:111-135`） | 全部                                                            | `catalog_modifier_group`，`sortOrder` 取 `catalog_item_modifier_group`                                                                    |
-| 客製選項（`:68-109`）  | `id`、`modifierGroupId`、`displayName`、`imageUrl`、`sortOrder` | `catalog_modifier`                                                                                                                        |
-|                        | `availability`、`availableModes`、`priceAdjustment`             | 本店覆寫列；沒有覆寫列或欄位為 null 時用目錄預設（見「門市層級」）                                                                        |
-|                        | `createdAt`／`updatedAt`（`:104-108`）                          | `catalog_modifier.created_at`／`catalog_modifier` 與覆寫列的較新者                                                                        |
+| 層級（DTO 行號）       | 欄位                                                            | 來源                                                                     |
+| ---------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 菜單（`:359-383`）     | 全部                                                            | 本店 `menu`，不變                                                        |
+| 分類（`:327-357`）     | `id`、`parentSectionId`、`name`、`description`、`sortOrder`     | `catalog_section`                                                        |
+|                        | `menuId`（`:332`）                                              | 本店 `menu.id`                                                           |
+|                        | `createdAt`／`updatedAt`                                        | `catalog_section.created_at`／`catalog_section` 與本店分類設定列的較新者 |
+| 品項（`:230-325`）     | `id`、`menuId`（`:235`）、`availableModes`、`sold`              | 本店上架列 `menu_item`                                                   |
+|                        | `menuSectionId`（`:238`）                                       | `catalog_item.catalog_section_id`                                        |
+|                        | 其餘內容欄位                                                    | `catalog_item`                                                           |
+|                        | `createdAt`／`updatedAt`                                        | 上架列的 `created_at`／上架列與 `catalog_item` 的較新者                  |
+| offer（`:27-66`）      | 全部（含 `createdAt`、`updatedAt`，`:60-65`）                   | 本店 `offer`，不變；`price` 為 null 時改填 `suggested_price`             |
+|                        | `menuSectionId`（`:35`）                                        | 現在永遠是 null（見現況盤點），PR 9 刪欄後固定回 null，DTO 不改          |
+| 加購（`:201-228`）     | `id`、`sortOrder`、`addOnMenuSectionId`、時間                   | `catalog_item_add_on`                                                    |
+|                        | `menuItemId`、`addOnMenuItemId`                                 | 對應目錄品項在本店的上架列 id；本店沒上架時該加購不出現                  |
+| 客製群組（`:111-135`） | 全部                                                            | `catalog_modifier_group`，`sortOrder` 取 `catalog_item_modifier_group`   |
+| 客製選項（`:68-109`）  | `id`、`modifierGroupId`、`displayName`、`imageUrl`、`sortOrder` | `catalog_modifier`                                                       |
+|                        | `availability`、`availableModes`、`priceAdjustment`             | 本店覆寫列；沒有覆寫列或欄位為 null 時用目錄預設（見「門市層級」）       |
+|                        | `createdAt`／`updatedAt`（`:104-108`）                          | `catalog_modifier.created_at`／`catalog_modifier` 與覆寫列的較新者       |
 
 圖片的 `imageUrl` 就是欄位存的儲存網址，搬移前後完全不變。
 
@@ -321,8 +315,7 @@ PR 9 刪掉 `menu_section`、`menu_item`、`modifier` 的 `image` 後，這三�
 - `AdminCatalogController`（`@UseGuards(AdminGuard)`，比照 `src/coupons/admin-coupons.controller.ts:32-33`）：品牌項目的新增、修改、刪除，任何目錄項目的修改，以及「升級為品牌項目」。
 - 門市獨家入口：`@Roles({ menu: [...] }, 'catalogItemId')` 等；服務再檢查該門市的 `allow_local_menu_items`，關閉時只有平台管理員可用（`request.memberRole` 為 owner 且 `session.user.role === 'admin'`）。新增獨家項目用 `organizations/:organizationSlug/...`，由 slug 決定擁有者。
 
-門市售價（`offer.price`、`offer.price_specification`、`modifier.price_adjustment`）的寫入在服務檢查 `allow_local_pricing`，規則相同。
-`catalog_item.price_specification` 的寫入權限與 `suggested_price` 相同，沿用 `PriceSpecificationDto`（`src/menus/dto/create-offer.dto.ts:59-`）的驗證。
+門市售價（`offer.price`、`modifier.price_adjustment`）的寫入在服務檢查 `allow_local_pricing`，規則相同。
 
 ## 異動紀錄
 
@@ -342,29 +335,29 @@ PR 5c 起新寫入的門市列沒有 `name`、`display_name`，刪除紀錄的�
 「停用」指回錯誤碼（例如 `menuMovedToCatalog`），屬於**破壞性**的 API 變更，與 PR 9 一樣要開發者明確同意（見問題 11）。
 `src/menus/menus.controller.ts`：
 
-| 端點（行號）                                                                                                                                        | PR 5a 起                                                                                                      | PR 9           |
-| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------- |
-| `GET organizations/:organizationId/menus`（`:86`）、`GET/PATCH menus/:menuId`（`:97`、`:107`）                                                      | 保留，`menu` 仍是門市外殼                                                                                     | 保留           |
-| `GET menus/:menuId/order-ticket-printers`（`:155`）                                                                                                 | 保留                                                                                                          | 已移除（#695） |
-| `POST menus/:menuId/menu-sections`、`reorder`、批次刪除（`:123`、`:164`、`:203`）                                                                   | 停用，由目錄分類端點取代                                                                                      | 移除           |
-| `GET menus/:menuId/menu-sections`（`:139`）、`GET menu-sections/:sectionId`（`:175`）                                                               | 保留讀取；PR 5c 清空 `parent_section_id` 後樹會變平，所以 5c 起停用                                           | 移除           |
-| `PATCH menu-sections/:sectionId`（`:187`）                                                                                                          | 只接受 `kitchenStationId`（作用在既有分類列）；PR 5c 起改走分類設定端點並停用                                 | 移除           |
-| `DELETE menu-sections/:sectionId`（`:214`）                                                                                                         | 停用                                                                                                          | 移除           |
-| `POST menu-sections/:sectionId/menu-items`、`reorder`、批次刪除（`:228`、`:277`、`:332`）                                                           | 停用，由「目錄品項」＋ PR 5c 的「上架」取代                                                                   | 移除           |
-| `GET menu-sections/:sectionId/menu-items`（`:254`）                                                                                                 | 保留讀取；PR 5c 清空 `menu_item.menu_section_id` 後會回空清單，所以 5c 起停用                                 | 移除           |
-| `GET menu-items/:menuItemId`（`:288`）                                                                                                              | 保留為上架列詳情，回應加上目錄品項                                                                            | 保留           |
-| `PATCH menu-items/:menuItemId`（`:306`）                                                                                                            | 只接受 `availableModes`、`kitchenStationId` 與售價（`offer.price`、`offer.priceSpecification`）；內容欄位拒絕 | 移除內容欄位   |
-| `DELETE menu-items/:menuItemId`（`:343`）                                                                                                           | 移除上架列（不是下架），不刪目錄品項                                                                          | 保留           |
-| `POST menu-items/:menuItemId/offers`（`:355`）、`DELETE offers/:offerId`（`:425`）                                                                  | 停用；上架時一併建立 offer                                                                                    | 移除           |
-| `GET menu-items/:menuItemId/offers`（`:375`）                                                                                                       | 保留                                                                                                          | 保留           |
-| `PATCH offers/:offerId`（`:385`）                                                                                                                   | 保留；PR 4 起價格欄位檢查 `allow_local_pricing`                                                               | 保留           |
-| `PATCH offers/:offerId/availability`（`:405`）                                                                                                      | 保留（`itemAvailability`）；`Discontinued` 另需 `menu: ['update']`                                            | 保留           |
-| `menu-items/:menuItemId/add-ons` 六個端點（`:440`、`:454`、`:465`、`:476`、`:491`、`:502`）                                                         | 寫入停用、讀取保留，由目錄加購端點取代                                                                        | 移除           |
-| `menus/:menuId/modifier-groups` 四個、`modifier-groups/:groupId` 三個端點（`:513-594`）                                                             | 寫入停用、讀取保留，由目錄客製群組端點取代                                                                    | 移除           |
-| `modifier-groups/:groupId/modifiers` 四個端點（`:596`、`:614`、`:635`、`:697`）、`GET/PATCH/DELETE modifiers/:modifierId`（`:646`、`:661`、`:708`） | 寫入停用、讀取保留，由目錄客製選項端點取代                                                                    | 移除           |
-| `PATCH modifiers/:modifierId/availability`（`:679`）                                                                                                | 保留（作用在既有覆寫列），`Discontinued` 另需 `menu: ['update']`；PR 5c 另有以目錄 id 為鍵的端點              | 移除           |
-| `menu-items/:menuItemId/modifier-groups` 五個端點（`:724`、`:738`、`:749`、`:760`、`:771`）                                                         | 寫入停用、讀取保留，由目錄品項的群組連結端點取代                                                              | 移除           |
-| `GET organizations/:organizationId/order-menu`（`menus-public.controller.ts:24`）                                                                   | 改由目錄＋門市設定組成，形狀不變，值見「點餐菜單回應」                                                        | 保留           |
+| 端點（行號）                                                                                                                                        | PR 5a 起                                                                                         | PR 9           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------- |
+| `GET organizations/:organizationId/menus`（`:86`）、`GET/PATCH menus/:menuId`（`:97`、`:107`）                                                      | 保留，`menu` 仍是門市外殼                                                                        | 保留           |
+| `GET menus/:menuId/order-ticket-printers`（`:155`）                                                                                                 | 保留                                                                                             | 已移除（#695） |
+| `POST menus/:menuId/menu-sections`、`reorder`、批次刪除（`:123`、`:164`、`:203`）                                                                   | 停用，由目錄分類端點取代                                                                         | 移除           |
+| `GET menus/:menuId/menu-sections`（`:139`）、`GET menu-sections/:sectionId`（`:175`）                                                               | 保留讀取；PR 5c 清空 `parent_section_id` 後樹會變平，所以 5c 起停用                              | 移除           |
+| `PATCH menu-sections/:sectionId`（`:187`）                                                                                                          | 只接受 `kitchenStationId`（作用在既有分類列）；PR 5c 起改走分類設定端點並停用                    | 移除           |
+| `DELETE menu-sections/:sectionId`（`:214`）                                                                                                         | 停用                                                                                             | 移除           |
+| `POST menu-sections/:sectionId/menu-items`、`reorder`、批次刪除（`:228`、`:277`、`:332`）                                                           | 停用，由「目錄品項」＋ PR 5c 的「上架」取代                                                      | 移除           |
+| `GET menu-sections/:sectionId/menu-items`（`:254`）                                                                                                 | 保留讀取；PR 5c 清空 `menu_item.menu_section_id` 後會回空清單，所以 5c 起停用                    | 移除           |
+| `GET menu-items/:menuItemId`（`:288`）                                                                                                              | 保留為上架列詳情，回應加上目錄品項                                                               | 保留           |
+| `PATCH menu-items/:menuItemId`（`:306`）                                                                                                            | 只接受 `availableModes`、`kitchenStationId` 與售價（`offer.price`）；內容欄位拒絕                | 移除內容欄位   |
+| `DELETE menu-items/:menuItemId`（`:343`）                                                                                                           | 移除上架列（不是下架），不刪目錄品項                                                             | 保留           |
+| `POST menu-items/:menuItemId/offers`（`:355`）、`DELETE offers/:offerId`（`:425`）                                                                  | 停用；上架時一併建立 offer                                                                       | 移除           |
+| `GET menu-items/:menuItemId/offers`（`:375`）                                                                                                       | 保留                                                                                             | 保留           |
+| `PATCH offers/:offerId`（`:385`）                                                                                                                   | 保留；PR 4 起價格欄位檢查 `allow_local_pricing`                                                  | 保留           |
+| `PATCH offers/:offerId/availability`（`:405`）                                                                                                      | 保留（`itemAvailability`）；`Discontinued` 另需 `menu: ['update']`                               | 保留           |
+| `menu-items/:menuItemId/add-ons` 六個端點（`:440`、`:454`、`:465`、`:476`、`:491`、`:502`）                                                         | 寫入停用、讀取保留，由目錄加購端點取代                                                           | 移除           |
+| `menus/:menuId/modifier-groups` 四個、`modifier-groups/:groupId` 三個端點（`:513-594`）                                                             | 寫入停用、讀取保留，由目錄客製群組端點取代                                                       | 移除           |
+| `modifier-groups/:groupId/modifiers` 四個端點（`:596`、`:614`、`:635`、`:697`）、`GET/PATCH/DELETE modifiers/:modifierId`（`:646`、`:661`、`:708`） | 寫入停用、讀取保留，由目錄客製選項端點取代                                                       | 移除           |
+| `PATCH modifiers/:modifierId/availability`（`:679`）                                                                                                | 保留（作用在既有覆寫列），`Discontinued` 另需 `menu: ['update']`；PR 5c 另有以目錄 id 為鍵的端點 | 移除           |
+| `menu-items/:menuItemId/modifier-groups` 五個端點（`:724`、`:738`、`:749`、`:760`、`:771`）                                                         | 寫入停用、讀取保留，由目錄品項的群組連結端點取代                                                 | 移除           |
+| `GET organizations/:organizationId/order-menu`（`menus-public.controller.ts:24`）                                                                   | 改由目錄＋門市設定組成，形狀不變，值見「點餐菜單回應」                                           | 保留           |
 
 食譜相關端點（`src/inventory/`）：
 
@@ -553,7 +546,7 @@ PR 9 的 migration 不可復原，執行順序是：刪掉沒連到目錄的選�
     理由：`menu.organization_id` 已唯一，兩者等價，`menu_section`、`menu_item` 本來就有 `menu_id`。
 16. **門市售價關閉時，門市還能不能設定促銷價（`price_specification`）？**
     預設：不能，促銷價也是售價。
-    決定：照預設，並補上品牌促銷價 `catalog_item.price_specification`，否則售價關閉的門市沒有人能設促銷。它只套用在跟隨品牌售價的門市，順序見「門市層級」的門市售價。
+    決定：照預設，並補上品牌促銷價 `catalog_item.price_specification`，否則售價關閉的門市沒有人能設促銷。它只套用在跟隨品牌售價的門市。之後改由自動促銷取代並刪除這兩個欄位（#585）。
     理由：開關的目的是讓加盟店統一售價。
 17. **「下架」沿用 `offer.availability = 'Discontinued'`，不新增 `listed` 欄位？**
     預設：是；「移除上架列」只在門市管理頁的進階操作提供。

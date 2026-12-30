@@ -30,11 +30,6 @@ import type { MenuItemSalesService } from './menu-item-sales.service.js';
 import { OrderPricingService } from './order-pricing.service.js';
 
 const ORG = 'org';
-const PROMO = {
-  price: '80',
-  validFrom: '2026-01-01',
-  validThrough: '2099-12-31',
-};
 
 const CATALOG = [
   ['combo', 'combos', '100'],
@@ -262,8 +257,8 @@ describe('下單的套餐與加購價', () => {
     expect(mocha.unitPrice).toBe('135.00');
   });
 
-  it('差額照本店單點價算，不套用選項自己的促銷', async () => {
-    await setOffer('latte', { price: '130', priceSpecification: PROMO });
+  it('差額照本店單點價算', async () => {
+    await setOffer('latte', { price: '130' });
 
     const item = await resolve(line('combo', pasta, choice('drink', 'latte')));
 
@@ -274,7 +269,7 @@ describe('下單的套餐與加購價', () => {
   });
 
   it('下單、試算與點餐菜單的加價一致', async () => {
-    await setOffer('americano', { price: '95', priceSpecification: PROMO });
+    await setOffer('americano', { price: '95' });
     const orderMenu = await menus.findOrderMenu(ORG, 'zh-TW');
     const { comboGroups } = orderMenu!.sections
       .flatMap(({ menuItems }) => menuItems)
@@ -356,7 +351,7 @@ describe('下單的套餐與加購價', () => {
   it('沒有單點價或售完的品項不能選', async () => {
     await db
       .update(catalogItem)
-      .set({ suggestedPrice: null, priceSpecification: PROMO })
+      .set({ suggestedPrice: null })
       .where(eq(catalogItem.id, 'latte'));
     await setOffer('mocha', { availability: 'SoldOut' });
 
@@ -436,14 +431,14 @@ describe('下單的套餐與加購價', () => {
     ).toBeNull();
   });
 
-  it('加購價與促銷價取較便宜的，和點餐菜單一致；快照不帶套餐欄位', async () => {
+  it('加購價與單點價取較便宜的，和點餐菜單一致；快照不帶套餐欄位', async () => {
     await db.insert(catalogItemAddOn).values({
       id: 'pasta-coffee',
       catalogItemId: 'pasta',
       addOnCatalogSectionId: 'coffee',
       price: '95',
     });
-    await setOffer('mocha', { price: '140', priceSpecification: PROMO });
+    await setOffer('mocha', { price: '80' });
 
     const priceOf = async (id: string) => {
       const item = await resolve(line('pasta', choice(null, id)));

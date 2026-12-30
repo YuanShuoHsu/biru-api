@@ -67,7 +67,7 @@ import {
   type ItemModifierGroupRow,
   type StoreModifierOverride,
 } from './store-catalog-reads.js';
-import { listPrice, storePrice } from './store-price.js';
+import { storePrice } from './store-price.js';
 
 export const localize = (
   text: LocalizedText | null | undefined,
@@ -412,11 +412,11 @@ export class PublicMenusService {
       }));
     const offersOf = ({ item, listing }: ListedItem, soldOut = false) =>
       listing.offers.map((row) => ({
-        ...listedOffer(row, item, now),
-        promotions: listedPromotionsOf(item, listPrice(row, item)),
+        ...listedOffer(row, item),
+        promotions: listedPromotionsOf(item, storePrice(row, item)),
         menuSectionId: null,
         priceCurrency,
-        ...((soldOut || !storePrice(row, item, now)) && {
+        ...((soldOut || !storePrice(row, item)) && {
           availability: 'SoldOut' as const,
         }),
       }));
@@ -482,7 +482,7 @@ export class PublicMenusService {
                 addOnPrice: discountedAddOnPrice(
                   links,
                   catalogOptionOf(entry.item),
-                  storePrice(entry.listing.offers[0], entry.item, now),
+                  storePrice(entry.listing.offers[0], entry.item),
                 ),
               })),
           },
@@ -509,7 +509,7 @@ export class PublicMenusService {
                   choice,
               )
               .map((entry) => {
-                const price = listPrice(entry.listing.offers[0], entry.item);
+                const price = storePrice(entry.listing.offers[0], entry.item);
                 return {
                   ...optionItemOf(entry, price === null),
                   surcharge: comboSurcharge(choice, group, price),

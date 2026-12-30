@@ -39,7 +39,6 @@ import {
   type SweetnessLevel,
 } from '../../db/schema/enums.js';
 import type { NutritionInformation } from '../../db/schema/menus.js';
-import { PriceSpecificationDto } from '../../menus/dto/create-offer.dto.js';
 import { NutritionInformationDto } from '../../menus/dto/nutrition-information.dto.js';
 
 import {
@@ -255,16 +254,6 @@ export class CreateCatalogItemDto {
   @Matches(/^\d{1,8}(\.\d{1,2})?$/)
   @IsNumberString()
   suggestedPrice?: string | null;
-
-  @ApiPropertyOptional({
-    description: '品牌促銷價；只套用在跟隨品牌售價的門市',
-    type: PriceSpecificationDto,
-    nullable: true,
-  })
-  @IsOptional()
-  @Type(() => PriceSpecificationDto)
-  @ValidateNested()
-  priceSpecification?: PriceSpecificationDto | null;
 
   @ApiPropertyOptional({ description: '停止供應，所有門市一起下架' })
   @ValidateIf((_, value) => value !== undefined)

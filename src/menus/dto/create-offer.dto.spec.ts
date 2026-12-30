@@ -16,19 +16,14 @@ describe('CreateOfferDto', () => {
   it.each(['0', '150', '150.5', '150.00', '99999999.99'])(
     'accepts price %s',
     async (price) => {
-      expect(await errorsOf({ price, priceSpecification: { price } })).toEqual(
-        [],
-      );
+      expect(await errorsOf({ price })).toEqual([]);
     },
   );
 
   it.each(['100000000', '1.234', '-1', '1e5', ''])(
     'rejects price %s, which numeric(10,2) cannot hold',
     async (price) => {
-      expect(await errorsOf({ price, priceSpecification: { price } })).toEqual([
-        'price',
-        'priceSpecification.price',
-      ]);
+      expect(await errorsOf({ price })).toEqual(['price']);
     },
   );
 
@@ -83,39 +78,6 @@ describe('CreateOfferDto', () => {
       expect(await errorsOf({ price: '100', deliveryLeadTimeMinutes })).toEqual(
         ['deliveryLeadTimeMinutes'],
       );
-    },
-  );
-
-  it.each([
-    ['2025-06-01', '2025-06-30'],
-    ['2025-06-01', '2025-06-01'],
-    ['2025-06-01', undefined],
-    [undefined, '2025-06-30'],
-  ])('accepts promo dates %s to %s', async (validFrom, validThrough) => {
-    expect(
-      await errorsOf({
-        price: '100',
-        priceSpecification: { price: '80', validFrom, validThrough },
-      }),
-    ).toEqual([]);
-  });
-
-  it.each(['2025-06-01T00:00:00+08:00', '2026-W01', '2025-02-30', '20250601'])(
-    'rejects promo date %s, which is not a calendar date',
-    async (date) => {
-      expect(
-        await errorsOf({
-          price: '100',
-          priceSpecification: {
-            price: '80',
-            validFrom: date,
-            validThrough: date,
-          },
-        }),
-      ).toEqual([
-        'priceSpecification.validFrom',
-        'priceSpecification.validThrough',
-      ]);
     },
   );
 });

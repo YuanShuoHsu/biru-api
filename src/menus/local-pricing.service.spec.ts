@@ -7,81 +7,7 @@ import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
-import {
-  LocalPricingService,
-  offerPricingChanged,
-} from './local-pricing.service.js';
-
-describe('offerPricingChanged', () => {
-  const current = {
-    price: '120.00',
-    priceSpecification: {
-      price: '99.00',
-      validFrom: '2026-12-01',
-      validThrough: '2026-12-31',
-    },
-  };
-
-  it.each([
-    ['沒有送價格欄位', {}],
-    [
-      '送回相同的價格與促銷（數字寫法不同）',
-      {
-        price: '120',
-        priceSpecification: {
-          price: '99',
-          validFrom: '2026-12-01',
-          validThrough: '2026-12-31',
-        },
-      },
-    ],
-  ])('%s時不算改價', (_, next) => {
-    expect(offerPricingChanged(next, current)).toBe(false);
-  });
-
-  it.each([
-    ['改售價', { price: '130.00' }],
-    [
-      '改促銷價',
-      { priceSpecification: { ...current.priceSpecification, price: '89.00' } },
-    ],
-    [
-      '改促銷期間',
-      {
-        priceSpecification: {
-          ...current.priceSpecification,
-          validThrough: '2027-01-31',
-        },
-      },
-    ],
-    ['清除促銷', { priceSpecification: null }],
-  ])('%s時算改價', (_, next) => {
-    expect(offerPricingChanged(next, current)).toBe(true);
-  });
-
-  it('既有售價為空時，送出 0 也算改價', () => {
-    expect(
-      offerPricingChanged(
-        { price: '0' },
-        { price: null, priceSpecification: null },
-      ),
-    ).toBe(true);
-  });
-
-  it('售價跟隨品牌（null）時送回 null 不算改價，改成自訂售價算改價', () => {
-    const following = { price: null, priceSpecification: null };
-    expect(offerPricingChanged({ price: null }, following)).toBe(false);
-    expect(offerPricingChanged({ price: '120.00' }, following)).toBe(true);
-    expect(offerPricingChanged({ price: null }, current)).toBe(true);
-  });
-
-  it('還沒有定價時，送出售價就算改價，只清除促銷則不算', () => {
-    expect(offerPricingChanged({ price: '120.00' }, undefined)).toBe(true);
-    expect(offerPricingChanged({ priceSpecification: null }, undefined)).toBe(
-      false,
-    );
-  });
-});
+import { LocalPricingService } from './local-pricing.service.js';
 
 describe('LocalPricingService', () => {
   let client: PGlite;
@@ -104,11 +30,15 @@ describe('LocalPricingService', () => {
       insert into menu_section (id, menu_id, catalog_section_id) values ('section', 'menu', 'section');
       insert into catalog_item (id, catalog_section_id, name, sort_order) values
         ('latte', 'section', '{"zh-TW":"拿鐵"}', 0),
-        ('tea', 'section', '{"zh-TW":"紅茶"}', 1);
+        ('tea', 'section', '{"zh-TW":"紅茶"}', 1),
+        ('mocha', 'section', '{"zh-TW":"摩卡"}', 2);
       insert into menu_item (id, menu_id, catalog_item_id) values
         ('latte', 'menu', 'latte'),
-        ('tea', 'menu', 'tea');
-      insert into offer (id, menu_item_id, price) values ('latte-offer', 'latte', '120.00');
+        ('tea', 'menu', 'tea'),
+        ('mocha', 'menu', 'mocha');
+      insert into offer (id, menu_item_id, price) values
+        ('latte-offer', 'latte', '120.00'),
+        ('mocha-offer', 'mocha', null);
       insert into catalog_modifier_group (id, display_name) values ('group', '{"zh-TW":"加料"}');
       insert into catalog_modifier (id, catalog_modifier_group_id, display_name, price_adjustment) values
         ('foam', 'group', '{"zh-TW":"奶蓋"}', 20),
@@ -182,6 +112,34 @@ describe('LocalPricingService', () => {
           menuItemId: 'latte',
         }),
       ).resolves.toBeUndefined();
+    });
+
+    it('售價跟隨品牌（null）時送出 0 或自訂售價算改價，送回 null 不算；自訂售價改回跟隨品牌算改價', async () => {
+      for (const price of ['0', '120.00'])
+        await expect(
+          service.assertOfferPricing(
+            'org',
+            false,
+            { price },
+            { offerId: 'mocha-offer' },
+          ),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(
+        service.assertOfferPricing(
+          'org',
+          false,
+          { price: null },
+          { offerId: 'mocha-offer' },
+        ),
+      ).resolves.toBeUndefined();
+      await expect(
+        service.assertOfferPricing(
+          'org',
+          false,
+          { price: null },
+          { offerId: 'latte-offer' },
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
     it('店家角色改選項加價回 403，送回相同加價或新增不加價的選項照常通過', async () => {

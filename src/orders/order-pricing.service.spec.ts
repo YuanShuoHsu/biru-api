@@ -8,11 +8,7 @@ import {
   catalogModifierRule,
   catalogSection,
 } from '../db/schema/catalog.js';
-import {
-  menuSection,
-  modifier,
-  type PriceSpecification,
-} from '../db/schema/menus.js';
+import { menuSection, modifier } from '../db/schema/menus.js';
 import type { OrderMode } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -80,7 +76,6 @@ const EPOCH = new Date(0);
 const createService = (
   menuItems: object[],
   menuSections: { id: string; parentSectionId: string | null }[] = [],
-  priceSpecification: PriceSpecification | null = null,
   itemModifierGroups: object[] = [],
   modifiers: object[] = [],
   menuItemAddOns: object[] = [],
@@ -236,7 +231,6 @@ const createService = (
           items.map(({ menuSectionId, ...item }) => ({
             discontinued: false,
             suggestedPrice: null,
-            priceSpecification: null,
             ...item,
             id: catalogIdOf(item.id),
             catalogSectionId: menuSectionId ?? null,
@@ -272,7 +266,6 @@ const createService = (
             eligibleQuantity: eligibleQuantityOf[id] ?? null,
             menuItemId: id,
             price: id in offerPriceOf ? offerPriceOf[id] : '100.00',
-            priceSpecification,
           })),
         ),
       },
@@ -399,7 +392,6 @@ describe('OrderPricingService.resolveOrderItems', () => {
       const service = createService(
         [dineInLatte],
         [],
-        null,
         sealingGroupOf([takeoutOnly, takeoutOnly]),
       );
 
@@ -416,7 +408,6 @@ describe('OrderPricingService.resolveOrderItems', () => {
       const service = createService(
         [dineInLatte],
         [],
-        null,
         sealingGroupOf([takeoutOnly]),
       );
 
@@ -429,7 +420,6 @@ describe('OrderPricingService.resolveOrderItems', () => {
       const service = createService(
         [dineInLatte],
         [],
-        null,
         sealingGroupOf([
           takeoutOnly,
           { availability: 'Discontinued', availableModes: ['dineIn'] },
@@ -449,122 +439,12 @@ describe('OrderPricingService.resolveOrderItems', () => {
       const service = createService(
         [dineInLatte],
         [],
-        null,
         sealingGroupOf([{ availability: 'Discontinued', availableModes: [] }]),
       );
 
       await expect(
         service.resolveOrderItems('org', [cartItemOf()], 'dineIn'),
       ).rejects.toThrow('common.orders.menuItemOptionsInvalid:拿鐵');
-    });
-  });
-
-  describe('促銷價依平台時區的日期判斷，起訖兩天都含整天', () => {
-    const unitPriceAt = async (
-      time: string,
-      priceSpecification: PriceSpecification,
-    ) => {
-      vi.useFakeTimers({ now: new Date(time), toFake: ['Date'] });
-      const service = createService([latte], [], priceSpecification);
-      const [item] = await service.resolveOrderItems(
-        'org',
-        [cartItemOf()],
-        'counter',
-      );
-      return item.unitPrice;
-    };
-
-    const june = {
-      price: '80.00',
-      validFrom: '2026-06-01',
-      validThrough: '2026-06-30',
-    };
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
-    it.each([
-      ['2026-05-31T23:59:59+08:00', '100.00'],
-      ['2026-06-01T00:00:00+08:00', '80.00'],
-      ['2026-06-30T23:59:59+08:00', '80.00'],
-      ['2026-07-01T00:00:00+08:00', '100.00'],
-    ])('%s 的單價為 %s', async (time, unitPrice) => {
-      expect(await unitPriceAt(time, june)).toBe(unitPrice);
-    });
-
-    it.each([
-      ['2026-06-01T00:00:00+08:00', '80.00'],
-      ['2026-06-01T23:59:59+08:00', '80.00'],
-      ['2026-06-02T00:00:00+08:00', '100.00'],
-    ])('單日促銷在 %s 的單價為 %s', async (time, unitPrice) => {
-      expect(
-        await unitPriceAt(time, {
-          price: '80.00',
-          validFrom: '2026-06-01',
-          validThrough: '2026-06-01',
-        }),
-      ).toBe(unitPrice);
-    });
-
-    it('沒有結束日的促銷開始後一直有效', async () => {
-      expect(
-        await unitPriceAt('2030-01-01T12:00:00+08:00', {
-          price: '80.00',
-          validFrom: '2026-06-01',
-        }),
-      ).toBe('80.00');
-    });
-
-    it('沒有開始日的促銷到結束日當天都有效', async () => {
-      expect(
-        await unitPriceAt('2026-06-30T23:59:59+08:00', {
-          price: '80.00',
-          validThrough: '2026-06-30',
-        }),
-      ).toBe('80.00');
-    });
-
-    it('舊資料的日期時間取其平台時區日期', async () => {
-      expect(
-        await unitPriceAt('2026-06-30T23:00:00+08:00', {
-          price: '80.00',
-          validFrom: '2026-05-31T16:00:00Z',
-          validThrough: '2026-06-30T00:00:00+08:00',
-        }),
-      ).toBe('80.00');
-    });
-
-    it('舊資料 UTC 時間跨到隔天時，以平台時區日期判斷起日', async () => {
-      expect(
-        await unitPriceAt('2026-05-31T23:00:00+08:00', {
-          price: '80.00',
-          validFrom: '2026-05-31T16:00:00Z',
-        }),
-      ).toBe('100.00');
-    });
-
-    it('舊資料 UTC 時間跨到隔天時，以平台時區日期判斷訖日', async () => {
-      expect(
-        await unitPriceAt('2026-06-01T12:00:00+08:00', {
-          price: '80.00',
-          validThrough: '2026-05-31T16:00:00Z',
-        }),
-      ).toBe('80.00');
-    });
-
-    it.each([
-      '2026-W01',
-      '20260601',
-      '2026-06-01T00:00:00',
-      '2026-06-01 00:00Z',
-    ])('無法解析的日期 %s 不套用促銷價', async (validFrom) => {
-      expect(
-        await unitPriceAt('2026-06-15T12:00:00+08:00', {
-          price: '80.00',
-          validFrom,
-        }),
-      ).toBe('100.00');
     });
   });
 
@@ -614,10 +494,17 @@ describe('OrderPricingService.resolveOrderItems', () => {
       const service = createService(
         menuItems,
         [],
-        price ? { price } : null,
         groups,
         modifiers,
         addOnLinks,
+        undefined,
+        {
+          offerPriceOf: price
+            ? Object.fromEntries(
+                (menuItems as { id: string }[]).map(({ id }) => [id, price]),
+              )
+            : {},
+        },
       );
       const [item] = await service.resolveOrderItems(
         'org',
@@ -848,7 +735,6 @@ describe('OrderPricingService.resolveOrderItems', () => {
       const service = createService(
         menuItems,
         [],
-        null,
         [drink.id, tea.id].map((menuItemId) => ({
           menuItemId,
           modifierGroup: {
@@ -1065,7 +951,6 @@ describe('OrderPricingService.resolveOrderItems', () => {
       createService(
         [latte, cookie],
         [],
-        null,
         [],
         [],
         [
@@ -1124,7 +1009,6 @@ describe('OrderPricingService.resolveEachOrderItem', () => {
     const service = createService(
       [latte, { ...cookie, sweetness: 'Adjustable' }],
       [],
-      null,
       [],
       [],
       [],
@@ -1151,7 +1035,7 @@ describe('OrderPricingService.resolveEachOrderItem', () => {
   });
 
   it('限購逐列比對，不把各列的份數加總', async () => {
-    const service = createService([latte], [], null, [], [], [], undefined, {
+    const service = createService([latte], [], [], [], [], undefined, {
       eligibleQuantityOf: { [latte.id]: { maxValue: 2 } },
     });
 
@@ -1174,7 +1058,7 @@ describe('OrderPricingService.resolveEachOrderItem', () => {
   });
 
   it('combineLimits 時限購以先前通過的列合計，超過的列回傳錯誤', async () => {
-    const service = createService([latte], [], null, [], [], [], undefined, {
+    const service = createService([latte], [], [], [], [], undefined, {
       eligibleQuantityOf: { [latte.id]: { maxValue: 3 } },
     });
 
@@ -1201,7 +1085,6 @@ describe('OrderPricingService.resolveEachOrderItem', () => {
     const service = createService(
       [latte],
       [],
-      null,
       [],
       [],
       [],
@@ -1216,7 +1099,9 @@ describe('OrderPricingService.resolveEachOrderItem', () => {
 
 describe('OrderPricingService.quoteOrderItems', () => {
   it('每列回傳單價與小計，點不了的列回傳原因且不計入合計', async () => {
-    const service = createService([latte], [], { price: '99.75' });
+    const service = createService([latte], [], [], [], [], undefined, {
+      offerPriceOf: { [latte.id]: '99.75' },
+    });
 
     await expect(
       service.quoteOrderItems(
@@ -1271,7 +1156,6 @@ describe('OrderPricingService.quoteOrderItems', () => {
     const service = createService(
       [latte],
       [],
-      null,
       [
         {
           menuItemId: latte.id,
@@ -1331,7 +1215,6 @@ describe('OrderPricingService.quoteOrderItems', () => {
     const service = createService(
       [latte],
       [],
-      null,
       [],
       [],
       [],
@@ -1376,7 +1259,6 @@ describe('選項限購以選了它的品項與加購份數合計，登入會員�
     createService(
       [latte, cookie],
       [],
-      null,
       [
         {
           menuItemId: latte.id,
@@ -1481,7 +1363,6 @@ describe('客製選項限定供應溫度', () => {
     createService(
       menuItems,
       [],
-      null,
       [
         {
           menuItemId: drink.id,
@@ -1570,7 +1451,6 @@ describe('客製選項限定供應溫度', () => {
     const service = createService(
       [drink, tea],
       [],
-      null,
       [drink.id, tea.id].map((menuItemId) => ({
         menuItemId,
         modifierGroup: {
@@ -1697,7 +1577,6 @@ describe('品項停用的客製選項', () => {
     createService(
       [drink, tea],
       [],
-      null,
       [drink.id, tea.id].map((menuItemId) => ({
         menuItemId,
         modifierGroup: {
@@ -1894,7 +1773,6 @@ describe('客製選項之間的需要與排除條件', () => {
     return createService(
       [item],
       [],
-      null,
       [
         {
           menuItemId: drink.id,
@@ -2110,13 +1988,12 @@ describe('客製選項之間的需要與排除條件', () => {
 describe('品項內容、售價與供應狀態來自品牌目錄', () => {
   const resolve = (
     item: object,
-    options: Parameters<typeof createService>[7] = {},
+    options: Parameters<typeof createService>[6] = {},
     sections: { id: string; parentSectionId: string | null }[] = [],
   ) =>
     createService(
       [item],
       sections,
-      null,
       [],
       [],
       [],
@@ -2124,39 +2001,18 @@ describe('品項內容、售價與供應狀態來自品牌目錄', () => {
       options,
     ).resolveOrderItems('org', [cartItemOf()], 'counter');
 
-  it('門市沒填售價時用品牌建議價，品牌促銷進行中優先', async () => {
-    vi.useFakeTimers({
-      now: new Date('2026-06-15T04:00:00Z'),
-      toFake: ['Date'],
-    });
-    try {
-      const [plain] = await resolve(
-        { ...latte, suggestedPrice: '120.00' },
-        { offerPriceOf: { [latte.id]: null } },
-      );
-      const [promo] = await resolve(
-        {
-          ...latte,
-          suggestedPrice: '120.00',
-          priceSpecification: {
-            price: '99.00',
-            validFrom: '2026-06-01',
-            validThrough: '2026-06-30',
-          },
-        },
-        { offerPriceOf: { [latte.id]: null } },
-      );
-      const [storePriced] = await resolve(
-        { ...latte, suggestedPrice: '120.00' },
-        { offerPriceOf: { [latte.id]: '110.00' } },
-      );
+  it('門市沒填售價時用品牌建議價，有填就用門市售價', async () => {
+    const [plain] = await resolve(
+      { ...latte, suggestedPrice: '120.00' },
+      { offerPriceOf: { [latte.id]: null } },
+    );
+    const [storePriced] = await resolve(
+      { ...latte, suggestedPrice: '120.00' },
+      { offerPriceOf: { [latte.id]: '110.00' } },
+    );
 
-      expect(plain.unitPrice).toBe('120.00');
-      expect(promo.unitPrice).toBe('99.00');
-      expect(storePriced.unitPrice).toBe('110.00');
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(plain.unitPrice).toBe('120.00');
+    expect(storePriced.unitPrice).toBe('110.00');
   });
 
   it('門市與品牌都沒有價格時擋下', async () => {
@@ -2189,7 +2045,6 @@ describe('品項內容、售價與供應狀態來自品牌目錄', () => {
     const [item] = await createService(
       [drink, cookie],
       [],
-      null,
       [],
       [],
       [{ menuItemId: drink.id, addOnMenuItemId: cookie.id }],

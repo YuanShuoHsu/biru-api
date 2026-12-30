@@ -55,7 +55,7 @@ import {
   storeModifier,
   type StoreModifierOverride,
 } from '../menus/store-catalog-reads.js';
-import { listPrice, storePrice } from '../menus/store-price.js';
+import { storePrice } from '../menus/store-price.js';
 import { assignPrepaidTickets } from '../prepaid-plans/prepaid-redemptions.js';
 import {
   bestPromotionFor,
@@ -482,15 +482,8 @@ export class OrderPricingService {
       menuItemMap.get(menuItemId)?.withdrawn
         ? 'Discontinued'
         : offerMap.get(menuItemId)?.availability;
-    const listPriceOf = (menuItemId: string): string | null =>
-      listPrice(offerMap.get(menuItemId), menuItemMap.get(menuItemId));
-    const priceOf = (menuItemId: string, at: Date): string | null => {
-      return storePrice(
-        offerMap.get(menuItemId),
-        menuItemMap.get(menuItemId),
-        at,
-      );
-    };
+    const priceOf = (menuItemId: string): string | null =>
+      storePrice(offerMap.get(menuItemId), menuItemMap.get(menuItemId));
 
     type CatalogOption = {
       id: string;
@@ -519,7 +512,7 @@ export class OrderPricingService {
         choice && {
           group,
           choice,
-          price: listPriceOf(item.id),
+          price: priceOf(item.id),
         }
       );
     };
@@ -530,7 +523,6 @@ export class OrderPricingService {
       comboGroupsOf,
       comboOptionOf,
       groupsByMenuItemId,
-      listPriceOf,
       menuItemMap,
       modifierContext,
       modifierMap,
@@ -784,7 +776,6 @@ export class OrderPricingService {
       comboGroupsOf,
       comboOptionOf,
       groupsByMenuItemId,
-      listPriceOf,
       menuItemMap,
       modifierContext,
       modifierMap,
@@ -829,7 +820,7 @@ export class OrderPricingService {
       });
 
     const getOfferPrice = (item: ReturnType<typeof getMenuItem>): string => {
-      const price = priceOf(item.id, orderedAt);
+      const price = priceOf(item.id);
       if (!price)
         throw badRequestError('menuItemUnavailable', {
           name: this.localName(item.name),
@@ -847,10 +838,7 @@ export class OrderPricingService {
           catalogItemId: item.catalogItemId,
           sectionIds: sectionAncestry(parentSectionIdOf, item.menuSectionId),
         },
-        {
-          listPrice: Number(listPriceOf(item.id) ?? price),
-          price: Number(price),
-        },
+        { listPrice: Number(getOfferPrice(item)), price: Number(price) },
       );
       if (!best) return { price, promotions: [] };
 
@@ -1265,10 +1253,9 @@ export class OrderPricingService {
       priceOf,
     } = catalog;
 
-    const now = new Date();
     const listedItem = (menuItemId: string) => {
       const item = menuItemMap.get(menuItemId);
-      return item?.availableModes.includes(mode) && priceOf(menuItemId, now)
+      return item?.availableModes.includes(mode) && priceOf(menuItemId)
         ? item
         : undefined;
     };

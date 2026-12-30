@@ -8,7 +8,6 @@ import {
 import { Type } from 'class-transformer';
 import {
   IsEnum,
-  IsISO8601,
   IsInt,
   IsNumber,
   IsNumberString,
@@ -30,8 +29,6 @@ import {
   type ItemAvailability,
 } from '../../db/schema/menus.js';
 
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
 @ValidatorConstraint({ name: 'isOpeningHours' })
 export class IsOpeningHours implements ValidatorConstraintInterface {
   validate(value: unknown): boolean {
@@ -41,31 +38,6 @@ export class IsOpeningHours implements ValidatorConstraintInterface {
   defaultMessage(): string {
     return '時段格式須為 "Mo-Fr 09:00-12:00,13:00-18:00"';
   }
-}
-
-export class PriceSpecificationDto {
-  @ApiProperty({ example: '150.00' })
-  @Matches(/^\d{1,8}(\.\d{1,2})?$/)
-  @IsNumberString()
-  price: string;
-
-  @ApiPropertyOptional({
-    example: '2025-06-01',
-    description: '促銷開始日（平台時區，含當天）',
-  })
-  @IsOptional()
-  @Matches(DATE_PATTERN)
-  @IsISO8601({ strict: true })
-  validFrom?: string;
-
-  @ApiPropertyOptional({
-    example: '2025-06-30',
-    description: '促銷結束日（平台時區，含當天）',
-  })
-  @IsOptional()
-  @Matches(DATE_PATTERN)
-  @IsISO8601({ strict: true })
-  validThrough?: string;
 }
 
 export class QuantitativeValueDto {
@@ -173,12 +145,6 @@ export class CreateOfferDto {
   @Type(() => EligibleQuantityDto)
   @ValidateNested()
   eligibleQuantity?: EligibleQuantityDto | null;
-
-  @ApiPropertyOptional({ type: PriceSpecificationDto, nullable: true })
-  @IsOptional()
-  @Type(() => PriceSpecificationDto)
-  @ValidateNested()
-  priceSpecification?: PriceSpecificationDto | null;
 }
 
 export class StorePriceDto {
@@ -186,7 +152,7 @@ export class StorePriceDto {
     example: '150.00',
     nullable: true,
     type: String,
-    description: '本店售價；null 代表跟隨目錄品項的建議售價與品牌促銷價',
+    description: '本店售價；null 代表跟隨目錄品項的建議售價',
   })
   @IsOptional()
   @Matches(/^\d{1,8}(\.\d{1,2})?$/)
