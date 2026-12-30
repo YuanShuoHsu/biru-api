@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
 
+import { CLOUD_PRNT_PATH, printerProblemOf } from './cloud-prnt.js';
 import type { PrinterCredentialsDto, PrinterDto } from './dto/printer.dto.js';
 
 import {
@@ -55,17 +56,22 @@ export const isOnline = ({
 @Injectable()
 export class PrintersService {
   private readonly logger = new Logger(PrintersService.name);
-  private readonly serverDirectPrintUrl: string;
+  private readonly urls: Record<PrinterPurpose, string>;
   private readonly sources = new Map<PrinterPurpose, PrintJobSource[]>();
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     configService: ConfigService,
   ) {
-    this.serverDirectPrintUrl = new URL(
-      `/api/${SERVER_DIRECT_PRINT_PATH}`,
-      configService.getOrThrow<string>('BETTER_AUTH_URL'),
-    ).toString();
+    const urlOf = (path: string) =>
+      new URL(
+        `/api/${path}`,
+        configService.getOrThrow<string>('BETTER_AUTH_URL'),
+      ).toString();
+    this.urls = {
+      invoice: urlOf(SERVER_DIRECT_PRINT_PATH),
+      label: urlOf(CLOUD_PRNT_PATH),
+    };
   }
 
   registerSource(purpose: PrinterPurpose, source: PrintJobSource): void {
@@ -81,8 +87,9 @@ export class PrintersService {
       name: printer.name,
       online: isOnline(printer),
       pollIntervalMs: pollIntervalOf(printer.pollGapsMs),
+      problem: printerProblemOf(printer.statusCode),
       purpose: printer.purpose,
-      url: this.serverDirectPrintUrl,
+      url: this.urls[printer.purpose],
       username: printer.username,
     };
   }
@@ -91,11 +98,11 @@ export class PrintersService {
     return getOrganizationIdBySlug(this.db, organizationSlug);
   }
 
-  async listOffline(purpose: PrinterPurpose): Promise<Printer[]> {
+  async listOffline(purpose?: PrinterPurpose): Promise<Printer[]> {
     return (
       await this.db.query.printer.findMany({
         where: and(
-          eq(printerTable.purpose, purpose),
+          purpose && eq(printerTable.purpose, purpose),
           or(
             isNull(printerTable.lastSeenAt),
             lt(
@@ -143,10 +150,11 @@ export class PrintersService {
     return accepted.length > 0;
   }
 
-  /** 建立發票印表機；一店只有一台，已有時重設它的帳密（舊帳密立即失效） */
+  /** 建立印表機；一店每種用途只有一台，已有時重設它的帳密（舊帳密立即失效） */
   async register(
     tx: Tx,
     organizationId: string,
+    purpose: PrinterPurpose,
   ): Promise<{ password: string; printer: Printer }> {
     const username = `biru-${randomBytes(6).toString('hex')}`;
     const password = randomBytes(18).toString('base64url');
@@ -154,6 +162,7 @@ export class PrintersService {
       digestHa1: digestHa1(username, password),
       lastSeenAt: null,
       pollGapsMs: null,
+      statusCode: null,
       username,
     };
 
@@ -162,13 +171,17 @@ export class PrintersService {
       .values({
         ...credentials,
         id: randomUUID(),
+        isDefault: purpose === 'label',
         organizationId,
-        purpose: 'invoice',
+        purpose,
       })
       .onConflictDoUpdate({
         set: credentials,
         target: printerTable.organizationId,
-        targetWhere: eq(printerTable.purpose, 'invoice'),
+        targetWhere:
+          purpose === 'label'
+            ? sql`${printerTable.isDefault}`
+            : sql`${printerTable.purpose} = 'invoice'`,
       })
       .returning();
 
@@ -183,22 +196,30 @@ export class PrintersService {
     return Object.assign(this.toDto(printer), { password, queuedCount });
   }
 
-  async poll(printer: Printer): Promise<string> {
+  async recordPoll(
+    printer: Printer,
+    statusCode: string | null = null,
+  ): Promise<void> {
     const now = new Date();
 
     await this.db
       .update(printerTable)
       .set({
         lastSeenAt: now,
-        // Epson 的輪詢間隔是從上一次通訊結束起算，所以距上次聯絡的時間就是間隔
+        // 輪詢間隔是從上一次通訊結束起算，所以距上次聯絡的時間就是間隔
         pollGapsMs: printer.lastSeenAt
           ? [
               ...(printer.pollGapsMs ?? []),
               Math.min(now.getTime() - printer.lastSeenAt.getTime(), INT4_MAX),
             ].slice(-POLL_GAP_SAMPLES)
           : printer.pollGapsMs,
+        statusCode,
       })
       .where(eq(printerTable.id, printer.id));
+  }
+
+  async poll(printer: Printer): Promise<string> {
+    await this.recordPoll(printer);
 
     // 一個來源失敗時仍要送出其他來源的工作，它們已記為送出
     const polled = await Promise.allSettled(

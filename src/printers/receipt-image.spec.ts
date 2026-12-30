@@ -1,6 +1,13 @@
+import { inflateSync } from 'node:zlib';
+
 import type { PathCommand } from 'fontkit';
 
-import { createBitmap, fillPath, toImageElement } from './receipt-image.js';
+import {
+  createBitmap,
+  fillPath,
+  toImageElement,
+  toPng,
+} from './receipt-image.js';
 
 const square = (from: number, to: number, clockwise = true): PathCommand[] => {
   const corners = [
@@ -79,4 +86,20 @@ it('packs eight dots into a byte, leftmost first', () => {
   expect(toImageElement(bitmap)).toBe(
     `<image width="8" height="1">${Buffer.from([0x80]).toString('base64')}</image>`,
   );
+});
+
+describe('toPng', () => {
+  it('packs one bit per pixel with black as 0, behind a filter byte', () => {
+    const bitmap = createBitmap(10, 2);
+    bitmap.pixels[0][0] = true;
+    bitmap.pixels[1][9] = true;
+
+    const png = toPng(bitmap);
+    const idat = png.indexOf('IDAT');
+    const data = png.subarray(idat + 4, idat + 4 + png.readUInt32BE(idat - 4));
+
+    expect([...inflateSync(data)]).toEqual([
+      0, 0b01111111, 0b11000000, 0, 0b11111111, 0b10000000,
+    ]);
+  });
 });

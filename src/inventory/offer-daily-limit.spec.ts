@@ -169,6 +169,7 @@ describe('24 小時營業門市的換日點', () => {
 
     for (const [id, openingHours] of [
       ['steady', 'Mo-Su 00:00-00:00'],
+      ['prepaid', 'Mo-Su 00:00-00:00'],
       ['new', 'Mo-Su 00:00-00:00'],
       ['first', 'Mo-Su 00:00-00:00'],
       ['regular', 'Mo-Su 07:00-22:00'],
@@ -223,6 +224,21 @@ describe('24 小時營業門市的換日點', () => {
       date: '2026-09-07',
       startsAt: new Date(at('2026-09-07T05:00')),
     });
+  });
+
+  it('ignores prepaid plan purchases when finding the quietest hour', async () => {
+    await addOrders('prepaid', 40, (hour) => (hour === 5 ? 0 : 2));
+    await client.exec(`
+      insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+      insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, unit_price) values ('plan', '{"zh-TW":"寄杯"}', 'latte', 5, 100);
+      insert into "order" (id, created_at, customer, mode, order_number, payment_method, prepaid_plan_id, seller_id, subtotal)
+        select 'plan-' || n, '2026-09-06T21:30:00Z'::timestamp - make_interval(days => n % 30 + 1), '{}'::jsonb, 'pickup', 'plan-' || n, 'Credit', 'plan', 'prepaid', 100
+        from generate_series(1, 200) n;
+    `);
+
+    expect(await startOf('prepaid', '2026-09-08T12:00')).toEqual(
+      new Date(at('2026-09-08T05:00')),
+    );
   });
 
   it('follows the whole brand until the store has 28 days of orders', async () => {

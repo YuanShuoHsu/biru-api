@@ -12,6 +12,7 @@ import {
 } from '../ecpay-payment-routes.js';
 
 import type { EmbeddedServerType } from '../dto/embedded-ecpay.dto.js';
+import { ECPAY_TRADE_STATUS } from '../dto/query-trade-info-ecpay.dto.js';
 import { EcpayMode } from '../types/ecpay.types.js';
 
 import {
@@ -40,6 +41,9 @@ const getEcpayEmbeddedCashierUrl = (mode: EcpayMode): string =>
   mode === 'Test'
     ? 'https://ecpayment-stage.ecpay.com.tw/1.0.0/Cashier/'
     : 'https://ecpayment.ecpay.com.tw/1.0.0/Cashier/';
+
+// 站內付查無交易的代碼和全方位金流 QueryTradeInfo 的不同，文件沒有列
+const EMBEDDED_TRADE_NOT_FOUND = 10000185;
 
 const CONSUMER_EMAIL_PATTERN =
   /^[a-zA-Z\d._%+-]+@[a-zA-Z\d.-]+\.[a-zA-Z]{2,6}$/;
@@ -215,7 +219,8 @@ export class EcpayEmbeddedService {
       decodeUrlEncoded(decryptData(Data, hashKey, hashIv)),
     ) as T;
 
-    if (parsed.RtnCode !== 1) throw new EcpayRejectedError(parsed.RtnMsg);
+    if (parsed.RtnCode !== 1)
+      throw new EcpayRejectedError(parsed.RtnMsg, parsed.RtnCode);
 
     return parsed;
   }
@@ -309,12 +314,31 @@ export class EcpayEmbeddedService {
     merchantTradeNo: string,
     credentials: EcpayCredentials,
   ): Promise<EmbeddedTradeQueryResult> {
-    const result = await this.post<EmbeddedPaymentNotice>(
-      'QueryTrade',
-      { MerchantTradeNo: merchantTradeNo },
-      credentials,
-      this.cashierUrl,
-    );
+    const unpaid = {
+      MerchantTradeNo: merchantTradeNo,
+      PaymentDate: '',
+      PaymentTypeChargeFee: '',
+      TradeAmt: '',
+      TradeNo: '',
+    };
+
+    let result: EmbeddedPaymentNotice;
+    try {
+      result = await this.post<EmbeddedPaymentNotice>(
+        'QueryTrade',
+        { MerchantTradeNo: merchantTradeNo },
+        credentials,
+        this.cashierUrl,
+      );
+    } catch (error) {
+      if (
+        error instanceof EcpayRejectedError &&
+        error.code === EMBEDDED_TRADE_NOT_FOUND
+      )
+        return { ...unpaid, TradeStatus: ECPAY_TRADE_STATUS.NotFound };
+
+      throw error;
+    }
 
     const tradeStatus = result.OrderInfo?.TradeStatus;
     if (tradeStatus === undefined)
@@ -323,10 +347,7 @@ export class EcpayEmbeddedService {
       );
 
     return {
-      PaymentDate: '',
-      PaymentTypeChargeFee: '',
-      TradeAmt: '',
-      TradeNo: '',
+      ...unpaid,
       ...toTradeFields(result),
       MerchantTradeNo: merchantTradeNo,
       TradeStatus: String(tradeStatus),

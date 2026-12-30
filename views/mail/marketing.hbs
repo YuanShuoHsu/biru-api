@@ -11,7 +11,7 @@
   </head>
 
   <body>
-    <span class='preheader'>{{intro}}</span>
+    <span class='preheader'>{{preheader}}</span>
     <table
       class='email-wrapper'
       width='100%'
@@ -59,7 +59,10 @@
                     <td class='content-cell'>
                       <div class='f-fallback'>
                         <h1>{{title}}</h1>
-                        <p>{{intro}}</p>
+                        {{#each paragraphs}}
+                          <p>{{this}}</p>
+                        {{/each}}
+                        {{#if action}}
                         <!-- Action -->
                         <table
                           class='body-action'
@@ -93,13 +96,16 @@
                             </td>
                           </tr>
                         </table>
+                        {{/if}}
                         <p>{{{salutation}}}</p>
                         <!-- Sub copy -->
                         <table class='body-sub' role='presentation'>
                           <tr>
                             <td>
-                              <p class='f-fallback sub'>{{trouble_hint}}</p>
-                              <p class='f-fallback sub'>{{url}}</p>
+                              {{#if action}}
+                                <p class='f-fallback sub'>{{trouble_hint}}</p>
+                                <p class='f-fallback sub'>{{url}}</p>
+                              {{/if}}
                               <p class='f-fallback sub'>{{unsubscribe_hint}}
                                 <a
                                   href='{{unsubscribe_url}}'

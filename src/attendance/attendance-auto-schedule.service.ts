@@ -80,6 +80,7 @@ import { employeePlanViolation, type PlanShift } from './employee-plan.js';
 import { loadAgreedHolidays } from './holiday-substitutes.js';
 import { loadPlannedOvertimeInputs } from './overtime-limit.js';
 import { scheduledBreaks } from './shift-intervals.js';
+import { loadSiblingEmployees } from './sibling-stores.js';
 
 type ForecastHour =
   AttendanceStaffingForecastResponseDto['days'][number]['hours'][number];
@@ -320,17 +321,22 @@ export class AttendanceAutoScheduleService {
       .orderBy(asc(user.name), asc(attendanceEmployee.id));
     const employeeIds = employees.map(({ employee }) => employee.id);
 
+    const siblings = employeeIds.length
+      ? await loadSiblingEmployees(tx, employeeIds)
+      : [];
+    const shiftColumns = {
+      id: attendanceShift.id,
+      organizationId: attendanceShift.organizationId,
+      employeeId: attendanceShift.employeeId,
+      teamId: attendanceShift.teamId,
+      startsAt: attendanceShift.startsAt,
+      endsAt: attendanceShift.endsAt,
+      breaks: attendanceShift.breaks,
+      paidBreak: attendanceShift.paidBreak,
+      dayKind: attendanceShift.dayKind,
+    };
     const shiftRows = await tx
-      .select({
-        id: attendanceShift.id,
-        employeeId: attendanceShift.employeeId,
-        teamId: attendanceShift.teamId,
-        startsAt: attendanceShift.startsAt,
-        endsAt: attendanceShift.endsAt,
-        breaks: attendanceShift.breaks,
-        paidBreak: attendanceShift.paidBreak,
-        dayKind: attendanceShift.dayKind,
-      })
+      .select(shiftColumns)
       .from(attendanceShift)
       .where(
         and(
@@ -340,6 +346,22 @@ export class AttendanceAutoScheduleService {
           lt(attendanceShift.startsAt, nearbyTo),
         ),
       );
+    const siblingShifts = siblings.length
+      ? await tx
+          .select(shiftColumns)
+          .from(attendanceShift)
+          .where(
+            and(
+              inArray(
+                attendanceShift.employeeId,
+                siblings.map(({ employeeId }) => employeeId),
+              ),
+              ne(attendanceShift.status, 'cancelled'),
+              gt(attendanceShift.endsAt, nearbyFrom),
+              lt(attendanceShift.startsAt, nearbyTo),
+            ),
+          )
+      : [];
     const draftRows = await tx
       .select()
       .from(attendanceShiftDraft)
@@ -409,8 +431,12 @@ export class AttendanceAutoScheduleService {
           .from(attendanceRequest)
           .where(
             and(
-              eq(attendanceRequest.organizationId, organizationId),
-              inArray(attendanceRequest.employeeId, employeeIds),
+              inArray(attendanceRequest.employeeId, [
+                ...employeeIds,
+                ...siblings
+                  .filter(({ sameEmployer }) => sameEmployer)
+                  .map(({ employeeId }) => employeeId),
+              ]),
               or(
                 and(
                   eq(attendanceRequest.kind, 'leave'),
@@ -513,12 +539,30 @@ export class AttendanceAutoScheduleService {
 
     const candidates: (ScheduleCandidate & { name: string })[] = [];
     for (const { employee, name, availability: slots } of schedulable) {
-      const existing = bookedByEmployee.get(employee.id) ?? [];
+      const shiftsElsewhere = (sameEmployer: boolean) =>
+        siblingShifts.filter((shift) =>
+          siblings.some(
+            (sibling) =>
+              sibling.ownId === employee.id &&
+              sibling.employeeId === shift.employeeId &&
+              sibling.sameEmployer === sameEmployer,
+          ),
+        );
+      const existing = [
+        ...(bookedByEmployee.get(employee.id) ?? []),
+        ...shiftsElsewhere(true),
+      ];
+      const relatedIds = [
+        employee.id,
+        ...siblings
+          .filter(({ ownId }) => ownId === employee.id)
+          .map(({ employeeId }) => employeeId),
+      ];
       const unavailable = [
         ...existing,
-        ...leaves.filter(({ employeeId }) => employeeId === employee.id),
+        ...leaves.filter(({ employeeId }) => relatedIds.includes(employeeId)),
         ...requests.flatMap(({ employeeId, emergency }) =>
-          employeeId === employee.id && emergency
+          relatedIds.includes(employeeId) && emergency
             ? [
                 {
                   startsAt: new Date(emergency.makeupStartsAt),
@@ -608,6 +652,10 @@ export class AttendanceAutoScheduleService {
             employee,
             scheduled: [...assigned, shift],
             existing,
+            otherEmployerShifts:
+              employee.legalStatus === 'foreignStudent'
+                ? shiftsElsewhere(false)
+                : [],
             agreedHolidays: agreedHolidays.get(employee.id) ?? [],
             overtime: plannedOvertime,
           })

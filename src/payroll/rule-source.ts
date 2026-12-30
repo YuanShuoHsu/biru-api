@@ -13,6 +13,16 @@ export const OUTDATABLE_GRADES = [
   'healthGrades',
 ] as const;
 
+export const YEARLY_PAYROLL_ITEM_URLS = {
+  withholdingTable:
+    'https://www.ntbt.gov.tw/multiplehtml/e374f0218452483d93c89006f4842798',
+  employmentInsuredWageCap: 'https://www.bli.gov.tw/0103450.html',
+  healthRates: 'https://www.nhi.gov.tw/ch/cp-3277-6c895-2588-1.html',
+  healthGrades: `https://data.gov.tw/dataset/${HEALTH_GRADE_DATASET}`,
+} as const;
+
+export type YearlyPayrollItem = keyof typeof YEARLY_PAYROLL_ITEM_URLS;
+
 export interface DataGovResource {
   description: string;
   format: string;

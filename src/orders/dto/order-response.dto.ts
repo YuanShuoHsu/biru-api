@@ -241,6 +241,10 @@ export class OrderResponseDto {
   @ApiProperty() id: string;
   @ApiProperty() sellerId: string;
   @ApiPropertyOptional() userId?: string | null;
+  @ApiProperty({
+    description: '門市開幕前由店員或店內平板試點的訂單；不算會員消費',
+  })
+  isTrial: boolean;
   @ApiProperty({ enum: orderModeEnum.enumValues }) mode: OrderMode;
   @ApiProperty() orderNumber: string;
   @ApiProperty({ type: OrderCustomerDto }) customer: OrderCustomerDto;
@@ -307,7 +311,7 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
 ] as const) {
   @ApiProperty({
     description:
-      '下單者可以自行取消到什麼時候；不能自行取消（不是預約自取、付款方式不能自動退款、已過截止時間、已開始製作、有退款紀錄，或查詢者不是下單者）時為 null',
+      '下單者可以自行取消到什麼時候：線上付款還沒付時為付款期限，已付款的預約自取為開始製作前；不能自行取消（付款方式不能自動退款、已過截止時間、已開始製作、有退款紀錄，或查詢者不是下單者）時為 null',
     nullable: true,
     type: Date,
   })
@@ -339,6 +343,13 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
     type: Number,
   })
   expectedPoints: number | null;
+
+  @ApiProperty({
+    description: '線上付款還沒付時的付款期限，逾時訂單自動取消；其他為 null',
+    nullable: true,
+    type: Date,
+  })
+  paymentDeadline: Date | null;
 
   @ApiProperty({
     description:

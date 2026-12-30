@@ -8,6 +8,7 @@ import { PrintersModule } from '../printers/printers.module.js';
 import { NotificationsModule } from '../push/notifications.module.js';
 import { TabletsModule } from '../tablets/tablets.module.js';
 
+import { CheckoutDefaultsService } from './checkout-defaults.service.js';
 import { DineInTablesController } from './dine-in-tables.controller.js';
 import { FrequentItemsService } from './frequent-items.service.js';
 import { MenuItemSalesController } from './menu-item-sales.controller.js';
@@ -36,6 +37,7 @@ import { PurchasedTodayService } from './purchased-today.service.js';
 import { QrCardPdfService } from './qr-card-pdf.service.js';
 import { QrCardPrintService } from './qr-card-print.service.js';
 import { QrCardsService } from './qr-cards.service.js';
+import { UserCheckoutDefaultsController } from './user-checkout-defaults.controller.js';
 import { UserFrequentItemsController } from './user-frequent-items.controller.js';
 import { UserOrdersController } from './user-orders.controller.js';
 import { UserPurchasedTodayController } from './user-purchased-today.controller.js';
@@ -60,11 +62,13 @@ import { UserPurchasedTodayController } from './user-purchased-today.controller.
     OrderReviewsController,
     OrderStatsController,
     OrdersController,
+    UserCheckoutDefaultsController,
     UserFrequentItemsController,
     UserOrdersController,
     UserPurchasedTodayController,
   ],
   providers: [
+    CheckoutDefaultsService,
     FrequentItemsService,
     MenuItemSalesService,
     OrderCancelNotificationsService,

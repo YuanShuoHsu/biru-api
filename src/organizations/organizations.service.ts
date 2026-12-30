@@ -47,9 +47,11 @@ import {
   organizationHasOpenWorkError,
   organizationReadOnlyError,
 } from '../common/utils/organization-closure.js';
+import { isComingSoon } from '../common/utils/organization-opening.js';
 import {
   findSpecialHours,
   findSpecialHoursByOrganization,
+  lockOrganization,
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
 import {
@@ -61,6 +63,7 @@ import { isProblemAwaitingRecheck } from '../orders/problem-recheck.js';
 
 import type { OperatingTypeResponseDto } from './dto/operating-type.dto.js';
 import type { UpdateOrganizationMenuSettingsDto } from './dto/organization-menu-settings.dto.js';
+import type { UpdateOrganizationOpeningDto } from './dto/organization-opening.dto.js';
 import type { UpdateOrganizationReviewSettingsDto } from './dto/organization-review-settings.dto.js';
 import type {
   OrganizationWifiResponseDto,
@@ -76,6 +79,7 @@ import type {
 } from './dto/organization-response.dto.js';
 import type { OrganizationStatsResponseDto } from './dto/organization-stats.dto.js';
 import {
+  badRequestError,
   conflictError,
   forbiddenError,
   notFoundError,
@@ -85,6 +89,7 @@ type OrganizationWithPickupRules = Organization & typeof PICKUP_RULES;
 
 const withPickupRules = <T extends Organization>(row: T) => ({
   ...row,
+  comingSoon: isComingSoon(row, new Date()),
   ...PICKUP_RULES,
 });
 
@@ -384,6 +389,46 @@ export class OrganizationsService {
       const [updated] = await tx
         .update(organization)
         .set({ closedAt: closed ? new Date() : null })
+        .where(eq(organization.id, organizationId))
+        .returning();
+
+      return withPickupRules(updated);
+    });
+  }
+
+  async setOpening(
+    organizationId: string,
+    { comingSoon, openingDate }: UpdateOrganizationOpeningDto,
+  ): Promise<OrganizationWithPickupRules> {
+    if (!comingSoon && openingDate)
+      throw badRequestError('openingDateRequiresComingSoon');
+
+    return this.db.transaction(async (tx) => {
+      await lockOrganization(tx, organizationId);
+
+      if (comingSoon) {
+        const [{ reservations }] = await tx
+          .select({ reservations: count() })
+          .from(reservation)
+          .where(
+            and(
+              eq(reservation.organizationId, organizationId),
+              eq(reservation.status, 'booked'),
+              gt(reservation.endAt, new Date()),
+              openingDate
+                ? lt(reservation.serviceDate, openingDate)
+                : undefined,
+            ),
+          );
+        if (reservations)
+          throw conflictError('openingHasReservations', {
+            count: reservations,
+          });
+      }
+
+      const [updated] = await tx
+        .update(organization)
+        .set({ comingSoon, openingDate })
         .where(eq(organization.id, organizationId))
         .returning();
 

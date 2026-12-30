@@ -124,6 +124,21 @@ export const laborGradesFor = (
     ? rules.partTimeLaborGrades
     : rules.laborGrades;
 
+// https://laws.gov.taipei/law/LawSearch/LawExport/FL023221?type=1&chapterno=3
+export const employmentBasis = (
+  rules: TaiwanRuleSet,
+  {
+    laborBasis,
+    occupationalBasis,
+  }: Pick<TaiwanInsurance, 'laborBasis' | 'occupationalBasis'>,
+) =>
+  laborBasis < rules.laborGrades[rules.laborGrades.length - 1]
+    ? laborBasis
+    : Math.max(
+        laborBasis,
+        Math.min(occupationalBasis, rules.employmentInsuredWageCap ?? 0),
+      );
+
 export interface TaiwanInsuranceInput extends Pick<
   TaiwanInsurance,
   | 'laborInsuranceExemption'
@@ -251,7 +266,9 @@ export function employerCosts(
       code: 'employmentInsurance' as const,
       amountCents: employmentCovered
         ? wholeDollars(
-            laborBasis * BigInt(rules.employmentPercentBp) * laborShare,
+            BigInt(employmentBasis(rules, insurance)) *
+              BigInt(rules.employmentPercentBp) *
+              laborShare,
             BP * BP * 30n,
           )
         : 0n,
@@ -415,7 +432,9 @@ export function taiwanDeductions(
     : 0n;
   const employment = ['both', 'employment'].includes(insurance.laborCoverage)
     ? wholeDollars(
-        laborBasis * BigInt(rules.employmentPercentBp) * laborShare,
+        BigInt(employmentBasis(rules, insurance)) *
+          BigInt(rules.employmentPercentBp) *
+          laborShare,
         BP * BP * 30n,
       )
     : 0n;

@@ -28,6 +28,7 @@ pnpm run test            # 單元測試
 pnpm run test:watch      # watch 模式
 pnpm run test:cov        # 覆蓋率報告
 pnpm run test:e2e        # 端對端測試：AppModule 跑在記憶體內的 PGlite（db module 被 mock）；spec 沒設定的變數仍會由本機 .env 補上
+pnpm run test:postgres   # 同時操作的測試（鎖、交易競爭；PGlite 只有一條連線測不到）：TEST_POSTGRES_URL 指向本機 PostgreSQL，另建暫時資料庫、跑完刪除
 
 # 程式碼品質
 pnpm run lint            # oxlint（type-aware）
@@ -49,9 +50,9 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 
 從 `develop` 開分支，所有 PR 都開向 `develop`（GitHub 的預設分支）。絕不開向 `master`：只 merge 進 `master` 的 PR 永遠不會進到 `develop`，之後從 `develop` 開的分支會漏掉它，`master` merge 回來時也會衝突。因為 `develop` 是預設分支，PR 裡的 `Closes #n` 會在 PR merge 進 `develop` 時關閉 issue；只完成 issue 一部分的 PR 用 `Part of #n`。
 
-每個開向 `develop` 或 `master` 的 PR，以及每次 push 到 `develop`，都會在 GitHub Actions（`.github/workflows/ci.yml`）跑 `format:check`、`lint`、上面的 `tsc` 型別檢查、`build`、`test`、`test:e2e`，沒有 secret 也沒有資料庫；開 PR 前先在本機跑這幾個，並對改到的檔案跑 `pnpm exec prettier --write`（沒有 pre-commit hook）。新功能要附單元測試，修 bug 要附修正前會失敗的測試。
+每個開向 `develop` 的 PR，以及每次 push 到 `develop`，都會在 GitHub Actions（`.github/workflows/ci.yml`）跑 `format:check`、`lint`、上面的 `tsc` 型別檢查、`build`、`test`、`test:e2e`、`test:postgres`（runner 內建的 PostgreSQL），沒有 secret；發佈 PR 不另外跑，沿用 `develop` 上同一個 commit 的結果；開 PR 前先在本機跑這幾個，並對改到的檔案跑 `pnpm exec prettier --write`（沒有 pre-commit hook）。新功能要附單元測試，修 bug 要附修正前會失敗的測試。
 
-同時 `.github/workflows/e2e.yml` 用該版本的 biru-api 跑 biru 與 biru-admin 的 Playwright 測試（呼叫它們 `develop` 上的 `e2e.yml`，各只跑一種瀏覽器）；草稿不跑，兩項 e2e 會是紅的，標成可審才跑。會弄壞現有前端的改動，前端配套 PR 要用同一個分支名稱，測試才會改用配套 PR 的版本；先 merge biru-api，再重跑配套 PR 的 e2e。
+同時 `.github/workflows/e2e.yml` 用該版本的 biru-api 跑 biru 與 biru-admin 的 Playwright 測試（呼叫它們 `develop` 上的 `e2e.yml`，各只跑一種瀏覽器）；草稿不跑，兩項 e2e 會停在等待，標成可審才跑；只改 Markdown 的也不跑，直接通過。會弄壞現有前端的改動，前端配套 PR 要用同一個分支名稱，測試才會改用配套 PR 的版本；先 merge biru-api，再重跑配套 PR 的 e2e。
 
 ## 架構（Architecture）
 
@@ -87,8 +88,10 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/customer-serials/`：顧客序號（第幾位顧客）：發號、收回、里程碑（10 的次方）紀錄與 `users/me/customer-serials`
 - `src/customer-rewards/`：排行榜每月名次與里程碑的獎勵：設定、發放、因全額退款收回與通知
 - `src/referrals/`：推薦好友：推薦碼、綁定（發首單券）、推薦人得獎與收回的判斷、設定與報表；獎勵由 `src/customer-rewards/` 發放
+- `src/partners/`：合作對象、分潤方案與合作碼（平台管理員），用了合作碼的訂單歸屬，用合作連結領券、招待券、用量異常通知，以及每月分潤結算、扣繳、成效報表與合作對象用祕密連結看的成效頁
 - `src/points/`：會員點數交易、兌換、全品牌點數規則
 - `src/prepaid-plans/`：預購券（寄杯、餐券）：方案、購買、發行、核銷、退券與綠界票券通知
+- `src/email-campaigns/`：會員通知信（開幕、新品、活動）：平台管理員撰寫、試寄、排程，依每日上限分批寄給訂閱會員
 - `src/promotions/`：自動促銷：平台管理員設定的品項折扣（會員限定、每週時段），門市只能查看
 - `src/member-tiers/`：會員等級（四級，名稱在 i18n）：評定、到期評定、升降級與保級信、`users/me/member-tier`
 - `src/leaderboards/`：會員排行榜（消費金額、來店天數、小遊戲分數；品牌或門市、月份或歷來）、每月結算與 `users/me/leaderboards`
@@ -105,21 +108,24 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/attendance/`：員工、班表、打卡、請假申請與餘額
 - `src/payroll/`：薪資條件、薪資單，以及官方規則集的匯入
 - `src/tasks/`：排程工作：保存期限清除、通知、資料匯入
-- `src/inventory/`：供應商、食材、配方、庫存異動、低庫存提醒
+- `src/inventory/`：供應商、應付貨款、食材、配方、庫存異動、門市間調撥、低庫存提醒
 - `src/waitlist/`：候位狀態與號碼牌
-- `src/printers/`：發票印表機：Epson Server Direct Print 的連線、帳密與在線狀態，以及手動列印便條；一種用途可註冊多個列印來源
+- `src/order-labels/`：外帶杯貼：內容與圖片、列印佇列、補印與門市設定；標籤機（Star CloudPRNT）的連線與帳密
+- `src/printers/`：印表機的帳密與在線狀態（發票機與標籤機共用），Epson Server Direct Print 的連線，以及手動列印便條；一種用途可註冊多個列印來源
 - `src/store-layout/`：各門市的 3D 平面配置：設備、內用桌位與座位（平台管理員）
 - `src/audit/`：異動紀錄：`audit_log` 與 `attendance_audit` 的聯集
 - `src/deleted-records/`：`deleted_record` 的擷取、列表與還原
 - `src/quant/`：Pionex 交易機器人、市場資料與 AI 決策
-- `src/reports/`：銷售、庫存、人事成本、損益兩平與顧客排行報表，以及其 CSV 匯出
+- `src/reports/`：銷售、庫存、人事成本、損益兩平、進項發票與顧客排行報表，以及其 CSV 匯出
 - `src/push/`：Web Push 訂閱；`NotificationsService`（`NotificationsModule`，由各通知模組 import）
 - `src/health/`：`GET /api/health`（Terminus）：用 `select 1` 檢查資料庫
-- `src/checklists/`：例行檢查表：各門市的檢查表模板與執行紀錄
+- `src/checklists/`：例行檢查表：品牌共用與各門市的檢查表範本、執行紀錄
+- `src/bulletin/`：店內公告、交接事項與全品牌員工守則，以及員工自己的已讀紀錄
 - `src/cash-devices/`：現金自助繳費機台：各門市的現金機台與其事件帳
 - `src/equipment/`：門市設備：各門市的設備、保養項目與完成保養的紀錄
 - `src/operating-costs/`：固定成本：各門市依生效月份的每月固定成本（租金、水電、人事估算…）
 - `src/kitchen-stations/`：各門市的工作站（製作畫面依它分流）：列表、新增、改名與刪除
+- `src/service-calls/`：桌邊呼叫店員：客人以桌上 QR code 的簽章 cookie 呼叫，店員在訂單看板接手與完成
 - `src/tablets/`：門市平板：以平板上的一次性代碼綁定（RFC 8628 式輪詢），憑證走 site cookie，平板不登入帳號
 - `src/member-barcodes/`：會員條碼：會員出示條碼或用手機核准，讓點餐平板取得會員授權
 
@@ -144,7 +150,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 
 ### 資料庫 Schema（Database Schema）
 
-Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config.ts` 從 `.env` 或環境變數讀取 `DATABASE_URL`。Render 每次部署都會跑 `pnpm drizzle-kit migrate`。local 與 stage（部署 `develop`）共用一個資料庫，production（部署 `master`）用獨立的資料庫，所以 migration 會先由 stage 的部署套用到共用資料庫，`develop` merge 進 `master` 後才由 production 的部署套用，不需要手動步驟。發佈時先 merge biru-api，等 `https://api.birucoffee.com/api/health` 回 200 再 merge 兩個前端：前台 build 時會呼叫正式 API，API 不正常時 build 會失敗。migration 執行前必須通過的唯讀檢查寫在它的 PR 描述裡，在 PR merge 或分支部署前執行。API 改動帶進 biru-admin AGENTS.md「API Types (Codegen)」要求補 case 或標籤的值（`AuditResource`，含 `ATTENDANCE_AUDIT_ACTIONS` 的資源、`DeletedRecordTable`，或 biru-admin 的 `utils/enumOptions.ts` 對應的 enum）時，同時開 biru-admin 的配套 PR（biru 的 `types/api.ts` 同步同一段），只同步這個 API 改動產生的 hunk 並依該段補齊，在 API merge 前維持 draft。
+Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config.ts` 從 `.env` 或環境變數讀取 `DATABASE_URL`。Render 每次部署都會跑 `pnpm drizzle-kit migrate`。local 與 stage（部署 `develop`）共用一個資料庫，production（部署 `master`）用獨立的資料庫，所以 migration 會先由 stage 的部署套用到共用資料庫，`develop` merge 進 `master` 後才由 production 的部署套用，不需要手動步驟。發佈時先 merge biru-api，等 `https://api.birucoffee.com/api/health` 回 200 再 merge 兩個前端：前台 build 時會呼叫正式 API，API 不正常時 build 會失敗。migration 執行前必須通過的唯讀檢查寫在它的 PR 描述裡，在 PR merge 或分支部署前執行。API 改動帶進 biru-admin AGENTS.md「API Types (Codegen)」要求補 case 或標籤的值（`AuditResource`，含 `ATTENDANCE_AUDIT_ACTIONS` 的資源、`DeletedRecordTable`，或 biru-admin 的 `utils/enumOptions.ts` 對應的 enum）時，同時開 biru-admin 的配套 PR，只同步這個 API 改動產生的 hunk 並依該段補齊，在 API merge 前維持 draft。其他只有型別的改動不用開前端 PR：merge 進 `develop` 後由 `.github/workflows/sync-api-types.yml` 自動開 PR 同步兩個前端的 `types/api.ts`（`AUTOMATION_TOKEN` 要能存取兩個前端，權限 Contents 與 Pull requests 都是 Read and write）；前端有同名分支的配套 PR 開著且改到這個檔時，等它合併後才同步。
 
 在全新的資料庫上 `drizzle-kit migrate` 會失敗（exit 1、沒有訊息）：它把所有待執行的 migration 放在同一個 transaction 套用，而 `0098`／`0105` 用到 `0084`／`0103` 新增的 enum 值，Postgres 在它們 commit 前會拒絕。改用 `pnpm tsx scripts/migrate-fresh-db.ts` 建立空資料庫：它讓每個 migration 各自在自己的 transaction 中套用，並像 `drizzle-kit migrate` 一樣記錄到 `drizzle.__drizzle_migrations`，所以之後的 migration 仍走 `drizzle-kit migrate`。它需要環境變數中的 `DATABASE_URL`，且會拒絕已經有資料表的資料庫。
 
@@ -156,7 +162,7 @@ Migration 在 `drizzle/`，用 Drizzle Kit 套用。根目錄的 `drizzle.config
 
 ### Email 訂閱（Email Opt-in）
 
-`user.emailSubscribed` 是會員的 email 訂閱意願：註冊時的勾選框，會員可在前台的個人資料設定中變更。關於會員自己帳號的通知（例如點數到期提醒、會員等級升降）不遵守它。行銷信（例如保級提醒）必須遵守它，一律走 `MailsService.sendMarketingMail`：它跳過 `emailSubscribed = false` 的會員，並附個人資料設定頁的取消訂閱連結（個資法 §20，[law.moj.gov.tw](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20)）；絕不在呼叫端各自檢查。
+`user.emailSubscribed` 是會員的 email 訂閱意願：註冊時的勾選框，會員可在前台的個人資料設定中變更。關於會員自己帳號的通知（例如點數到期提醒、會員等級升降）不遵守它。行銷信（例如保級提醒）必須遵守它，一律走 `MailsService.sendMarketingMail`：它跳過 `emailSubscribed = false` 的會員，並附免登入取消訂閱連結與 `List-Unsubscribe` 標頭（個資法 §20，[law.moj.gov.tw](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20)）；絕不在呼叫端各自檢查。
 
 ### 依賴注入模式（Dependency Injection Pattern）
 
@@ -170,7 +176,7 @@ constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
 
 ### 角色與權限（Roles & Auth）
 
-`better-auth` 實例在 `src/auth/index.ts` 設定（admin、twoFactor、multiSession、passkey 與 organization plugin，加上專案自己的 `exportUserData` 與 `authI18n.plugin`），掛載在 `/api/auth/*`。`twoFactor` 要放在 `multiSession` 前面：after hook 依 plugin 順序執行，所以因 2FA 暫停的登入會在 `multiSession` 看到它之前清掉新的 session；順序反過來的話，`multiSession` 會刪掉該使用者在瀏覽器中既有的 session。有**兩個獨立的授權層**，不要搞混：
+`better-auth` 實例在 `src/auth/index.ts` 設定（admin、twoFactor、multiSession、passkey 與 organization plugin，加上專案自己的 `twoFactorChallenge`、`exportUserData` 與 `authI18n.plugin`），掛載在 `/api/auth/*`。`twoFactor` 要放在 `multiSession` 前面：after hook 依 plugin 順序執行，所以因 2FA 暫停的登入會在 `multiSession` 看到它之前清掉新的 session；順序反過來的話，`multiSession` 會刪掉該使用者在瀏覽器中既有的 session。有**兩個獨立的授權層**，不要搞混：
 
 **1. 平台管理員** — `user.role`（`user` 上的一般 `text` 欄位，註冊時設為 `'user'`）。由 `AdminGuard`（`src/common/guards/admin.guard.ts`）把關，只有 `role === 'admin'` 才通過。用於跨門市的端點：`UsersController`、`AdminBannersController`、`AdminCouponsController`、`AdminPayrollRulesController`、`AdminPointSettingsController`、`AdminPointReportsController`、ECPay 發票管理。
 
@@ -217,7 +223,7 @@ Controller 常在 class 層級加 `@AllowAnonymous()`（來自 `@thallesp/nestjs
 
 ## 實作方式（Implementation Approach）
 
-**預設：直接做，不要問（act, don't ask）。** 不明確之處（包括 issue 或文件裡指稱不明的東西），先用 `rg` 查 biru-api、biru-admin 的 `docs/` 與 biru-api、biru-admin、biru 的程式碼。查過之後，只有答案會改變資料模型、API 契約，或需要不可逆或對外的動作（共用資料庫的 migration、部署、push）時才問（從 issue 開始的工作在 issue 問），並照做不受影響的部分；其他的自己決定並繼續，然後在回覆列出所做的假設，讓開發者事後修正。這一條優先於下方引用準則的「If uncertain, ask」。
+**預設：直接做，不要問（act, don't ask）。** 不明確之處（包括 issue 或文件裡指稱不明的東西），先用 `rg` 查 biru-docs（私人 repo：食譜、成本、設備等店務文件，內容不寫進公開 repo 的檔案、PR、issue 或留言）、biru-api 與 biru-admin 的 `docs/`，以及 biru-api、biru-admin、biru 的程式碼。查過之後，只有答案會改變資料模型、API 契約，或需要不可逆或對外的動作（共用資料庫的 migration、部署、push）時才問（從 issue 開始的工作在 issue 問），並照做不受影響的部分；其他的自己決定並繼續，然後在回覆列出所做的假設，讓開發者事後修正。這一條優先於下方引用準則的「If uncertain, ask」。
 
 依以下順序決定：
 

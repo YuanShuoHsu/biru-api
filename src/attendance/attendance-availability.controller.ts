@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
@@ -15,8 +15,10 @@ import {
   AttendanceAvailabilityQueryDto,
   AttendanceAvailabilityResponseDto,
   AttendanceEmployeeAvailabilityResponseDto,
+  RemindAttendanceAvailabilityDto,
   SaveAttendanceAvailabilityDto,
 } from './dto/attendance-availability.dto.js';
+import { AttendanceIdResponseDto } from './dto/attendance-id-response.dto.js';
 
 @ApiTags('attendance')
 @ApiParam({ name: 'organizationSlug', type: String })
@@ -69,6 +71,24 @@ export class AttendanceAvailabilityController {
     return this.attendanceAvailabilityService.availability(
       actor(req, session),
       query,
+    );
+  }
+
+  @Post('availability/remind')
+  @Roles({ shift: ['create'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '提醒員工填可上班時段',
+    description:
+      '只通知在職、還沒填任何每週時段與今天起單日例外的員工，不含自己；回傳實際通知的員工',
+  })
+  remindAvailability(
+    @Req() req: AuthRequest,
+    @Session() session: UserSession,
+    @Body() { employeeIds }: RemindAttendanceAvailabilityDto,
+  ): Promise<AttendanceIdResponseDto[]> {
+    return this.attendanceAvailabilityService.remind(
+      actor(req, session),
+      employeeIds,
     );
   }
 }

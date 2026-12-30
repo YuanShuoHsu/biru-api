@@ -88,6 +88,20 @@ export class OrganizationResponseDto {
   })
   closedAt: Date | null;
 
+  @ApiProperty({
+    description:
+      '尚未開幕，不接受訂單與候位；到開幕日當天（平台時區）自動變成 false',
+  })
+  comingSoon: boolean;
+
+  @ApiProperty({
+    description: '開幕日（平台時區）；null 代表未定或不顯示',
+    example: '2027-03-01',
+    nullable: true,
+    type: String,
+  })
+  openingDate: string | null;
+
   @ApiProperty({ description: '門市可自建獨家品項、分類與客製選項' })
   allowLocalMenuItems: boolean;
 

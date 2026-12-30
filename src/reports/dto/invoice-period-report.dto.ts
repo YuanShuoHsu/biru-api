@@ -9,7 +9,7 @@ import {
   type InvoiceStatus,
 } from '../../db/schema/invoices.js';
 
-const INVOICE_PERIOD_PATTERN = /^20\d{2}-(0[13579]|11)$/;
+export const INVOICE_PERIOD_PATTERN = /^20\d{2}-(0[13579]|11)$/;
 
 export class InvoicePeriodReportQueryDto {
   @ApiProperty({
@@ -177,7 +177,7 @@ export class InvoiceReconciliationDto {
   differences: InvoiceReconciliationDifferenceDto[];
 }
 
-class InvoicePeriodReportStoreDto {
+export class InvoicePeriodReportStoreDto {
   @ApiProperty() name: string;
 
   @ApiProperty() slug: string;

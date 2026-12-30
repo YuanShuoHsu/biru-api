@@ -208,12 +208,14 @@ export type I18nTranslations = {
             "notFound": string;
             "occupationalIndustryInvalid": string;
             "openShiftClosed": string;
+            "otherStorePayrollLocked": string;
             "outsideShiftWindow": string;
             "overlappingAttendance": string;
             "overlappingAvailability": string;
             "overlappingLeave": string;
             "overlappingOvertimeExtensions": string;
             "overlappingShift": string;
+            "overlappingOtherStoreShift": string;
             "overtimeAgreementRequired": string;
             "overtimeRevocationPending": string;
             "overtimeStarted": string;
@@ -263,6 +265,9 @@ export type I18nTranslations = {
             "splitLeaveByYear": string;
             "statutoryBalanceAutomatic": string;
             "statutoryLeaveTypeLocked": string;
+            "storeTravelNotFound": string;
+            "storeTravelTimeRequired": string;
+            "storeTravelTimeTooShort": string;
             "studentWeeklyHoursExceeded": string;
             "swapCounterpartPending": string;
             "taxIdentityRequired": string;
@@ -331,6 +336,19 @@ export type I18nTranslations = {
             "parentCatalogSectionOwnerMismatch": string;
             "parentCatalogSectionSelf": string;
         };
+        "bulletin": {
+            "announcementChanged": string;
+            "announcementEndRequired": string;
+            "announcementInvalidPeriod": string;
+            "announcementNotFound": string;
+            "announcementTeamNotFound": string;
+            "handbookChanged": string;
+            "handbookDraftModified": string;
+            "handbookNotFound": string;
+            "handbookSectionNotFound": string;
+            "handbookUnchanged": string;
+            "handoverNoteNotFound": string;
+        };
         "checklists": {
             "checklistActionNoteRequired": string;
             "checklistBusinessDateChanged": string;
@@ -371,6 +389,7 @@ export type I18nTranslations = {
             "notGrantable": string;
             "notYetValid": string;
             "organizationClosed": string;
+            "partnerManaged": string;
             "perUserLimitReached": string;
             "percentageTooHigh": string;
             "pointsOnly": string;
@@ -404,6 +423,14 @@ export type I18nTranslations = {
         "donateCodes": {
             "listUnavailable": string;
         };
+        "emailCampaigns": {
+            "actionIncomplete": string;
+            "contentIncomplete": string;
+            "notCancellable": string;
+            "notDraft": string;
+            "notFound": string;
+            "scheduledInPast": string;
+        };
         "equipment": {
             "equipmentMaintenanceInFuture": string;
             "equipmentMaintenanceIntervalRequired": string;
@@ -419,14 +446,17 @@ export type I18nTranslations = {
             "forbidden": string;
             "internalServerError": string;
             "organizationClosed": string;
+            "organizationComingSoon": string;
             "organizationHasOpenWork": string;
             "organizationNotFound": string;
             "organizationReadOnly": string;
             "returnUrlNotAllowed": string;
+            "serverBusy": string;
             "smtpTestFailed": string;
             "statsSinceNotMonthStart": string;
             "tooManyRequests": string;
             "twoFactorRequired": string;
+            "unsubscribeLinkInvalid": string;
         };
         "gcis": {
             "companyNotFound": string;
@@ -470,10 +500,18 @@ export type I18nTranslations = {
         };
         "inventory": {
             "idempotencyConflict": string;
+            "incidentActionRequired": string;
+            "incidentNotFound": string;
+            "incidentTargetRequired": string;
+            "ingredientInTransit": string;
             "ingredientInUse": string;
             "ingredientNotFound": string;
             "inventoryTransactionExportTooLarge": string;
             "labelsOnSourcedIngredient": string;
+            "lotAlreadyHeld": string;
+            "lotEmpty": string;
+            "lotNotFound": string;
+            "lotNotHeld": string;
             "modifierRecipeYieldNotOne": string;
             "noUnopenedLot": string;
             "openPackageMissing": string;
@@ -483,6 +521,7 @@ export type I18nTranslations = {
             "packageUnitIncompatible": string;
             "pieceUnitNotGram": string;
             "pieceUnpaired": string;
+            "orderNotFound": string;
             "priceHistoryNotFound": string;
             "purchaseFieldsOnSourcedIngredient": string;
             "purchaseOrderEmailFailed": string;
@@ -561,9 +600,32 @@ export type I18nTranslations = {
             "sourceRecipeRequired": string;
             "sourceRecipeUnitIncompatible": string;
             "sourceRecipeYieldMissing": string;
+            "supplierBillDueOnMissing": string;
+            "supplierBillFilingPeriodInvalid": string;
+            "supplierBillInvoiceDuplicated": string;
+            "supplierBillInvoiceIncomplete": string;
+            "supplierBillInvoiceRequired": string;
+            "supplierBillNotFound": string;
+            "supplierBillReceiptUnavailable": string;
+            "supplierBillTaxExceedsTotal": string;
+            "supplierHasBills": string;
             "supplierNotFound": string;
             "takeawayPackagingRecipeBound": string;
+            "transferIdempotencyConflict": string;
+            "transferIngredientRequired": string;
+            "transferItemsIncomplete": string;
+            "transferLotInsufficient": string;
+            "transferNotFound": string;
+            "transferNotInTransit": string;
+            "transferQuantityExceeded": string;
+            "transferSameStore": string;
+            "transferShortageReasonRequired": string;
+            "transferStoreUnavailable": string;
+            "transferUnitMismatch": string;
+            "unitCodeWithHeldLot": string;
+            "unlimitedStockHold": string;
             "unlimitedStockOpen": string;
+            "unlimitedStockTransfer": string;
             "unlimitedStockWaste": string;
             "wasteRecipeMissing": string;
         };
@@ -704,6 +766,14 @@ export type I18nTranslations = {
             "total": string;
             "totalAfterRefund": string;
         };
+        "orderLabels": {
+            "cupSeals": {
+                "lid": string;
+                "film": string;
+            };
+            "ownCup": string;
+            "pickupTime": string;
+        };
         "orderModes": {
             "counter": string;
             "dineIn": string;
@@ -722,6 +792,8 @@ export type I18nTranslations = {
             "invalidTable": string;
             "invoicePrinterNotConfigured": string;
             "invoicePrinterOffline": string;
+            "labelPrinterNotConfigured": string;
+            "labelPrinterOffline": string;
             "memberEligibleQuantityExceeded": string;
             "menuChanged": string;
             "menuItemInsufficientStock": string;
@@ -740,6 +812,7 @@ export type I18nTranslations = {
             "orderDetailNotPrintable": string;
             "orderExportTooLarge": string;
             "orderItemNotFound": string;
+            "orderLabelsNotPrintable": string;
             "orderNotDelivered": string;
             "orderNotFound": string;
             "orderQrSecretNeverRotated": string;
@@ -749,7 +822,9 @@ export type I18nTranslations = {
             "orderReviewNotFound": string;
             "orderReviewReplyChanged": string;
             "orderReviewReplyExpired": string;
+            "orderTotalChanged": string;
             "orderTotalTooLarge": string;
+            "outsideOpeningHours": string;
             "paymentAttemptsExhausted": string;
             "paymentContactRequired": string;
             "paymentPageOutdated": string;
@@ -772,6 +847,8 @@ export type I18nTranslations = {
         "organizations": {
             "memberNotFound": string;
             "notJoinedAsPlatformAdmin": string;
+            "openingDateRequiresComingSoon": string;
+            "openingHasReservations": string;
             "showcaseJoinedAsPlatformAdmin": string;
             "showcaseOpenSelfOnly": string;
             "specialHoursEnded": string;
@@ -779,6 +856,27 @@ export type I18nTranslations = {
             "specialHoursNotFound": string;
             "specialHoursOverlap": string;
             "specialHoursTooLong": string;
+        };
+        "partners": {
+            "alreadyPaid": string;
+            "codeNotFound": string;
+            "commissionPlanInUse": string;
+            "commissionPlanNotFound": string;
+            "fixedValueNotInteger": string;
+            "hasCodes": string;
+            "notFound": string;
+            "nothingToPay": string;
+            "notPaid": string;
+            "paidOnInFuture": string;
+            "payeeTypes": {
+                "company": string;
+                "nonResidentIndividual": string;
+                "residentIndividual": string;
+            };
+            "payrollRuleSetMissing": string;
+            "percentageTooHigh": string;
+            "resultsLinkInvalid": string;
+            "settlementNotFound": string;
         };
         "points": {
             "adjustInsufficient": string;
@@ -967,6 +1065,7 @@ export type I18nTranslations = {
                 "customerTelephone": string;
                 "day": string;
                 "dayKind": string;
+                "deductibleTax": string;
                 "deduction": string;
                 "discount": string;
                 "dislikes": string;
@@ -977,6 +1076,7 @@ export type I18nTranslations = {
                 "employerPension": string;
                 "employmentType": string;
                 "eventDate": string;
+                "expiresOn": string;
                 "filledAt": string;
                 "filledBy": string;
                 "granted": string;
@@ -989,6 +1089,8 @@ export type I18nTranslations = {
                 "holidayName": string;
                 "hour": string;
                 "ingredient": string;
+                "inputTotal": string;
+                "invoiceDate": string;
                 "invoiceNumber": string;
                 "invoiceType": string;
                 "issuedAt": string;
@@ -1011,6 +1113,7 @@ export type I18nTranslations = {
                 "note": string;
                 "notifiedAt": string;
                 "opening": string;
+                "orderedAt": string;
                 "orderNumber": string;
                 "orderStatus": string;
                 "orders": string;
@@ -1019,6 +1122,16 @@ export type I18nTranslations = {
                 "outOfRange": string;
                 "paidOn": string;
                 "paidPercent": string;
+                "partner": string;
+                "partnerCarriedOver": string;
+                "partnerClawback": string;
+                "partnerCommission": string;
+                "partnerHealthSupplement": string;
+                "partnerNetPay": string;
+                "partnerPaidOn": string;
+                "partnerPayable": string;
+                "partnerPayeeType": string;
+                "partnerWithholdingTax": string;
                 "paymentDate": string;
                 "paymentMethod": string;
                 "periodEndsAt": string;
@@ -1026,10 +1139,15 @@ export type I18nTranslations = {
                 "personnelCost": string;
                 "pickupNumber": string;
                 "pickupTime": string;
+                "possibleItems": string;
+                "promotion": string;
                 "quantity": string;
                 "quantityChange": string;
                 "reason": string;
                 "received": string;
+                "transferredIn": string;
+                "transferredOut": string;
+                "receivedAt": string;
                 "refunded": string;
                 "refundedQuantity": string;
                 "remaining": string;
@@ -1037,6 +1155,7 @@ export type I18nTranslations = {
                 "revenue": string;
                 "revenueExcludingTax": string;
                 "reviewReason": string;
+                "sellerIdentifier": string;
                 "serial": string;
                 "settlement": string;
                 "shiftEndsAt": string;
@@ -1046,21 +1165,26 @@ export type I18nTranslations = {
                 "staffDrinks": string;
                 "staffMealCost": string;
                 "staffMeals": string;
+                "staffSales": string;
                 "standardCost": string;
                 "status": string;
                 "store": string;
                 "substituteDate": string;
                 "subtotal": string;
+                "supplier": string;
+                "supplierLotNumber": string;
                 "tableNumber": string;
                 "tax": string;
                 "team": string;
                 "terminatedAt": string;
                 "theoreticalConsumption": string;
                 "total": string;
+                "traceBasis": string;
                 "unit": string;
                 "unitCost": string;
                 "unitGrossProfit": string;
                 "unpricedServings": string;
+                "untaxedAmount": string;
                 "unused": string;
                 "unusedLeavePay": string;
                 "used": string;
@@ -1100,8 +1224,13 @@ export type I18nTranslations = {
                 "batch": string;
                 "consume": string;
                 "count": string;
+                "hold": string;
                 "receive": string;
+                "release": string;
                 "restore": string;
+                "transferIn": string;
+                "transferOut": string;
+                "transferReturn": string;
                 "waste": string;
             };
             "invoiceDocuments": {
@@ -1116,6 +1245,10 @@ export type I18nTranslations = {
             "leaveDurationUnits": {
                 "days": string;
                 "minutes": string;
+            };
+            "lotTraceBases": {
+                "allocated": string;
+                "period": string;
             };
             "menuEngineeringCategories": {
                 "dog": string;
@@ -1216,6 +1349,7 @@ export type I18nTranslations = {
                 "madeWrong": string;
                 "other": string;
                 "spilled": string;
+                "unsafe": string;
             };
         };
         "reservations": {
@@ -1230,6 +1364,14 @@ export type I18nTranslations = {
             "reservationTableTaken": string;
             "reservationTableUnknown": string;
             "reservationTransitionInvalid": string;
+        };
+        "serviceCalls": {
+            "serviceCallAlreadyAccepted": string;
+            "serviceCallCooldown": string;
+            "serviceCallEnded": string;
+            "serviceCallNotFound": string;
+            "serviceCallStoreClosed": string;
+            "serviceCallTableRequired": string;
         };
         "sharedCarts": {
             "anonymousNickname": string;
@@ -1538,6 +1680,24 @@ export type I18nTranslations = {
             "intro": string;
             "action": string;
         };
+        "shifts_cancelled": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
+        "shift_rescheduled": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
+        "availability_requested": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "action": string;
+        };
         "open_shifts_available": {
             "subject": string;
             "title": string;
@@ -1611,6 +1771,12 @@ export type I18nTranslations = {
                 "intro": string;
                 "action": string;
             };
+            "noShowCorrected": {
+                "subject": string;
+                "title": string;
+                "intro": string;
+                "action": string;
+            };
             "details": {
                 "party_size": string;
                 "party_size_value": string;
@@ -1626,7 +1792,9 @@ export type I18nTranslations = {
                 "store": string;
             };
             "penalty": {
+                "available": string;
                 "counted": string;
+                "removed": string;
                 "rules": string;
                 "suspended": string;
             };
@@ -1747,6 +1915,18 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "supplier_bill_digest": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "overdue": string;
+            "due_soon": string;
+            "item": string;
+            "item_invoice": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "food_hygiene_digest": {
             "subject": string;
             "title": string;
@@ -1805,6 +1985,12 @@ export type I18nTranslations = {
             "payroll_rules_unchecked": string;
             "minimum_wage_unconfirmed": string;
             "holidays_missing": string;
+            "yearly_payroll_items": {
+                "withholdingTable": string;
+                "employmentInsuredWageCap": string;
+                "healthRates": string;
+                "healthGrades": string;
+            };
             "action": string;
             "salutation": string;
             "trouble_hint": string;
@@ -1884,6 +2070,7 @@ export type I18nTranslations = {
         };
         "marketing": {
             "salutation": string;
+            "test_subject": string;
             "trouble_hint": string;
             "unsubscribe_hint": string;
             "unsubscribe": string;
@@ -1906,6 +2093,26 @@ export type I18nTranslations = {
                 "refundInvoiceFailed": string;
             };
             "more": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "staff_meal_limit_reminder": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "employees": string;
+            "item": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "partner_usage_alert": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "codes": string;
+            "item": string;
             "action": string;
             "salutation": string;
             "trouble_hint": string;
@@ -2059,6 +2266,10 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "staff_label_printer_offline": {
+            "title": string;
+            "body": string;
+        };
         "staff_invoice_failed": {
             "title": string;
             "body": string;
@@ -2095,6 +2306,22 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "staff_transfer_sent": {
+            "title": string;
+            "body": string;
+        };
+        "staff_transfer_short": {
+            "title": string;
+            "body": string;
+        };
+        "staff_transfer_cancelled": {
+            "title": string;
+            "body": string;
+        };
+        "staff_transfer_held": {
+            "title": string;
+            "body": string;
+        };
         "attendance_submitted": {
             "title": string;
             "body": string;
@@ -2119,6 +2346,14 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "shifts_cancelled": {
+            "title": string;
+            "body": string;
+        };
+        "shift_rescheduled": {
+            "title": string;
+            "body": string;
+        };
         "shift_swap_requested": {
             "title": string;
             "body": string;
@@ -2131,6 +2366,10 @@ export type I18nTranslations = {
             "title": string;
             "body": string;
         };
+        "availability_requested": {
+            "title": string;
+            "body": string;
+        };
         "open_shifts_available": {
             "title": string;
             "body": string;
@@ -2139,6 +2378,22 @@ export type I18nTranslations = {
             "title": string;
             "body_manual": string;
             "body_failed": string;
+        };
+        "staff_service_call_assistance": {
+            "title": string;
+            "body": string;
+        };
+        "staff_service_call_assistance_reminder": {
+            "title": string;
+            "body": string;
+        };
+        "staff_service_call_cleaning": {
+            "title": string;
+            "body": string;
+        };
+        "staff_service_call_cleaning_reminder": {
+            "title": string;
+            "body": string;
         };
         "staff_reservation_table_in_use": {
             "title": string;

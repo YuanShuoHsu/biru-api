@@ -11,6 +11,13 @@ import type { OrderResponseDto } from '../../orders/dto/order-response.dto.js';
 
 export class EcpayRejectedError extends Error {
   name = 'EcpayRejectedError';
+
+  constructor(
+    message: string,
+    readonly code?: number,
+  ) {
+    super(message);
+  }
 }
 
 export const encryptData = (

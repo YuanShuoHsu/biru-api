@@ -1,3 +1,5 @@
+import { crc32, deflateSync } from 'node:zlib';
+
 import type { PathCommand } from 'fontkit';
 import type { BitMatrix } from 'qrcode';
 
@@ -149,4 +151,38 @@ export const toImageElement = ({ height, pixels, width }: Bitmap): string => {
   );
 
   return `<image width="${width}" height="${height}">${raster.toString('base64')}</image>`;
+};
+
+const pngChunk = (type: string, data: Buffer): Buffer => {
+  const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+  const length = Buffer.alloc(4);
+  const checksum = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  checksum.writeUInt32BE(crc32(body));
+
+  return Buffer.concat([length, body, checksum]);
+};
+
+/** 1-bit 灰階 PNG */
+// https://www.w3.org/TR/png-3/#11IHDR
+export const toPng = ({ height, pixels, width }: Bitmap): Buffer => {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 1;
+
+  const bytesPerRow = Math.ceil(width / 8) + 1;
+  const scanlines = Buffer.alloc(bytesPerRow * height);
+  pixels.forEach((row, y) =>
+    row.forEach((black, x) => {
+      if (!black) scanlines[y * bytesPerRow + 1 + (x >> 3)] |= 0x80 >> (x & 7);
+    }),
+  );
+
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', deflateSync(scanlines)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
 };

@@ -49,7 +49,8 @@ import {
   openingCalendar,
   specialHoursOn,
 } from '../common/utils/opening-hours.js';
-import { organizationClosedError } from '../common/utils/organization-closure.js';
+import { assertOrganizationServing } from '../common/utils/organization-closure.js';
+import { closedBeforeOpening } from '../common/utils/organization-opening.js';
 import {
   findSpecialHours,
   findSpecialHoursByOrganization,
@@ -58,7 +59,7 @@ import {
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { isUniqueViolation } from '../common/utils/pg-errors.js';
 import type { CancelReason, Language } from '../db/schema/enums.js';
-import { organization } from '../db/schema/organizations.js';
+import { organization, type Organization } from '../db/schema/organizations.js';
 import { reservation } from '../db/schema/reservations.js';
 import { auditLog } from '../db/schema/audit.js';
 import { user } from '../db/schema/users.js';
@@ -126,6 +127,7 @@ import {
 } from './waitlist-qr-token.js';
 import {
   canTransition,
+  estimateWaitMinutes,
   findGroup,
   formatTicketNumber,
   getAvailableTransitions,
@@ -146,15 +148,22 @@ const PHONE_SUFFIX_LENGTH = 3;
 const PUBLIC_CALLED_TICKET_LIMIT = 5;
 
 const toTabletTicket = ({
+  createdAt,
   id,
   number,
+  partySize,
   phoneNumber,
   prefix,
 }: WaitlistTicket): NoShowWaitlistTicketDto => ({
+  createdAt,
   id,
+  partySize,
   phoneSuffix: phoneNumber?.slice(-PHONE_SUFFIX_LENGTH) ?? '',
   ticketNumber: formatTicketNumber(prefix, number),
 });
+
+const calledAtsOf = (tickets: Pick<WaitlistTicket, 'calledAt'>[]) =>
+  tickets.flatMap(({ calledAt }) => (calledAt ? [calledAt] : []));
 
 const inTodayQueue = (organizationId: string, now = new Date()) =>
   and(
@@ -235,7 +244,9 @@ export class WaitlistService {
       where: eq(organization.slug, slug),
       columns: {
         closedAt: true,
+        comingSoon: true,
         id: true,
+        openingDate: true,
         openingHours: true,
       },
     });
@@ -411,13 +422,16 @@ export class WaitlistService {
   }
 
   private availabilityAt(
-    openingHours: string | null,
+    org: Pick<Organization, 'comingSoon' | 'openingDate' | 'openingHours'>,
     specialHours: PublicSpecialHoursDto[],
     now: Date,
   ) {
     return {
       ...getAvailability(
-        openingCalendar(openingHours, specialHours),
+        openingCalendar(org.openingHours, [
+          ...closedBeforeOpening(org),
+          ...specialHours,
+        ]),
         WAITLIST_CUTOFF_MINUTES,
         now,
       ),
@@ -442,7 +456,7 @@ export class WaitlistService {
     const [org, tickets, specialHours, settings] = await Promise.all([
       this.db.query.organization.findFirst({
         where: eq(organization.id, organizationId),
-        columns: { openingHours: true },
+        columns: { comingSoon: true, openingDate: true, openingHours: true },
       }),
       this.db
         .select({
@@ -460,13 +474,16 @@ export class WaitlistService {
     if (!org) throw organizationNotFoundError();
 
     return {
-      ...this.availabilityAt(org.openingHours, specialHours, now),
+      ...this.availabilityAt(org, specialHours, now),
       enabled: settings.enabled,
       groups: settings.groups.map((group) => {
         const groupTickets = tickets.filter(
           ({ prefix }) => prefix === group.prefix,
         );
         const current = groupTickets.find(({ calledAt }) => calledAt);
+        const waitingCount = groupTickets.filter(
+          ({ status }) => status === 'waiting',
+        ).length;
 
         return {
           ...group,
@@ -477,9 +494,12 @@ export class WaitlistService {
           currentTicketNumber: current
             ? formatTicketNumber(current.prefix, current.number)
             : null,
-          waitingCount: groupTickets.filter(
-            ({ status }) => status === 'waiting',
-          ).length,
+          estimatedWaitMinutes: estimateWaitMinutes(
+            calledAtsOf(groupTickets),
+            waitingCount,
+            now,
+          ),
+          waitingCount,
         };
       }),
     };
@@ -502,7 +522,7 @@ export class WaitlistService {
     tablet: PairedTablet | null = null,
   ): Promise<WaitlistTicketResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
-    if (tablet) assertTabletFor(tablet, org.id, 'waitlist');
+    if (tablet) assertTabletFor(tablet, org.id);
 
     const idempotencyFingerprint = idempotencyKey
       ? createHash('sha256').update(JSON.stringify(dto)).digest('hex')
@@ -531,11 +551,11 @@ export class WaitlistService {
     if (replayed)
       return this.toTicketResponse(replayed, await this.countAhead(replayed));
 
-    if (org.closedAt) throw organizationClosedError();
+    assertOrganizationServing(org);
     if (!settings.enabled) throw badRequestError('waitlistDisabled', 'guest');
     const now = new Date();
     const { cutoff, open } = this.availabilityAt(
-      org.openingHours,
+      org,
       await this.specialHoursAround(org.id, now),
       now,
     );
@@ -645,12 +665,12 @@ export class WaitlistService {
     return !!reserved;
   }
 
-  private async getCurrentTicketNumber(
-    organizationId: string,
-    prefix: string,
-  ): Promise<string | null> {
-    const [current] = await this.db
-      .select({ number: waitlistTicket.number, prefix: waitlistTicket.prefix })
+  private calledTicketsToday(organizationId: string, prefix: string) {
+    return this.db
+      .select({
+        calledAt: waitlistTicket.calledAt,
+        number: waitlistTicket.number,
+      })
       .from(waitlistTicket)
       .where(
         and(
@@ -659,10 +679,7 @@ export class WaitlistService {
           isNotNull(waitlistTicket.calledAt),
         ),
       )
-      .orderBy(desc(waitlistTicket.calledAt))
-      .limit(1);
-
-    return current ? formatTicketNumber(current.prefix, current.number) : null;
+      .orderBy(desc(waitlistTicket.calledAt));
   }
 
   async getTicket(
@@ -670,15 +687,22 @@ export class WaitlistService {
     ticketId: string,
   ): Promise<WaitlistTicketDetailResponseDto> {
     const ticket = await this.findTicket(organizationSlug, ticketId, 'guest');
-    const [aheadCount, currentTicketNumber] = await Promise.all([
+    const [aheadCount, calledTickets] = await Promise.all([
       this.countAhead(ticket),
-      this.getCurrentTicketNumber(ticket.organizationId, ticket.prefix),
+      this.calledTicketsToday(ticket.organizationId, ticket.prefix),
     ]);
+    const now = new Date();
 
     return {
       ...this.toTicketResponse(ticket, aheadCount),
-      currentTicketNumber,
-      rejoinUntil: getRejoinUntil(ticket, new Date()),
+      currentTicketNumber: calledTickets.length
+        ? formatTicketNumber(ticket.prefix, calledTickets[0].number)
+        : null,
+      estimatedWaitMinutes:
+        ticket.status === 'waiting'
+          ? estimateWaitMinutes(calledAtsOf(calledTickets), aheadCount, now)
+          : null,
+      rejoinUntil: getRejoinUntil(ticket, now),
     };
   }
 
@@ -861,7 +885,7 @@ export class WaitlistService {
     tablet: PairedTablet,
   ): Promise<NoShowWaitlistTicketDto[]> {
     const org = await this.getOrgBySlug(organizationSlug);
-    assertTabletFor(tablet, org.id, 'waitlist');
+    assertTabletFor(tablet, org.id);
 
     const now = new Date();
     const tickets = await this.db
@@ -912,7 +936,7 @@ export class WaitlistService {
       organizationSlug,
       qrSessionValue,
     );
-    if (tablet) assertTabletFor(tablet, org.id, 'waitlist');
+    if (tablet) assertTabletFor(tablet, org.id);
     if (!ticketIds.length && !userId) return { ticket: null };
 
     const ticket = await this.findLatestTicket(
@@ -1181,7 +1205,7 @@ export class WaitlistService {
 
     return {
       ...settings,
-      ...this.availabilityAt(org.openingHours, specialHours, now),
+      ...this.availabilityAt(org, specialHours, now),
       tickets: boardTickets.map((ticket): AdminWaitlistTicketDto => {
         const rank = waitingRank.get(ticket.prefix) || 0;
         if (ticket.status === 'waiting')

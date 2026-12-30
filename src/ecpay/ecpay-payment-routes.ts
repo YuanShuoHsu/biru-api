@@ -48,6 +48,10 @@ export const isEmbeddedPaymentMethod = (
   return !!route && 'choosePaymentList' in route;
 };
 
+// https://developers.ecpay.com.tw/9008/
+export const isChargedInSdk = (paymentMethod: PaymentMethod): boolean =>
+  paymentMethod === 'ApplePay';
+
 export const paymentIntegrationOf = (
   paymentMethod: PaymentMethod,
 ): EcpayIntegration | null =>

@@ -206,6 +206,24 @@
     "intro": "{organizationName} 發布了您 {period} 的班表，共 {shiftCount} 個班。",
     "action": "查看我的班表"
   },
+  "shifts_cancelled": {
+    "subject": "{organizationName}：您 {period} 的班已取消",
+    "title": "您的班已取消",
+    "intro": "{organizationName} 取消了您 {period} 的班，共 {shiftCount} 個班，不用到班。",
+    "action": "查看我的班表"
+  },
+  "shift_rescheduled": {
+    "subject": "{organizationName}：您的班改到 {period}",
+    "title": "您的班改時間了",
+    "intro": "{organizationName} 把您 {previousPeriod} 的班改為 {period}。",
+    "action": "查看我的班表"
+  },
+  "availability_requested": {
+    "subject": "{organizationName}：請填寫可上班時段",
+    "title": "請填寫可上班時段",
+    "intro": "{organizationName} 要排班了，但還沒有您的可上班時段。填好後，主管才能把您排進班表。",
+    "action": "填寫可上班時段"
+  },
   "open_shifts_available": {
     "subject": "{organizationName}：{period} 有空班可以認領",
     "title": "有空班可以認領",
@@ -269,7 +287,7 @@
       "intro": {
         "customer": "您已取消在 {organizationName} 的訂位。",
         "staff": "{organizationName} 已取消您的訂位。如需用餐，歡迎重新訂位或到現場候位。",
-        "storeClosed": "{organizationName} 當天因特殊營業時間不營業，您的訂位已取消，造成不便，敬請見諒。"
+        "storeClosed": "{organizationName} 在您訂位的時間不營業，您的訂位已取消，造成不便，敬請見諒。"
       },
       "action": "查看訂位"
     },
@@ -277,6 +295,12 @@
       "subject": "{organizationName}：訂位未到通知",
       "title": "訂位未到",
       "intro": "您在 {organizationName} 的訂位沒有報到入座，桌位已釋出。",
+      "action": "查看訂位"
+    },
+    "noShowCorrected": {
+      "subject": "{organizationName}：未到紀錄已更正",
+      "title": "未到紀錄已更正",
+      "intro": "您在 {organizationName} 的訂位先前被誤記為未到，現在已更正為已入座。造成不便，敬請見諒。",
       "action": "查看訂位"
     },
     "details": {
@@ -294,7 +318,9 @@
       "store": "門市說明：{note}"
     },
     "penalty": {
+      "available": "您可以照常線上訂位。",
       "counted": "這次記 {points} 次未到，最近 12 個月累計 {score} 次。",
+      "removed": "這次已不計入未到，最近 12 個月累計 {score} 次。",
       "rules": "累計滿 2 次會暫停線上訂位 1 個月，滿 3 次以上每次暫停 3 個月。現場候位與點餐不受影響。",
       "suspended": "您的線上訂位暫停到 {suspendedUntil}。現場候位與點餐不受影響。"
     },
@@ -415,6 +441,18 @@
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "supplier_bill_digest": {
+    "subject": "{organizationName}：{count} 筆貨款已逾期或將在 {days} 天內到期",
+    "title": "應付貨款提醒",
+    "intro": "{organizationName} 有 {count} 筆貨款已逾期或將在 {days} 天內到期，付款後請到應付貨款頁標記已付款。",
+    "overdue": "已逾期：{count} 筆",
+    "due_soon": "{days} 天內到期：{count} 筆",
+    "item": "{supplier}：{amount}（付款期限 {date}）",
+    "item_invoice": "{supplier}：{amount}（付款期限 {date}，發票 {invoice}）",
+    "action": "查看應付貨款",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
   "food_hygiene_digest": {
     "subject": "{organizationName}：{count} 位員工的健康檢查或衛生訓練需要處理",
     "title": "健康檢查與衛生訓練提醒",
@@ -473,6 +511,12 @@
     "payroll_rules_unchecked": "薪資規則集最新一期尚未完成與政府資料的核對。完成前，還沒核對過的月份無法產生可發布的薪資草稿。",
     "minimum_wage_unconfirmed": "{periods} 起的每小時最低工資尚未確認，請依勞動部公告填入。",
     "holidays_missing": "還沒有 {years} 年的國定假日資料，該年無法排班與計薪。",
+    "yearly_payroll_items": {
+      "withholdingTable": "還沒有 {year} 年的薪資所得扣繳稅額表，請依財政部公告更新系統。更新前，依稅額表扣繳的薪資單無法發布。",
+      "employmentInsuredWageCap": "就業保險投保薪資上限還沒確認 {year} 年的數值，請依勞動部公告核對並更新系統。",
+      "healthRates": "健保費率與平均眷口數還沒確認 {year} 年的數值，請依健保署公告核對並更新系統。",
+      "healthGrades": "健保投保金額分級表還沒有配合 {year} 年的最低工資更新，政府資料上架後系統會自動更新。"
+    },
     "action": "查看所有門市",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
@@ -552,8 +596,9 @@
   },
   "marketing": {
     "salutation": "謝謝，<br>{productName} 團隊",
+    "test_subject": "[測試] {subject}",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。",
-    "unsubscribe_hint": "您收到這封信，是因為您訂閱了我們的 Email 消息。不想再收到的話，可在個人資料設定取消訂閱：",
+    "unsubscribe_hint": "您收到這封信，是因為您訂閱了我們的 Email 消息。不想再收到的話，可以直接取消，不用登入：",
     "unsubscribe": "取消訂閱"
   },
   "invoice_filing_reminder": {
@@ -575,6 +620,26 @@
     },
     "more": "另有 {count} 筆",
     "action": "查看發票報表",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
+  "staff_meal_limit_reminder": {
+    "subject": "{organizationName}：{month} 有 {count} 位員工的伙食超過 {limit}",
+    "title": "員工伙食超過上限",
+    "intro": "{organizationName} 有員工 {month} 的免費員工餐與飲料，成本超過每人每月 {limit} 的上限。超過的部分在營所稅申報時不可列為費用，員工仍可照常點餐，薪資也不受影響。",
+    "employees": "超過上限的員工",
+    "item": "{name}：成本 {cost}，超過 {excess}",
+    "action": "查看員工伙食",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
+  "partner_usage_alert": {
+    "subject": "{organizationName}：{date} 合作碼的用量異常暴增",
+    "title": "合作碼的用量異常",
+    "intro": "{date} 有合作碼在 {organizationName} 的使用次數是平常的好幾倍，可能是貼文帶來的人潮，也可能是代碼外流。確定外流時，請平台管理員停用這組碼並換發新碼，舊碼的成效會保留。",
+    "codes": "用量暴增的合作碼",
+    "item": "{code}（{partnerName}）：{uses} 次，平常每天平均 {average} 次",
+    "action": "查看合作成效",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },

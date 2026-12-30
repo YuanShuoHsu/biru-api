@@ -28,7 +28,7 @@ const signNonce = (issuedAt: string, salt: string) =>
     .update(`${issuedAt}:${salt}`)
     .digest('base64url');
 
-const safeEqual = (a: string, b: string) => {
+export const safeEqual = (a: string, b: string) => {
   const left = Buffer.from(a);
   const right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);

@@ -173,7 +173,21 @@ describe('平板以會員身分下單（PGlite）', () => {
         tablet,
       ),
     ).resolves.toMatchObject({ discount: '30.00', total: '70.00' });
-    await placeOrder({ discountCode: 'WALLET', memberGrantId });
+    await expect(
+      placeOrder({
+        discountCode: 'WALLET',
+        expectedTotal: '100.00',
+        memberGrantId,
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'orderTotalChanged' },
+    });
+    await placeOrder({
+      discountCode: 'WALLET',
+      expectedTotal: '70.00',
+      memberGrantId,
+    });
 
     expect(await orderRows()).toEqual([
       { user_id: 'amy', coupon_id: 'wallet', total: '70.00' },

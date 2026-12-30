@@ -34,6 +34,10 @@
     "title": "{organizationName}：发票机离线",
     "body": "发票机没有响应，请检查电源与网络。"
   },
+  "staff_label_printer_offline": {
+    "title": "{organizationName}：标签机离线",
+    "body": "标签机没有响应，杯贴无法打印，请检查电源与网络。"
+  },
   "staff_invoice_failed": {
     "title": "{organizationName}：发票没有开出来",
     "body": "订单 {orderNumber} 的发票送出后没有收到绿界的结果，系统每 10 分钟会向绿界查证。目前共有 {unissued} 张未开立。",
@@ -70,6 +74,22 @@
     "title": "{organizationName}：食材库存变负数",
     "body": "{ingredients}账上已为负数，可能漏登进货或份量有误，请补登进货或盘点。"
   },
+  "staff_transfer_sent": {
+    "title": "{organizationName}：有食材要点收",
+    "body": "{storeName}调拨了 {itemCount} 项食材过来，收到后请点收。"
+  },
+  "staff_transfer_short": {
+    "title": "{organizationName}：调拨的食材没有收齐",
+    "body": "{storeName}实收比调出少，差额已退回库存或记为报废，请查看调拨单。"
+  },
+  "staff_transfer_cancelled": {
+    "title": "{organizationName}：调拨已取消",
+    "body": "{storeName}取消了调拨，不用点收。"
+  },
+  "staff_transfer_held": {
+    "title": "{organizationName}：调拨来的食材有问题",
+    "body": "{storeName}停用了调拨给您的{ingredient}，请先不要使用，并检查批次。"
+  },
   "attendance_submitted": {
     "title": "{organizationName}：{requestName}申请待审核",
     "body": "{employeeName} 提交了{requestName}申请，期间 {period}。"
@@ -94,6 +114,14 @@
     "title": "{organizationName}：新的班表已发布",
     "body": "{period}，共 {shiftCount} 个班。"
   },
+  "shifts_cancelled": {
+    "title": "{organizationName}：您的班已取消",
+    "body": "{period}，共 {shiftCount} 个班，不用到班。"
+  },
+  "shift_rescheduled": {
+    "title": "{organizationName}：您的班改时间了",
+    "body": "原本 {previousPeriod}，改为 {period}。"
+  },
   "shift_swap_requested": {
     "title": "{organizationName}：{employeeName} 想和您换班",
     "body": "用 {offeredPeriod} 的班换您 {period} 的班。您同意后再由主管审核。"
@@ -106,6 +134,10 @@
     "title": "{organizationName}：您让出的班已由 {employeeName} 接手",
     "body": "期间 {period}，这个班不再由您负责。"
   },
+  "availability_requested": {
+    "title": "{organizationName}：请填写可上班时段",
+    "body": "主管要排班了，还没有您的可上班时段。"
+  },
   "open_shifts_available": {
     "title": "{organizationName}：有空班可以认领",
     "body": "{period}，共 {shiftCount} 个班。"
@@ -114,6 +146,22 @@
     "title": "{organizationName}：有一笔款项要退回",
     "body_manual": "订单 {orderNumber} 收到不能认列的 {amount}（{paymentMethod}），请到该平台退款后在后台按已退款。",
     "body_failed": "订单 {orderNumber} 收到不能认列的 {amount}，自动退刷被绿界拒绝，请到绿界后台退刷后在后台按已退款。"
+  },
+  "staff_service_call_assistance": {
+    "title": "{organizationName}：{tableNumber} 桌需要协助",
+    "body": "客人在桌边呼叫店员，请过去看看。"
+  },
+  "staff_service_call_assistance_reminder": {
+    "title": "{organizationName}：{tableNumber} 桌还没人处理",
+    "body": "客人需要协助，已经等了 3 分钟以上。"
+  },
+  "staff_service_call_cleaning": {
+    "title": "{organizationName}：{tableNumber} 桌需要清洁",
+    "body": "客人在桌边请店员清洁，请过去看看。"
+  },
+  "staff_service_call_cleaning_reminder": {
+    "title": "{organizationName}：{tableNumber} 桌还没人处理",
+    "body": "客人需要清洁，已经等了 3 分钟以上。"
   },
   "staff_reservation_table_in_use": {
     "title": "{organizationName}：订位桌还有其他客人",

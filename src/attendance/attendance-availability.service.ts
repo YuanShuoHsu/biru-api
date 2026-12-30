@@ -1,9 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gt, gte, inArray, isNull, or } from 'drizzle-orm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+
+import { and, asc, eq, gt, gte, inArray, isNull, ne, or } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import { platformDateString } from '../common/constants/timezone.js';
+import { notBanned } from '../common/utils/users.js';
 import {
   attendanceAvailability,
   attendanceAvailabilityException,
@@ -20,6 +23,10 @@ import {
   writeAudit,
 } from './attendance-audit.js';
 import { badRequestError, forbiddenError } from './attendance-errors.js';
+import {
+  AVAILABILITY_REQUESTED_EVENT,
+  type AvailabilityRequestedEvent,
+} from './attendance-notification.events.js';
 import { groupBy } from './attendance-shifts.service.js';
 import type {
   AttendanceAvailabilityQueryDto,
@@ -109,7 +116,10 @@ export const normalizeAvailability = (
 
 @Injectable()
 export class AttendanceAvailabilityService {
-  constructor(@Inject(DRIZZLE) private db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private db: DrizzleDB,
+    private readonly events: EventEmitter2,
+  ) {}
 
   async myAvailability(actor: AttendanceActor): Promise<Availability> {
     const employee = await requireEmployee(actor, this.db);
@@ -151,6 +161,44 @@ export class AttendanceAvailabilityService {
       ...employee,
       ...availability[index],
     }));
+  }
+
+  async remind({ organizationId, userId }: AttendanceActor, ids: string[]) {
+    const now = new Date();
+    const employees = await this.db
+      .select({ id: attendanceEmployee.id })
+      .from(attendanceEmployee)
+      .innerJoin(user, eq(user.id, attendanceEmployee.userId))
+      .where(
+        and(
+          eq(attendanceEmployee.organizationId, organizationId),
+          inArray(attendanceEmployee.id, ids),
+          ne(attendanceEmployee.userId, userId),
+          or(
+            isNull(attendanceEmployee.terminatedAt),
+            gt(attendanceEmployee.terminatedAt, now),
+          ),
+          notBanned(now),
+        ),
+      );
+    if (!employees.length) return [];
+
+    const availability = await this.load(
+      this.db,
+      employees.map(({ id }) => id),
+    );
+    const reminded = employees.filter(
+      (_, index) =>
+        !availability[index].weekly.length &&
+        !availability[index].exceptions.length,
+    );
+    if (reminded.length)
+      this.events.emit(AVAILABILITY_REQUESTED_EVENT, {
+        organizationId,
+        employeeIds: reminded.map(({ id }) => id),
+      } satisfies AvailabilityRequestedEvent);
+
+    return reminded;
   }
 
   async saveMyAvailability(

@@ -10,6 +10,15 @@
 - 這三種申請不算班次的出勤紀錄（`assertShiftWithoutRecords` 會排除），但還沒處理完時主管不能修改或取消那個班（`assertNoPendingShiftChange`）。
 - 駁回沒有審核說明，只有兩種情況：對方不同意換班，或空班已由別人接手、不再開放。
 
+## 跨門市工時（Working Hours Across Stores）
+
+同一雇主的門市要把同一個人的工時合併計算，並加計往來必要的交通時間（勞基法施行細則 §19，[law.moj.gov.tw](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030002&flno=19)）。哪些門市算同一雇主只由 `sibling-stores.ts` 判斷：都是直營，或扣繳單位的統一編號相同；其他門市之間不合併，也不能揭露彼此的班次。
+
+- 改動班表、申請或出勤的操作要在同一個 transaction 先呼叫 `lockSharedEmployees`，否則兩間門市同時排班會各自通過檢查。檢查上限用 `overtime-limit.ts` 與 `employee-plan.ts` 合併後的計畫，不要只查本店的班。
+- 往來時間存在兩店共用的 `attendance_store_travel`，算進後到門市的工時；沒填時不能排同日跨店的班，薪資單也不能發布。
+- 加班費（`src/payroll/other-store-work.ts`）：當天先排班的門市先計，後到的門市從已用掉的時數接著算級距。所以任一間門市發布薪資單後，那一天在另一間門市的出勤也不能改（`assertOtherStorePayrollUnlocked`）。
+- 外國學生每週 20 小時的上限不限雇主，合計所有門市；錯誤訊息不透露是哪一間。
+
 ## 已發布的薪資單（Published Payslips）
 
 有 `published` 薪資單的月份，對該員工來說就已關帳。任何會改變其 snapshot 讀取內容的操作，例如核准申請或取消請假、建立或取消班表、儲存薪資條件、育嬰復職、調整 `hiredAt`／`terminatedAt`、重新試算該月，都必須先呼叫 `assertPayrollUnlocked`（`src/attendance/attendance-audit.ts`），並以 `payrollLocked` 失敗。請假核准會鎖住從請假開始起的每個月，因為病假與特休的帳會延續到之後的月份。建立、更新、取消或還原工作日班表，以及讓班表在工作日與假日間切換的原住民族歲時祭儀變更或國定假日補休，同樣會鎖住從該班開始起的每個月（更新會依各自的日別檢查新舊兩個班），因為每週工時是工作日班表的滾動平均，假別額度在期初讀取它。其他班表只鎖住自己的月份。
@@ -22,7 +31,7 @@
 
 兩個資料表一起顯示在異動紀錄頁：`AuditService` 把它們做聯集，透過 `ATTENDANCE_AUDIT_ACTIONS` 把每個 `attendance_audit.action` 對應到資源與動詞。新的出勤動作必須加在那裡（`writeAudit` 的簽名會強制要求），新的資源需要在 `READ_PERMISSIONS`（`src/audit/attendance-audit-entries.ts`）加一筆，讓沒有該資料讀取權限的成員永遠看不到它的歷史。
 
-出勤與薪資的紀錄資料表（員工、班表、事件、申請、請假案與餘額、育嬰紀錄、薪資條件、薪資單、收入項目、稅籍資料、證明申請）以 `ON DELETE restrict` 參照 `organization`（和 `order` 一樣），所以持有這些資料的組織無法刪除；不要改回 cascade。各門市的設定與查找資料表（`attendance_settings`、`attendance_shift_type`、`attendance_leave_type`、`payroll_earning_type`、`payroll_withholding_unit`）與 `attendance_audit` 會隨組織 cascade：只有在沒有任何 restrict 紀錄時才刪得掉，而 cascade 刪除的列也會像其他刪除一樣擷取到 `deleted_record`。
+出勤與薪資的紀錄資料表（員工、班表、事件、申請、請假案與餘額、育嬰紀錄、薪資條件、薪資單、收入項目、稅籍資料、證明申請）以 `ON DELETE restrict` 參照 `organization`（和 `order` 一樣），所以持有這些資料的組織無法刪除；不要改回 cascade。各門市的設定與查找資料表（`attendance_settings`、`attendance_shift_type`、`attendance_leave_type`、`payroll_earning_type`、`payroll_withholding_unit`、`attendance_store_travel`）與 `attendance_audit` 會隨組織 cascade：只有在沒有任何 restrict 紀錄時才刪得掉，而 cascade 刪除的列也會像其他刪除一樣擷取到 `deleted_record`。
 
 ## 每週工時（Weekly Hours）
 

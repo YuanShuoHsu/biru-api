@@ -27,6 +27,8 @@ export class RejoinWaitlistResponseDto {
 
 export class NoShowWaitlistTicketDto {
   @ApiProperty() id: string;
+  @ApiProperty({ description: '取號時間' }) createdAt: Date;
+  @ApiProperty() partySize: number;
   @ApiProperty({ description: '電話末 3 碼', example: '678' })
   phoneSuffix: string;
   @ApiProperty({ example: 'A012' }) ticketNumber: string;

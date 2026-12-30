@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, notInArray } from 'drizzle-orm';
+import { and, eq, gt, inArray, notInArray, or } from 'drizzle-orm';
 
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { order } from '../db/schema/orders.js';
@@ -27,7 +27,7 @@ type UpcomingReservation = {
 const keyOf = (organizationId: string, tableNumber: number | null) =>
   `${organizationId}:${tableNumber}`;
 
-/** 快開始的訂位，桌上是否有其他客人近 2 小時內點餐；上一組訂位還在自己的時間內不算 */
+/** 快開始的訂位，桌上是否有其他客人近 2 小時內點餐；上一組訂位還在自己的時間內，或離席前的點餐都不算 */
 export const findTablesInUse = async (
   db: DrizzleDB,
   organizationIds: string[],
@@ -39,6 +39,7 @@ export const findTablesInUse = async (
   const [orders, carts, seated] = await Promise.all([
     db
       .select({
+        activeAt: order.createdAt,
         orderId: order.id,
         organizationId: order.sellerId,
         tableNumber: order.tableNumber,
@@ -55,6 +56,7 @@ export const findTablesInUse = async (
       ),
     db
       .select({
+        activeAt: sharedCart.lastActivityAt,
         cartId: sharedCart.id,
         organizationId: sharedCart.organizationId,
         tableNumber: sharedCart.tableNumber,
@@ -77,6 +79,7 @@ export const findTablesInUse = async (
       ),
     db
       .select({
+        departedAt: reservation.endedAt,
         organizationId: reservationTable.organizationId,
         tableNumber: reservationTable.tableNumber,
       })
@@ -89,18 +92,30 @@ export const findTablesInUse = async (
         and(
           inArray(reservationTable.organizationId, organizationIds),
           eq(reservationTable.status, 'seated'),
-          gt(reservationTable.endAt, now),
+          or(gt(reservationTable.endAt, now), gt(reservation.endedAt, since)),
         ),
       ),
   ]);
 
+  const reserved = new Set<string>();
+  const departures = new Map<string, Date>();
+  for (const { departedAt, organizationId, tableNumber } of seated) {
+    const key = keyOf(organizationId, tableNumber);
+    const latest = departures.get(key);
+
+    if (!departedAt) reserved.add(key);
+    else if (!latest || departedAt > latest) departures.set(key, departedAt);
+  }
+
   const parties = new Map<string, Map<string, Set<string | null>>>();
   const addGuest = (
     {
+      activeAt,
       organizationId,
       tableNumber,
       userId,
     }: {
+      activeAt: Date;
       organizationId: string;
       tableNumber: number | null;
       userId: string | null;
@@ -108,18 +123,15 @@ export const findTablesInUse = async (
     partyId: string,
   ) => {
     const key = keyOf(organizationId, tableNumber);
+    const departedAt = departures.get(key);
+    if (departedAt && activeAt <= departedAt) return;
+
     const byParty = parties.get(key) ?? new Map<string, Set<string | null>>();
     byParty.set(partyId, (byParty.get(partyId) ?? new Set()).add(userId));
     parties.set(key, byParty);
   };
   for (const found of orders) addGuest(found, `order:${found.orderId}`);
   for (const found of carts) addGuest(found, `cart:${found.cartId}`);
-
-  const reserved = new Set(
-    seated.map(({ organizationId, tableNumber }) =>
-      keyOf(organizationId, tableNumber),
-    ),
-  );
 
   return ({ organizationId, startAt, status, tableNumbers, userId }) =>
     status === 'booked' &&

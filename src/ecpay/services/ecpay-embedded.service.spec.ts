@@ -472,6 +472,21 @@ describe('EcpayEmbeddedService.queryTrade', () => {
     });
   });
 
+  it('查無交易時回傳查無交易狀態，不當成查詢失敗', async () => {
+    respond({ RtnCode: 10000185, RtnMsg: 'Cant not find the trade data' });
+
+    await expect(
+      service.queryTrade('PAY20250101ABCD1234', BRAND_CREDENTIALS),
+    ).resolves.toEqual({
+      MerchantTradeNo: 'PAY20250101ABCD1234',
+      PaymentDate: '',
+      PaymentTypeChargeFee: '',
+      TradeAmt: '',
+      TradeNo: '',
+      TradeStatus: '10200047',
+    });
+  });
+
   it.each([
     ['查詢失敗', { RtnCode: 5100058, RtnMsg: '找不到對應的Token資料' }],
     ['沒有交易狀態', { RtnCode: 1, RtnMsg: '成功', OrderInfo: {} }],

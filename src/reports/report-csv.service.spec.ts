@@ -16,8 +16,10 @@ import type { InvoicePeriodReportService } from './invoice-period-report.service
 import type { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import type { PersonnelCostReportService } from './personnel-cost-report.service.js';
 import { ReportCsvService, toCsv } from './report-csv.service.js';
+import type { PromotionReportService } from './promotion-report.service.js';
 import type { SalesReportService } from './sales-report.service.js';
 import type { StaffMealReportService } from './staff-meal-report.service.js';
+import type { StoreSalesReportService } from './store-sales-report.service.js';
 
 const translations = (lang: string) =>
   JSON.parse(
@@ -81,6 +83,7 @@ describe('toCsv', () => {
 });
 
 describe('ReportCsvService', () => {
+  const promotionReportService = { getPromotionReport: vi.fn() };
   const salesReportService = { getSalesReport: vi.fn() };
   const inventoryReportService = { getInventoryReport: vi.fn() };
   const personnelCostReportService = { getPersonnelCostReport: vi.fn() };
@@ -91,17 +94,21 @@ describe('ReportCsvService', () => {
     getInvoicePeriodReport: vi.fn(),
   };
   const staffMealReportService = { getStaffMealReport: vi.fn() };
+  const storeSalesReportService = { getStoreSalesReport: vi.fn() };
   const customerReportService = { getCustomerReport: vi.fn() };
   const service = new ReportCsvService(
     breakEvenReportService as unknown as BreakEvenReportService,
     customerReportService as unknown as CustomerReportService,
     i18n,
+    {} as never,
     inventoryReportService as unknown as InventoryReportService,
     invoicePeriodReportService as unknown as InvoicePeriodReportService,
     menuEngineeringReportService as unknown as MenuEngineeringReportService,
     personnelCostReportService as unknown as PersonnelCostReportService,
+    promotionReportService as unknown as PromotionReportService,
     salesReportService as unknown as SalesReportService,
     staffMealReportService as unknown as StaffMealReportService,
+    storeSalesReportService as unknown as StoreSalesReportService,
   );
   const range = {
     since: '2026-10-01T00:00:00+08:00',
@@ -114,14 +121,86 @@ describe('ReportCsvService', () => {
     refunded: 50,
     net: 250,
   };
+  const staffSales = {
+    orders: 1,
+    revenue: 85,
+    discount: 0,
+    refunded: 0,
+    net: 85,
+  };
 
   beforeEach(() => vi.clearAllMocks());
+
+  it('lists every store of a group on its own line, then the total of each store and of all', async () => {
+    const amounts = { discount: 0, refunded: 0 };
+    storeSalesReportService.getStoreSalesReport.mockResolvedValue({
+      groupBy: 'menuItem',
+      stores: [
+        {
+          id: 'a',
+          name: '一店',
+          orders: 2,
+          ...amounts,
+          revenue: 200,
+          net: 200,
+        },
+        { id: 'b', name: '二店', orders: 1, ...amounts, revenue: 90, net: 90 },
+      ],
+      rows: [
+        {
+          key: 'latte',
+          name: { 'zh-TW': '拿鐵' },
+          stores: [
+            {
+              organizationId: 'b',
+              orders: 1,
+              quantity: 1,
+              refundedQuantity: 0,
+              ...amounts,
+              revenue: 90,
+              net: 90,
+            },
+          ],
+        },
+      ],
+      totals: { orders: 3, ...amounts, revenue: 290, net: 290 },
+    });
+
+    await expect(
+      service.storeSales([], { ...range, groupBy: 'menuItem' }),
+    ).resolves.toBe(
+      [
+        '\uFEFF品項,門市,訂單數,份數,退款份數,營收,折扣,退款,淨額',
+        '拿鐵,二店,1,1,0,90,0,0,90',
+        '合計,一店,2,,,200,0,0,200',
+        '合計,二店,1,,,90,0,0,90',
+        '合計,,3,,,290,0,0,290',
+        '',
+      ].join('\r\n'),
+    );
+  });
+
+  it('leaves out the staff sales row when no staff ordered or were refunded', async () => {
+    salesReportService.getSalesReport.mockResolvedValue({
+      groupBy: 'mode',
+      rows: [],
+      totals,
+      staffSales: { orders: 0, revenue: 0, discount: 0, refunded: 0, net: 0 },
+    });
+
+    await expect(
+      service.sales('org', { ...range, groupBy: 'mode' }),
+    ).resolves.toBe(
+      '\uFEFF點餐方式,訂單數,營收,折扣,退款,淨額\r\n合計,3,300,10,50,250\r\n',
+    );
+  });
 
   it('labels order modes and appends the totals row', async () => {
     salesReportService.getSalesReport.mockResolvedValue({
       groupBy: 'mode',
       rows: [{ key: 'dineIn', ...totals }],
       totals,
+      staffSales,
     });
 
     await expect(
@@ -129,7 +208,8 @@ describe('ReportCsvService', () => {
     ).resolves.toBe(
       '\uFEFF點餐方式,訂單數,營收,折扣,退款,淨額\r\n' +
         '內用,3,300,10,50,250\r\n' +
-        '合計,3,300,10,50,250\r\n',
+        '合計,3,300,10,50,250\r\n' +
+        '其中員工銷售,1,85,0,0,85\r\n',
     );
     expect(salesReportService.getSalesReport).toHaveBeenCalledWith('org', {
       ...range,
@@ -318,6 +398,7 @@ describe('ReportCsvService', () => {
         { key: '14', ...totals },
       ],
       totals,
+      staffSales,
     });
 
     await expect(
@@ -326,7 +407,8 @@ describe('ReportCsvService', () => {
       '\uFEFF小時,訂單數,營收,折扣,退款,淨額\r\n' +
         '09:00,3,300,10,50,250\r\n' +
         '14:00,3,300,10,50,250\r\n' +
-        '合計,3,300,10,50,250\r\n',
+        '合計,3,300,10,50,250\r\n' +
+        '其中員工銷售,1,85,0,0,85\r\n',
     );
   });
 
@@ -338,6 +420,7 @@ describe('ReportCsvService', () => {
         { key: 'TWQR', ...totals },
       ],
       totals,
+      staffSales,
     });
 
     await expect(
@@ -346,7 +429,8 @@ describe('ReportCsvService', () => {
       '\uFEFF付款方式,訂單數,營收,折扣,退款,淨額\r\n' +
         '信用卡,3,300,10,50,250\r\n' +
         '行動支付,3,300,10,50,250\r\n' +
-        '合計,3,300,10,50,250\r\n',
+        '合計,3,300,10,50,250\r\n' +
+        '其中員工銷售,1,85,0,0,85\r\n',
     );
   });
 
@@ -374,6 +458,7 @@ describe('ReportCsvService', () => {
         },
       ],
       totals,
+      staffSales,
     });
 
     await expect(
@@ -382,7 +467,8 @@ describe('ReportCsvService', () => {
       '\uFEFF分類,訂單數,份數,退款份數,讚,倒讚,營收,折扣,退款,淨額\r\n' +
         '咖啡,3,4,1,3,1,300,10,50,250\r\n' +
         '未分類,3,1,0,0,0,300,10,50,250\r\n' +
-        '合計,3,,,,,300,10,50,250\r\n',
+        '合計,3,,,,,300,10,50,250\r\n' +
+        '其中員工銷售,1,,,,,85,0,0,85\r\n',
     );
   });
 
@@ -392,6 +478,8 @@ describe('ReportCsvService', () => {
     unitCode: 'MLT',
     opening: '1000.000',
     received: '500.000',
+    transferredIn: '40.000',
+    transferredOut: '40.000',
     consumed: '300.000',
     wasted: '50.000',
     adjusted: '-20.000',
@@ -411,8 +499,8 @@ describe('ReportCsvService', () => {
     });
 
     await expect(service.inventory('org', range, true)).resolves.toBe(
-      '\uFEFF食材,單位,期初,入庫,耗用,報廢,報廢成本,調整,期末,理論耗用,實際耗用,差異\r\n' +
-        '牛奶,毫升,1000.000,500.000,300.000,50.000,2.50,-20.000,1130.000,280.000,320.000,40.000\r\n',
+      '\uFEFF食材,單位,期初,入庫,調入,調出,耗用,報廢,報廢成本,調整,期末,理論耗用,實際耗用,差異\r\n' +
+        '牛奶,毫升,1000.000,500.000,40.000,40.000,300.000,50.000,2.50,-20.000,1130.000,280.000,320.000,40.000\r\n',
     );
     expect(inventoryReportService.getInventoryReport).toHaveBeenCalledWith(
       'org',
@@ -428,8 +516,8 @@ describe('ReportCsvService', () => {
     });
 
     await expect(service.inventory('org', range, false)).resolves.toBe(
-      '\uFEFF食材,單位,期初,入庫,耗用,報廢,調整,期末,理論耗用,實際耗用,差異\r\n' +
-        '牛奶,毫升,1000.000,500.000,300.000,50.000,-20.000,1130.000,280.000,320.000,40.000\r\n',
+      '\uFEFF食材,單位,期初,入庫,調入,調出,耗用,報廢,調整,期末,理論耗用,實際耗用,差異\r\n' +
+        '牛奶,毫升,1000.000,500.000,40.000,40.000,300.000,50.000,-20.000,1130.000,280.000,320.000,40.000\r\n',
     );
   });
 
@@ -472,5 +560,27 @@ describe('ReportCsvService', () => {
       undefined,
       { period: '2026-12' },
     );
+  });
+
+  it('促銷成效：各促銷的訂單數、份數與折扣，最後一列為合計', async () => {
+    promotionReportService.getPromotionReport.mockResolvedValue({
+      rows: [
+        {
+          promotionId: 'tea',
+          name: '下午茶 9 折',
+          orders: 2,
+          quantity: 3,
+          discount: 36,
+        },
+      ],
+      total: 1,
+      totals: { orders: 2, quantity: 3, discount: 36 },
+    });
+
+    const lines = (await service.promotions('org', range)).trim().split('\r\n');
+
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toBe('下午茶 9 折,2,3,36');
+    expect(lines[2]).toMatch(/,2,3,36$/);
   });
 });

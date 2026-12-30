@@ -2941,6 +2941,160 @@
       "when": 1798197823033,
       "tag": "0419_referrals",
       "breakpoints": true
+    },
+    {
+      "idx": 420,
+      "version": "7",
+      "when": 1798522628120,
+      "tag": "0420_staff_meal_limit_reminder",
+      "breakpoints": true
+    },
+    {
+      "idx": 421,
+      "version": "7",
+      "when": 1798526763166,
+      "tag": "0421_employment_insured_wage_cap",
+      "breakpoints": true
+    },
+    {
+      "idx": 422,
+      "version": "7",
+      "when": 1798527054668,
+      "tag": "0422_banner_store_photo_media",
+      "breakpoints": true
+    },
+    {
+      "idx": 423,
+      "version": "7",
+      "when": 1798527983669,
+      "tag": "0423_partners",
+      "breakpoints": true
+    },
+    {
+      "idx": 424,
+      "version": "7",
+      "when": 1798536883256,
+      "tag": "0424_partner_code_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 425,
+      "version": "7",
+      "when": 1798536888439,
+      "tag": "0425_partner_settlements",
+      "breakpoints": true
+    },
+    {
+      "idx": 426,
+      "version": "7",
+      "when": 1798536893495,
+      "tag": "0426_partner_results_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 427,
+      "version": "7",
+      "when": 1798536898702,
+      "tag": "0427_partner_treats",
+      "breakpoints": true
+    },
+    {
+      "idx": 428,
+      "version": "7",
+      "when": 1798543505529,
+      "tag": "0428_bulletin",
+      "breakpoints": true
+    },
+    {
+      "idx": 429,
+      "version": "7",
+      "when": 1798543505530,
+      "tag": "0429_inventory_lot_hold",
+      "breakpoints": true
+    },
+    {
+      "idx": 430,
+      "version": "7",
+      "when": 1798543505531,
+      "tag": "0430_order_labels",
+      "breakpoints": true
+    },
+    {
+      "idx": 431,
+      "version": "7",
+      "when": 1798543505532,
+      "tag": "0431_label_printer_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 432,
+      "version": "7",
+      "when": 1798543505533,
+      "tag": "0432_service_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 433,
+      "version": "7",
+      "when": 1798545897249,
+      "tag": "0433_supplier_bills",
+      "breakpoints": true
+    },
+    {
+      "idx": 434,
+      "version": "7",
+      "when": 1798545910700,
+      "tag": "0434_store_opening_and_email_campaigns",
+      "breakpoints": true
+    },
+    {
+      "idx": 435,
+      "version": "7",
+      "when": 1798549638890,
+      "tag": "0435_ingredient_incident",
+      "breakpoints": true
+    },
+    {
+      "idx": 436,
+      "version": "7",
+      "when": 1798557929601,
+      "tag": "0436_trial_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 437,
+      "version": "7",
+      "when": 1798558220423,
+      "tag": "0437_brand_checklists",
+      "breakpoints": true
+    },
+    {
+      "idx": 438,
+      "version": "7",
+      "when": 1798558794746,
+      "tag": "0438_attendance_store_travel",
+      "breakpoints": true
+    },
+    {
+      "idx": 439,
+      "version": "7",
+      "when": 1798559394746,
+      "tag": "0439_dining_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 440,
+      "version": "7",
+      "when": 1798560838864,
+      "tag": "0440_inventory_transfer",
+      "breakpoints": true
+    },
+    {
+      "idx": 441,
+      "version": "7",
+      "when": 1798577376348,
+      "tag": "0441_order_prepared_items",
+      "breakpoints": true
     }
   ]
 }

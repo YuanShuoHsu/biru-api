@@ -8,6 +8,7 @@ import {
   ExceptionFilter,
   HttpException,
   HttpStatus,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { BaseExceptionFilter, HttpAdapterHost } from '@nestjs/core';
 
@@ -15,7 +16,11 @@ import { captureException, SentryExceptionCaptured } from '@sentry/nestjs';
 
 import { I18nContext, I18nValidationException } from 'nestjs-i18n';
 import type { I18nTranslations } from '../../generated/i18n.generated.js';
-import { isUnstorableDateTime, isUnstorableText } from '../utils/pg-errors.js';
+import {
+  isDatabaseBusy,
+  isUnstorableDateTime,
+  isUnstorableText,
+} from '../utils/pg-errors.js';
 
 @Catch()
 export class AllExceptionsFilter
@@ -41,7 +46,15 @@ export class AllExceptionsFilter
               lang: i18n?.lang,
             }),
           })
-        : caught;
+        : isDatabaseBusy(caught)
+          ? new ServiceUnavailableException({
+              error: 'Service Unavailable',
+              code: 'serverBusy',
+              message: i18n?.t('common.exceptions.serverBusy', {
+                lang: i18n?.lang,
+              }),
+            })
+          : caught;
 
     const httpStatus =
       exception instanceof HttpException
@@ -52,6 +65,7 @@ export class AllExceptionsFilter
 
     // https://docs.sentry.io/platforms/javascript/guides/nestjs/#using-error-filters-for-specific-exception-types
     if (
+      exception === caught &&
       exception instanceof HttpException &&
       httpStatus >= Number(HttpStatus.INTERNAL_SERVER_ERROR)
     )

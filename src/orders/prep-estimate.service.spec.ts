@@ -114,7 +114,7 @@ describe('PrepEstimateService', () => {
   it('只計入本店看板時間窗內製作中、取餐時間已近的訂單，並進位到 5 分鐘', async () => {
     await expect(service.findBySlug('biru')).resolves.toEqual({
       basis: 'leadTime',
-      estimatedMinutes: 50,
+      estimatedMinutes: 25,
       queuedOrders: 2,
     });
   });
@@ -122,18 +122,18 @@ describe('PrepEstimateService', () => {
   it('帶本單備餐時間時，估算與下單驗證用同一個製作時間', async () => {
     await expect(service.findBySlug('biru', 30)).resolves.toEqual({
       basis: 'leadTime',
-      estimatedMinutes: 65,
+      estimatedMinutes: 40,
       queuedOrders: 2,
     });
     await expect(service.findBySlug('biru', 5)).resolves.toEqual({
       basis: 'leadTime',
-      estimatedMinutes: 50,
+      estimatedMinutes: 25,
       queuedOrders: 2,
     });
   });
 
   it('下單驗證以本單製作時間加上佇列', async () => {
-    await expect(service.prepMinutesWith('org', 30)).resolves.toBe(65);
+    await expect(service.prepMinutesWith('org', 30)).resolves.toBe(36);
   });
 
   it('付款交易內估算本單時，以本單品項的備餐時間加上佇列，不把已轉製作中的本單算進佇列', async () => {
@@ -333,7 +333,7 @@ describe('PrepEstimateService', () => {
          ('mixed-latte', 'cup-mixed', 'latte', 'latte', 1, 100, null);`,
     );
 
-    await expect(service.prepMinutesWith('cups', 30)).resolves.toBe(70);
+    await expect(service.prepMinutesWith('cups', 30)).resolves.toBe(36);
   });
 
   it('找不到門市時回 404', async () => {

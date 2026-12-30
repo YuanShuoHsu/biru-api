@@ -3,11 +3,11 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { eq } from 'drizzle-orm';
 
-import type { CancelReason } from '../db/schema/enums.js';
 import { order } from '../db/schema/orders.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   ORDER_STATUS_UPDATED_EVENT,
+  type OrderCancelReason,
   type OrderStatusUpdatedEvent,
 } from '../events/order-status-updated.event.js';
 import { MailsService } from '../mails/mails.service.js';
@@ -33,7 +33,7 @@ export class OrderCancelNotificationsService {
     orderId,
     orderStatus,
   }: OrderStatusUpdatedEvent): Promise<void> {
-    if (orderStatus !== 'OrderCancelled') return;
+    if (orderStatus !== 'OrderCancelled' || cancelReason === 'customer') return;
 
     try {
       await this.notifyCancelled(orderId, cancelReason);
@@ -44,7 +44,7 @@ export class OrderCancelNotificationsService {
 
   async notifyCancelled(
     orderId: string,
-    cancelReason?: CancelReason,
+    cancelReason?: OrderCancelReason,
   ): Promise<void> {
     const found = await this.db.query.order.findFirst({
       where: eq(order.id, orderId),

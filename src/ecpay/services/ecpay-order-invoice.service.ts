@@ -453,7 +453,7 @@ export class EcpayOrderInvoiceService {
     return updated;
   }
 
-  // 員工免費餐點視為銷售：以門市自己為買受人，照時價開立
+  // 員工免費餐點與合作對象的招待視為銷售：以門市自己為買受人，照時價開立
   // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=G0340080&flno=3
   private async toDeemedSale<
     TOrder extends {

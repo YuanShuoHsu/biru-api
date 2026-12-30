@@ -32,6 +32,7 @@ import {
   InventoryReportPageQueryDto,
   InventoryReportResponseDto,
 } from './dto/inventory-report.dto.js';
+import { InputInvoiceReportResponseDto } from './dto/input-invoice-report.dto.js';
 import {
   InvoicePeriodReportQueryDto,
   InvoicePeriodReportResponseDto,
@@ -40,11 +41,16 @@ import {
   MenuEngineeringReportPageQueryDto,
   MenuEngineeringReportResponseDto,
 } from './dto/menu-engineering-report.dto.js';
+import { OffPeakHoursResponseDto } from './dto/off-peak-hours.dto.js';
 import {
   PersonnelCostReportPageQueryDto,
   PersonnelCostReportQueryDto,
   PersonnelCostReportResponseDto,
 } from './dto/personnel-cost-report.dto.js';
+import {
+  PromotionReportPageQueryDto,
+  PromotionReportResponseDto,
+} from './dto/promotion-report.dto.js';
 import { ReportRangeQueryDto } from './dto/report-range-query.dto.js';
 import {
   SalesReportPageQueryDto,
@@ -57,14 +63,19 @@ import {
   StaffMealReportResponseDto,
   StaffMealRosterQueryDto,
 } from './dto/staff-meal-report.dto.js';
+import { StoreSalesReportResponseDto } from './dto/store-sales-report.dto.js';
+import { InputInvoiceReportService } from './input-invoice-report.service.js';
 import { InventoryReportService } from './inventory-report.service.js';
 import { InvoicePeriodReportService } from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
+import { OffPeakHoursService } from './off-peak-hours.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
+import { PromotionReportService } from './promotion-report.service.js';
 import { ReportCsvService } from './report-csv.service.js';
 import { SalesReportService } from './sales-report.service.js';
 import { StaffMealReportService } from './staff-meal-report.service.js';
 import { StaffMealRosterPdfService } from './staff-meal-roster-pdf.service.js';
+import { StoreSalesReportService } from './store-sales-report.service.js';
 
 export const csvFile = (csv: string, filename: string) =>
   new StreamableFile(Buffer.from(csv), {
@@ -79,14 +90,18 @@ export class ReportsController {
   constructor(
     private readonly breakEvenReportService: BreakEvenReportService,
     private readonly customerReportService: CustomerReportService,
+    private readonly inputInvoiceReportService: InputInvoiceReportService,
     private readonly inventoryReportService: InventoryReportService,
     private readonly invoicePeriodReportService: InvoicePeriodReportService,
     private readonly menuEngineeringReportService: MenuEngineeringReportService,
+    private readonly offPeakHoursService: OffPeakHoursService,
     private readonly personnelCostReportService: PersonnelCostReportService,
+    private readonly promotionReportService: PromotionReportService,
     private readonly reportCsvService: ReportCsvService,
     private readonly salesReportService: SalesReportService,
     private readonly staffMealReportService: StaffMealReportService,
     private readonly staffMealRosterPdfService: StaffMealRosterPdfService,
+    private readonly storeSalesReportService: StoreSalesReportService,
   ) {}
 
   @Get('sales')
@@ -112,6 +127,44 @@ export class ReportsController {
     return this.reportCsvService
       .sales(organizationId, query)
       .then((csv) => csvFile(csv, 'sales-report.csv'));
+  }
+
+  @Get('store-sales')
+  @Roles({ revenue: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '並排比較呼叫者可以看營收的各門市銷售' })
+  @ApiOkResponse({ type: StoreSalesReportResponseDto })
+  async findStoreSales(
+    @Session() session: UserSession,
+    @Query() query: SalesReportQueryDto,
+  ): Promise<StoreSalesReportResponseDto> {
+    return this.storeSalesReportService.getStoreSalesReport(
+      await this.revenueStores(session),
+      query,
+    );
+  }
+
+  @Get('store-sales/export.csv')
+  @Roles({ revenue: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出各門市銷售比較 CSV：每組每間門市一列' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportStoreSales(
+    @Session() session: UserSession,
+    @Query() query: SalesReportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv = await this.reportCsvService.storeSales(
+      await this.revenueStores(session),
+      query,
+    );
+
+    return csvFile(csv, 'store-sales-report.csv');
+  }
+
+  private revenueStores({ user }: UserSession) {
+    return this.storeSalesReportService.findRevenueStores({
+      id: user.id,
+      isPlatformAdmin: user.role === 'admin',
+    });
   }
 
   @Get('inventory')
@@ -296,6 +349,42 @@ export class ReportsController {
     return csvFile(csv, `invoices-${query.period}.csv`);
   }
 
+  @Get('input-invoices')
+  @Roles({ purchasing: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary:
+      '查詢進項發票清單：依統一編號彙總在這一期申報的供應商發票，以及還沒登記發票的進貨單',
+  })
+  @ApiOkResponse({ type: InputInvoiceReportResponseDto })
+  async findInputInvoices(
+    @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
+    @Query() query: InvoicePeriodReportQueryDto,
+  ): Promise<InputInvoiceReportResponseDto> {
+    return this.inputInvoiceReportService.getInputInvoiceReport(
+      await this.taxpayerStores(organizationId, session),
+      query.period,
+    );
+  }
+
+  @Get('input-invoices/export.csv')
+  @Roles({ purchasing: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出進項發票清單 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  async exportInputInvoices(
+    @OrganizationId() organizationId: string,
+    @Session() session: UserSession,
+    @Query() query: InvoicePeriodReportQueryDto,
+  ): Promise<StreamableFile> {
+    const csv = await this.reportCsvService.inputInvoices(
+      await this.taxpayerStores(organizationId, session),
+      query.period,
+    );
+
+    return csvFile(csv, `input-invoices-${query.period}.csv`);
+  }
+
   private taxpayerStores(organizationId: string, { user }: UserSession) {
     return this.invoicePeriodReportService.findTaxpayerStores(organizationId, {
       id: user.id,
@@ -331,6 +420,46 @@ export class ReportsController {
     return this.reportCsvService
       .menuEngineering(organizationId, query)
       .then((csv) => csvFile(csv, 'menu-engineering-report.csv'));
+  }
+
+  @Get('promotions')
+  @Roles({ revenue: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '查詢促銷成效報表：各自動促銷的使用次數與折扣總額' })
+  @ApiOkResponse({ type: PromotionReportResponseDto })
+  findPromotions(
+    @OrganizationId() organizationId: string,
+    @Query() query: PromotionReportPageQueryDto,
+  ): Promise<PromotionReportResponseDto> {
+    return this.promotionReportService.getPromotionReport(
+      organizationId,
+      query,
+    );
+  }
+
+  @Get('promotions/export.csv')
+  @Roles({ revenue: ['read'] }, 'organizationSlug')
+  @ApiOperation({ summary: '匯出促銷成效報表 CSV' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' } })
+  exportPromotions(
+    @OrganizationId() organizationId: string,
+    @Query() query: ReportRangeQueryDto,
+  ): Promise<StreamableFile> {
+    return this.reportCsvService
+      .promotions(organizationId, query)
+      .then((csv) => csvFile(csv, 'promotion-report.csv'));
+  }
+
+  @Get('off-peak-hours')
+  @Roles({ revenue: ['read'] }, 'organizationSlug')
+  @ApiOperation({
+    summary: '查詢離峰時段建議：最近 8 週星期×小時的平均單量與可設定促銷的時段',
+  })
+  @ApiOkResponse({ type: OffPeakHoursResponseDto })
+  findOffPeakHours(
+    @OrganizationId() organizationId: string,
+  ): Promise<OffPeakHoursResponseDto> {
+    return this.offPeakHoursService.getOffPeakHours(organizationId);
   }
 
   @Get('customers')

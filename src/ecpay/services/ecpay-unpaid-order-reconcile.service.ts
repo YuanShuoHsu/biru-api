@@ -1,4 +1,6 @@
 import type { EcpayIntegration } from '../../db/schema/ecpay-payment-attempts.js';
+import { isChargedInSdk } from '../ecpay-payment-routes.js';
+
 import { ECPAY_TRADE_STATUS } from '../dto/query-trade-info-ecpay.dto.js';
 
 import { QUERY_INTERVAL_MS, sleep, toPaidResult } from '../utils/ecpay.js';
@@ -32,12 +34,16 @@ const UNPAID_GRACE_MS = 15 * 60 * 1000;
 // https://developers.ecpay.com.tw/9083/
 const EMBEDDED_BANK_PENDING_MS = 40 * 60 * 1000;
 
+// https://developers.ecpay.com.tw/9040/
+const EMBEDDED_TOKEN_TTL_MS = 30 * 60 * 1000;
+
 const QUERY_API_LABELS: Record<EcpayIntegration, string> = {
   aio: '全方位金流 QueryTradeInfo',
   embedded: '站內付查詢訂單',
 };
 
 interface TradeCheck {
+  hasPayment: boolean;
   tradeStatus: string;
   unpaidSettlesAt: number;
 }
@@ -102,6 +108,7 @@ export class EcpayUnpaidOrderReconcileService {
       confirmationNumber: string;
       id: string;
       paymentDeadline: Date;
+      unpaidSettlesAfterMs: number;
       unqueriedChecks: TradeCheck[];
     }[] = [];
 
@@ -128,6 +135,7 @@ export class EcpayUnpaidOrderReconcileService {
           integration === 'aio' || paymentRequestedAt,
       );
       const unqueriedCheck: TradeCheck = {
+        hasPayment: false,
         tradeStatus: ECPAY_TRADE_STATUS.Unpaid,
         unpaidSettlesAt: 0,
       };
@@ -148,6 +156,9 @@ export class EcpayUnpaidOrderReconcileService {
         confirmationNumber,
         id,
         paymentDeadline,
+        unpaidSettlesAfterMs:
+          EMBEDDED_BANK_PENDING_MS +
+          (isChargedInSdk(paymentMethod) ? EMBEDDED_TOKEN_TTL_MS : 0),
         unqueriedChecks,
       });
     }
@@ -169,6 +180,7 @@ export class EcpayUnpaidOrderReconcileService {
       confirmationNumber,
       id,
       paymentDeadline,
+      unpaidSettlesAfterMs,
       unqueriedChecks,
     } of pendingQuery) {
       const budget = QUERY_LIMIT_PER_RUN - queried;
@@ -239,11 +251,14 @@ export class EcpayUnpaidOrderReconcileService {
           }
 
           checked.set(merchantTradeNo, {
+            hasPayment:
+              result.TradeStatus === ECPAY_TRADE_STATUS.Paid ||
+              !!result.PaymentDate,
             logId,
             tradeStatus: result.TradeStatus,
             unpaidSettlesAt:
               integration === 'embedded' && paymentRequestedAt
-                ? paymentRequestedAt.getTime() + EMBEDDED_BANK_PENDING_MS
+                ? paymentRequestedAt.getTime() + unpaidSettlesAfterMs
                 : 0,
           });
         }
@@ -304,7 +319,7 @@ export class EcpayUnpaidOrderReconcileService {
   }
 
   private shouldCancel(
-    { tradeStatus, unpaidSettlesAt }: TradeCheck,
+    { hasPayment, tradeStatus, unpaidSettlesAt }: TradeCheck,
     paymentDeadline: Date,
   ): boolean {
     if (
@@ -313,7 +328,8 @@ export class EcpayUnpaidOrderReconcileService {
     )
       return true;
 
-    if (tradeStatus !== ECPAY_TRADE_STATUS.Unpaid) return false;
+    // 刷卡失敗會回文件沒列的代碼，不能只認「未付款」，否則訂單永遠不會取消
+    if (hasPayment) return false;
 
     return (
       paymentDeadline.getTime() < Date.now() - UNPAID_GRACE_MS &&

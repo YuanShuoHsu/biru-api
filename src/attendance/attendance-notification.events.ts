@@ -13,11 +13,18 @@ export const OVERTIME_REVOCATION_REVIEWED_EVENT =
 
 export const ATTENDANCE_SHIFTS_PUBLISHED_EVENT = 'attendance.shifts.published';
 
+export const ATTENDANCE_SHIFTS_CANCELLED_EVENT = 'attendance.shifts.cancelled';
+
+export const ATTENDANCE_SHIFT_RESCHEDULED_EVENT =
+  'attendance.shift.rescheduled';
+
 export const SHIFT_SWAP_REQUESTED_EVENT = 'attendance.shiftSwap.requested';
 
 export const SHIFT_RELEASE_FILLED_EVENT = 'attendance.shiftRelease.filled';
 
 export const OPEN_SHIFTS_ADDED_EVENT = 'attendance.openShifts.added';
+
+export const AVAILABILITY_REQUESTED_EVENT = 'attendance.availability.requested';
 
 export type AttendanceNotificationKind =
   | ShiftChangeKind
@@ -88,8 +95,27 @@ export interface OpenShiftsAddedEvent {
   }[];
 }
 
+export interface AvailabilityRequestedEvent {
+  organizationId: string;
+  employeeIds: string[];
+}
+
 export interface AttendanceShiftsPublishedEvent {
   organizationId: string;
   publisherUserId: string;
   shifts: { employeeId: string; startsAt: Date }[];
+}
+
+export interface AttendanceShiftsCancelledEvent {
+  organizationId: string;
+  cancelledByUserId: string;
+  shifts: { employeeId: string; startsAt: Date; endsAt: Date }[];
+}
+
+export interface AttendanceShiftRescheduledEvent extends Omit<
+  AttendanceNotificationSubject,
+  'kind'
+> {
+  rescheduledByUserId: string;
+  previous: { startsAt: Date; endsAt: Date };
 }

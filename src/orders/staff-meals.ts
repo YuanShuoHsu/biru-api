@@ -77,7 +77,10 @@ export const isDeemedSaleOutdated = (): SQL =>
   sql`${invoice.deemedSaleAmount} <> CASE
     WHEN ${inArray(order.orderStatus, ['OrderCancelled', 'OrderReturned'])} THEN 0
     ELSE COALESCE((
-      SELECT ROUND(SUM((${orderItem.orderQuantity} - ${refundedQuantity()}) * ${orderItem.staffBenefitUnitPrice}))
+      SELECT ROUND(SUM(
+        (${orderItem.orderQuantity} - ${refundedQuantity()}) * COALESCE(${orderItem.staffBenefitUnitPrice}, 0)
+        + ROUND(COALESCE(${orderItem.treatDiscount}, 0) * (${orderItem.orderQuantity} - ${refundedQuantity()}) / ${orderItem.orderQuantity}, 2)
+      ))
       FROM ${orderItem}
       WHERE ${orderItem.orderId} = ${order.id}
     ), 0)
@@ -201,6 +204,18 @@ export const claimStaffBenefits = (
   };
 };
 
+export const findStoreTaxId = async (
+  db: Pick<DrizzleDB, 'select'>,
+  organizationId: string,
+): Promise<string | null> => {
+  const [setting] = await db
+    .select({ taxId: organizationInvoiceSetting.taxId })
+    .from(organizationInvoiceSetting)
+    .where(eq(organizationInvoiceSetting.organizationId, organizationId));
+
+  return setting?.taxId || null;
+};
+
 export const applyStaffMeals = async (
   db: DrizzleDB,
   employee: {
@@ -224,13 +239,8 @@ export const applyStaffMeals = async (
     return none;
 
   // 視為銷售的發票以門市統編為買受人，沒有統編就開不出來，不能免費供餐
-  const [setting] = await db
-    .select({ taxId: organizationInvoiceSetting.taxId })
-    .from(organizationInvoiceSetting)
-    .where(
-      eq(organizationInvoiceSetting.organizationId, employee.organizationId),
-    );
-  if (!setting?.taxId) return none;
+  const buyerTaxId = await findStoreTaxId(db, employee.organizationId);
+  if (!buyerTaxId) return none;
 
   const used = await staffBenefitsUsedToday(db, employee.id);
   const claimed = claimStaffBenefits(items, await loadBenefitOf(db, items), {
@@ -244,19 +254,20 @@ export const applyStaffMeals = async (
 
   return {
     blockedBy: null,
-    claim: { buyerTaxId: setting.taxId, counts: claimed.counts },
+    claim: { buyerTaxId, counts: claimed.counts },
     items: claimed.items,
   };
 };
 
-type StaffMealItem = {
+type DeemedSaleItem = {
   id: string;
   menuItemName: string;
   orderQuantity: number;
   staffBenefitUnitPrice?: string | null;
+  treatDiscount?: string | null;
 };
 
-export const deemedSaleOf = <TItem extends StaffMealItem>(
+export const deemedSaleOf = <TItem extends DeemedSaleItem>(
   items: TItem[],
   refunds: { items: RefundItemSnapshot[] | null }[] = [],
 ) => {
@@ -266,22 +277,67 @@ export const deemedSaleOf = <TItem extends StaffMealItem>(
       .filter((item) => item.orderItemId === orderItemId)
       .reduce((sum, { quantity }) => sum + quantity, 0);
   const lines = items.flatMap(
-    ({ id, menuItemName, orderQuantity, staffBenefitUnitPrice }) => {
+    ({
+      id,
+      menuItemName,
+      orderQuantity,
+      staffBenefitUnitPrice,
+      treatDiscount,
+    }) => {
       const quantity = orderQuantity - refundedQuantityOf(id);
+      if (quantity <= 0) return [];
+      if (staffBenefitUnitPrice)
+        return [
+          {
+            menuItemName,
+            orderQuantity: quantity,
+            unitPrice: staffBenefitUnitPrice,
+          },
+        ];
 
-      return staffBenefitUnitPrice && quantity > 0
-        ? [
-            {
-              menuItemName,
-              orderQuantity: quantity,
-              unitPrice: staffBenefitUnitPrice,
-            },
-          ]
-        : [];
+      const treatCents = Math.round(
+        (Math.round(Number(treatDiscount ?? 0) * 100) * quantity) /
+          orderQuantity,
+      );
+      if (!treatCents) return [];
+      // 平均到每份除不盡時併成一列，明細加總才會等於發票金額
+      const lineQuantity = treatCents % quantity ? 1 : quantity;
+
+      return [
+        {
+          menuItemName,
+          orderQuantity: lineQuantity,
+          unitPrice: (treatCents / lineQuantity / 100).toFixed(2),
+        },
+      ];
     },
   );
 
   return { amount: Math.round(sumOrderItems(lines)), lines };
+};
+
+export const insertDeemedSaleInvoice = async (
+  tx: Pick<DrizzleDB, 'insert'>,
+  {
+    buyerName,
+    buyerTaxId,
+    items,
+    orderId,
+  }: {
+    buyerName: string;
+    buyerTaxId: string;
+    items: DeemedSaleItem[];
+    orderId: string;
+  },
+): Promise<void> => {
+  await tx.insert(invoice).values({
+    id: randomUUID(),
+    orderId,
+    customerIdentifier: buyerTaxId,
+    customerName: buyerName,
+    deemedSaleAmount: deemedSaleOf(items).amount.toFixed(2),
+    type: 'company',
+  });
 };
 
 // 要在鎖住門市列的 transaction 內呼叫，兩張訂單才不會用到同一份額度
@@ -339,12 +395,10 @@ export const recordStaffMeals = async (
       )
       .digest('hex'),
   });
-  await tx.insert(invoice).values({
-    id: randomUUID(),
+  await insertDeemedSaleInvoice(tx, {
+    buyerName,
+    buyerTaxId: claim.buyerTaxId,
+    items,
     orderId,
-    customerIdentifier: claim.buyerTaxId,
-    customerName: buyerName,
-    deemedSaleAmount: deemedSaleOf(items).amount.toFixed(2),
-    type: 'company',
   });
 };

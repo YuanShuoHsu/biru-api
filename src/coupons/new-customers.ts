@@ -4,16 +4,19 @@ import {
   type SQL,
   and,
   eq,
+  gte,
   inArray,
   isNull,
   ne,
   notInArray,
+  or,
   sql,
 } from 'drizzle-orm';
 
 import { LINE_PROVIDER_ID, lineLoginEnabled } from '../auth/line-login.js';
+import { walletCouponUnexpired } from '../common/utils/coupons.js';
 
-import { coupon, type Coupon } from '../db/schema/coupons.js';
+import { coupon, type Coupon, userCoupon } from '../db/schema/coupons.js';
 import { newCustomerIdentity } from '../db/schema/new-customer-identities.js';
 import { ORDER_TERMINAL_STATUSES, order } from '../db/schema/orders.js';
 import { account } from '../db/schema/users.js';
@@ -48,6 +51,7 @@ export const findNewCustomerRefusal = async (
       and(
         eq(order.orderStatus, 'OrderDelivered'),
         isNull(order.prepaidPlanId),
+        eq(order.isTrial, false),
         isNotFullyRefunded,
       ),
     )
@@ -63,6 +67,31 @@ export const findNewCustomerRefusal = async (
   ))
     ? 'newCustomerOfferUsed'
     : null;
+};
+
+// 沒用過的其他新客優惠；新客優惠只能擇一，領取前要提醒
+export const holdsNewCustomerOffer = async (
+  db: Pick<DrizzleDB, 'select'>,
+  userId: string,
+  exceptCouponId?: string,
+): Promise<boolean> => {
+  const [found] = await db
+    .select({ id: userCoupon.id })
+    .from(userCoupon)
+    .innerJoin(coupon, eq(coupon.id, userCoupon.couponId))
+    .where(
+      and(
+        eq(userCoupon.userId, userId),
+        isNull(userCoupon.usedAt),
+        walletCouponUnexpired(),
+        eq(coupon.isActive, true),
+        eq(coupon.newCustomerOnly, true),
+        or(isNull(coupon.validThrough), gte(coupon.validThrough, new Date())),
+        exceptCouponId ? ne(coupon.id, exceptCouponId) : undefined,
+      ),
+    )
+    .limit(1);
+  return !!found;
 };
 
 export type IdentityRefusal = 'verificationRequired' | 'identityUsed';

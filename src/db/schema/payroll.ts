@@ -96,6 +96,7 @@ export const PAYROLL_BLOCKERS = [
   'noShifts',
   'occupationalAccidentRateRequired',
   'openingHoursRequired',
+  'otherStoreAttendancePending',
   'overlappingLeaveAttendance',
   'parentalReturnPending',
   'partTimeLadderRequiresPartTime',
@@ -106,6 +107,7 @@ export const PAYROLL_BLOCKERS = [
   'pensionIneligible',
   'pensionRequired',
   'prorationRequired',
+  'storeTravelTimeRequired',
   'taiwanStaySinceRequired',
   'terminationReasonRequired',
   'unreviewedOvertime',
@@ -205,6 +207,8 @@ export interface OccupationalIndustryRate {
   rateMicros: number;
 }
 
+export type YearlyConfirmedRule = 'employmentInsuredWageCap' | 'healthRates';
+
 export interface TaiwanRuleSet {
   laborPercentBp: number;
   employmentPercentBp: number;
@@ -222,6 +226,8 @@ export interface TaiwanRuleSet {
   healthSupplementRateBp: number;
   laborGrades: number[];
   partTimeLaborGrades: number[];
+  employmentInsuredWageCap?: number;
+  confirmedYears?: Partial<Record<YearlyConfirmedRule, number>>;
   occupationalGrades: number[];
   pensionGrades: number[];
   healthGrades: number[];

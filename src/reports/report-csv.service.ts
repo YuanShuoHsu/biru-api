@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { I18nContext, I18nService } from 'nestjs-i18n';
 
 import { toPlatformTime } from '../common/constants/timezone.js';
+import type { Language } from '../db/schema/enums.js';
 import type { OrderMode, PaymentMethod } from '../db/schema/orders.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 
@@ -20,7 +21,12 @@ import type { BreakEvenReportQueryDto } from './dto/break-even-report.dto.js';
 import type { CustomerReportQueryDto } from './dto/customer-report.dto.js';
 import type { MenuEngineeringRowDto } from './dto/menu-engineering-report.dto.js';
 import type { ReportRangeQueryDto } from './dto/report-range-query.dto.js';
-import type { SalesReportQueryDto } from './dto/sales-report.dto.js';
+import type {
+  SalesReportQueryDto,
+  SalesReportRowDto,
+  SalesReportTotalsDto,
+} from './dto/sales-report.dto.js';
+import { InputInvoiceReportService } from './input-invoice-report.service.js';
 import { InventoryReportService } from './inventory-report.service.js';
 import {
   InvoicePeriodReportService,
@@ -28,8 +34,13 @@ import {
 } from './invoice-period-report.service.js';
 import { MenuEngineeringReportService } from './menu-engineering-report.service.js';
 import { PersonnelCostReportService } from './personnel-cost-report.service.js';
+import { PromotionReportService } from './promotion-report.service.js';
 import { SalesReportService, isItemGroupBy } from './sales-report.service.js';
 import { StaffMealReportService } from './staff-meal-report.service.js';
+import {
+  type RevenueStore,
+  StoreSalesReportService,
+} from './store-sales-report.service.js';
 
 type CsvCell = string | number | null | undefined;
 export type CsvColumn = keyof I18nTranslations['common']['reports']['csv'];
@@ -48,6 +59,11 @@ const csvCell = (value: CsvCell): string => {
     text = `="${text}"`;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
+
+const SALES_AMOUNTS = ['revenue', 'discount', 'refunded', 'net'] as const;
+
+const salesAmounts = (row: SalesReportTotalsDto) =>
+  SALES_AMOUNTS.map((field) => row[field]);
 
 export const dollars = (cents: string) => Number(cents) / 100;
 
@@ -69,51 +85,25 @@ export class ReportCsvService {
     private readonly breakEvenReportService: BreakEvenReportService,
     private readonly customerReportService: CustomerReportService,
     private readonly i18n: I18nService<I18nTranslations>,
+    private readonly inputInvoiceReportService: InputInvoiceReportService,
     private readonly inventoryReportService: InventoryReportService,
     private readonly invoicePeriodReportService: InvoicePeriodReportService,
     private readonly menuEngineeringReportService: MenuEngineeringReportService,
     private readonly personnelCostReportService: PersonnelCostReportService,
+    private readonly promotionReportService: PromotionReportService,
     private readonly salesReportService: SalesReportService,
     private readonly staffMealReportService: StaffMealReportService,
+    private readonly storeSalesReportService: StoreSalesReportService,
   ) {}
 
   async sales(
     organizationId: string,
     query: SalesReportQueryDto,
   ): Promise<string> {
-    const { groupBy, rows, totals } =
+    const { groupBy, rows, staffSales, totals } =
       await this.salesReportService.getSalesReport(organizationId, query);
     const { lang, t } = csvTranslator(this.i18n);
     const isItem = isItemGroupBy(groupBy);
-
-    const label = (key: string, name: Parameters<typeof localize>[0]) => {
-      switch (groupBy) {
-        case 'mode':
-          return this.i18n.t(`common.orderModes.${key as OrderMode}`, {
-            lang,
-          });
-        case 'paymentMethod':
-          return this.i18n.t(
-            `common.reports.paymentMethods.${key as PaymentMethod}`,
-            {
-              lang,
-            },
-          );
-        case 'menuItem':
-        case 'category':
-          return localize(name, lang) ?? key;
-        case 'hour':
-          return `${key.padStart(2, '0')}:00`;
-        default:
-          return key;
-      }
-    };
-    const amounts = (row: typeof totals) => [
-      row.revenue,
-      row.discount,
-      row.refunded,
-      row.net,
-    ];
 
     return toCsv([
       [
@@ -122,25 +112,94 @@ export class ReportCsvService {
         ...(isItem
           ? [t('quantity'), t('refundedQuantity'), t('likes'), t('dislikes')]
           : []),
-        t('revenue'),
-        t('discount'),
-        t('refunded'),
-        t('net'),
+        ...SALES_AMOUNTS.map(t),
       ],
       ...rows.map((row) => [
-        label(row.key, row.name),
+        this.salesGroupLabel(groupBy, row, lang),
         row.orders,
         ...(isItem
           ? [row.quantity, row.refundedQuantity, row.likes, row.dislikes]
           : []),
-        ...amounts(row),
+        ...salesAmounts(row),
       ]),
+      ...(
+        [
+          ['total', totals],
+          ['staffSales', staffSales],
+        ] as const
+      )
+        .filter(([key, row]) => key === 'total' || row.orders || row.refunded)
+        .map(([key, row]) => [
+          t(key),
+          row.orders,
+          ...(isItem ? [null, null, null, null] : []),
+          ...salesAmounts(row),
+        ]),
+    ]);
+  }
+
+  private salesGroupLabel(
+    groupBy: SalesReportQueryDto['groupBy'],
+    { key, name }: Pick<SalesReportRowDto, 'key' | 'name'>,
+    lang: Language,
+  ): string {
+    switch (groupBy) {
+      case 'mode':
+        return this.i18n.t(`common.orderModes.${key as OrderMode}`, { lang });
+      case 'paymentMethod':
+        return this.i18n.t(
+          `common.reports.paymentMethods.${key as PaymentMethod}`,
+          { lang },
+        );
+      case 'menuItem':
+      case 'category':
+        return localize(name, lang) ?? key;
+      case 'hour':
+        return `${key.padStart(2, '0')}:00`;
+      default:
+        return key;
+    }
+  }
+
+  async storeSales(
+    viewableStores: RevenueStore[],
+    query: SalesReportQueryDto,
+  ): Promise<string> {
+    const { groupBy, rows, stores, totals } =
+      await this.storeSalesReportService.getStoreSalesReport(
+        viewableStores,
+        query,
+      );
+    const { lang, t } = csvTranslator(this.i18n);
+    const quantities = isItemGroupBy(groupBy)
+      ? (['quantity', 'refundedQuantity'] as const)
+      : [];
+    const names = new Map(stores.map(({ id, name }) => [id, name]));
+
+    return toCsv([
       [
-        t('total'),
-        totals.orders,
-        ...(isItem ? [null, null, null, null] : []),
-        ...amounts(totals),
+        t(groupBy),
+        t('store'),
+        t('orders'),
+        ...quantities.map(t),
+        ...SALES_AMOUNTS.map(t),
       ],
+      ...rows.flatMap((row) =>
+        row.stores.map((cell) => [
+          this.salesGroupLabel(groupBy, row, lang),
+          names.get(cell.organizationId),
+          cell.orders,
+          ...quantities.map((field) => cell[field]),
+          ...salesAmounts(cell),
+        ]),
+      ),
+      ...[...stores, { ...totals, name: null }].map((store) => [
+        t('total'),
+        store.name,
+        store.orders,
+        ...quantities.map(() => null),
+        ...salesAmounts(store),
+      ]),
     ]);
   }
 
@@ -158,6 +217,8 @@ export class ReportCsvService {
     const columns = [
       'opening',
       'received',
+      'transferredIn',
+      'transferredOut',
       'consumed',
       'wasted',
       ...(canReadPurchasing ? (['wastedCost'] as const) : []),
@@ -240,6 +301,55 @@ export class ReportCsvService {
         null,
         ...(isMultiStore ? [null] : []),
       ]),
+    ]);
+  }
+
+  async inputInvoices(
+    stores: TaxpayerStore[],
+    period: string,
+  ): Promise<string> {
+    const { deductible, rows, totals } =
+      await this.inputInvoiceReportService.getInputInvoiceReport(
+        stores,
+        period,
+      );
+    const { t } = csvTranslator(this.i18n);
+    const isMultiStore = stores.length > 1;
+
+    return toCsv([
+      [
+        t('invoiceDate'),
+        t('invoiceNumber'),
+        t('supplier'),
+        t('sellerIdentifier'),
+        t('untaxedAmount'),
+        t('tax'),
+        t('amountIncludingTax'),
+        t('deductibleTax'),
+        ...(isMultiStore ? [t('store')] : []),
+      ],
+      ...rows.map((row) => [
+        row.invoiceDate,
+        row.invoiceNumber,
+        row.supplierName,
+        row.supplierTaxId,
+        row.untaxedAmount,
+        row.taxAmount,
+        row.totalAmount,
+        row.inputTaxDeductible ? row.taxAmount : 0,
+        ...(isMultiStore ? [row.organizationName] : []),
+      ]),
+      [
+        t('inputTotal'),
+        null,
+        null,
+        null,
+        totals.untaxedAmount,
+        totals.taxAmount,
+        totals.totalAmount,
+        deductible.taxAmount,
+        ...(isMultiStore ? [null] : []),
+      ],
     ]);
   }
 
@@ -391,6 +501,25 @@ export class ReportCsvService {
         row.grossMarginRate,
         row.unitGrossProfit,
       ]),
+    ]);
+  }
+
+  async promotions(
+    organizationId: string,
+    query: ReportRangeQueryDto,
+  ): Promise<string> {
+    const { rows, totals } =
+      await this.promotionReportService.getPromotionReport(
+        organizationId,
+        query,
+      );
+    const { t } = csvTranslator(this.i18n);
+    const columns = ['orders', 'quantity', 'discount'] as const;
+
+    return toCsv([
+      [t('promotion'), ...columns.map(t)],
+      ...rows.map((row) => [row.name, ...columns.map((key) => row[key])]),
+      [t('total'), ...columns.map((key) => totals[key])],
     ]);
   }
 

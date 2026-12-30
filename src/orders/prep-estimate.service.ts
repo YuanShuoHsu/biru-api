@@ -136,6 +136,7 @@ export class PrepEstimateService {
         where: and(
           eq(order.sellerId, org.id),
           isNull(order.pickupTime),
+          eq(order.isTrial, false),
           gte(
             order.readyAt,
             utcTimestampParam(new Date(Date.now() - ITEM_OBSERVED_WINDOW_MS)),
@@ -235,13 +236,13 @@ export class PrepEstimateService {
     );
   }
 
-  private async queueOf(
+  private queueOf(
     db: PrepEstimateReader,
     organizationId: string,
     now: Date,
     excludeOrderId?: string,
   ): Promise<QueuedOrder[]> {
-    const processing = await db.query.order.findMany({
+    return db.query.order.findMany({
       columns: { pickupTime: true },
       where: and(
         eq(order.sellerId, organizationId),
@@ -252,33 +253,7 @@ export class PrepEstimateService {
           utcTimestampParam(new Date(now.getTime() - BOARD_WINDOW_MS)),
         ),
       ),
-      with: {
-        items: {
-          columns: { addOns: true, menuItemId: true },
-        },
-      },
     });
-
-    const menuItemIds = [
-      ...new Set(
-        processing.flatMap(({ items }) =>
-          items.flatMap((item) => [
-            item.menuItemId,
-            ...(item.addOns ?? []).map((addOn) => addOn.menuItemId),
-          ]),
-        ),
-      ),
-    ];
-    const leadTimeOf = await this.leadTimesOf(db, menuItemIds);
-
-    return processing.map(({ items, pickupTime }) => ({
-      pickupTime,
-      prepMinutes: orderPrepMinutes(
-        items.map((item) =>
-          itemLeadTimeMinutes(leadTimeOf, item.menuItemId, item.addOns ?? []),
-        ),
-      ),
-    }));
   }
 
   private async leadTimesOf(

@@ -1,0 +1,1 @@
+ALTER TABLE "printer" ADD COLUMN "status_code" text;

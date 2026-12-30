@@ -94,6 +94,7 @@ import { hasTwoFactorSession } from '../auth/login-method.js';
 import { isAuthorized } from '../auth/permissions.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import { toLanguage } from '../common/utils/language.js';
+import { currencyFormat } from '../common/utils/money.js';
 import { notBanned } from '../common/utils/users.js';
 import {
   buildFilterCondition,
@@ -114,7 +115,7 @@ import {
   withoutInvoiceBuyer,
   withPrintJob,
 } from '../common/utils/invoices.js';
-import { organizationClosedError } from '../common/utils/organization-closure.js';
+import { isComingSoon } from '../common/utils/organization-opening.js';
 import {
   findSpecialHours,
   organizationNotFoundError,
@@ -133,7 +134,10 @@ import {
   type CustomerMilestoneEvent,
 } from '../events/customer-milestone.event.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
-import { paymentIntegrationOf } from '../ecpay/ecpay-payment-routes.js';
+import {
+  isChargedInSdk,
+  paymentIntegrationOf,
+} from '../ecpay/ecpay-payment-routes.js';
 import { hasConsumerContact } from '../ecpay/services/ecpay-embedded.service.js';
 import { findPaymentResolution } from '../ecpay/utils/find-payment-resolution.js';
 import {
@@ -148,12 +152,14 @@ import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
 import { REFERRAL_REWARD_EVENT } from '../events/referral-reward.event.js';
 import { badRequestError as prepaidPlanBadRequestError } from '../prepaid-plans/prepaid-plan-errors.js';
 import {
+  TICKET_CURRENCY,
   assignPrepaidTickets,
   releasePrepaidTickets,
   reservePrepaidTickets,
 } from '../prepaid-plans/prepaid-redemptions.js';
 import {
   ORDER_STATUS_UPDATED_EVENT,
+  type OrderCancelReason,
   type OrderStatusUpdatedEvent,
 } from '../events/order-status-updated.event.js';
 import {
@@ -183,6 +189,7 @@ import {
   sharedCartOrderOf,
   type SharedCartCookies,
 } from '../shared-carts/shared-carts.service.js';
+import { recordPartnerOrder } from '../partners/partner-orders.js';
 import { syncReferralRewards } from '../referrals/referral-rewards.js';
 import { assertTabletFor } from '../tablets/assert-tablet-for.js';
 import type { PairedTablet } from '../tablets/tablets.service.js';
@@ -200,6 +207,7 @@ import type {
   ExpectedPointsDto,
   ExpectedPointsResponseDto,
 } from './dto/expected-points.dto.js';
+import type { TrialAccessResponseDto } from './dto/trial-access.dto.js';
 import type {
   OrderQuoteDto,
   OrderQuoteResponseDto,
@@ -207,6 +215,7 @@ import type {
 import type {
   KitchenOrderResponseDto,
   KitchenOrdersQueryDto,
+  KitchenPreparationResponseDto,
 } from './dto/kitchen-orders.dto.js';
 import {
   ORDER_BOARD_STATUSES,
@@ -242,6 +251,17 @@ import {
   isValidOrderAccessToken,
 } from './order-access-token.js';
 import { cancellableUntilOf } from './order-cancellation.js';
+import {
+  MIN_PAYMENT_WINDOW_MS,
+  PAYMENT_WINDOW_MS,
+  paymentDeadlineOf,
+  unpaidDeadlineOf,
+} from './payment-deadline.js';
+import {
+  isItemPrepared,
+  markPrepared,
+  unmarkPrepared,
+} from './order-preparation.js';
 import { OrderPricingService } from './order-pricing.service.js';
 import {
   eraseOrderPersonalData,
@@ -252,7 +272,12 @@ import { verifyOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 import { orderTotalsOf } from './order-totals.js';
 import { staffDiscountOf } from './staff-discount.js';
-import { recordStaffMeals } from './staff-meals.js';
+import { insertDeemedSaleInvoice, recordStaffMeals } from './staff-meals.js';
+import {
+  assertCanOrder,
+  assertOpenForInStoreOrder,
+  canPlaceTrialOrder,
+} from './trial-orders.js';
 import {
   CANCEL_UNPAID_ORDER,
   findTransition,
@@ -283,6 +308,8 @@ import {
   notFoundError,
 } from './order-errors.js';
 
+const requestLang = () => toLanguage(I18nContext.current()?.lang);
+
 const dateStamp = (at: Date = new Date()): string =>
   new Date(at.getTime() + STORE_UTC_OFFSET_MS)
     .toISOString()
@@ -307,10 +334,6 @@ const generateMerchantTradeNo = (): string =>
 
 const PICKUP_LEAD_TOLERANCE_MS = 60 * 1000;
 
-const PAYMENT_WINDOW_MS = 60 * 60 * 1000;
-
-const MIN_PAYMENT_WINDOW_MS = 10 * 60 * 1000;
-
 export const MAX_PAYMENT_ATTEMPTS_PER_ORDER = 10;
 
 const CANCELLED_RECHECK_DELAY_MS = DAY_MS;
@@ -332,24 +355,6 @@ const RECONCILE_DEADLINE = sql`CASE WHEN ${eq(order.paymentMethod, 'Cash')}
   THEN GREATEST(${PAYMENT_DEADLINE}, ${order.updatedAt} + make_interval(secs => ${MIN_PAYMENT_WINDOW_MS / 1000}))
   ELSE ${PAYMENT_DEADLINE}
 END`.mapWith(order.createdAt);
-
-export const paymentDeadlineOf = (
-  createdAt: Date,
-  pickupTime: Date | null,
-): Date => {
-  const latest = createdAt.getTime() + PAYMENT_WINDOW_MS;
-  if (!pickupTime) return new Date(latest);
-
-  return new Date(
-    Math.max(
-      createdAt.getTime() + MIN_PAYMENT_WINDOW_MS,
-      Math.min(
-        latest,
-        pickupTime.getTime() - PICKUP_MIN_LEAD_MINUTES * 60 * 1000,
-      ),
-    ),
-  );
-};
 
 export type PaymentResultOutcome =
   'handled' | 'ignored' | 'refundPending' | 'unmatched';
@@ -445,6 +450,7 @@ const toAmount = (value?: string): string | undefined =>
 
 const ORDER_RECEIPT_COLUMNS = {
   id: true,
+  isTrial: true,
   mode: true,
   orderNumber: true,
   paymentMethod: true,
@@ -615,7 +621,7 @@ export class OrdersService {
         ? 'menuItemInsufficientStock'
         : 'modifierInsufficientStock',
       {
-        name: localize(found?.name, toLanguage(I18nContext.current()?.lang)),
+        name: localize(found?.name, requestLang()),
       },
     );
   }
@@ -698,6 +704,7 @@ export class OrdersService {
         tabletDeviceId && !isBuyer
           ? null
           : (expectedPoints.get(found.id) ?? null),
+      paymentDeadline: unpaidDeadlineOf(found),
       paymentIntegration: paymentIntegrationOf(found.paymentMethod),
       refundedAmount: refunds?.refundedAmount ?? '0.00',
       returnedPayments: returnedPayments.get(found.id) ?? [],
@@ -791,12 +798,30 @@ export class OrdersService {
     );
   }
 
+  async findTrialAccess(
+    organizationSlug: string,
+    userId: string | null,
+    tablet: PairedTablet | null,
+  ): Promise<TrialAccessResponseDto> {
+    const org = await this.getOrgBySlug(organizationSlug);
+
+    return {
+      allowed: await canPlaceTrialOrder(this.db, org, {
+        isTablet:
+          tablet?.organizationId === org.id && tablet.purpose === 'order',
+        userId,
+      }),
+    };
+  }
+
   async estimatePoints(
     organizationSlug: string,
     dto: ExpectedPointsDto,
     userId: string | null,
   ): Promise<ExpectedPointsResponseDto> {
     const org = await this.getOrgBySlug(organizationSlug);
+    if (isComingSoon(org, new Date())) return { expectedPoints: 0 };
+
     const items = await this.orderPricingService.resolveOrderItems(
       org.id,
       dto.items,
@@ -975,8 +1000,10 @@ export class OrdersService {
     )
       throw badRequestError('inStoreQrCodeRequired');
 
+    const { expectedTotal, ...requested } = dto;
+    // 沒收到回應的訂單重送時，畫面上的金額可能已經更新，仍要認得是同一張
     const idempotencyFingerprint = idempotencyKey
-      ? createHash('sha256').update(JSON.stringify(dto)).digest('hex')
+      ? createHash('sha256').update(JSON.stringify(requested)).digest('hex')
       : null;
 
     const replayed =
@@ -990,7 +1017,15 @@ export class OrdersService {
         : null;
     if (replayed) return this.findOrderReceipt(org.id, replayed.id);
 
-    if (org.closedAt) throw organizationClosedError();
+    const { isTrial } = await assertCanOrder(this.db, org, {
+      isTablet: !!tablet,
+      userId,
+    });
+    if (!isPickup && !isTrial)
+      await assertOpenForInStoreOrder(this.db, org, {
+        isTablet: !!tablet,
+        userId,
+      });
 
     const unavailableReason = paymentUnavailableReason(dto.payment, {
       cashCollector:
@@ -1087,11 +1122,7 @@ export class OrdersService {
     let offerStockChanged = false;
     const result = await this.db
       .transaction(async (tx) => {
-        await tx
-          .select({ id: organization.id })
-          .from(organization)
-          .where(eq(organization.id, org.id))
-          .for('update');
+        await this.lockOrganization(tx, org.id);
 
         const duplicate =
           idempotencyKey && idempotencyFingerprint
@@ -1103,6 +1134,11 @@ export class OrdersService {
               )
             : null;
         if (duplicate) return duplicate;
+
+        if (expectedTotal !== undefined && Number(expectedTotal) !== total)
+          throw conflictError('orderTotalChanged', {
+            total: currencyFormat(requestLang(), org.currency).format(total),
+          });
 
         if (memberGrant) await consumeTabletMemberGrant(tx, memberGrant.id);
 
@@ -1122,6 +1158,7 @@ export class OrdersService {
             sellerId: org.id,
             idempotencyKey,
             idempotencyFingerprint,
+            isTrial,
             mode: dto.mode,
             orderNumber: await this.nextOrderNumber(tx, org.id, pickupTime),
             customer: dto.customer,
@@ -1168,6 +1205,12 @@ export class OrdersService {
             userCouponId: applied.userCouponId,
             userId: memberId,
           });
+        if (applied && memberId && !isTrial)
+          await recordPartnerOrder(tx, {
+            coupon: applied.coupon,
+            orderId,
+            userId: memberId,
+          });
 
         const items = await tx
           .insert(orderItem)
@@ -1188,6 +1231,9 @@ export class OrdersService {
               promotions: i.promotions.length ? i.promotions : null,
               staffBenefit: i.staffBenefit,
               staffBenefitUnitPrice: i.staffBenefitUnitPrice,
+              treatDiscount: applied?.treatBuyerTaxId
+                ? applied.itemDiscounts[index].toFixed(2)
+                : null,
               servingTemperatureLevel: i.servingTemperatureLevel,
               sweetnessLevel: i.sweetnessLevel,
               unitPrice: i.unitPrice,
@@ -1206,6 +1252,14 @@ export class OrdersService {
             employeeId: staffDiscount.employeeId,
             ipAddress: mealSigner?.ipAddress ?? null,
             items: orderItemsData,
+            orderId,
+          });
+
+        if (applied?.treatBuyerTaxId)
+          await insertDeemedSaleInvoice(tx, {
+            buyerName: org.name,
+            buyerTaxId: applied.treatBuyerTaxId,
+            items,
             orderId,
           });
 
@@ -1244,7 +1298,7 @@ export class OrdersService {
         organizationId: org.id,
       });
       // 沒有要付的錢就不會有付款事件，視為銷售的發票由這裡觸發開立
-      if (staffDiscount?.mealClaim && total <= 0)
+      if ((staffDiscount?.mealClaim || applied?.treatBuyerTaxId) && total <= 0)
         this.eventEmitter.emit(ORDER_PAID_EVENT, { orderId: result.id });
       if (sharedCartOrder)
         this.eventEmitter.emit(SHARED_CART_UPDATED_EVENT, {
@@ -1273,6 +1327,20 @@ export class OrdersService {
         ),
       );
     return found?.id ?? null;
+  }
+
+  // Supavisor 的 transaction mode 會忽略連線參數、不保留 SET，逾時只能在 transaction 內設
+  // https://supabase.com/docs/guides/database/connecting-to-postgres#transaction-mode-limitations
+  private async lockOrganization(
+    tx: Pick<DrizzleDB, 'execute' | 'select'>,
+    organizationId: string,
+  ): Promise<void> {
+    await tx.execute(sql`set local lock_timeout = '5s'`);
+    await tx
+      .select({ id: organization.id })
+      .from(organization)
+      .where(eq(organization.id, organizationId))
+      .for('update');
   }
 
   // 要在鎖住門市列的 transaction 內呼叫，兩張訂單才不會拿到同一號
@@ -1320,11 +1388,7 @@ export class OrdersService {
       : null;
 
     const created = await this.db.transaction(async (tx) => {
-      await tx
-        .select({ id: organization.id })
-        .from(organization)
-        .where(eq(organization.id, organizationId))
-        .for('update');
+      await this.lockOrganization(tx, organizationId);
 
       const duplicate =
         idempotencyKey && idempotencyFingerprint
@@ -1340,7 +1404,9 @@ export class OrdersService {
         throw prepaidPlanBadRequestError('planChanged', {
           giftQuantity: plan.giftQuantity,
           paidQuantity: plan.paidQuantity,
-          unitPrice: Number(plan.unitPrice),
+          unitPrice: currencyFormat(locale, TICKET_CURRENCY).format(
+            Number(plan.unitPrice),
+          ),
         });
 
       const orderId = randomUUID();
@@ -1675,6 +1741,7 @@ export class OrdersService {
             : null,
         customerProvidedCup: ownCupOrderIds.has(found.id),
         expectedPoints: expectedPoints.get(found.id) ?? null,
+        paymentDeadline: unpaidDeadlineOf(found),
         paymentIntegration: paymentIntegrationOf(found.paymentMethod),
         refundedAmount: refundSummaries.get(found.id)?.refundedAmount ?? '0.00',
         returnedPayments: returnedPayments.get(found.id) ?? [],
@@ -1807,9 +1874,8 @@ export class OrdersService {
       : [];
     if (stationId && !station) return [];
 
-    const { stationItem, otherStationItemIds } = station
-      ? await this.kitchenStationItems(org.id, station.id)
-      : { otherStationItemIds: new Set<string>() };
+    const stationIdOf = await this.loadStationIds(org.id);
+    const stationItem = station && this.stationItem(stationIdOf, station.id);
 
     await this.orderFiringService.fireDue(org.id);
 
@@ -1876,29 +1942,144 @@ export class OrdersService {
         : undefined;
 
     return found.flatMap((current) => {
+      const isPrepared = (item: (typeof current.items)[number], at?: string) =>
+        isItemPrepared(item, current.preparedItems, stationIdOf, at);
+      // 都做完卻還沒變成可取餐（例如沒做的那份退款了）時照樣列出，才有地方按完成
+      const isWaiting = current.items.some(
+        (item) =>
+          (refundedQuantities.get(item.id) ?? 0) < item.orderQuantity &&
+          !isPrepared(item),
+      );
       const items = current.items
         .filter((item) => !stationItems || stationItems.has(item.id))
         .map((item) => ({
           ...item,
+          isPrepared: isPrepared(item, station?.id),
           refundedQuantity: refundedQuantities.get(item.id) ?? 0,
           otherStationMenuItemIds: [
             item.menuItemId,
             ...(item.addOns ?? []).flatMap(({ comboGroupId, menuItemId }) =>
               comboGroupId ? menuItemId : [],
             ),
-          ].filter((id) => otherStationItemIds.has(id)),
+          ].filter(
+            (id) =>
+              station && (stationIdOf.get(id) ?? station.id) !== station.id,
+          ),
         }));
 
-      return stationItems && !items.length
+      return (stationItems && !items.length) ||
+        (isWaiting && items.every(({ isPrepared }) => isPrepared))
         ? []
         : [Object.assign(toAdminOrderWithInvoice(current), { items })];
     });
   }
 
-  private async kitchenStationItems(
+  async prepareOrder(
+    organizationSlug: string,
+    orderId: string,
+    stationId?: string,
+  ): Promise<KitchenPreparationResponseDto> {
+    const { isReady, organizationId } = await this.updatePreparedItems(
+      organizationSlug,
+      orderId,
+      stationId,
+      markPrepared,
+    );
+
+    if (isReady) {
+      await this.applyTransitions(
+        organizationSlug,
+        [orderId],
+        'OrderPickupAvailable',
+      );
+
+      return { orderStatus: 'OrderPickupAvailable' };
+    }
+
+    this.emitPreparationUpdated(organizationId, orderId);
+
+    return { orderStatus: 'OrderProcessing' };
+  }
+
+  async undoPreparation(
+    organizationSlug: string,
+    orderId: string,
+    stationId?: string,
+  ): Promise<void> {
+    const { organizationId } = await this.updatePreparedItems(
+      organizationSlug,
+      orderId,
+      stationId,
+      unmarkPrepared,
+    );
+
+    this.emitPreparationUpdated(organizationId, orderId);
+  }
+
+  private emitPreparationUpdated(
     organizationId: string,
-    kitchenStationId: string,
-  ): Promise<{ stationItem: SQL; otherStationItemIds: Set<string> }> {
+    orderId: string,
+  ): void {
+    this.eventEmitter.emit(ORDER_UPDATED_EVENT, {
+      orderId,
+      organizationId,
+    } satisfies OrderUpdatedEvent);
+  }
+
+  private async updatePreparedItems(
+    organizationSlug: string,
+    orderId: string,
+    stationId: string | undefined,
+    update: typeof markPrepared,
+  ): Promise<{ isReady: boolean; organizationId: string }> {
+    const org = await this.getOrgBySlug(organizationSlug);
+    const stationIdOf = await this.loadStationIds(org.id);
+
+    const isReady = await this.db.transaction(async (tx) => {
+      const [found] = await tx
+        .select({
+          orderStatus: order.orderStatus,
+          preparedItems: order.preparedItems,
+        })
+        .from(order)
+        .where(and(eq(order.id, orderId), eq(order.sellerId, org.id)))
+        .for('update');
+      if (!found) throw notFoundError('orderNotFound');
+      if (found.orderStatus !== 'OrderProcessing')
+        throw badRequestError('statusChanged');
+
+      const [items, refunds] = await Promise.all([
+        tx.select().from(orderItem).where(eq(orderItem.orderId, orderId)),
+        tx
+          .select({ items: refund.items })
+          .from(refund)
+          .where(eq(refund.orderId, orderId)),
+      ]);
+      const refundedQuantities = refundedQuantitiesOf(refunds);
+      const preparedItems = update(
+        items,
+        found.preparedItems,
+        stationIdOf,
+        stationId,
+      );
+      await tx
+        .update(order)
+        .set({ preparedItems })
+        .where(eq(order.id, orderId));
+
+      return items.every(
+        (item) =>
+          (refundedQuantities.get(item.id) ?? 0) >= item.orderQuantity ||
+          isItemPrepared(item, preparedItems, stationIdOf),
+      );
+    });
+
+    return { isReady, organizationId: org.id };
+  }
+
+  private async loadStationIds(
+    organizationId: string,
+  ): Promise<Map<string, string>> {
     const [items, sectionSettings, parentSectionIdOf] = await Promise.all([
       this.db
         .select({
@@ -1923,21 +2104,28 @@ export class OrdersService {
         item.catalogSectionId,
       );
 
-    // 對不到工作站（或品項已刪除）的品項每個工作站都列，否則會從分站畫面消失
-    const routed = items.flatMap((item) => {
-      const station = stationOf(item);
-      return station ? [{ id: item.id, station }] : [];
-    });
+    return new Map(
+      items.flatMap((item) => {
+        const station = stationOf(item);
+        return station ? [[item.id, station] as const] : [];
+      }),
+    );
+  }
 
-    const routedIds = routed.map(({ id }) => id);
-    const stationItemIds = routed
-      .filter(({ station }) => station === kitchenStationId)
-      .map(({ id }) => id);
+  private stationItem(
+    stationIdOf: ReadonlyMap<string, string>,
+    stationId: string,
+  ): SQL {
+    // 對不到工作站（或品項已刪除）的品項每個工作站都列，否則會從分站畫面消失
+    const routedIds = [...stationIdOf.keys()];
+    const stationItemIds = routedIds.filter(
+      (id) => stationIdOf.get(id) === stationId,
+    );
     const comboOptions = sql`jsonb_path_query(coalesce(${orderItem.addOns}, '[]'), '$[*] ? (exists(@.comboGroupId))') as option`;
     const optionId = sql<string>`option ->> 'menuItemId'`;
 
     // 套餐本身沒設工作站時只看選到的品項，否則每份套餐都會出現在每個工作站
-    const stationItem = or(
+    return or(
       inArray(orderItem.menuItemId, stationItemIds),
       and(
         notInArray(orderItem.menuItemId, routedIds),
@@ -1948,15 +2136,6 @@ export class OrdersService {
         notInArray(optionId, routedIds),
       )})`,
     )!;
-
-    return {
-      stationItem,
-      otherStationItemIds: new Set(
-        routed.flatMap(({ id, station }) =>
-          station === kitchenStationId ? [] : id,
-        ),
-      ),
-    };
   }
 
   async listPublicBoard(
@@ -2256,7 +2435,7 @@ export class OrdersService {
     lowStock: LowStockReachedEvent[] = [],
     offerStockChanged = new Set<string>(),
     fired = new Set<string>(),
-    cancelReason?: CancelReason,
+    cancelReason?: OrderCancelReason,
   ): void {
     for (const { id, sellerId, sharedCartId } of orders) {
       if (sharedCartId)
@@ -2375,6 +2554,11 @@ export class OrdersService {
         orderId,
         integration,
         merchantId,
+        // SDK 直接扣款的付款方式不會再打建立交易，取得 Token 起就可能扣款
+        paymentRequestedAt:
+          integration === 'embedded' && isChargedInSdk(found.paymentMethod)
+            ? new Date()
+            : null,
         returnUrl,
       });
     });
@@ -2629,7 +2813,10 @@ export class OrdersService {
     const [found] = await tx
       .select({
         closedAt: organization.closedAt,
+        comingSoon: organization.comingSoon,
+        isTrial: order.isTrial,
         mode: order.mode,
+        openingDate: organization.openingDate,
         openingHours: organization.openingHours,
         pickupTime: order.pickupTime,
         prepaidPlanId: order.prepaidPlanId,
@@ -2639,9 +2826,11 @@ export class OrdersService {
       .innerJoin(organization, eq(organization.id, order.sellerId))
       .where(eq(order.id, orderId));
     if (!found || found.closedAt) return false;
-    if (found.prepaidPlanId) return true;
 
     const now = new Date();
+    if (isComingSoon(found, now) && !found.isTrial) return false;
+    if (found.prepaidPlanId) return true;
+
     if (found.mode === 'pickup') {
       if (!found.pickupTime || found.pickupTime <= now) return false;
     } else {
@@ -2966,6 +3155,26 @@ export class OrdersService {
 
     if (cancelled.length)
       this.logger.log(`自動取消 ${cancelled.length} 筆逾時未付款訂單`);
+  }
+
+  // 不寫 paymentExpiredAt：之後才到帳的付款要退回，不能讓訂單復活
+  async cancelUnpaidOrder(orderId: string): Promise<boolean> {
+    const { offerStockChanged, updated } = await this.db.transaction((tx) =>
+      this.runTransition(tx, CANCEL_UNPAID_ORDER, [orderId], {
+        where: ne(order.paymentMethod, 'Cash'),
+      }),
+    );
+
+    this.emitTransitioned(
+      CANCEL_UNPAID_ORDER,
+      updated,
+      [],
+      offerStockChanged,
+      undefined,
+      'customer',
+    );
+
+    return updated.length > 0;
   }
 
   erasePersonalData(): Promise<number> {
