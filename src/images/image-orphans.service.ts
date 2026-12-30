@@ -66,7 +66,7 @@ export const SWEPT_IMAGE_COLUMNS: {
   { kind: 'organization', column: organization.logo },
 ];
 
-// 媒體的異動記在品項與客製選項上，欄位同名，由它們的條件涵蓋；audit_resource 沒有 catalogMedia 這個值
+// 媒體的異動記在品項與客製選項上，欄位同名，由它們的條件涵蓋；異動紀錄的資源沒有 catalogMedia
 const AUDITED_IMAGE_COLUMNS = SWEPT_IMAGE_COLUMNS.flatMap(({ kind, column }) =>
   kind === 'catalogMedia' ? [] : [{ kind, column }],
 );
