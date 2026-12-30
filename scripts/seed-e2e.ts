@@ -39,6 +39,11 @@ const GOOGLE_MEMBERS = ['mobile-chrome', 'mobile-safari'].flatMap((project) =>
   [0, 1].map((retry) => `google-${project}-${retry}`),
 );
 
+// 測試環境不跑排程，寄到一半的會員通知信直接寫進資料庫；biru-admin 的每個瀏覽器的每次重試各停止一封
+const SENDING_CAMPAIGNS = ['desktop', 'tablet'].flatMap((project) =>
+  [0, 1].map((retry) => `${project}-${retry}`),
+);
+
 const requiredEnv = [
   'DATABASE_URL',
   'BETTER_AUTH_SECRET',
@@ -150,6 +155,32 @@ async function main() {
             role: memberRole,
             createdAt: now,
           });
+      }
+
+      const recipients = await tx
+        .select({ userId: schema.user.id })
+        .from(schema.user);
+      for (const name of SENDING_CAMPAIGNS) {
+        const emailCampaignId = randomUUID();
+        await tx.insert(schema.emailCampaign).values({
+          id: emailCampaignId,
+          body: localized('E2E'),
+          scheduledAt: now,
+          status: 'sending',
+          subject: localized(`E2E sending ${name}`),
+        });
+        await tx.insert(schema.emailCampaignDelivery).values(
+          recipients.map(({ userId }, index) => ({
+            id: randomUUID(),
+            emailCampaignId,
+            userId,
+            ...(index === 0 && {
+              attempts: 1,
+              claimedAt: now,
+              status: 'sent' as const,
+            }),
+          })),
+        );
       }
 
       // 先給密碼，測試才能登入，登入後自己拿掉
