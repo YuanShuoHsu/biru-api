@@ -348,5 +348,11 @@ describe('PublicMenusService.findOrderMenu：套餐與加購價', () => {
       [['mocha-listing', '95.00']],
     ]);
     expect(await addOnPricesOf('steak')).toEqual([[['latte-listing', null]]]);
+
+    await setOffer('latte', { price: '90' });
+    expect((await addOnPricesOf('pasta'))[0][1]).toEqual([
+      'latte-listing',
+      null,
+    ]);
   });
 });

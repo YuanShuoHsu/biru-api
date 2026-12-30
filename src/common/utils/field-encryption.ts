@@ -14,8 +14,6 @@ const AUTH_TAG_BYTES = 16;
 const FIELD_ENCRYPTION_PURPOSES = {
   ecpayMerchant: 'biru-ecpay-merchant-v1',
   payroll: 'biru-payroll-pii-v1',
-  quantAiKey: 'biru-quant-ai-key-v1',
-  quantCredential: 'biru-quant-credential-v1',
 } as const;
 
 export type FieldEncryptionPurpose = keyof typeof FIELD_ENCRYPTION_PURPOSES;

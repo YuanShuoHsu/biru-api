@@ -1,12 +1,4 @@
-import {
-  and,
-  DrizzleQueryError,
-  eq,
-  getTableName,
-  isNotNull,
-  sql,
-  type SQL,
-} from 'drizzle-orm';
+import { DrizzleQueryError, getTableName, isNotNull, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 
 import {
@@ -21,8 +13,6 @@ import {
   ecpayInvoiceMerchant,
   ecpayPaymentMerchant,
   payrollTaxIdentity,
-  quantAiKey,
-  quantCredential,
 } from '../src/db/schema/index.js';
 
 type EncryptedField = {
@@ -30,12 +20,11 @@ type EncryptedField = {
   id: PgColumn;
   column: PgColumn;
   purpose: FieldEncryptionPurpose;
-  scope?: SQL;
 };
 
 const apply = process.argv.includes('--apply');
 
-const encryptedFields = (environment: string): EncryptedField[] => [
+const encryptedFields: EncryptedField[] = [
   ...[
     payrollTaxIdentity.encryptedTaxId,
     payrollTaxIdentity.encryptedAddress,
@@ -65,36 +54,18 @@ const encryptedFields = (environment: string): EncryptedField[] => [
     column,
     purpose: 'ecpayMerchant' as const,
   })),
-  ...[quantCredential.encryptedApiKey, quantCredential.encryptedApiSecret].map(
-    (column) => ({
-      table: quantCredential,
-      id: quantCredential.id,
-      column,
-      purpose: 'quantCredential' as const,
-      scope: eq(quantCredential.environment, environment),
-    }),
-  ),
-  {
-    table: quantAiKey,
-    id: quantAiKey.id,
-    column: quantAiKey.encryptedApiKey,
-    purpose: 'quantAiKey',
-    scope: eq(quantAiKey.environment, environment),
-  },
 ];
 
 async function main() {
   const [currentVersion] = fieldEncryptionKeys().keys();
 
   let failed = 0;
-  for (const { table, id, column, purpose, scope } of encryptedFields(
-    new URL(process.env.BETTER_AUTH_URL!).origin,
-  )) {
+  for (const { table, id, column, purpose } of encryptedFields) {
     const name = `${getTableName(table)}.${column.name}`;
     const rows = await db
       .select({ id: sql<string>`${id}`, value: sql<string>`${column}` })
       .from(table)
-      .where(and(isNotNull(column), scope));
+      .where(isNotNull(column));
 
     let onCurrent = 0;
     const toReencrypt = new Map<string, number>();

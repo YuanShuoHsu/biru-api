@@ -21,19 +21,21 @@ describe('field encryption', () => {
   });
 
   it('tags new ciphertext with the first key and decrypts it', () => {
-    const payload = encryptField('secret', 'quantCredential');
+    const payload = encryptField('secret', 'ecpayMerchant');
 
     expect(payload.split('.')).toHaveLength(4);
     expect(payload.startsWith('v2.')).toBe(true);
-    expect(decryptField(payload, 'quantCredential')).toBe('secret');
+    expect(decryptField(payload, 'ecpayMerchant')).toBe('secret');
   });
 
   it('decrypts older versions after a new key is put first', () => {
-    const payload = encryptField('secret', 'quantAiKey');
+    const payload = encryptField('secret', 'ecpayMerchant');
 
     vi.stubEnv('FIELD_ENCRYPTION_KEYS', `v3:${key()},v2:${v2}`);
-    expect(encryptField('secret', 'quantAiKey').startsWith('v3.')).toBe(true);
-    expect(decryptField(payload, 'quantAiKey')).toBe('secret');
+    expect(encryptField('secret', 'ecpayMerchant').startsWith('v3.')).toBe(
+      true,
+    );
+    expect(decryptField(payload, 'ecpayMerchant')).toBe('secret');
   });
 
   it('rejects a version that is no longer configured', () => {
@@ -44,9 +46,8 @@ describe('field encryption', () => {
   });
 
   it('isolates purposes', () => {
-    const payload = encryptField('secret', 'quantCredential');
+    const payload = encryptField('secret', 'ecpayMerchant');
 
-    expect(() => decryptField(payload, 'quantAiKey')).toThrow();
     expect(() => decryptField(payload, 'payroll')).toThrow();
   });
 
