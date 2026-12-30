@@ -3120,8 +3120,15 @@
     {
       "idx": 445,
       "version": "7",
+      "when": 1798615629287,
+      "tag": "0445_brand_checklist_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 446,
+      "version": "7",
       "when": 1798618325130,
-      "tag": "0445_store_layout_bar_equipment",
+      "tag": "0446_store_layout_bar_equipment",
       "breakpoints": true
     }
   ]
