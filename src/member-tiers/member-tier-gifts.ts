@@ -13,7 +13,7 @@ import {
 } from 'drizzle-orm';
 
 import { anniversary } from '../attendance/leave-rules.js';
-import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
+import { earnedCouponExpiresAt } from '../coupons/earned-coupons.js';
 import {
   ensureSystemCoupon,
   revokeRewardCoupons,
@@ -23,7 +23,6 @@ import type { MemberTier } from '../db/schema/member-tiers.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import {
-  MEMBER_TIER_GIFT_VALID_DAYS,
   MEMBER_TIER_RENEWAL_DISCOUNT,
   MEMBER_TIER_RENEWAL_GIFTS,
   MEMBER_TIERS,
@@ -78,10 +77,7 @@ const insertGift = async (
     id: randomUUID(),
     couponId: giftCoupon.id,
     createdAt: now,
-    expiresAt: new Date(
-      platformMidnight(now.getTime()) +
-        (MEMBER_TIER_GIFT_VALID_DAYS + 1) * DAY_MS,
-    ),
+    expiresAt: earnedCouponExpiresAt(now),
     memberTier,
     source: 'memberTier',
     userId,

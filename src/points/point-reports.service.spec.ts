@@ -198,6 +198,17 @@ describe('PointReportsService', () => {
     });
   });
 
+  it.each([
+    ['月底前過期的不算', '2026-10-31T15:00:00Z', 0],
+    ['月底後才過期的仍算', '2026-10-31T17:00:00Z', 5],
+  ])('已兌換未使用：%s', async (_, expiresAt, unusedRedeemedPoints) => {
+    await client.query('update user_coupon set expires_at = $1', [expiresAt]);
+
+    const { rows } = await service.getReport('2026-10');
+
+    expect(rows[0]).toMatchObject({ unusedRedeemedPoints });
+  });
+
   it('依發點門市列出當月發點、兌換、跨店使用、到期與月底流通中點數', async () => {
     const report = await service.getReport('2026-10');
 

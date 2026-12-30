@@ -26,12 +26,12 @@ export class TabletMemberBenefitsService {
     grantId: string,
   ): Promise<TabletMemberBenefitsResponseDto> {
     const { userId } = await findTabletMemberGrant(this.db, id, grantId);
-    const [coupons, { balance, redeemableCoupons }] = await Promise.all([
+    const [coupons, { balance, ...redeemables }] = await Promise.all([
       this.couponsService.getAvailable(organizationSlug, userId),
       this.pointsService.findRedeemableAt(organizationId, userId),
     ]);
 
-    return { coupons, pointsBalance: balance, redeemableCoupons };
+    return { coupons, pointsBalance: balance, ...redeemables };
   }
 
   async redeemPoints(

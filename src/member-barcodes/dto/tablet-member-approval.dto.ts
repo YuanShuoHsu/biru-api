@@ -55,6 +55,8 @@ export class TabletApprovalResponseDto extends MemberGrantCartDto {
     type: [PointsCouponDto],
   })
   redeemableCoupons: PointsCouponDto[];
+  @ApiProperty({ description: '兌換到的優惠券幾天內有效' })
+  redeemedCouponValidDays: number;
   @ApiProperty() expiresAt: Date;
 }
 

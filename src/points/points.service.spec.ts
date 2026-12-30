@@ -7,6 +7,7 @@ import { and, eq, gt, inArray, isNotNull, lt } from 'drizzle-orm';
 
 import { createPGlite } from '../../test/pglite.js';
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
+import { CouponsService } from '../coupons/coupons.service.js';
 import * as schema from '../db/schema/index.js';
 import { order } from '../db/schema/orders.js';
 import {
@@ -17,6 +18,10 @@ import { pointAllocation, pointTransaction } from '../db/schema/points.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { MailsService } from '../mails/mails.service.js';
 import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
+import type {
+  OrderPricingService,
+  ResolvedOrderItem,
+} from '../orders/order-pricing.service.js';
 import { POINTS_SNAPSHOT_SET } from '../orders/points-snapshot.js';
 
 import { PointsService } from './points.service.js';
@@ -2688,6 +2693,57 @@ describe('PointsService.redeem', () => {
       .from(pointTransaction)
       .where(eq(pointTransaction.id, 'earn'));
     expect(earn.remainingPoints).toBe(15);
+  });
+
+  describe('換到的券的期限', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({
+        now: new Date('2026-12-30T15:30:00Z'),
+        toFake: ['Date'],
+      });
+    });
+
+    afterEach(async () => {
+      vi.useRealTimers();
+      await client.exec('truncate organization cascade');
+    });
+
+    it('從兌換日的隔天起算 90 天，最後一天整天可用', async () => {
+      await expect(service.redeem(USER, 'c1')).resolves.toMatchObject({
+        expiresAt: new Date('2027-03-30T16:00:00Z'),
+      });
+    });
+
+    it('最後一天還能折抵，過期後就不能用', async () => {
+      const coupons = new CouponsService(
+        db as unknown as DrizzleDB,
+        {} as OrderPricingService,
+      );
+      const items = [
+        { menuItemId: 'latte', orderQuantity: 1, unitPrice: '100.00' },
+      ] as ResolvedOrderItem[];
+      const use = () =>
+        coupons.getApplicableCoupon('org', 'LATTE', items, USER);
+      await client.exec(
+        `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+           ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+      );
+      await service.redeem(USER, 'c1');
+
+      vi.setSystemTime(new Date('2027-03-30T15:59:59Z'));
+      await expect(use()).resolves.toMatchObject({ coupon: { id: 'c1' } });
+
+      vi.setSystemTime(new Date('2027-03-30T16:00:00Z'));
+      await expect(use()).rejects.toMatchObject({
+        response: { code: 'expired' },
+      });
+    });
+
+    it('兌換前就回報幾天內有效', async () => {
+      await expect(service.getAllMine(USER)).resolves.toMatchObject({
+        redeemedCouponValidDays: 90,
+      });
+    });
   });
 
   describe('還能自行取消的預約單給的點數', () => {

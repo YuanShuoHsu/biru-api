@@ -110,6 +110,8 @@ export class MyPointsDto {
   expiringSoon: ExpiringPointsDto[];
   @ApiProperty({ type: [PointsCouponDto] })
   redeemableCoupons: PointsCouponDto[];
+  @ApiProperty({ description: '兌換到的優惠券幾天內有效' })
+  redeemedCouponValidDays: number;
   @ApiProperty({ type: [PointTransactionDto] })
   transactions: PointTransactionDto[];
   @ApiProperty({ description: '明細總筆數' }) transactionsTotal: number;

@@ -57,7 +57,9 @@ export class PointReportRowDto {
   })
   crossStoreNetPoints: number;
 
-  @ApiProperty({ description: '本店的點數兌換出、到月底仍未使用的券的點數' })
+  @ApiProperty({
+    description: '本店的點數兌換出、到月底仍未使用也沒過期的券的點數',
+  })
   unusedRedeemedPoints: number;
 
   @ApiProperty({ description: '本月退款收回的點數' })

@@ -17,4 +17,7 @@ export class TabletMemberBenefitsResponseDto {
     type: [PointsCouponDto],
   })
   redeemableCoupons: PointsCouponDto[];
+
+  @ApiProperty({ description: '兌換到的優惠券幾天內有效' })
+  redeemedCouponValidDays: number;
 }
