@@ -5,6 +5,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, gt, inArray, lt, lte, sql } from 'drizzle-orm';
 
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
+import { EARNED_COUPON_VALID_DAYS } from '../coupons/earned-coupons.js';
 import {
   memberTierHistory,
   memberTierStatus,
@@ -25,7 +26,6 @@ import {
   revokeMemberTierGifts,
 } from './member-tier-gifts.js';
 import {
-  MEMBER_TIER_GIFT_VALID_DAYS,
   MEMBER_TIER_RENEWAL_DISCOUNT,
   MEMBER_TIER_RENEWAL_GIFTS,
   MEMBER_TIER_RETENTION_POINTS,
@@ -252,7 +252,7 @@ export class MemberTiersService {
           renewalGift: MEMBER_TIER_RENEWAL_GIFTS[giftTier],
         }),
       ),
-      giftValidDays: MEMBER_TIER_GIFT_VALID_DAYS,
+      giftValidDays: EARNED_COUPON_VALID_DAYS,
       renewalDiscount: MEMBER_TIER_RENEWAL_DISCOUNT,
     };
   }

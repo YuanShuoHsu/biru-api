@@ -24,6 +24,10 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import {
+  EARNED_COUPON_VALID_DAYS,
+  earnedCouponExpiresAt,
+} from '../coupons/earned-coupons.js';
 import { coupon, userCoupon } from '../db/schema/coupons.js';
 import {
   ORDER_TERMINAL_STATUSES,
@@ -1395,7 +1399,12 @@ export class PointsService {
   async findRedeemableAt(
     organizationId: string,
     userId: string,
-  ): Promise<Pick<MyPointsDto, 'balance' | 'redeemableCoupons'>> {
+  ): Promise<
+    Pick<
+      MyPointsDto,
+      'balance' | 'redeemableCoupons' | 'redeemedCouponValidDays'
+    >
+  > {
     const currency = await getOrganizationCurrency(this.db, organizationId);
     const [[{ balance }], redeemables] = await Promise.all([
       this.db
@@ -1416,6 +1425,7 @@ export class PointsService {
         ...toCustomerCoupon(c),
         pointsCost: c.pointsCost!,
       })),
+      redeemedCouponValidDays: EARNED_COUPON_VALID_DAYS,
     };
   }
 
@@ -1488,6 +1498,7 @@ export class PointsService {
               .map((id) => names.get(id) || '')
           : null,
       })),
+      redeemedCouponValidDays: EARNED_COUPON_VALID_DAYS,
       transactions: transactions.map(
         ({
           confirmationNumber,
@@ -1731,11 +1742,14 @@ export class PointsService {
         deficit -= consumed;
       }
 
+      const now = new Date();
       const [voucher] = await tx
         .insert(userCoupon)
         .values({
           id: randomUUID(),
           couponId: found.id,
+          createdAt: now,
+          expiresAt: earnedCouponExpiresAt(now),
           source: 'redeemed',
           userId,
         })
