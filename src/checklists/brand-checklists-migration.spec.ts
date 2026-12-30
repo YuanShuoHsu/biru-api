@@ -15,16 +15,19 @@ import { ChecklistTemplatesService } from './checklist-templates.service.js';
 import { CreateChecklistTemplateDto } from './dto/checklist-template.dto.js';
 
 const MIGRATION = '0437_brand_checklists';
+const ITEMS_MIGRATION = '0443_brand_checklist_items';
 
 describe(`${MIGRATION}：預設檢查表改成品牌共用`, () => {
   let client: PGlite;
   let before: string;
+  let current: string;
   let service: ChecklistTemplatesService;
 
   beforeAll(async () => {
-    const seeded = createPGlite();
+    current = migrationsBefore(ITEMS_MIGRATION);
+    const seeded = createEmptyPGlite();
     const seededDb = drizzle(seeded, { schema });
-    await migrate(seededDb, { migrationsFolder: './drizzle' });
+    await migrate(seededDb, { migrationsFolder: current });
     const items = JSON.stringify(
       (
         await seeded.query(
@@ -62,12 +65,13 @@ describe(`${MIGRATION}：預設檢查表改成品牌共用`, () => {
         ('same-run', 'same', 'same-open', '2026-12-20', '{"name":"開店"}'),
         ('edited-run', 'edited', 'edited-open', '2026-12-20', '{"name":"開店"}');
     `);
-    await migrate(db, { migrationsFolder: './drizzle' });
+    await migrate(db, { migrationsFolder: current });
     service = new ChecklistTemplatesService(db as unknown as DrizzleDB);
   }, 120_000);
 
   afterAll(async () => {
-    rmSync(before, { force: true, recursive: true });
+    for (const folder of [before, current])
+      rmSync(folder, { force: true, recursive: true });
     await client.close();
   });
 
@@ -133,5 +137,50 @@ describe(`${MIGRATION}：預設檢查表改成品牌共用`, () => {
       ['開店', null],
       ['打烊', null],
     ]);
+  });
+});
+
+describe(`${ITEMS_MIGRATION}：品牌檢查表的按鈕名稱與營業中檢查`, () => {
+  let client: PGlite;
+  let before: string;
+  let service: ChecklistTemplatesService;
+
+  beforeAll(async () => {
+    before = migrationsBefore(ITEMS_MIGRATION);
+    client = createEmptyPGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: before });
+    await client.exec(
+      "update checklist_template_item set label = '改過的項目' where label like '%設為已送達%'",
+    );
+    await migrate(db, { migrationsFolder: './drizzle' });
+    service = new ChecklistTemplatesService(db as unknown as DrizzleDB);
+  }, 120_000);
+
+  afterAll(async () => {
+    rmSync(before, { force: true, recursive: true });
+    await client.close();
+  });
+
+  it('營業中排在開店和打烊之間，新項目排在桌卡後面', async () => {
+    const brand = await service.findBrand();
+    expect(
+      brand.map(({ items, name, timing }) => [name, timing, items.length]),
+    ).toEqual([
+      ['開店', 'opening', 18],
+      ['營業中', 'anytime', 9],
+      ['打烊', 'closing', 18],
+    ]);
+    expect(brand[0].items.slice(11, 15).map(({ label }) => label)).toEqual([
+      '看每張桌子的 QR code 桌卡有沒有不見或褪色',
+      '確認緊急出口、樓梯和滅火器前面沒有放東西',
+      '看「公告與交接」，接手待處理的交接',
+      '打開「訂單看板」和「廚房出單」，有出現「開始」時要按',
+    ]);
+  });
+
+  it('改過文字的項目維持原樣', async () => {
+    const [, , closing] = await service.findBrand();
+    expect(closing.items[0].label).toBe('改過的項目');
   });
 });
