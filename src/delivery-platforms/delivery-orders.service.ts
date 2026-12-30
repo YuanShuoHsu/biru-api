@@ -46,7 +46,11 @@ import {
 import { orderPrepMinutes } from '../orders/prep-estimate.js';
 import { PrepEstimateService } from '../orders/prep-estimate.service.js';
 
-import { modifierIdsOf, toOrderItemInput } from './delivery-platform-codes.js';
+import {
+  liftTemperatureOptions,
+  modifierIdsOf,
+  toOrderItemInput,
+} from './delivery-platform-codes.js';
 import {
   DeliveryOrderRejectedError,
   type DeliveryPlatformOrder,
@@ -228,8 +232,10 @@ export class DeliveryOrdersService {
 
   private async resolveItems(
     organizationId: string,
-    { isAccepted, items }: DeliveryPlatformOrder,
+    received: DeliveryPlatformOrder,
   ): Promise<ResolvedOrderItem[]> {
+    const { isAccepted } = received;
+    const items = received.items.map(liftTemperatureOptions);
     const modifierIds = items.flatMap(({ options }) => modifierIdsOf(options));
     const groupIdOf = new Map(
       modifierIds.length
