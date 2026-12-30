@@ -190,7 +190,6 @@ export const envSchema = z
       .refine((value) => Number(value) <= 65535, 'must be a port number')
       .optional(),
     NODE_ENV: z.string().optional(),
-    CLAUDE_BIN: z.string().optional(),
   })
   .superRefine(
     (env, ctx) => {

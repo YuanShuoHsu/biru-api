@@ -71,7 +71,6 @@ import { PartnersModule } from './partners/partners.module.js';
 import { EmailCampaignsModule } from './email-campaigns/email-campaigns.module.js';
 import { PromotionsModule } from './promotions/promotions.module.js';
 import { PushModule } from './push/push.module.js';
-import { QuantModule } from './quant/quant.module.js';
 import { ReferralsModule } from './referrals/referrals.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { ReservationsModule } from './reservations/reservations.module.js';
@@ -187,7 +186,6 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
     EmailCampaignsModule,
     PromotionsModule,
     PushModule,
-    QuantModule,
     ReferralsModule,
     ReportsModule,
     ScheduleModule.forRoot(),

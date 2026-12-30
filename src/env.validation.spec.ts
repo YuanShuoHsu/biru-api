@@ -77,7 +77,6 @@ const FULL = {
   EMAIL_CAMPAIGN_DAILY_LIMIT: '50',
   PORT: '3001',
   NODE_ENV: 'production',
-  CLAUDE_BIN: '/usr/local/bin/claude',
 };
 
 const failing = (env: Record<string, string | undefined>) => {

@@ -54,7 +54,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `member-barcodes.ts` — `memberBarcode`（`code`：條碼內的隨機代碼，重設時換掉，舊條碼就失效）、`memberBarcodeRedemption`（以條碼的 `nonce` 為主鍵，同一組只能核銷一次；保存 12 個月）、`tabletMemberGrant`（平板代會員下單的授權：`cart_hash` 綁住核銷時的購物車，10 分鐘到期、`used_at` 有值即用過，到期後刪除）、`tabletMemberApproval`（平板等會員在手機上核准的購物車：QR code 內容只存 SHA-256，5 分鐘到期，核准後 `member_grant_id` 指向發出的授權）
 - `audit.ts` — `auditLog`；`deleted-records.ts` — `deletedRecord`；`donate-codes.ts` — `donateCode`（最後一次成功抓到的捐贈碼清單，開機時先載入）
   — 回應中標示操作者（建立、填寫、作廢、退款的人）時，姓名與 email 一起給，命名照 `actorName`／`actorEmail`（例如 `operatorName`／`operatorEmail`）：姓名不唯一，email 才分得出是誰
-- `quant.ts` — `quantBot` 與其他 `quant*` 資料表
+- `quant.ts` — 已搬到私人儲存庫 biru-quant 的量化資料表，程式不再使用；刪除資料表前要先取得開發者同意
 - `enums.ts` — 共用的 pgEnum（`genders`、`languages`、`restrictedDiet`、供應溫度、甜度、辣度、`cupSize`、`cupSeal` 與 `staffBenefit`），以及 `LocalizedText`、`DEFAULT_LANGUAGE`
 - `columns.helpers.ts` — 共用的欄位 builder。其 `timestamps` 是**不帶**時區的 `timestamp`；出勤與薪資資料表改用 `withTimezone: true`，所以不要把它們換成這個 helper。
 

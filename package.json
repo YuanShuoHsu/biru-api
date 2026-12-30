@@ -26,7 +26,6 @@
     "test:postgres": "vitest run --config ./vitest.config.postgres.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "0.135.0",
     "@aws-sdk/client-s3": "^3.1156.0",
     "@aws-sdk/s3-request-presigner": "^3.1156.0",
     "@better-auth/i18n": "1.7.17",
@@ -67,7 +66,6 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "socket.io": "^4.8.4",
-    "technicalindicators": "3.1.0",
     "ua-parser-js": "^2.0.10",
     "uuid": "^11.1.1",
     "web-push": "^3.6.7",

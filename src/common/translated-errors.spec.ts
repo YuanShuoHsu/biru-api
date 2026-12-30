@@ -16,7 +16,6 @@ const modulesWithErrorCodes = [
   'orders',
   'organizations',
   'points',
-  'quant',
   'reports',
   'shared-carts',
   'store-layout',
