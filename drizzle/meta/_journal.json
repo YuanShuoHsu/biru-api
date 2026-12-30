@@ -3109,6 +3109,13 @@
       "when": 1798614386186,
       "tag": "0443_stop_using_price_specification",
       "breakpoints": true
+    },
+    {
+      "idx": 444,
+      "version": "7",
+      "when": 1798614386187,
+      "tag": "0444_delivery_platforms",
+      "breakpoints": true
     }
   ]
 }

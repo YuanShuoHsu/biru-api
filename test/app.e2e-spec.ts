@@ -33,35 +33,9 @@ import {
   storedImageUrl,
 } from './fake-image-storage.js';
 
-vi.hoisted(() => {
-  Object.assign(process.env, {
-    BETTER_AUTH_SECRET: 'e2e-secret-e2e-secret-e2e-secret',
-    BETTER_AUTH_URL: 'http://localhost:3001',
-    DATABASE_URL: 'postgres://e2e.invalid:5432/e2e',
-    ECPAY_BASE_HASH_IV: 'e2e-base-hash-iv',
-    ECPAY_BASE_HASH_KEY: 'e2e-base-hashkey',
-    ECPAY_BASE_MERCHANT_ID: 'e2e',
-    ECPAY_BASE_RETURN_URL: 'http://localhost:3001/api/ecpay/return',
-    ECPAY_INVOICE_HASH_IV: 'e2e',
-    ECPAY_INVOICE_HASH_KEY: 'e2e',
-    ECPAY_INVOICE_MERCHANT_ID: 'e2e',
-    ECPAY_OPERATION_MODE: 'Test',
-    FALLBACK_LANGUAGE: 'zh-TW',
-    FIELD_ENCRYPTION_KEYS: `v2:${Buffer.alloc(32, 2).toString('base64')}`,
-    GOOGLE_CLIENT_ID: 'e2e',
-    GOOGLE_CLIENT_SECRET: 'e2e',
-    MAIL_HOST: 'smtp.e2e.invalid',
-    MAIL_PASS: 'e2e',
-    MAIL_USER: 'e2e@e2e.invalid',
-    NEXT_ADMIN_URL: 'http://localhost:3002',
-    NEXT_URL: 'http://localhost:3000',
-    S3_ACCESS_KEY_ID: 'e2e',
-    S3_BUCKET: 'e2e',
-    S3_ENDPOINT: 'https://s3.e2e.invalid',
-    S3_PUBLIC_URL: 'https://images.e2e.invalid',
-    S3_REGION: 'e2e',
-    S3_SECRET_ACCESS_KEY: 'e2e',
-  });
+await vi.hoisted(async () => {
+  const { E2E_ENV } = await import('./e2e-env.js');
+  Object.assign(process.env, E2E_ENV);
 });
 
 vi.mock('../src/db/index.js', async () => {
@@ -104,6 +78,22 @@ describe('App (e2e)', () => {
 
   it('匿名可讀取上架中的橫幅', () =>
     request(app.getHttpServer()).get('/api/banners/active').expect(200, []));
+
+  it.each([
+    ['post', '/api/delivery-platforms/uber-eats/webhooks'],
+    ['post', '/api/delivery-platforms/foodpanda/order/store'],
+    [
+      'put',
+      '/api/delivery-platforms/foodpanda/remoteId/store/remoteOrder/order/posOrderStatus',
+    ],
+  ] as const)('沒設外送平台金鑰時 %s %s 回 404', async (method, path) => {
+    await request(app.getHttpServer())[method](path).send({}).expect(404);
+  });
+
+  it('未登入不能讀取門市的外送平台設定', () =>
+    request(app.getHttpServer())
+      .get('/api/organizations/org/delivery-platforms')
+      .expect(401));
 
   it('未登入不能讀取使用者清單', () =>
     request(app.getHttpServer()).get('/api/users/list').expect(401));
@@ -633,11 +623,11 @@ describe('App (e2e)', () => {
       );
 
     beforeAll(async () => {
-      vi.spyOn(
-        app.get(HttpService, { strict: false }),
-        'post',
-      ).mockImplementation(((url: string, body: unknown) =>
-        of({ data: answerAsEcpay(url, body) })) as never);
+      // 綠界與外送平台各有自己的 HttpService，取其中一個來換會漏掉另一個
+      vi.spyOn(HttpService.prototype, 'post').mockImplementation(((
+        url: string,
+        body: unknown,
+      ) => of({ data: answerAsEcpay(url, body) })) as never);
       await pglite.$client.exec(
         `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, opening_hours) values ('unpaid-org', 'Biru', 'unpaid-store', now(), 'TW', '桃園市', '大園區', '中正東路一段', '24/7');
          insert into organization_operating_type (organization_id, operating_type) values ('unpaid-org', 'direct');
