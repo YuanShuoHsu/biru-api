@@ -1,6 +1,13 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-import { IsBoolean, Matches } from 'class-validator';
+import {
+  IsBoolean,
+  IsNumber,
+  Matches,
+  Max,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 
 import {
   type DeliveryPlatform,
@@ -17,6 +24,18 @@ export class UpdateDeliveryPlatformStoreDto {
   })
   @IsBoolean()
   isEnabled: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      '平台抽成占訂單金額的百分比（含稅，0 ≤ value ≤ 100）；null 是清掉，沒給就不變',
+    nullable: true,
+    type: Number,
+  })
+  @ValidateIf((_dto, value) => value !== undefined && value !== null)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  commissionRate?: number | null;
 }
 
 export class DeliveryPlatformStoreDto {
@@ -34,6 +53,13 @@ export class DeliveryPlatformStoreDto {
   externalStoreId: string | null;
 
   isEnabled: boolean;
+
+  @ApiProperty({
+    description: '平台抽成占訂單金額的百分比（含稅）；還沒填時為 null',
+    type: Number,
+    nullable: true,
+  })
+  commissionRate: number | null;
 
   @ApiProperty({
     description: '上次成功送出菜單或售完狀態的時間；還沒送過時為 null',
