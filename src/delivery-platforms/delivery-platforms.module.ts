@@ -3,9 +3,11 @@ import { Module } from '@nestjs/common';
 
 import { EcpayModule } from '../ecpay/ecpay.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
+import { MenusModule } from '../menus/menus.module.js';
 import { OrderPricingModule } from '../orders/order-pricing.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 
+import { DeliveryMenuSyncService } from './delivery-menu-sync.service.js';
 import { DeliveryOrdersService } from './delivery-orders.service.js';
 import { DeliveryPlatformStoresController } from './delivery-platform-stores.controller.js';
 import { DeliveryPlatformStoresService } from './delivery-platform-stores.service.js';
@@ -22,6 +24,7 @@ const HTTP_TIMEOUT_MS = 10_000;
     EcpayModule,
     HttpModule.register({ timeout: HTTP_TIMEOUT_MS }),
     InventoryModule,
+    MenusModule,
     OrderPricingModule,
     OrdersModule,
   ],
@@ -31,6 +34,7 @@ const HTTP_TIMEOUT_MS = 10_000;
     UberEatsWebhooksController,
   ],
   providers: [
+    DeliveryMenuSyncService,
     DeliveryOrdersService,
     DeliveryPlatformStoresService,
     DeliveryPlatformsService,

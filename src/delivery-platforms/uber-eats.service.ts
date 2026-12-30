@@ -5,6 +5,12 @@ import { ConfigService } from '@nestjs/config';
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
+import type { DeliveryHours } from './delivery-hours.js';
+import {
+  type DeliveryMenu,
+  flattenDeliveryMenu,
+  unavailableCodesOf,
+} from './delivery-menu.js';
 import {
   DeliveryOrderRejectedError,
   type DeliveryOrderRejection,
@@ -14,6 +20,11 @@ import {
 } from './delivery-platform-order.js';
 import { toPlatformInvoice } from './platform-invoice.js';
 import { requestPlatform } from './request-platform.js';
+import {
+  toUberHolidayHours,
+  toUberMenu,
+  toUberSuspension,
+} from './uber-eats-menu.js';
 
 const NAME = 'Uber Eats';
 
@@ -256,6 +267,53 @@ export class UberEatsService {
     await this.post(externalOrderId, 'ready', {});
   }
 
+  // 整份覆蓋平台上的菜單與特殊營業日；回傳平台已知的售完代碼
+  async uploadMenu(
+    externalStoreId: string,
+    menu: DeliveryMenu,
+    hours: DeliveryHours,
+  ): Promise<string[]> {
+    const headers = await this.headers();
+    await requestPlatform(
+      NAME,
+      this.httpService.put(
+        `${this.hosts.api}/v2/eats/stores/${encodeURIComponent(externalStoreId)}/menus`,
+        toUberMenu(menu, hours),
+        { headers },
+      ),
+    );
+    await requestPlatform(
+      NAME,
+      this.httpService.post(
+        `${this.hosts.api}/v1/eats/stores/${encodeURIComponent(externalStoreId)}/holiday-hours`,
+        toUberHolidayHours(hours),
+        { headers },
+      ),
+    );
+
+    return unavailableCodesOf(flattenDeliveryMenu(menu));
+  }
+
+  // https://developer.uber.com/docs/eats/references/api/v2/post-eats-stores-storeid-menus-items-itemid
+  async setAvailability(
+    externalStoreId: string,
+    codes: string[],
+    isAvailable: boolean,
+  ): Promise<void> {
+    if (!codes.length) return;
+
+    const headers = await this.headers();
+    for (const code of codes)
+      await requestPlatform(
+        NAME,
+        this.httpService.post(
+          `${this.hosts.api}/v2/eats/stores/${encodeURIComponent(externalStoreId)}/menus/items/${encodeURIComponent(code)}`,
+          { suspension_info: toUberSuspension(isAvailable) },
+          { headers },
+        ),
+      );
+  }
+
   private orderUrl(externalOrderId: string): string {
     return `${this.hosts.api}/v1/delivery/order/${encodeURIComponent(externalOrderId)}`;
   }
@@ -286,7 +344,7 @@ export class UberEatsService {
             client_id: this.clientId,
             client_secret: this.clientSecret,
             grant_type: 'client_credentials',
-            scope: 'eats.order eats.store.orders.read',
+            scope: 'eats.order eats.store eats.store.orders.read',
           }),
         ),
       );

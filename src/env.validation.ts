@@ -40,6 +40,7 @@ const UBER_EATS_VARIABLES = [
 
 const FOODPANDA_VARIABLES = [
   'FOODPANDA_API_URL',
+  'FOODPANDA_CHAIN_CODE',
   'FOODPANDA_USERNAME',
   'FOODPANDA_PASSWORD',
   'FOODPANDA_WEBHOOK_SECRET',
@@ -146,6 +147,7 @@ export const envSchema = z
       .or(z.literal(''))
       .optional(),
     FOODPANDA_API_URL: optionalUrl,
+    FOODPANDA_CHAIN_CODE: z.string().optional(),
     FOODPANDA_USERNAME: z.string().optional(),
     FOODPANDA_PASSWORD: z.string().optional(),
     FOODPANDA_WEBHOOK_SECRET: z.string().optional(),
