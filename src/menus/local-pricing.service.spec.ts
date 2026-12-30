@@ -13,73 +13,32 @@ import {
 } from './local-pricing.service.js';
 
 describe('offerPricingChanged', () => {
-  const current = {
-    price: '120.00',
-    priceSpecification: {
-      price: '99.00',
-      validFrom: '2026-12-01',
-      validThrough: '2026-12-31',
-    },
-  };
+  const current = { price: '120.00' };
 
   it.each([
-    ['沒有送價格欄位', {}],
-    [
-      '送回相同的價格與促銷（數字寫法不同）',
-      {
-        price: '120',
-        priceSpecification: {
-          price: '99',
-          validFrom: '2026-12-01',
-          validThrough: '2026-12-31',
-        },
-      },
-    ],
+    ['沒有送售價欄位', {}],
+    ['送回相同的售價（數字寫法不同）', { price: '120' }],
   ])('%s時不算改價', (_, next) => {
     expect(offerPricingChanged(next, current)).toBe(false);
   });
 
-  it.each([
-    ['改售價', { price: '130.00' }],
-    [
-      '改促銷價',
-      { priceSpecification: { ...current.priceSpecification, price: '89.00' } },
-    ],
-    [
-      '改促銷期間',
-      {
-        priceSpecification: {
-          ...current.priceSpecification,
-          validThrough: '2027-01-31',
-        },
-      },
-    ],
-    ['清除促銷', { priceSpecification: null }],
-  ])('%s時算改價', (_, next) => {
-    expect(offerPricingChanged(next, current)).toBe(true);
+  it('改售價時算改價', () => {
+    expect(offerPricingChanged({ price: '130.00' }, current)).toBe(true);
   });
 
   it('既有售價為空時，送出 0 也算改價', () => {
-    expect(
-      offerPricingChanged(
-        { price: '0' },
-        { price: null, priceSpecification: null },
-      ),
-    ).toBe(true);
+    expect(offerPricingChanged({ price: '0' }, { price: null })).toBe(true);
   });
 
   it('售價跟隨品牌（null）時送回 null 不算改價，改成自訂售價算改價', () => {
-    const following = { price: null, priceSpecification: null };
+    const following = { price: null };
     expect(offerPricingChanged({ price: null }, following)).toBe(false);
     expect(offerPricingChanged({ price: '120.00' }, following)).toBe(true);
     expect(offerPricingChanged({ price: null }, current)).toBe(true);
   });
 
-  it('還沒有定價時，送出售價就算改價，只清除促銷則不算', () => {
+  it('還沒有定價時，送出售價就算改價', () => {
     expect(offerPricingChanged({ price: '120.00' }, undefined)).toBe(true);
-    expect(offerPricingChanged({ priceSpecification: null }, undefined)).toBe(
-      false,
-    );
   });
 });
 

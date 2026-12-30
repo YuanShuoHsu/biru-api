@@ -48,7 +48,6 @@ import {
 import { RecipesService } from '../inventory/recipes.service.js';
 
 import { findStoreDiningRules, type StoreDiningRules } from './dining-rules.js';
-import type { PriceSpecificationDto } from './dto/create-offer.dto.js';
 import type { UpdateMenuItemListingDto } from './dto/update-menu-item-listing.dto.js';
 import type { UpdateMenuDto } from './dto/update-menu.dto.js';
 import type {
@@ -68,7 +67,6 @@ import {
 } from './menu-errors.js';
 import { ownedByStore } from './store-catalog-reads.js';
 import { ensureStoreModifier } from './store-modifier-override.js';
-import { listPrice } from './store-price.js';
 
 const assertKeepsListing = (
   current: ItemAvailability | null,
@@ -80,26 +78,6 @@ const assertKeepsListing = (
     (current === 'Discontinued' || next === 'Discontinued')
   )
     throw accessForbiddenError();
-};
-
-export const assertPromoDateRange = (
-  priceSpecification: PriceSpecificationDto | null | undefined,
-) => {
-  const { validFrom, validThrough } = priceSpecification ?? {};
-  if (validFrom && validThrough && validFrom > validThrough)
-    throw badRequestError('promoDateRangeInvalid');
-};
-
-export const assertPromoWithinPrice = (
-  price: string | null | undefined,
-  priceSpecification: Pick<PriceSpecificationDto, 'price'> | null | undefined,
-) => {
-  if (
-    price != null &&
-    priceSpecification &&
-    Number(priceSpecification.price) > Number(price)
-  )
-    throw badRequestError('promoPriceAbovePrice');
 };
 
 export const validateSelectionCounts = (
@@ -321,7 +299,6 @@ export class MenusService {
     data: UpdateMenuItemListingDto;
   }): Promise<MenuItemWithRecipe> {
     const { offer: offerData, ...listing } = params.data;
-    assertPromoDateRange(offerData?.priceSpecification);
 
     const result = await this.db.transaction(async (tx) => {
       const [current] = await this.menuItemRow(tx, params.where.id).for(
@@ -374,7 +351,6 @@ export class MenusService {
               ...offerData,
             })
             .returning();
-      await this.assertOfferPromo(tx, savedOffer, offerData);
 
       return { ...saved, offer: savedOffer };
     });
@@ -424,7 +400,6 @@ export class MenusService {
     organizationId: string;
     data: UpdateOfferDto;
   }): Promise<OfferWithCurrency> {
-    assertPromoDateRange(params.data.priceSpecification);
     const updated = await this.db.transaction(async (tx) => {
       const [row] = await tx
         .update(offer)
@@ -441,7 +416,6 @@ export class MenusService {
         })
         .where(eq(offer.id, params.where.id))
         .returning();
-      if (row) await this.assertOfferPromo(tx, row, params.data);
 
       return row;
     });
@@ -454,26 +428,6 @@ export class MenusService {
         params.organizationId,
       ),
     };
-  }
-
-  private async assertOfferPromo(
-    tx: Pick<DrizzleDB, 'select'>,
-    saved: Pick<Offer, 'menuItemId' | 'price' | 'priceSpecification'>,
-    changed: Partial<Pick<Offer, 'price' | 'priceSpecification'>>,
-  ) {
-    if (
-      !saved.priceSpecification ||
-      (changed.price === undefined && changed.priceSpecification === undefined)
-    )
-      return;
-
-    // 本店沒定價時跟隨目錄建議售價
-    const [listed] = await tx
-      .select({ suggestedPrice: catalogItem.suggestedPrice })
-      .from(menuItem)
-      .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
-      .where(eq(menuItem.id, saved.menuItemId));
-    assertPromoWithinPrice(listPrice(saved, listed), saved.priceSpecification);
   }
 
   private async stockAvailabilityChanges(
@@ -592,8 +546,6 @@ export class MenusService {
       ...listing
     }: CreateMenuItemListingDto,
   ): Promise<MenuItemWithRecipe> {
-    assertPromoDateRange(offerData.priceSpecification);
-
     const result = await this.db.transaction(async (tx) => {
       const menuId = await this.storeMenuId(tx, organizationId);
       const [item] = await tx
@@ -643,7 +595,6 @@ export class MenusService {
           ...(await stockChanges(tx, organizationId, undefined, offerData)),
         })
         .returning();
-      await this.assertOfferPromo(tx, createdOffer, offerData);
       const boundRecipe = await bindRecipeByMenuItemName(tx, {
         menuItemId: created.id,
         name: item.name,

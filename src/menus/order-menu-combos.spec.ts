@@ -20,12 +20,6 @@ import type { MenuItemSalesService } from '../orders/menu-item-sales.service.js'
 import { PublicMenusService } from './menus-public.service.js';
 
 const ORG = 'org';
-const PROMO = {
-  price: '80',
-  validFrom: '2026-01-01',
-  validThrough: '2099-12-31',
-};
-
 const CATALOG = [
   ['combo', 'combos', '100'],
   ['pasta', 'mains', '220'],
@@ -182,12 +176,8 @@ describe('PublicMenusService.findOrderMenu：套餐與加購價', () => {
     });
   });
 
-  it('差額照本店單點價算，不看促銷價；沒設已含金額就不加價', async () => {
+  it('差額照本店單點價算；沒設已含金額就不加價', async () => {
     await setOffer('latte', { price: '130' });
-    await db
-      .update(catalogItem)
-      .set({ priceSpecification: PROMO })
-      .where(eq(catalogItem.id, 'pasta'));
     expect(await choicesOf()).toMatchObject([
       [['pasta-listing', '220.00'], {}],
       [{}, ['latte-listing', '40.00'], {}],
@@ -279,7 +269,7 @@ describe('PublicMenusService.findOrderMenu：套餐與加購價', () => {
   it('沒有單點價的品項不能選，下架的不列出，套餐不會是另一個套餐或加購的選項', async () => {
     await db
       .update(catalogItem)
-      .set({ suggestedPrice: null, priceSpecification: PROMO })
+      .set({ suggestedPrice: null })
       .where(eq(catalogItem.id, 'pasta'));
     await setOffer('latte', { availability: 'Discontinued' });
     await db.insert(catalogItem).values({
@@ -315,7 +305,6 @@ describe('PublicMenusService.findOrderMenu：套餐與加購價', () => {
       'americano-listing',
       'mocha-listing',
     ]);
-    expect((await itemOf('pasta')).offers[0].availability).toBe('InStock');
     expect(
       (await itemOf('americano')).addOns[0].menuItems.map(({ id }) => id),
     ).toEqual(['pasta-listing', 'steak-listing']);
@@ -359,11 +348,5 @@ describe('PublicMenusService.findOrderMenu：套餐與加購價', () => {
       [['mocha-listing', '95.00']],
     ]);
     expect(await addOnPricesOf('steak')).toEqual([[['latte-listing', null]]]);
-
-    await setOffer('latte', { price: '120', priceSpecification: PROMO });
-    expect((await addOnPricesOf('pasta'))[0][1]).toEqual([
-      'latte-listing',
-      null,
-    ]);
   });
 });

@@ -29,7 +29,6 @@ import { CAFFEINE_LEVELS, type CaffeineLevel } from '../caffeine-level.js';
 
 import {
   EligibleQuantityDto,
-  PriceSpecificationDto,
   QuantitativeValueDto,
 } from './create-offer.dto.js';
 import { MenuLabelsDto } from './menu-labels.dto.js';
@@ -43,8 +42,7 @@ class OrderMenuPromotionResponseDto {
   name: string;
 
   @ApiProperty({
-    description:
-      '套用後每份的價格，不含客製與加購；一定低於 offer.price，但可能高於 priceSpecification 的價格',
+    description: '套用後每份的價格，不含客製與加購；一定低於 offer.price',
   })
   price: string;
 
@@ -109,9 +107,6 @@ class OrderMenuOfferResponseDto {
     nullable: true,
   })
   eligibleQuantity: EligibleQuantityDto | null;
-
-  @ApiPropertyOptional({ type: PriceSpecificationDto })
-  priceSpecification: PriceSpecificationDto | null;
 
   @ApiProperty({
     description:
