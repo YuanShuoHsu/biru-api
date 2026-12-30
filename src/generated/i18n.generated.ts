@@ -919,6 +919,7 @@ export type I18nTranslations = {
         "quant": {
             "aiKeyInvalid": string;
             "aiKeyMissing": string;
+            "apiUnavailable": string;
             "botAlreadyStarted": string;
             "botCredentialRequired": string;
             "botNotFound": string;

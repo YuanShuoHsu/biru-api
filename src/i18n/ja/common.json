@@ -803,6 +803,7 @@
   "quant": {
     "aiKeyInvalid": "Claude API キーの検証に失敗しました：{message}",
     "aiKeyMissing": "先に設定ページで Claude API キーを連携してください",
+    "apiUnavailable": "ログイン状態を確認できません。biru-api が動いているか確認してください",
     "botAlreadyStarted": "このボットは一度実行済みのため、停止後に再開できません。設定を流用する場合は新しく作成してください",
     "botCredentialRequired": "本番ボットには取引口座の選択が必要です",
     "botNotFound": "ボットが見つかりません",

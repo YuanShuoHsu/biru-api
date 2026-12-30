@@ -19,6 +19,7 @@ export const quantErrorCodes = [
   'aiKeyMissing',
   'aiRequestClosed',
   'aiRequestNotFound',
+  'apiUnavailable',
   'botAlreadyStarted',
   'botCredentialRequired',
   'botNotFound',
@@ -83,11 +84,14 @@ export const notFoundError = (
   args?: Record<string, unknown>,
 ) => new NotFoundException({ error: 'Not Found', ...errorBody(code, args) });
 
-export const serviceUnavailableError = (code: QuantErrorCode) =>
-  new ServiceUnavailableException({
-    error: 'Service Unavailable',
-    ...errorBody(code),
-  });
+export const serviceUnavailableError = (
+  code: QuantErrorCode,
+  options?: ErrorOptions,
+) =>
+  new ServiceUnavailableException(
+    { error: 'Service Unavailable', ...errorBody(code) },
+    options,
+  );
 
 export const unauthorizedError = (code: QuantErrorCode) =>
   new UnauthorizedException({ error: 'Unauthorized', ...errorBody(code) });

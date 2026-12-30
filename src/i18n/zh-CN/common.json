@@ -803,6 +803,7 @@
   "quant": {
     "aiKeyInvalid": "Claude API key 验证失败：{message}",
     "aiKeyMissing": "请先在设置页绑定 Claude API key",
+    "apiUnavailable": "无法确认登录状态，请确认 biru-api 正在运行",
     "botAlreadyStarted": "这个机器人已经运行过，停止后不能再次启动；要沿用设置请另建一个",
     "botCredentialRequired": "实盘机器人需要选择交易账户",
     "botNotFound": "找不到这个机器人",

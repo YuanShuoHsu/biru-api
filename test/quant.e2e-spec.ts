@@ -97,7 +97,9 @@ describe('Quant app (e2e)', () => {
   it('biru-api 連不上時回 503，不放行', async () => {
     fetchMock.mockRejectedValue(new TypeError('fetch failed'));
 
-    await getEvents().expect(503);
+    const { body } = await getEvents().expect(503);
+
+    expect(body).toMatchObject({ code: 'apiUnavailable' });
   });
 
   it('webhook 不用登入，解析 body 後以 token 拒絕', async () => {

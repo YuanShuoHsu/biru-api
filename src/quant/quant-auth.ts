@@ -1,7 +1,7 @@
 // https://www.better-auth.com/docs/concepts/session-management#get-session
-import { ServiceUnavailableException } from '@nestjs/common';
-
 import type { Auth } from '../auth/index.js';
+
+import { serviceUnavailableError } from './quant-errors.js';
 
 type Session = Auth['$Infer']['Session'];
 
@@ -18,12 +18,12 @@ const getSession = async ({
     new URL('/api/auth/get-session', process.env.BETTER_AUTH_URL),
     { headers: { cookie } },
   ).catch((cause: unknown) => {
-    throw new ServiceUnavailableException('biru-api is unreachable', { cause });
+    throw serviceUnavailableError('apiUnavailable', { cause });
   });
   if (!response.ok)
-    throw new ServiceUnavailableException(
-      `biru-api get-session responded ${response.status}`,
-    );
+    throw serviceUnavailableError('apiUnavailable', {
+      cause: response.status,
+    });
 
   return (await response.json()) as Session | null;
 };

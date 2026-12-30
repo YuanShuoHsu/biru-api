@@ -803,6 +803,7 @@
   "quant": {
     "aiKeyInvalid": "Claude API key verification failed: {message}",
     "aiKeyMissing": "Bind a Claude API key on the settings page first",
+    "apiUnavailable": "Could not verify your sign-in. Check that biru-api is running",
     "botAlreadyStarted": "This bot has already run and cannot be started again after stopping. Create a new one to reuse its settings.",
     "botCredentialRequired": "Live bots need a trading account",
     "botNotFound": "Bot not found",
