@@ -45,6 +45,10 @@ describe('UpdateStoreLayoutDto', () => {
     expect(await errorsOf(body())).toEqual([]);
   });
 
+  it('accepts an item facing the back wall', async () => {
+    expect(await errorsOf(body({ item: { facing: 'back' } }))).toEqual([]);
+  });
+
   it('accepts the layout seeded by the migration', async () => {
     const json = /'(\{"items".*\})'::jsonb/.exec(
       readFileSync('./drizzle/0245_store_layout.sql', 'utf8'),
@@ -62,6 +66,9 @@ describe('UpdateStoreLayoutDto', () => {
     [{ item: { x: 100.5 } }, 'data.items.0.x'],
     [{ seat: { elevation: -0.1 } }, 'data.seats.0.elevation'],
     [{ item: { kind: 'sofa' } }, 'data.items.0.kind'],
+    [{ item: { facing: 'left' } }, 'data.items.0.facing'],
+    [{ item: { facing: null } }, 'data.items.0.facing'],
+    [{ seat: { facing: 'back' } }, 'data.seats.0.facing'],
     [{ item: { label: '1table' } }, 'data.items.0.label'],
     [{ seat: { label: 'chair-1' } }, 'data.seats.0.label'],
     [{ item: { tableNumber: 0 } }, 'data.items.0.tableNumber'],
