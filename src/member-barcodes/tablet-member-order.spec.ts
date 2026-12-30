@@ -35,7 +35,6 @@ const tablet: PairedTablet = {
   organizationId: 'org',
   organizationSlug: SLUG,
   organizationName: 'Biru',
-  dineInTableCount: 8,
 };
 
 const latte = (quantity = 1) =>

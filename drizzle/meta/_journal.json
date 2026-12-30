@@ -3095,6 +3095,13 @@
       "when": 1798577376348,
       "tag": "0441_order_prepared_items",
       "breakpoints": true
+    },
+    {
+      "idx": 442,
+      "version": "7",
+      "when": 1798577376349,
+      "tag": "0442_drop_dine_in_table_count",
+      "breakpoints": true
     }
   ]
 }

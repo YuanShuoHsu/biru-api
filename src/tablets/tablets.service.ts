@@ -305,7 +305,6 @@ export class TabletsService {
         organizationId: tabletDevice.organizationId,
         organizationSlug: organization.slug,
         organizationName: organization.name,
-        dineInTableCount: organization.dineInTableCount,
       })
       .from(tabletDevice)
       .innerJoin(organization, eq(organization.id, tabletDevice.organizationId))

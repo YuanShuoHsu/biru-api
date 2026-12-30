@@ -1,0 +1,1 @@
+ALTER TABLE "organization" DROP COLUMN "dine_in_table_count";
