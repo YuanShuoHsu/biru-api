@@ -571,14 +571,14 @@
         "Crustacean": "甲壳类",
         "Mango": "芒果",
         "Peanut": "花生",
-        "Milk": "牛奶羊奶",
+        "Milk": "牛奶、羊奶",
         "Egg": "蛋",
         "TreeNut": "坚果类",
         "Sesame": "芝麻",
         "Gluten": "含麸质的谷物（含燕麦）",
         "Soybean": "大豆",
         "Fish": "鱼类",
-        "Sulfite": "亚硫酸盐"
+        "Sulfite": "亚硫酸盐类"
       },
       "allergenList": "过敏原：{values}",
       "allergens": "括号内的标示只在选了该选项时适用；对过敏原有疑虑请咨询店员",

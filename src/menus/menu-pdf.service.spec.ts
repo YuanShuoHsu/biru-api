@@ -713,7 +713,7 @@ describe('MenuPdfService', () => {
 
     const text = drawn.map((run) => run.text).join('');
     expect(text).toContain(
-      '過敏原：牛奶羊奶（培根麵、布丁）；標示資料不完整（牛排）豬肉產地：台灣（培根麵）',
+      '過敏原：牛奶、羊奶（培根麵、布丁）；標示資料不完整（牛排）豬肉產地：台灣（培根麵）',
     );
   });
 
