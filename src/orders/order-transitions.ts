@@ -11,7 +11,6 @@ import type { AdminOrderResponseDto } from './dto/admin-order-response.dto.js';
 import type { OrderResponseDto } from './dto/order-response.dto.js';
 
 import { COUNTED_ORDER_STATUSES } from './counted-orders.js';
-import { POINTS_SNAPSHOT_SET } from './points-snapshot.js';
 
 export const ORDER_TRANSITION_DIRECTIONS = [
   'advance',
@@ -32,6 +31,7 @@ export interface OrderTransitionRule {
   extraSet?: () => PgUpdateSetSource<typeof order>;
   firesOrder?: boolean;
   fromStatus: OrderStatus;
+  // 同時照門市幣別快照點數規則
   recordsPayment?: boolean;
   releasesPrepaidTickets?: boolean;
   restoresCoupon?: boolean;
@@ -62,7 +62,7 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
   {
     cashOnly: true,
     direction: 'advance',
-    extraSet: () => ({ ...POINTS_SNAPSHOT_SET, paymentDate: new Date() }),
+    extraSet: () => ({ paymentDate: new Date() }),
     fromStatus: 'OrderPaymentDue',
     recordsPayment: true,
     toStatus: 'OrderProcessing',
@@ -120,7 +120,6 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
   CANCEL_UNPAID_ORDER,
   {
     direction: 'advance',
-    extraSet: () => POINTS_SNAPSHOT_SET,
     fromStatus: 'OrderPaymentDue',
     recordsPayment: true,
     toStatus: 'OrderProcessing',
@@ -139,7 +138,6 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
   {
     consumesInventory: true,
     direction: 'advance',
-    extraSet: () => POINTS_SNAPSHOT_SET,
     fromStatus: 'OrderProblem',
     recordsPayment: true,
     toStatus: 'OrderProcessing',
@@ -156,7 +154,6 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
     consumesInventory: true,
     direction: 'advance',
     enforcesStock: true,
-    extraSet: () => POINTS_SNAPSHOT_SET,
     fromStatus: 'OrderCancelled',
     recordsPayment: true,
     toStatus: 'OrderProcessing',
@@ -173,7 +170,6 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
   // 預購券訂單沒有餐點要做：付款後直接完成，不排製作、不動庫存
   {
     direction: 'advance',
-    extraSet: () => POINTS_SNAPSHOT_SET,
     fromStatus: 'OrderPaymentDue',
     recordsPayment: true,
     toStatus: 'OrderDelivered',
@@ -182,7 +178,6 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
   },
   {
     direction: 'advance',
-    extraSet: () => POINTS_SNAPSHOT_SET,
     fromStatus: 'OrderProblem',
     recordsPayment: true,
     toStatus: 'OrderDelivered',
@@ -192,7 +187,6 @@ export const ORDER_TRANSITIONS: OrderTransitionRule[] = [
   {
     direction: 'advance',
     enforcesStock: true,
-    extraSet: () => POINTS_SNAPSHOT_SET,
     fromStatus: 'OrderCancelled',
     recordsPayment: true,
     toStatus: 'OrderDelivered',

@@ -26,6 +26,7 @@ import {
 } from '../orders/counted-orders.js';
 import { reportPeriod } from '../points/report-period.js';
 
+import { TICKET_CURRENCY } from './prepaid-redemptions.js';
 import type {
   PrepaidReportFiguresDto,
   PrepaidReportResponseDto,
@@ -196,6 +197,7 @@ export class PrepaidReportsService {
 
     return {
       month,
+      currency: TICKET_CURRENCY,
       total: {
         soldQuantity: totalOf('soldQuantity'),
         soldAmount: totalOf('soldAmount'),

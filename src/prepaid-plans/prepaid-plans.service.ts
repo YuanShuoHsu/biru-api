@@ -63,8 +63,8 @@ export class PrepaidPlansService {
     private readonly ordersService: OrdersService,
   ) {}
 
-  private find(where?: SQL): Promise<PrepaidPlanResponseDto[]> {
-    return this.db
+  private async find(where?: SQL): Promise<PrepaidPlanResponseDto[]> {
+    const plans = await this.db
       .select({
         id: prepaidPlan.id,
         name: prepaidPlan.name,
@@ -81,6 +81,8 @@ export class PrepaidPlansService {
       .innerJoin(catalogItem, eq(catalogItem.id, prepaidPlan.catalogItemId))
       .where(where)
       .orderBy(desc(prepaidPlan.createdAt), asc(prepaidPlan.id));
+
+    return plans.map((plan) => ({ ...plan, currency: TICKET_CURRENCY }));
   }
 
   async findAll(): Promise<PrepaidPlanListResponseDto> {

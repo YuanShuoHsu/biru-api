@@ -19,6 +19,7 @@ import { isConfirmedRefund } from '../orders/counted-orders.js';
 import { badRequestError } from '../orders/order-errors.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
 
+// 綠界電子票券的價金只能是新臺幣，其他幣別的門市買不到方案
 export const TICKET_CURRENCY = 'TWD';
 
 export interface AssignedPrepaidTicket {

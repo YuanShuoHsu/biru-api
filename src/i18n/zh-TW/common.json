@@ -745,6 +745,7 @@
     "codeNotFound": "找不到這組合作碼，可能已被刪除",
     "commissionPlanInUse": "還有合作對象套用這個分潤方案，請先改用其他方案再刪除",
     "commissionPlanNotFound": "找不到這個分潤方案，可能已被刪除",
+    "currencyUnsupported": "合作分潤目前只能用新臺幣結算，請只選新臺幣門市",
     "fixedValueNotInteger": "每單固定金額必須是整數",
     "hasCodes": "這位合作對象還有合作碼，不能刪除；請改為停用合作碼",
     "notFound": "找不到這位合作對象，可能已被刪除",
@@ -783,6 +784,7 @@
   },
   "promotions": {
     "applicableOrganizationNotFound": "找不到部分所選門市，可能已被刪除",
+    "currencyMixed": "所選門市的幣別不同，定額折抵不能共用一個促銷，請依幣別分別建立",
     "exclusiveTarget": "指定單店獨家的品項或分類時，只能適用該門市",
     "fixedValueNotInteger": "折抵金額必須是整數",
     "notFound": "找不到這個促銷，可能已被刪除",

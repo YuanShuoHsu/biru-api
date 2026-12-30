@@ -19,13 +19,15 @@ export class CustomerReportService {
     organizationId: string | undefined,
     { period = currentPeriod(), ...query }: CustomerReportPageQueryDto,
   ): Promise<CustomerReportResponseDto> {
-    const rows = await this.leaderboardsService.customerRanking(
-      organizationId ?? null,
-      period,
-    );
+    const sellerId = organizationId ?? null;
+    const [rows, currency] = await Promise.all([
+      this.leaderboardsService.customerRanking(sellerId, period),
+      this.leaderboardsService.spendingCurrencyOf(sellerId),
+    ]);
 
     return {
       period,
+      currency,
       ...pageReportRows(rows, query, {
         values: ({
           name,

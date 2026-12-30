@@ -135,6 +135,7 @@ describe('MemberTiersService', () => {
         pointsToRetain: null,
         amountPerPoint: 50,
         amountToRetain: null,
+        currency: 'TWD',
         gifts: [
           {
             tier: 'bronze',

@@ -26,6 +26,8 @@ export class PrepaidPlanResponseDto {
   @ApiProperty() paidQuantity: number;
   @ApiProperty() giftQuantity: number;
   @ApiProperty() unitPrice: string;
+  @ApiProperty({ description: 'unitPrice 的幣別', example: 'TWD' })
+  currency: string;
   @ApiProperty() isActive: boolean;
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;

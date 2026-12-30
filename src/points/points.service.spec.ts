@@ -22,7 +22,7 @@ import type {
   OrderPricingService,
   ResolvedOrderItem,
 } from '../orders/order-pricing.service.js';
-import { POINTS_SNAPSHOT_SET } from '../orders/points-snapshot.js';
+import { pointsSnapshotOf } from '../orders/points-snapshot.js';
 
 import { PointsService } from './points.service.js';
 
@@ -688,7 +688,7 @@ describe('PointsService.findAllForOrganization', () => {
     await db
       .update(order)
       .set({
-        ...POINTS_SNAPSHOT_SET,
+        ...pointsSnapshotOf('TWD'),
         orderStatus: 'OrderProcessing',
         paymentDate: new Date('2026-02-02T00:00:00Z'),
       })
@@ -1194,8 +1194,8 @@ describe('PointsService.findAllForOrganization', () => {
 
     const expected = await service.expectedPoints(['unpaid']);
 
-    expect(service.estimatePoints(360, 3)).toBe(expected.get('unpaid'));
-    expect(service.estimatePoints(400, 0)).toBe(8);
+    expect(service.estimatePoints(360, 3, 'TWD')).toBe(expected.get('unpaid'));
+    expect(service.estimatePoints(400, 0, 'TWD')).toBe(8);
   });
 
   it('優惠券折扣取整後超過小計時預估為 0 點而不是負數', async () => {
@@ -1208,7 +1208,7 @@ describe('PointsService.findAllForOrganization', () => {
     });
 
     expect((await service.expectedPoints(['unpaid'])).get('unpaid')).toBe(0);
-    expect(service.estimatePoints(35.5, 36)).toBe(0);
+    expect(service.estimatePoints(35.5, 36, 'TWD')).toBe(0);
   });
 
   it('下單前預估一律以每 50 元 1 點計算，不讀資料庫的舊設定', async () => {
@@ -1216,7 +1216,7 @@ describe('PointsService.findAllForOrganization', () => {
       `update point_setting set amount_per_point = null, points_enabled_at = null`,
     );
 
-    expect(service.estimatePoints(149, 0)).toBe(2);
+    expect(service.estimatePoints(149, 0, 'TWD')).toBe(2);
   });
 
   it('新訂單付款時快照每 50 元 1 點並入點，資料庫沒有啟用時間也一樣', async () => {
@@ -1231,7 +1231,7 @@ describe('PointsService.findAllForOrganization', () => {
     await db
       .update(order)
       .set({
-        ...POINTS_SNAPSHOT_SET,
+        ...pointsSnapshotOf('TWD'),
         orderStatus: 'OrderProcessing',
         paymentDate: new Date('2026-02-02T00:00:00Z'),
       })
@@ -2420,7 +2420,7 @@ describe('PointsService.findAllForOrganization', () => {
       await client.query(`update point_setting set amount_per_point = $1`, [
         amountPerPoint,
       ]);
-      expect(service.getAdjustmentLimit('admin')).toEqual({
+      await expect(service.getAdjustmentLimit(ORG, 'admin')).resolves.toEqual({
         ownerOnlyAbovePoints: 60,
       });
     }
@@ -2428,7 +2428,7 @@ describe('PointsService.findAllForOrganization', () => {
 
   it('owner 不受補扣點上限限制，上限回傳 null', async () => {
     for (const role of ['owner', 'admin,owner']) {
-      expect(service.getAdjustmentLimit(role)).toEqual({
+      await expect(service.getAdjustmentLimit(ORG, role)).resolves.toEqual({
         ownerOnlyAbovePoints: null,
       });
     }
@@ -2437,7 +2437,10 @@ describe('PointsService.findAllForOrganization', () => {
   it('非 owner 可補扣到上限為止，超過上限拒絕', async () => {
     await addPaidOrder('o1', ORG, 'amy');
     await client.exec(`update point_setting set amount_per_point = 1.1`);
-    const { ownerOnlyAbovePoints } = service.getAdjustmentLimit('admin');
+    const { ownerOnlyAbovePoints } = await service.getAdjustmentLimit(
+      ORG,
+      'admin',
+    );
     if (ownerOnlyAbovePoints === null) throw new Error('admin has a limit');
 
     expect(
@@ -2464,6 +2467,22 @@ describe('PointsService.findAllForOrganization', () => {
         'admin',
       ),
     ).rejects.toMatchObject({ response: { code: 'adjustOwnerOnly' } });
+  });
+
+  it('門市幣別沒有設定規則時不估點也不給補扣點上限，不會當成台幣', async () => {
+    expect(() => service.estimatePoints(1000, 0, 'JPY')).toThrow('JPY');
+
+    await client.exec(
+      `update organization set currency = 'JPY' where id = '${ORG}'`,
+    );
+    await addPaidOrder('unpaid', ORG, 'amy', {
+      orderStatus: 'OrderPaymentDue',
+      paymentDate: null,
+    });
+    await expect(service.expectedPoints(['unpaid'])).rejects.toThrow('JPY');
+    await expect(service.getAdjustmentLimit(ORG, 'admin')).rejects.toThrow(
+      'JPY',
+    );
   });
 
   it('不能調整自己的點數', async () => {

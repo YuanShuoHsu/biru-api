@@ -4,6 +4,10 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { and, desc, eq, gt, inArray, lt, lte, sql } from 'drizzle-orm';
 
+import {
+  BRAND_CURRENCY,
+  BRAND_CURRENCY_RULES,
+} from '../common/constants/currency-rules.js';
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 import { EARNED_COUPON_VALID_DAYS } from '../coupons/earned-coupons.js';
 import {
@@ -16,7 +20,6 @@ import {
 import { pointTransaction } from '../db/schema/points.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import { toExpiresAt } from '../points/point-expiry.js';
-import { AMOUNT_PER_POINT } from '../points/point-rate.js';
 
 import type { MyMemberTierDto } from './dto/my-member-tier.dto.js';
 import {
@@ -26,7 +29,6 @@ import {
   revokeMemberTierGifts,
 } from './member-tier-gifts.js';
 import {
-  MEMBER_TIER_RENEWAL_DISCOUNT,
   MEMBER_TIER_RENEWAL_GIFTS,
   MEMBER_TIER_RETENTION_POINTS,
   MEMBER_TIER_THRESHOLDS,
@@ -216,6 +218,7 @@ export class MemberTiersService {
         .where(eq(memberTierStatus.userId, userId)),
       this.qualifyingPoints(this.db, userId, now),
     ]);
+    const { amountPerPoint, memberTierRenewalDiscount } = BRAND_CURRENCY_RULES;
     const tier = status?.tier ?? 'starter';
     const nextTier = MEMBER_TIERS[tierRank(tier) + 1] ?? null;
     const pointsToRetain = status ? await this.pointsToRetain(status) : null;
@@ -238,10 +241,11 @@ export class MemberTiersService {
         ? Math.max(MEMBER_TIER_THRESHOLDS[nextTier] - qualifyingPoints, 0)
         : null,
       pointsToRetain,
-      amountPerPoint: AMOUNT_PER_POINT,
+      currency: BRAND_CURRENCY,
+      amountPerPoint,
       amountToRetain:
         isRetentionDue && pointsToRetain
-          ? pointsToRetain * AMOUNT_PER_POINT
+          ? pointsToRetain * amountPerPoint
           : null,
       gifts: MEMBER_TIERS.filter((giftTier) => giftTier !== 'starter').map(
         (giftTier) => ({
@@ -253,7 +257,7 @@ export class MemberTiersService {
         }),
       ),
       giftValidDays: EARNED_COUPON_VALID_DAYS,
-      renewalDiscount: MEMBER_TIER_RENEWAL_DISCOUNT,
+      renewalDiscount: memberTierRenewalDiscount,
     };
   }
 

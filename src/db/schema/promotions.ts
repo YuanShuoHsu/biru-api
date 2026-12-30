@@ -23,6 +23,8 @@ export const promotion = pgTable(
       precision: 10,
       scale: 2,
     }).notNull(),
+    // 定額折抵的幣別，由適用門市決定；百分比折扣不看它
+    discountCurrency: text('discount_currency').notNull().default('TWD'),
     isMemberOnly: boolean('is_member_only').notNull().default(false),
     // 適用店家；null = 全部店家
     applicableOrganizationIds: text('applicable_organization_ids').array(),

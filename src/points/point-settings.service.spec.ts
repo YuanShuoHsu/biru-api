@@ -17,7 +17,7 @@ import * as schema from '../db/schema/index.js';
 import { auditLog } from '../db/schema/audit.js';
 import { order } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
-import { POINTS_SNAPSHOT_SET } from '../orders/points-snapshot.js';
+import { pointsSnapshotOf } from '../orders/points-snapshot.js';
 
 import { AdminPointSettingsController } from './admin-point-settings.controller.js';
 import { UpdatePointSettingDto } from './dto/update-point-setting.dto.js';
@@ -60,6 +60,7 @@ describe('PointSettingsService', () => {
     ).resolves.toStrictEqual({
       accountingValuePerPoint: '0.50',
       amountPerPoint: 50,
+      currency: 'TWD',
       id: 'brand',
       updatedAt: expect.any(Date),
     });
@@ -85,7 +86,10 @@ describe('PointSettingsService', () => {
   });
 
   it('公開設定只回全品牌固定的每點金額', () => {
-    expect(service.getPublic()).toStrictEqual({ amountPerPoint: 50 });
+    expect(service.getPublic()).toStrictEqual({
+      amountPerPoint: 50,
+      currency: 'TWD',
+    });
   });
 
   it('付款時的訂單快照寫入每 50 元 1 點', async () => {
@@ -95,7 +99,10 @@ describe('PointSettingsService', () => {
        values ('o1', '{"name":"客人"}', 'pickup', '1', 'Cash', 'org', 100, 'OrderPaymentDue')`,
     );
 
-    await db.update(order).set(POINTS_SNAPSHOT_SET).where(eq(order.id, 'o1'));
+    await db
+      .update(order)
+      .set(pointsSnapshotOf('TWD'))
+      .where(eq(order.id, 'o1'));
 
     expect(
       await db.query.order.findFirst({

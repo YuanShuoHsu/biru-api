@@ -132,6 +132,7 @@ class PartnerPlanDto extends PickType(PartnerCommissionPlanDto, [
   'name',
   'commissionType',
   'commissionValue',
+  'currency',
   'newCustomerCommissionValue',
 ]) {}
 

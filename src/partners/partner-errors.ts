@@ -11,6 +11,7 @@ export const partnerErrorCodes = [
   'codeNotFound',
   'commissionPlanInUse',
   'commissionPlanNotFound',
+  'currencyUnsupported',
   'fixedValueNotInteger',
   'hasCodes',
   'notFound',

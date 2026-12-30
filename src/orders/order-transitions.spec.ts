@@ -114,7 +114,7 @@ describe('訂單狀態轉換規則表', () => {
     ).toEqual([['OrderPaymentDue', 'OrderCancelled']]);
   });
 
-  it('付款成功會記錄付款並快照點數規則', () => {
+  it('付款成功會記錄付款', () => {
     const rule = findTransition(
       'payment',
       'OrderPaymentDue',
@@ -122,7 +122,6 @@ describe('訂單狀態轉換規則表', () => {
     );
 
     expect(rule?.recordsPayment).toBe(true);
-    expect(rule?.extraSet?.()).toHaveProperty('amountPerPoint');
   });
 
   it('付款失敗轉異常時還券、還庫存', () => {
@@ -253,9 +252,10 @@ const createService = ({
           innerJoin: () => ({
             leftJoin: () => ({ where: () => Promise.resolve([]) }),
           }),
-          where: () => ({
-            orderBy: () => ({ for: () => Promise.resolve([]) }),
-          }),
+          where: () =>
+            Object.assign(Promise.resolve([{ currency: 'TWD' }]), {
+              orderBy: () => ({ for: () => Promise.resolve([]) }),
+            }),
         }),
         where: () =>
           Object.assign(Promise.resolve(current ? [current] : []), {

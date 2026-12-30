@@ -95,7 +95,7 @@ export class ReferralReportsService {
     const [[found], [store]] = await Promise.all([
       this.stores(month, eq(order.sellerId, organizationId)),
       this.db
-        .select({ name: organization.name })
+        .select({ currency: organization.currency, name: organization.name })
         .from(organization)
         .where(eq(organization.id, organizationId)),
     ]);
@@ -103,6 +103,7 @@ export class ReferralReportsService {
 
     return (
       found ?? {
+        currency: store.currency,
         discount: '0.00',
         orders: 0,
         organizationId,
@@ -118,6 +119,7 @@ export class ReferralReportsService {
     const { start, end } = reportPeriod(month);
     return this.db
       .select({
+        currency: organization.currency,
         discount: sql<string>`SUM(COALESCE(${order.discount}, 0) - COALESCE(${order.ownCupDiscount}, 0))::numeric(10, 2)`,
         orders: count(),
         organizationId: organization.id,
@@ -136,7 +138,7 @@ export class ReferralReportsService {
           where,
         ),
       )
-      .groupBy(organization.id, organization.name)
+      .groupBy(organization.id)
       .orderBy(asc(organization.name), asc(organization.id));
   }
 }

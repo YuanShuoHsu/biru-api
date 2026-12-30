@@ -463,6 +463,7 @@ describe('推薦好友', () => {
       rewarded: 1,
       stores: [
         {
+          currency: 'TWD',
           discount: '50.00',
           orders: 1,
           organizationId: 'org',

@@ -4,6 +4,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { asc, desc, eq, type SQL } from 'drizzle-orm';
 
+import { BRAND_CURRENCY } from '../common/constants/currency-rules.js';
 import {
   partner,
   partnerCommissionPlan,
@@ -55,7 +56,11 @@ export class PartnerCommissionPlansService {
         asc(partnerCommissionPlan.id),
       );
 
-    return rows.map(({ plan, partnerCount }) => ({ ...plan, partnerCount }));
+    return rows.map(({ plan, partnerCount }) => ({
+      ...plan,
+      currency: BRAND_CURRENCY,
+      partnerCount,
+    }));
   }
 
   findAll(): Promise<PartnerCommissionPlanDto[]> {

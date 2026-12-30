@@ -15,13 +15,12 @@ class PartnerResultsDto {
   newCustomers: number;
   @ApiProperty({ description: '含稅實收，已扣折扣與退款' })
   revenue: string;
-  @ApiProperty({ description: '分潤，新台幣元' })
+  @ApiProperty({ description: '分潤' })
   commission: number;
   @ApiProperty({ description: '用招待券的訂單數，不含在 orders' })
   treats: number;
   @ApiProperty({
-    description:
-      '招待券抵掉的餐點依食譜計算的成本，新台幣元；不含沒有成本的品項',
+    description: '招待券抵掉的餐點依食譜計算的成本；不含沒有成本的品項',
   })
   treatCost: number;
   @ApiProperty({ description: '沒有食譜或食材未定價，算不出成本的招待品項數' })
@@ -48,6 +47,8 @@ export class PartnerReportRowDto extends PartnerResultsDto {
 
 export class PartnerReportDto {
   @ApiProperty() month: string;
+  @ApiProperty({ description: '所有金額的幣別', example: 'TWD' })
+  currency: string;
   @ApiProperty({ type: [PartnerReportRowDto] })
   partners: PartnerReportRowDto[];
 }
@@ -59,6 +60,8 @@ export class PartnerStoreReportRowDto extends PartnerResultsDto {
 
 export class PartnerStoreReportDto {
   @ApiProperty() month: string;
+  @ApiProperty({ description: '所有金額的幣別', example: 'TWD' })
+  currency: string;
   @ApiProperty({
     description: '這個月在本店有訂單的合作對象',
     type: [PartnerStoreReportRowDto],

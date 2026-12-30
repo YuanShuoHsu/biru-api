@@ -13,6 +13,10 @@ import {
 } from 'drizzle-orm';
 
 import { anniversary } from '../attendance/leave-rules.js';
+import {
+  BRAND_CURRENCY,
+  BRAND_CURRENCY_RULES,
+} from '../common/constants/currency-rules.js';
 import { earnedCouponExpiresAt } from '../coupons/earned-coupons.js';
 import {
   ensureSystemCoupon,
@@ -23,19 +27,21 @@ import type { MemberTier } from '../db/schema/member-tiers.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import {
-  MEMBER_TIER_RENEWAL_DISCOUNT,
   MEMBER_TIER_RENEWAL_GIFTS,
   MEMBER_TIERS,
   tierRank,
   type MemberTierGift,
 } from './member-tiers.js';
 
+const { memberTierRenewalDiscount } = BRAND_CURRENCY_RULES;
+
 const GIFT_COUPONS = {
   discount: {
     id: 'member-tier-renewal-discount',
-    code: `TIER${MEMBER_TIER_RENEWAL_DISCOUNT}`,
+    code: `TIER${memberTierRenewalDiscount}`,
+    discountCurrency: BRAND_CURRENCY,
     discountType: 'fixed',
-    discountValue: MEMBER_TIER_RENEWAL_DISCOUNT.toFixed(2),
+    discountValue: memberTierRenewalDiscount.toFixed(2),
     issueTrigger: 'memberTier',
   },
   freeDrink: {

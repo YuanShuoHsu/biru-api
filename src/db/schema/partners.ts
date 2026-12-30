@@ -168,7 +168,7 @@ export const partnerOrder = pgTable(
 
 export type PartnerOrder = typeof partnerOrder.$inferSelect;
 
-// 金額都是新台幣整數元；應付 = commission + clawback + carriedOver，負數留到下一期的 carriedOver
+// 金額都是 BRAND_CURRENCY 的整數元；應付 = commission + clawback + carriedOver，負數留到下一期的 carriedOver
 export const partnerSettlement = pgTable(
   'partner_settlement',
   {

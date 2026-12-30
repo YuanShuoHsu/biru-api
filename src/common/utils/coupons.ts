@@ -19,10 +19,12 @@ export const usableAtOpenStore = () =>
     sql`EXISTS (SELECT 1 FROM ${organization} AS "org" WHERE "org"."id" = ANY(${coupon.applicableOrganizationIds}) AND "org"."closed_at" IS NULL)`,
   );
 
+// 合作分潤只以一種幣別結算，合作碼即使是百分比折扣也不能跨幣別使用
 export const usableInCurrency = (currency: string) =>
   or(
     eq(coupon.discountCurrency, currency),
     and(
+      sql`${coupon.issueTrigger} IS DISTINCT FROM 'partner'`,
       eq(coupon.discountType, 'percentage'),
       or(isNull(coupon.minSubtotal), eq(coupon.minSubtotal, '0')),
     ),

@@ -861,6 +861,7 @@ export type I18nTranslations = {
             "codeNotFound": string;
             "commissionPlanInUse": string;
             "commissionPlanNotFound": string;
+            "currencyUnsupported": string;
             "fixedValueNotInteger": string;
             "hasCodes": string;
             "notFound": string;
@@ -899,6 +900,7 @@ export type I18nTranslations = {
         };
         "promotions": {
             "applicableOrganizationNotFound": string;
+            "currencyMixed": string;
             "exclusiveTarget": string;
             "fixedValueNotInteger": string;
             "notFound": string;

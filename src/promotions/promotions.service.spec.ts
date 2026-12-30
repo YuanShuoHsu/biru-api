@@ -135,6 +135,36 @@ describe('PromotionsService', () => {
     await expect(service.findAll()).resolves.toMatchObject({ total: 0 });
   });
 
+  it('定額折抵的幣別依適用門市決定，不能跨幣別', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, currency, created_at, address_country, address_locality, address_region, street_address)
+       values ('tokyo', 'tokyo', 'tokyo', 'JPY', now(), 'JP', '東京都', '千代田区', '丸の内')`,
+    );
+    const fixed = { ...dto, discountType: 'fixed', discountValue: 20 } as const;
+    try {
+      expect(await errorCode(service.create(fixed))).toBe('currencyMixed');
+      expect(
+        await errorCode(
+          service.create({
+            ...fixed,
+            applicableOrganizationIds: ['dayuan', 'tokyo'],
+          }),
+        ),
+      ).toBe('currencyMixed');
+      await expect(
+        service.create({ ...fixed, applicableOrganizationIds: ['tokyo'] }),
+      ).resolves.toMatchObject({ discountCurrency: 'JPY' });
+      await expect(
+        service.create({ ...fixed, applicableOrganizationIds: ['dayuan'] }),
+      ).resolves.toMatchObject({ discountCurrency: 'TWD' });
+      await expect(service.create(dto)).resolves.toMatchObject({
+        applicableOrganizationIds: null,
+      });
+    } finally {
+      await client.exec(`delete from organization where id = 'tokyo'`);
+    }
+  });
+
   it('單店獨家的品項可以用在只適用該門市的促銷', async () => {
     await expect(
       service.create({

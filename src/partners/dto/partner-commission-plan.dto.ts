@@ -68,6 +68,8 @@ export class PartnerCommissionPlanDto {
   })
   commissionType: PartnerCommissionType;
   @ApiProperty() commissionValue: string;
+  @ApiProperty({ description: 'fixed 金額的幣別', example: 'TWD' })
+  currency: string;
   @ApiProperty({
     description: 'null = 和其他訂單一樣',
     nullable: true,

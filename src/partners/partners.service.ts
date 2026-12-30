@@ -4,6 +4,8 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { and, eq, type SQL } from 'drizzle-orm';
 
+import { BRAND_CURRENCY } from '../common/constants/currency-rules.js';
+import { findOrganizationCurrencies } from '../common/utils/organizations.js';
 import { isForeignKeyViolation } from '../common/utils/pg-errors.js';
 import { rethrowCodeExists } from '../coupons/coupon-errors.js';
 import { CouponsService } from '../coupons/coupons.service.js';
@@ -59,8 +61,9 @@ export class PartnersService {
       },
     });
 
-    return rows.map(({ codes, ...row }) => ({
+    return rows.map(({ codes, commissionPlan, ...row }) => ({
       ...row,
+      commissionPlan: { ...commissionPlan, currency: BRAND_CURRENCY },
       codes: codes.map(({ coupon, disabledAt, isTreat }) => ({
         ...coupon,
         disabledAt,
@@ -198,6 +201,18 @@ export class PartnersService {
     };
   }
 
+  // 結算、扣繳與固定金額的分潤方案都是 BRAND_CURRENCY
+  private async assertBrandCurrency(
+    applicableOrganizationIds: string[] | null | undefined,
+  ): Promise<void> {
+    const currencies = await findOrganizationCurrencies(
+      this.db,
+      applicableOrganizationIds,
+    );
+    if (currencies.some((currency) => currency !== BRAND_CURRENCY))
+      throw badRequestError('currencyUnsupported');
+  }
+
   async createCode(
     partnerId: string,
     { isTreat = false, ...dto }: CreatePartnerCodeDto,
@@ -207,6 +222,7 @@ export class PartnersService {
       ...dto,
       ...(isTreat && TREAT_LIMITS),
     });
+    await this.assertBrandCurrency(values.applicableOrganizationIds);
 
     await this.db.transaction(async (tx) => {
       await tx
@@ -236,6 +252,8 @@ export class PartnersService {
       ...dto,
       ...(isTreat && TREAT_LIMITS),
     });
+    if (values.applicableOrganizationIds !== undefined)
+      await this.assertBrandCurrency(values.applicableOrganizationIds);
 
     await this.db.transaction(async (tx) => {
       await tx

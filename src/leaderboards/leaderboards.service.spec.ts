@@ -152,6 +152,47 @@ describe('LeaderboardsService', () => {
     });
   });
 
+  it('品牌消費榜只加台幣門市，其他幣別的門市有自己的榜', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, currency, created_at, address_country, address_locality, address_region, street_address)
+       values ('jp', 'JP', 'jp', 'JPY', now(), 'JP', '東京都', '千代田区', '丸の内')`,
+    );
+    const inJapan = { period: '2026-10' };
+    await addOrder('amy', 3000, '2026-10-02T02:00:00Z', { sellerId: 'jp' });
+    await addOrder('bob', 9000, '2026-10-02T02:00:00Z', { sellerId: 'jp' });
+    await addOrder('amy', 100, '2026-10-03T02:00:00Z');
+
+    try {
+      await expect(list({ scope: 'brand', ...inJapan })).resolves.toMatchObject(
+        {
+          currency: 'TWD',
+          total: 1,
+          data: [{ rank: 1, value: 100 }],
+        },
+      );
+      await expect(
+        list({ organizationSlug: 'jp', ...inJapan }),
+      ).resolves.toMatchObject({
+        currency: 'JPY',
+        data: [
+          { rank: 1, value: 9000 },
+          { rank: 2, value: 3000 },
+        ],
+      });
+      await expect(
+        list({ board: 'visits', scope: 'brand', ...inJapan }),
+      ).resolves.toMatchObject({ currency: null, total: 2 });
+      await expect(
+        service.customerRanking(null, '2026-10'),
+      ).resolves.toMatchObject([{ userId: 'amy', spending: 100 }]);
+    } finally {
+      await client.exec(
+        `delete from "order" where payment_date between '2026-10-01' and '2026-10-31';
+         delete from organization where id = 'jp'`,
+      );
+    }
+  });
+
   it('歷來榜包含前幾個月，月榜只算該台北月份', async () => {
     await expect(ranks({ period: 'all' })).resolves.toEqual([
       [1, 800],
@@ -332,16 +373,16 @@ describe('LeaderboardsService', () => {
     await expect(
       service.listMine('cara', { scope: 'store', organizationSlug: 'a' }),
     ).resolves.toEqual([
-      { board: 'spending', rank: 3, value: 280, total: 4 },
-      { board: 'visits', rank: 1, value: 2, total: 4 },
-      { board: 'game', rank: null, value: 0, total: 0 },
+      { board: 'spending', currency: 'TWD', rank: 3, value: 280, total: 4 },
+      { board: 'visits', currency: null, rank: 1, value: 2, total: 4 },
+      { board: 'game', currency: null, rank: null, value: 0, total: 0 },
     ]);
     await expect(
       service.listMine('dan', { scope: 'store', organizationSlug: 'a' }),
     ).resolves.toEqual([
-      { board: 'spending', rank: null, value: 0, total: 4 },
-      { board: 'visits', rank: null, value: 0, total: 4 },
-      { board: 'game', rank: null, value: 0, total: 0 },
+      { board: 'spending', currency: 'TWD', rank: null, value: 0, total: 4 },
+      { board: 'visits', currency: null, rank: null, value: 0, total: 4 },
+      { board: 'game', currency: null, rank: null, value: 0, total: 0 },
     ]);
   });
 
@@ -415,9 +456,9 @@ describe('LeaderboardsService', () => {
           period,
         }),
       ).resolves.toEqual([
-        { board: 'spending', rank: 1, value: 500, total: 2 },
-        { board: 'visits', rank: null, value: 0, total: 1 },
-        { board: 'game', rank: null, value: 0, total: 0 },
+        { board: 'spending', currency: 'TWD', rank: 1, value: 500, total: 2 },
+        { board: 'visits', currency: null, rank: null, value: 0, total: 1 },
+        { board: 'game', currency: null, rank: null, value: 0, total: 0 },
       ]);
       await expect(service.customerRanking('a', period)).resolves.toMatchObject(
         [

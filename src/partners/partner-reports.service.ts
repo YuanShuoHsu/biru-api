@@ -13,6 +13,7 @@ import {
   sql,
 } from 'drizzle-orm';
 
+import { BRAND_CURRENCY } from '../common/constants/currency-rules.js';
 import { roundMoney } from '../common/utils/money.js';
 import { userCoupon } from '../db/schema/coupons.js';
 import { order, orderItem } from '../db/schema/orders.js';
@@ -134,6 +135,7 @@ export class PartnerReportsService {
 
     return {
       month,
+      currency: BRAND_CURRENCY,
       partners: partners.map((row) => {
         const stores = results.filter(
           ({ partnerId }) => partnerId === row.partnerId,
@@ -193,6 +195,7 @@ export class PartnerReportsService {
 
     return {
       month,
+      currency: BRAND_CURRENCY,
       partners: results.map(
         ({
           commission,

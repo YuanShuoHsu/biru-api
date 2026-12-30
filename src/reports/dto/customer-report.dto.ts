@@ -87,6 +87,12 @@ export class CustomerReportResponseDto {
   period: string;
 
   @ApiProperty({
+    description: '消費金額的幣別；全品牌只計新臺幣門市',
+    example: 'TWD',
+  })
+  currency: string;
+
+  @ApiProperty({
     description: '本頁的列，套用篩選、排序與分頁後',
     type: [CustomerReportRowDto],
   })

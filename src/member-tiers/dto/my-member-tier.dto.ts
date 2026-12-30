@@ -59,6 +59,11 @@ export class MyMemberTierDto {
   pointsToNextTier: number | null;
   @ApiProperty({ nullable: true, type: Number })
   pointsToRetain: number | null;
+  @ApiProperty({
+    description: 'amountPerPoint、amountToRetain 與 renewalDiscount 的幣別',
+    example: 'TWD',
+  })
+  currency: string;
   @ApiProperty({ description: '每筆訂單每滿多少元得 1 點' })
   amountPerPoint: number;
   @ApiProperty({

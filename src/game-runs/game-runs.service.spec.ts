@@ -98,7 +98,13 @@ describe('GameRunsService', () => {
     ]);
     await expect(
       leaderboards.listMine('cara', { scope: 'brand' }),
-    ).resolves.toContainEqual({ board: 'game', rank: 3, value: 200, total: 3 });
+    ).resolves.toContainEqual({
+      board: 'game',
+      currency: null,
+      rank: 3,
+      value: 200,
+      total: 3,
+    });
 
     await client.exec(`update "user" set banned = true where id = 'bob'`);
     leaderboards.forget('game');
@@ -153,6 +159,7 @@ describe('GameRunsService', () => {
     ]);
     await expect(leaderboards.listMine('bob', store)).resolves.toContainEqual({
       board: 'game',
+      currency: null,
       rank: 1,
       value: 200,
       total: 2,

@@ -16,6 +16,7 @@ describe('CustomerReportService', () => {
   const customerRanking = vi.fn();
   const service = new CustomerReportService({
     customerRanking,
+    spendingCurrencyOf: () => Promise.resolve('TWD'),
   } as unknown as LeaderboardsService);
 
   beforeEach(() => {
@@ -36,6 +37,7 @@ describe('CustomerReportService', () => {
 
   it('省略 period 時取台北當月，不分頁時依消費金額名次回傳全部', async () => {
     await expect(service.getCustomerReport('org', {})).resolves.toMatchObject({
+      currency: 'TWD',
       period: '2026-12',
       total: 3,
       rows: [{ userId: 'amy' }, { userId: 'bob' }, { userId: 'cara' }],

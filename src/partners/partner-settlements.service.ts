@@ -17,6 +17,7 @@ import {
 } from 'drizzle-orm';
 import { I18nService } from 'nestjs-i18n';
 
+import { BRAND_CURRENCY } from '../common/constants/currency-rules.js';
 import { platformDateString } from '../common/constants/timezone.js';
 import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { order } from '../db/schema/orders.js';
@@ -179,6 +180,7 @@ export class PartnerSettlementsService {
         carriedOver: settlement.carriedOver,
         clawback: settlement.clawback,
         commission: settlement.commission,
+        currency: BRAND_CURRENCY,
         healthSupplement,
         id: settlement.id,
         month: settlement.month,

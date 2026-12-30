@@ -53,6 +53,9 @@ export class PrepaidReportRowDto extends PrepaidReportFiguresDto {
 export class PrepaidReportResponseDto {
   @ApiProperty() month: string;
 
+  @ApiProperty({ description: '所有金額的幣別', example: 'TWD' })
+  currency: string;
+
   @ApiProperty({
     description: '全品牌合計',
     type: PrepaidReportFiguresDto,

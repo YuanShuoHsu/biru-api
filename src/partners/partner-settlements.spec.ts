@@ -275,6 +275,7 @@ describe('分潤結算', () => {
       revenue: '90.00',
     };
     await expect(reports.getReport('2027-01')).resolves.toEqual({
+      currency: 'TWD',
       month: '2027-01',
       partners: [
         {
@@ -304,6 +305,7 @@ describe('分潤結算', () => {
       ],
     });
     await expect(reports.getStoreReport('org', '2027-01')).resolves.toEqual({
+      currency: 'TWD',
       month: '2027-01',
       partners: [{ ...store, partnerId, partnerName: 'Amy' }],
     });

@@ -12,6 +12,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
+import { BRAND_CURRENCY } from '../common/constants/currency-rules.js';
 import {
   PLATFORM_TIMEZONE,
   platformMonthStart,
@@ -22,6 +23,7 @@ import { notBanned } from '../common/utils/users.js';
 import { gameRun } from '../db/schema/game-runs.js';
 import type { LeaderboardBoard } from '../db/schema/leaderboards.js';
 import { order } from '../db/schema/orders.js';
+import { organization } from '../db/schema/organizations.js';
 import { refund } from '../db/schema/refunds.js';
 import { user } from '../db/schema/users.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -59,10 +61,22 @@ const netAmount = sql`${order.total} - COALESCE((
   WHERE ${and(eq(refund.orderId, order.id), isConfirmedRefund)}
 ), 0)`;
 
-export const VALUE_OF = {
-  spending: sql`SUM(${netAmount})`,
-  visits: sql`COUNT(DISTINCT (${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::date) FILTER (WHERE ${isNull(order.prepaidPlanId)})`,
-} satisfies Record<Exclude<LeaderboardBoard, 'game'>, unknown>;
+// 全品牌的消費金額只加 BRAND_CURRENCY 的門市，不同幣別不能直接相加
+const isBrandCurrencyOrder = sql`EXISTS (
+  SELECT 1 FROM ${organization}
+  WHERE ${and(eq(organization.id, order.sellerId), eq(organization.currency, BRAND_CURRENCY))}
+)`;
+
+const visits = sql`COUNT(DISTINCT (${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::date) FILTER (WHERE ${isNull(order.prepaidPlanId)})`;
+
+export const valuesOf = (sellerId: string | null) =>
+  ({
+    spending:
+      sellerId === null
+        ? sql`SUM(${netAmount}) FILTER (WHERE ${isBrandCurrencyOrder})`
+        : sql`SUM(${netAmount})`,
+    visits,
+  }) satisfies Record<Exclude<LeaderboardBoard, 'game'>, SQL>;
 
 export const rankedOrders = (sellerId: string | null, period: string) => {
   const { from, to } = periodRange(period);
@@ -112,7 +126,7 @@ export const selectRanking = (
 ) => {
   if (board === 'game') return selectGameRanking(db, period);
 
-  const value = VALUE_OF[board];
+  const value = valuesOf(sellerId)[board];
   return (
     db
       .select({
@@ -124,7 +138,7 @@ export const selectRanking = (
       .innerJoin(user, eq(user.id, order.userId))
       .where(rankedOrders(sellerId, period))
       .groupBy(user.id)
-      .having(board === 'visits' ? gt(value, 0) : undefined)
+      .having(board === 'visits' ? gt(value, 0) : isNotNull(value))
       // 同分時先達到的在前，月榜獎勵的名額照這個順序遞補
       .orderBy(desc(value), asc(sql`MAX(${COUNTED_AT})`), asc(user.id))
   );

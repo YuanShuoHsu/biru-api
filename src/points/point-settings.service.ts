@@ -9,13 +9,22 @@ import {
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
+import {
+  BRAND_CURRENCY,
+  BRAND_CURRENCY_RULES,
+} from '../common/constants/currency-rules.js';
+
 import { notFoundError } from './point-errors.js';
-import { AMOUNT_PER_POINT } from './point-rate.js';
 import type {
   PointSettingResponseDto,
   PublicPointSettingResponseDto,
 } from './dto/point-setting-response.dto.js';
 import type { UpdatePointSettingDto } from './dto/update-point-setting.dto.js';
+
+const PUBLIC_POINT_SETTING: PublicPointSettingResponseDto = {
+  amountPerPoint: BRAND_CURRENCY_RULES.amountPerPoint,
+  currency: BRAND_CURRENCY,
+};
 
 const toNumeric = (value: number | null | undefined) =>
   value === undefined ? undefined : value === null ? null : value.toFixed(2);
@@ -25,8 +34,8 @@ const toResponse = ({
   id,
   updatedAt,
 }: PointSetting): PointSettingResponseDto => ({
+  ...PUBLIC_POINT_SETTING,
   accountingValuePerPoint,
-  amountPerPoint: AMOUNT_PER_POINT,
   id,
   updatedAt,
 });
@@ -47,7 +56,7 @@ export class PointSettingsService {
   }
 
   getPublic(): PublicPointSettingResponseDto {
-    return { amountPerPoint: AMOUNT_PER_POINT };
+    return PUBLIC_POINT_SETTING;
   }
 
   async update(dto: UpdatePointSettingDto): Promise<PointSettingResponseDto> {

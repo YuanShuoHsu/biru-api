@@ -1,9 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 
 import { isAuthorized } from '../auth/permissions.js';
 import { roundMoney } from '../common/utils/money.js';
+import { getOrganizationCurrency } from '../common/utils/organizations.js';
 import { member, organization } from '../db/schema/organizations.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 
@@ -75,21 +76,27 @@ export class StoreSalesReportService {
     private readonly salesReportService: SalesReportService,
   ) {}
 
-  async findRevenueStores(viewer: {
-    id: string;
-    isPlatformAdmin: boolean;
-  }): Promise<RevenueStore[]> {
+  // 報表有跨店合計，只比較和 organizationId 同幣別的門市
+  async findRevenueStores(
+    viewer: { id: string; isPlatformAdmin: boolean },
+    organizationId: string,
+  ): Promise<RevenueStore[]> {
+    const inSameCurrency = eq(
+      organization.currency,
+      await getOrganizationCurrency(this.db, organizationId),
+    );
     if (viewer.isPlatformAdmin)
       return this.db
         .select(STORE_COLUMNS)
         .from(organization)
+        .where(inSameCurrency)
         .orderBy(asc(organization.createdAt));
 
     const memberships = await this.db
       .select({ role: member.role, store: STORE_COLUMNS })
       .from(member)
       .innerJoin(organization, eq(organization.id, member.organizationId))
-      .where(eq(member.userId, viewer.id))
+      .where(and(eq(member.userId, viewer.id), inSameCurrency))
       .orderBy(asc(organization.createdAt));
 
     return memberships

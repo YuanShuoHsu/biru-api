@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { and, count, desc, eq, gte, sql } from 'drizzle-orm';
 
+import { BRAND_CURRENCY } from '../common/constants/currency-rules.js';
 import {
   PLATFORM_TIMEZONE,
   platformDateString,
@@ -130,6 +131,7 @@ export class PartnerResultsService {
         code,
         isDisabled: disabledAt !== null,
       })),
+      currency: BRAND_CURRENCY,
       months: months.map((month) => {
         const result = orders.find((row) => row.month === month);
 
