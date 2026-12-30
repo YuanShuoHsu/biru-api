@@ -15,7 +15,7 @@ import { ChecklistTemplatesService } from './checklist-templates.service.js';
 import { CreateChecklistTemplateDto } from './dto/checklist-template.dto.js';
 
 const MIGRATION = '0437_brand_checklists';
-const ITEMS_MIGRATION = '0443_brand_checklist_items';
+const ITEMS_MIGRATION = '0444_brand_checklist_items';
 
 describe(`${MIGRATION}：預設檢查表改成品牌共用`, () => {
   let client: PGlite;

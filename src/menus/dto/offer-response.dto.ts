@@ -7,7 +7,6 @@ import {
 
 import {
   EligibleQuantityDto,
-  PriceSpecificationDto,
   QuantitativeValueDto,
 } from './create-offer.dto.js';
 
@@ -58,9 +57,6 @@ export class OfferResponseDto {
     nullable: true,
   })
   eligibleQuantity: EligibleQuantityDto | null;
-
-  @ApiPropertyOptional({ type: PriceSpecificationDto })
-  priceSpecification: PriceSpecificationDto | null;
 
   @ApiProperty()
   createdAt: Date;
