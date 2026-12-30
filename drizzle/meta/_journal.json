@@ -3137,6 +3137,13 @@
       "when": 1798618325130,
       "tag": "0447_store_layout_bar_equipment",
       "breakpoints": true
+    },
+    {
+      "idx": 448,
+      "version": "7",
+      "when": 1798627272061,
+      "tag": "0448_store_layout_stair_and_payment",
+      "breakpoints": true
     }
   ]
 }
