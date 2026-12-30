@@ -547,7 +547,7 @@ PR 9 的 migration 不可復原，執行順序是：刪掉沒連到目錄的選�
     理由：`menu.organization_id` 已唯一，兩者等價，`menu_section`、`menu_item` 本來就有 `menu_id`。
 16. **門市售價關閉時，門市還能不能設定促銷價（`price_specification`）？**
     預設：不能，促銷價也是售價。
-    決定：照預設。原本另有品牌促銷價 `catalog_item.price_specification`，已由自動促銷取代（#585），兩個 `price_specification` 欄位不再讀寫，等正式環境換版後刪除。
+    決定：照預設。原本另有品牌促銷價 `catalog_item.price_specification`，已由自動促銷取代（#585），兩個 `price_specification` 欄位已刪除。
     理由：開關的目的是讓加盟店統一售價。
 17. **「下架」沿用 `offer.availability = 'Discontinued'`，不新增 `listed` 欄位？**
     預設：是；「移除上架列」只在門市管理頁的進階操作提供。

@@ -3158,6 +3158,13 @@
       "when": 1798627272061,
       "tag": "0450_store_layout_stair_and_payment",
       "breakpoints": true
+    },
+    {
+      "idx": 451,
+      "version": "7",
+      "when": 1798629727742,
+      "tag": "0451_drop_price_specification",
+      "breakpoints": true
     }
   ]
 }

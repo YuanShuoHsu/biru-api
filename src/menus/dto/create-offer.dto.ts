@@ -1,14 +1,12 @@
 import {
-  ApiHideProperty,
   ApiProperty,
   ApiPropertyOptional,
   IntersectionType,
   OmitType,
 } from '@nestjs/swagger';
 
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
-  Allow,
   IsEnum,
   IsInt,
   IsNumber,
@@ -147,12 +145,6 @@ export class CreateOfferDto {
   @Type(() => EligibleQuantityDto)
   @ValidateNested()
   eligibleQuantity?: EligibleQuantityDto | null;
-
-  // 舊版後台仍會送出，不列進白名單會回 400；收下但不寫入
-  @ApiHideProperty()
-  @Transform(() => undefined)
-  @Allow()
-  priceSpecification?: undefined;
 }
 
 export class StorePriceDto {

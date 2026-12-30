@@ -1,12 +1,7 @@
-import {
-  ApiHideProperty,
-  ApiProperty,
-  ApiPropertyOptional,
-} from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { Transform, Type } from 'class-transformer';
 import {
-  Allow,
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
@@ -259,12 +254,6 @@ export class CreateCatalogItemDto {
   @Matches(/^\d{1,8}(\.\d{1,2})?$/)
   @IsNumberString()
   suggestedPrice?: string | null;
-
-  // 舊版後台仍會送出，不列進白名單會回 400；收下但不寫入
-  @ApiHideProperty()
-  @Transform(() => undefined)
-  @Allow()
-  priceSpecification?: undefined;
 
   @ApiPropertyOptional({ description: '停止供應，所有門市一起下架' })
   @ValidateIf((_, value) => value !== undefined)
