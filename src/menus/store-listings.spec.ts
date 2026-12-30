@@ -150,43 +150,6 @@ describe('本店上架、分類設定與選項覆寫（以目錄 id 建立門市
       expect(recipe).toMatchObject({ menuItemId: latteListingId, price: 120 });
     });
 
-    it('優惠價結束日早於開始日時回 400，不建立上架列', async () => {
-      await expect(
-        menus.createListing('org', {
-          catalogItemId: 'mocha',
-          offer: {
-            price: '150',
-            priceSpecification: {
-              price: '120',
-              validFrom: '2025-06-02',
-              validThrough: '2025-06-01',
-            },
-          },
-        }),
-      ).rejects.toMatchObject({
-        status: 400,
-        response: { code: 'promoDateRangeInvalid' },
-      });
-      await expect(
-        row('menu_item', `catalog_item_id = 'mocha'`),
-      ).resolves.toBeUndefined();
-    });
-
-    it.each([
-      ['本店售價', { price: '150', priceSpecification: { price: '1200' } }],
-      ['目錄建議售價', { priceSpecification: { price: '1200' } }],
-    ])('促銷價高於%s時回 400，不建立上架列', async (_, offer) => {
-      await expect(
-        menus.createListing('org', { catalogItemId: 'mocha', offer }),
-      ).rejects.toMatchObject({
-        status: 400,
-        response: { code: 'promoPriceAbovePrice' },
-      });
-      await expect(
-        row('menu_item', `catalog_item_id = 'mocha'`),
-      ).resolves.toBeUndefined();
-    });
-
     it('工作站屬於別的門市時回 404，不建立上架列', async () => {
       await expect(
         menus.createListing('org', {

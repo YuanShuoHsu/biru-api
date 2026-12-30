@@ -55,7 +55,7 @@ import {
   storeModifier,
   type StoreModifierOverride,
 } from '../menus/store-catalog-reads.js';
-import { listPrice, storePrice } from '../menus/store-price.js';
+import { listPrice } from '../menus/store-price.js';
 import { assignPrepaidTickets } from '../prepaid-plans/prepaid-redemptions.js';
 import {
   bestPromotionFor,
@@ -484,13 +484,6 @@ export class OrderPricingService {
         : offerMap.get(menuItemId)?.availability;
     const listPriceOf = (menuItemId: string): string | null =>
       listPrice(offerMap.get(menuItemId), menuItemMap.get(menuItemId));
-    const priceOf = (menuItemId: string, at: Date): string | null => {
-      return storePrice(
-        offerMap.get(menuItemId),
-        menuItemMap.get(menuItemId),
-        at,
-      );
-    };
 
     type CatalogOption = {
       id: string;
@@ -537,7 +530,6 @@ export class OrderPricingService {
       offerMap,
       orgMenu,
       parentSectionIdOf,
-      priceOf,
     };
   }
 
@@ -791,7 +783,6 @@ export class OrderPricingService {
       offerMap,
       orgMenu,
       parentSectionIdOf,
-      priceOf,
     } = catalog;
 
     const priceCurrency = orgMenu.organization.currency;
@@ -829,7 +820,7 @@ export class OrderPricingService {
       });
 
     const getOfferPrice = (item: ReturnType<typeof getMenuItem>): string => {
-      const price = priceOf(item.id, orderedAt);
+      const price = listPriceOf(item.id);
       if (!price)
         throw badRequestError('menuItemUnavailable', {
           name: this.localName(item.name),
@@ -1262,13 +1253,12 @@ export class OrderPricingService {
       menuItemMap,
       modifierContext,
       modifierMap,
-      priceOf,
+      listPriceOf,
     } = catalog;
 
-    const now = new Date();
     const listedItem = (menuItemId: string) => {
       const item = menuItemMap.get(menuItemId);
-      return item?.availableModes.includes(mode) && priceOf(menuItemId, now)
+      return item?.availableModes.includes(mode) && listPriceOf(menuItemId)
         ? item
         : undefined;
     };
