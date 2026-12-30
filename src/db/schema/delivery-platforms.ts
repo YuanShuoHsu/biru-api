@@ -29,6 +29,15 @@ export const deliveryPlatformStore = pgTable(
     platform: deliveryPlatformEnum('platform').notNull(),
     externalStoreId: text('external_store_id').notNull(),
     isEnabled: boolean('is_enabled').notNull().default(false),
+    // 上次成功送到平台的菜單與營業時間；null 是還沒送過或要重送
+    menuHash: text('menu_hash'),
+    menuSyncedAt: timestamp('menu_synced_at'),
+    menuSyncError: text('menu_sync_error'),
+    // 平台上目前標成售完的代碼（delivery-platform-codes.ts）
+    soldOutCodes: text('sold_out_codes')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     ...timestamps,
   },
   (table) => [

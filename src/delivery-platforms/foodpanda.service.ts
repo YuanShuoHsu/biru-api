@@ -5,11 +5,14 @@ import { ConfigService } from '@nestjs/config';
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
+import type { DeliveryHours } from './delivery-hours.js';
+import type { DeliveryMenu, FlatDeliveryMenu } from './delivery-menu.js';
 import {
   DeliveryOrderRejectedError,
   type DeliveryPlatformOrder,
   type DeliveryPlatformOrderOption,
 } from './delivery-platform-order.js';
+import { toFoodpandaCatalog } from './foodpanda-catalog.js';
 import { toPlatformInvoice } from './platform-invoice.js';
 import { requestPlatform } from './request-platform.js';
 
@@ -143,6 +146,7 @@ export const toFoodpandaDeliveryOrder = (
 @Injectable()
 export class FoodpandaService {
   private readonly apiUrl: string;
+  private readonly chainCode: string;
   private readonly password: string;
   private readonly username: string;
   private readonly webhookSecret: string;
@@ -156,6 +160,7 @@ export class FoodpandaService {
       /\/+$/,
       '',
     );
+    this.chainCode = configService.get('FOODPANDA_CHAIN_CODE') ?? '';
     this.password = configService.get('FOODPANDA_PASSWORD') ?? '';
     this.username = configService.get('FOODPANDA_USERNAME') ?? '';
     this.webhookSecret = configService.get('FOODPANDA_WEBHOOK_SECRET') ?? '';
@@ -164,6 +169,7 @@ export class FoodpandaService {
   get isAvailable(): boolean {
     return !!(
       this.apiUrl &&
+      this.chainCode &&
       this.password &&
       this.username &&
       this.webhookSecret
@@ -210,6 +216,55 @@ export class FoodpandaService {
         { headers: await this.headers() },
       ),
     );
+  }
+
+  // 整份覆蓋，由平台稍後處理：售完要等匯入後另外送，所以回傳空的
+  async uploadMenu(
+    externalStoreId: string,
+    menu: DeliveryMenu,
+    hours: DeliveryHours,
+  ): Promise<string[]> {
+    await requestPlatform(
+      NAME,
+      this.httpService.put(
+        `${this.chainUrl()}/catalog`,
+        {
+          catalog: toFoodpandaCatalog(menu, hours),
+          vendors: [externalStoreId],
+        },
+        { headers: await this.headers() },
+      ),
+    );
+
+    return [];
+  }
+
+  async setAvailability(
+    externalStoreId: string,
+    codes: string[],
+    isAvailable: boolean,
+    { items }: FlatDeliveryMenu,
+  ): Promise<void> {
+    if (!codes.length) return;
+
+    const headers = await this.headers();
+    for (const [type, typed] of [
+      ['ITEM', codes.filter((code) => items.has(code))],
+      ['TOPPING', codes.filter((code) => !items.has(code))],
+    ] as const)
+      if (typed.length)
+        await requestPlatform(
+          NAME,
+          this.httpService.put(
+            `${this.chainUrl()}/vendors/${encodeURIComponent(externalStoreId)}/catalog/items/availability`,
+            { isAvailable, items: typed, type },
+            { headers },
+          ),
+        );
+  }
+
+  private chainUrl(): string {
+    return `${this.apiUrl}/v2/chains/${encodeURIComponent(this.chainCode)}`;
   }
 
   private async headers(): Promise<{ Authorization: string }> {

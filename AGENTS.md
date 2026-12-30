@@ -103,7 +103,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 - `src/donate-codes/`：發票捐贈碼查詢
 - `src/gcis/`：經濟部商工登記查詢（統一編號查詢）
 - `src/ecpay/`：金流閘道（AIO 結帳 + 發票）
-- `src/delivery-platforms/`：Uber Eats、foodpanda 訂單串接，沒設金鑰時關閉（見該資料夾的 `AGENTS.md`）
+- `src/delivery-platforms/`：Uber Eats、foodpanda 訂單串接與菜單同步，沒設金鑰時關閉（見該資料夾的 `AGENTS.md`）
 - `src/events/`：Socket.io gateway（訂單狀態／菜單更新）
 - `src/mails/`：交易類信件寄送
 - `src/attendance/`：員工、班表、打卡、請假申請與餘額
@@ -146,7 +146,7 @@ pnpm vitest run src/payroll/payroll.service.spec.ts
 | 損益兩平、固定成本、金流手續費                                                         | `src/reports/AGENTS.md`            |
 | 全域設定（Global Setup）：guard、限流、CORS、client IP、cookie、錯誤 filter、WebSocket | `src/common/AGENTS.md`             |
 | 環境變數（Environment Variables）                                                      | `src/common/AGENTS.md`             |
-| 外送平台的訂單、付款方式與開關                                                         | `src/delivery-platforms/AGENTS.md` |
+| 外送平台的訂單、菜單同步、付款方式與開關                                               | `src/delivery-platforms/AGENTS.md` |
 | 備份與還原的 workflow、輪替金鑰                                                        | `.github/AGENTS.md`                |
 
 ### 資料庫 Schema（Database Schema）

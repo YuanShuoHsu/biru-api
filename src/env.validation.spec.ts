@@ -56,6 +56,7 @@ const UBER_EATS = {
 
 const FOODPANDA = {
   FOODPANDA_API_URL: 'https://foodpanda.invalid',
+  FOODPANDA_CHAIN_CODE: 'biru',
   FOODPANDA_USERNAME: 'username',
   FOODPANDA_PASSWORD: 'password',
   FOODPANDA_WEBHOOK_SECRET: 'secret',
