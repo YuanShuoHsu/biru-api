@@ -27,6 +27,9 @@ const totpSecret = (password: string) =>
 
 const PREPAID_TICKET_COUNT = 50;
 
+// biru-admin 的電腦版與平板版測試共用資料庫，各結案一筆
+const UNMATCHED_PAYMENTS = ['DESKTOP', 'TABLET'];
+
 const requiredEnv = [
   'DATABASE_URL',
   'BETTER_AUTH_SECRET',
@@ -275,6 +278,46 @@ async function main() {
           type: 'paid' as const,
         })),
       );
+
+      // 改成等店主退款要靠排程，測試環境不跑，直接寫進資料庫
+      for (const [index, name] of UNMATCHED_PAYMENTS.entries()) {
+        const orderId = randomUUID();
+        const merchantTradeNo = `E2EUNMATCHED${name}`;
+        await tx.insert(schema.order).values({
+          id: orderId,
+          sellerId: organizationId,
+          confirmationNumber: `E2E${name}`,
+          customer: { name: `E2E unmatched ${name}` },
+          locale: 'zh-TW',
+          mode: 'pickup',
+          createdAt: purchasedAt,
+          orderDate: purchasedAt,
+          orderNumber: String(index + 2),
+          orderStatus: 'OrderCancelled',
+          paymentMethod: 'Jkopay',
+          subtotal: '100.00',
+        });
+        await tx.insert(schema.ecpayPaymentAttempt).values({
+          merchantTradeNo,
+          orderId,
+          integration: 'aio',
+          createdAt: purchasedAt,
+          paidAmount: '100.00',
+          paidAt: purchasedAt,
+          refundReason: 'cancelled',
+          refundStatus: 'manual',
+          tradeNo: `E2ETRADE${name}`,
+        });
+        await tx.insert(schema.ecpayCallbackLog).values({
+          id: randomUUID(),
+          createdAt: purchasedAt,
+          endpoint: 'return',
+          handled: true,
+          macValid: true,
+          merchantTradeNo,
+          rawBody: {},
+        });
+      }
 
       const OPENING_STOCK = '10000';
       const ingredients = await tx
