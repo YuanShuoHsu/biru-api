@@ -67,7 +67,7 @@ import {
   type ItemModifierGroupRow,
   type StoreModifierOverride,
 } from './store-catalog-reads.js';
-import { listPrice, storePrice } from './store-price.js';
+import { listPrice } from './store-price.js';
 
 export const localize = (
   text: LocalizedText | null | undefined,
@@ -412,11 +412,11 @@ export class PublicMenusService {
       }));
     const offersOf = ({ item, listing }: ListedItem, soldOut = false) =>
       listing.offers.map((row) => ({
-        ...listedOffer(row, item, now),
+        ...listedOffer(row, item),
         promotions: listedPromotionsOf(item, listPrice(row, item)),
         menuSectionId: null,
         priceCurrency,
-        ...((soldOut || !storePrice(row, item, now)) && {
+        ...((soldOut || !listPrice(row, item)) && {
           availability: 'SoldOut' as const,
         }),
       }));
@@ -482,7 +482,7 @@ export class PublicMenusService {
                 addOnPrice: discountedAddOnPrice(
                   links,
                   catalogOptionOf(entry.item),
-                  storePrice(entry.listing.offers[0], entry.item, now),
+                  listPrice(entry.listing.offers[0], entry.item),
                 ),
               })),
           },

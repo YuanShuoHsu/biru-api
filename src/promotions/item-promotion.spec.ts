@@ -326,16 +326,10 @@ describe('下單時自動套用促銷', () => {
     await expect(resolve()).resolves.toMatchObject({ unitPrice: '108.00' });
   });
 
-  it('以門市價折，和既有的促銷價取低的', async () => {
+  it('以門市價折', async () => {
     await promote('tenth-off');
     await db.update(offer).set({ price: '110' });
     await expect(resolve()).resolves.toMatchObject({ unitPrice: '99.00' });
-
-    await db.update(offer).set({ priceSpecification: { price: '95' } });
-    await expect(resolve()).resolves.toMatchObject({
-      promotions: [],
-      unitPrice: '95.00',
-    });
   });
 
   it('只折品項價，客製加價照收，自備杯再折 5 元', async () => {

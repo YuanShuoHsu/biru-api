@@ -65,7 +65,6 @@ import {
   loadSectionParents,
   ownedByStore,
 } from '../menus/store-catalog-reads.js';
-import { storePriceSpecification } from '../menus/store-price.js';
 
 import { notFoundError } from './catalog-errors.js';
 import {
@@ -94,7 +93,6 @@ export type StoreCatalogItem = CatalogItem & {
     listed: boolean;
     offer: (Offer & { priceCurrency: string }) | null;
     labels: RecipeLabels;
-    promoPriceIgnored: boolean;
   } | null;
 };
 
@@ -334,9 +332,6 @@ export class StoreCatalogService {
                 listed: found?.availability !== 'Discontinued',
                 offer: found ? { ...found, priceCurrency } : null,
                 labels: labels.menuItems.get(menuItemId) ?? UNDERIVABLE_LABELS,
-                promoPriceIgnored:
-                  !!found?.priceSpecification &&
-                  !storePriceSpecification(found, row),
               }
             : null,
         };
