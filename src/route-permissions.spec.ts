@@ -1,19 +1,7 @@
-import { RequestMethod } from '@nestjs/common';
-import {
-  GUARDS_METADATA,
-  METHOD_METADATA,
-  PATH_METADATA,
-} from '@nestjs/common/constants.js';
-
-import { globSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { loadRoutes, type Route } from '../test/api-routes.js';
 
 import { isAuthorized, type PermissionRequest } from './auth/permissions.js';
 import { AdminGuard } from './common/guards/admin.guard.js';
-import {
-  type OrganizationParam,
-  ROLES_KEY,
-} from './menus/decorators/roles.decorator.js';
 import { TabletDeviceGuard } from './tablets/tablet-device.guard.js';
 
 const PUBLIC = [
@@ -343,50 +331,6 @@ const READ_ONLY_WRITES = [
   'POST /organizations/:organizationSlug/orders/:orderId/refunds/preview',
 ];
 
-interface Route {
-  guards: unknown[];
-  isPublic: boolean;
-  key: string;
-  required?: {
-    action?: PermissionRequest;
-    organizationParam: OrganizationParam;
-  };
-}
-
-type Constructor = { prototype: Record<string, object> };
-
-const metadata = <T>(key: string, target: object) =>
-  Reflect.getMetadata(key, target) as T | undefined;
-
-const routesOf = (controller: Constructor): Route[] =>
-  Object.getOwnPropertyNames(controller.prototype)
-    .filter((name) => name !== 'constructor')
-    .map((name) => controller.prototype[name])
-    .filter((handler) => metadata(METHOD_METADATA, handler) !== undefined)
-    .flatMap((handler) => {
-      const method = RequestMethod[metadata<number>(METHOD_METADATA, handler)!];
-      const override = <T>(key: string) =>
-        metadata<T>(key, handler) ?? metadata<T>(key, controller);
-      const paths = (target: object) =>
-        [metadata<string | string[]>(PATH_METADATA, target) ?? ''].flat();
-
-      return paths(controller).flatMap((prefix) =>
-        paths(handler).map((path) => ({
-          guards: [
-            ...(metadata<unknown[]>(GUARDS_METADATA, controller) ?? []),
-            ...(metadata<unknown[]>(GUARDS_METADATA, handler) ?? []),
-          ],
-          // @thallesp/nestjs-better-auth 的 @AllowAnonymous
-          isPublic: !!override<boolean>('PUBLIC'),
-          key: `${method} /${[prefix, path]
-            .flatMap((part) => part.split('/'))
-            .filter(Boolean)
-            .join('/')}`,
-          required: override<Route['required']>(ROLES_KEY),
-        })),
-      );
-    });
-
 const lowestRole = (action: PermissionRequest) =>
   (['member', 'admin', 'owner'] as const).find((role) =>
     isAuthorized(role, action),
@@ -412,22 +356,7 @@ describe('所有 API 端點的權限', () => {
     );
 
   beforeAll(async () => {
-    const modules = await Promise.all(
-      globSync('**/*.controller.ts', { cwd: import.meta.dirname }).map(
-        (file) =>
-          import(resolve(import.meta.dirname, file)) as Promise<
-            Record<string, unknown>
-          >,
-      ),
-    );
-    routes = modules
-      .flatMap((module) => Object.values(module))
-      .filter(
-        (exported): exported is Constructor =>
-          typeof exported === 'function' &&
-          metadata(PATH_METADATA, exported) !== undefined,
-      )
-      .flatMap(routesOf);
+    routes = await loadRoutes();
   }, 60_000);
 
   it('不必登入就能呼叫的只有列出的端點', () => {
