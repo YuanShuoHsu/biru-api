@@ -3137,6 +3137,13 @@
       "when": 1798618325130,
       "tag": "0447_store_layout_bar_equipment",
       "breakpoints": true
+    },
+    {
+      "idx": 448,
+      "version": "7",
+      "when": 1798629727742,
+      "tag": "0448_drop_price_specification",
+      "breakpoints": true
     }
   ]
 }

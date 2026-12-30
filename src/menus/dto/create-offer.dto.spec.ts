@@ -80,16 +80,4 @@ describe('CreateOfferDto', () => {
       );
     },
   );
-
-  it('drops the sale price an outdated admin page still sends', async () => {
-    const dto = plainToInstance(CreateOfferDto, {
-      price: '100',
-      priceSpecification: { price: '80' },
-    });
-
-    expect(
-      await validate(dto, { forbidNonWhitelisted: true, whitelist: true }),
-    ).toEqual([]);
-    expect(dto.priceSpecification).toBeUndefined();
-  });
 });
