@@ -63,9 +63,9 @@
                         {{#if valid_until}}
                           <p>{{valid_until}}</p>
                         {{/if}}
-                        {{#if gift}}
-                          <p>{{gift}}</p>
-                        {{/if}}
+                        {{#each gifts}}
+                          <p>{{this}}</p>
+                        {{/each}}
                         <!-- Action -->
                         <table
                           class='body-action'

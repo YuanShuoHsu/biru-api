@@ -372,6 +372,7 @@ export type I18nTranslations = {
             "grantInactive": string;
             "grantNotNewCustomer": string;
             "grantVerificationRequired": string;
+            "heldByOrder": string;
             "identityUsed": string;
             "inUse": string;
             "issueMinSpendRequired": string;
@@ -880,6 +881,7 @@ export type I18nTranslations = {
             "adjustInsufficient": string;
             "adjustOwnerOnly": string;
             "adjustSelf": string;
+            "heldByOrder": string;
             "insufficient": string;
             "notRedeemable": string;
             "perUserLimitReached": string;
@@ -1966,7 +1968,11 @@ export type I18nTranslations = {
                 "subject": string;
                 "title": string;
                 "intro": string;
-                "gift": string;
+            };
+            "retained": {
+                "subject": string;
+                "title": string;
+                "intro": string;
             };
             "expired": {
                 "subject": string;
@@ -1979,6 +1985,14 @@ export type I18nTranslations = {
                 "intro": string;
                 "gift": string;
             };
+            "gift": {
+                "discount": string;
+                "freeDrink": string;
+            };
+            "return": {
+                "discount": string;
+                "freeDrink": string;
+            };
             "valid_until": string;
             "action": string;
             "salutation": string;
@@ -1988,6 +2002,10 @@ export type I18nTranslations = {
             "subject": string;
             "title": string;
             "intro": string;
+            "gift": {
+                "discount": string;
+                "freeDrink": string;
+            };
             "action": string;
         };
         "customer_reward": {

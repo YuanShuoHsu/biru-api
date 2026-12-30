@@ -206,6 +206,11 @@ export class MyCouponResponseDto extends UserCouponResponseDto {
     nullable: true,
   })
   newCustomerRefusal: NewCustomerRefusal | null;
+  @ApiProperty({
+    description:
+      '換來這張券的預約訂單還能自行取消，要等開始製作後才能用；沒有這種訂單時為 false',
+  })
+  heldByOrder: boolean;
 }
 
 export class MyClaimableCouponDto extends CustomerCouponDto {

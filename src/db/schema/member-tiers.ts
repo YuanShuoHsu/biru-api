@@ -15,6 +15,7 @@ export const memberTierChangeReasonEnum = pgEnum('member_tier_change_reason', [
   'qualified',
   'expired',
   'refund',
+  'retained',
 ]);
 export type MemberTierChangeReason =
   (typeof memberTierChangeReasonEnum.enumValues)[number];

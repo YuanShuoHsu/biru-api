@@ -21,6 +21,7 @@ export const couponErrorCodes = [
   'grantInactive',
   'grantNotNewCustomer',
   'grantVerificationRequired',
+  'heldByOrder',
   'identityUsed',
   'inUse',
   'issueMinSpendRequired',

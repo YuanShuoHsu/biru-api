@@ -1,0 +1,1 @@
+ALTER TYPE "public"."member_tier_change_reason" ADD VALUE 'retained';

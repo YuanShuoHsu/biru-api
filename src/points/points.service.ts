@@ -47,6 +47,7 @@ import {
   type QualifyingPointsChange,
 } from '../member-tiers/member-tiers.service.js';
 import { isMemberSpending } from '../orders/counted-orders.js';
+import { findSelfCancellableOrders } from '../orders/self-cancellable-orders.js';
 
 import {
   DAY_MS,
@@ -1623,6 +1624,7 @@ export class PointsService {
       const earns = await tx
         .select({
           id: pointTransaction.id,
+          orderId: pointTransaction.orderId,
           organizationId: pointTransaction.organizationId,
           remainingPoints: pointTransaction.remainingPoints,
         })
@@ -1692,12 +1694,24 @@ export class PointsService {
       const balance = earns.reduce((sum, e) => sum + e.remainingPoints, 0);
       if (balance < pointsCost) throw badRequestError('insufficient');
 
+      // 還能自行取消的預約單給的點數先不能換券，否則換券用掉再取消就白拿
+      const heldOrderIds = new Set(
+        (await findSelfCancellableOrders(tx, userId)).map(({ id }) => id),
+      );
+      const isHeld = ({ orderId, remainingPoints }: (typeof earns)[number]) =>
+        remainingPoints > 0 && !!orderId && heldOrderIds.has(orderId);
+      const heldPoints = earns
+        .filter(isHeld)
+        .reduce((sum, e) => sum + e.remainingPoints, 0);
+      if (balance - heldPoints < pointsCost)
+        throw badRequestError('heldByOrder');
+
       const redeemId = randomUUID();
       const allocations: LotAllocation[] = [];
       let deficit = pointsCost;
       for (const earn of earns) {
         if (deficit === 0) break;
-        if (earn.remainingPoints <= 0) continue;
+        if (earn.remainingPoints <= 0 || isHeld(earn)) continue;
         const consumed = Math.min(earn.remainingPoints, deficit);
         await tx
           .update(pointTransaction)

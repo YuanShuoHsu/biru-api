@@ -541,19 +541,31 @@
     "upgraded": {
       "subject": "您已升級為{toTier}",
       "title": "恭喜升級！",
-      "intro": "您的會員等級已從{fromTier}升級為{toTier}。",
-      "gift": "升級禮已放進您的優惠券：任一飲品（12oz）免費券 {giftCount} 張，有效至 {giftDate}。加大、加料等加價選項另計。"
+      "intro": "您的會員等級已從{fromTier}升級為{toTier}。"
+    },
+    "retained": {
+      "subject": "您已保留{toTier}資格",
+      "title": "保級成功！",
+      "intro": "您在上一個資格期間累積的貓罐頭達到保級門檻，{toTier}資格已續期一年。"
     },
     "expired": {
       "subject": "您的會員等級已調整為{toTier}",
       "title": "會員等級已調整",
-      "intro": "您的{fromTier}資格已到期，過去 12 個月獲得的貓罐頭未達保級門檻，會員等級調整為{toTier}。"
+      "intro": "您的{fromTier}資格已到期，過去 12 個月獲得的貓罐頭未達保級門檻，會員等級調整為{toTier}。您現有的貓罐頭不會因此減少。"
     },
     "refund": {
       "subject": "您的會員等級已調整為{toTier}",
       "title": "會員等級已調整",
       "intro": "因訂單退款或取消而收回貓罐頭，您的會員等級已從{fromTier}調整為{toTier}。",
-      "gift": "這次升級送的升級禮如果還沒使用，已一併收回。"
+      "gift": "因這個等級送的等級禮如果還沒使用，已一併收回。"
+    },
+    "gift": {
+      "discount": "等級禮已放進您的優惠券：{discount} 折價券 1 張，有效至 {giftDate}。",
+      "freeDrink": "等級禮已放進您的優惠券：任一飲品（12oz）免費券 {giftCount} 張，有效至 {giftDate}。加大、加料等加價選項另計。"
+    },
+    "return": {
+      "discount": "再獲得 {points} 個貓罐頭（約消費 {amount}），就能升回{tier}，並送您一張 {discount} 折價券。",
+      "freeDrink": "再獲得 {points} 個貓罐頭（約消費 {amount}），就能升回{tier}，並送您一張任一飲品（12oz）免費券。"
     },
     "valid_until": "{toTier}資格有效至 {date}。",
     "action": "查看我的會員等級",
@@ -564,6 +576,10 @@
     "subject": "再獲得 {points} 個貓罐頭，即可保留{tier}資格",
     "title": "您的會員等級即將到期",
     "intro": "您的{tier}資格將於 {date} 到期。在那之前再獲得 {points} 個貓罐頭（約消費 {amount}），即可保留{tier}資格。",
+    "gift": {
+      "discount": "保級成功時，會再送您一張 {discount} 折價券。",
+      "freeDrink": "保級成功時，會再送您一張任一飲品（12oz）免費券。"
+    },
     "action": "查看我的會員等級"
   },
   "customer_reward": {

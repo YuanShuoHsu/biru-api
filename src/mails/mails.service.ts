@@ -57,6 +57,13 @@ import type {
 import { getRefundChannel } from '../orders/order-transitions.js';
 import type { PayrollDataIssue } from '../payroll/payroll-rules.service.js';
 import { YEARLY_PAYROLL_ITEM_URLS } from '../payroll/rule-source.js';
+import type { IssuedMemberTierGifts } from '../member-tiers/member-tier-gifts.js';
+import {
+  MEMBER_TIER_GIFTS,
+  MEMBER_TIER_RENEWAL_DISCOUNT,
+  MEMBER_TIER_RENEWAL_GIFTS,
+  type MemberTierGift,
+} from '../member-tiers/member-tiers.js';
 import { AMOUNT_PER_POINT } from '../points/point-rate.js';
 import type { InvoicePeriodReportResponseDto } from '../reports/dto/invoice-period-report.dto.js';
 import { GROUP_PARTY_SIZE } from '../reservations/reservation-rules.js';
@@ -404,18 +411,20 @@ export class MailsService {
   }
 
   public async sendMemberTierChanged(
-    member: Pick<User, 'email' | 'lang'>,
+    member: Pick<User, 'email' | 'id' | 'lang'>,
     {
       expiresAt,
       fromTier,
       gifts,
       kind,
+      returnOffer,
       toTier,
     }: {
       expiresAt: Date;
       fromTier: MemberTier;
-      gifts: { count: number; expiresAt: Date } | null;
-      kind: 'expired' | 'refund' | 'upgraded';
+      gifts: IssuedMemberTierGifts | null;
+      kind: 'expired' | 'refund' | 'retained' | 'upgraded';
+      returnOffer: { gift: MemberTierGift | null; points: number } | null;
       toTier: MemberTier;
     },
   ): Promise<void> {
@@ -431,7 +440,8 @@ export class MailsService {
       args: {
         date: dateFormat.format(expiresAt),
         fromTier: this.i18n.t(`common.memberTiers.${fromTier}`, options),
-        giftCount: gifts?.count,
+        discount: this.wholeTwd(MEMBER_TIER_RENEWAL_DISCOUNT, lang),
+        giftCount: gifts?.freeDrink,
         // 到期當下即失效，寫最後可用的那天
         giftDate:
           gifts && dateFormat.format(new Date(gifts.expiresAt.getTime() - 1)),
@@ -440,6 +450,39 @@ export class MailsService {
       },
       lang,
     };
+    const giftLines =
+      kind === 'refund'
+        ? [this.i18n.t('mail.member_tier_changed.refund.gift', translate)]
+        : MEMBER_TIER_GIFTS.filter((gift) => gifts?.[gift]).map((gift) =>
+            this.i18n.t(`mail.member_tier_changed.gift.${gift}`, translate),
+          );
+    const validUntil =
+      toTier === 'starter'
+        ? null
+        : this.i18n.t('mail.member_tier_changed.valid_until', translate);
+
+    const returnGift = returnOffer?.gift;
+    if (
+      returnGift &&
+      (await this.sendMarketingMail(member.id, () => ({
+        action: this.i18n.t('mail.member_tier_changed.action', options),
+        paragraphs: [
+          this.i18n.t('mail.member_tier_changed.expired.intro', translate),
+          this.returnOfferText(
+            { gift: returnGift, points: returnOffer.points, tier: fromTier },
+            lang,
+          ),
+          ...(validUntil ? [validUntil] : []),
+        ],
+        path: '/auth/points/tier',
+        subject: this.i18n.t(
+          'mail.member_tier_changed.expired.subject',
+          translate,
+        ),
+        title: this.i18n.t('mail.member_tier_changed.expired.title', options),
+      })))
+    )
+      return;
 
     await this.sendOrThrow({
       to: member.email,
@@ -450,10 +493,7 @@ export class MailsService {
       template: 'member-tier-changed',
       context: {
         action: this.i18n.t('mail.member_tier_changed.action', options),
-        gift:
-          kind === 'refund' || (kind === 'upgraded' && gifts)
-            ? this.i18n.t(`mail.member_tier_changed.${kind}.gift`, translate)
-            : null,
+        gifts: giftLines,
         home_url: `${baseUrl}/${lang}`,
         i18nLang: lang,
         intro: this.i18n.t(`mail.member_tier_changed.${kind}.intro`, translate),
@@ -468,10 +508,7 @@ export class MailsService {
           options,
         ),
         url: `${baseUrl}/${lang}/auth/points/tier`,
-        valid_until:
-          toTier === 'starter'
-            ? null
-            : this.i18n.t('mail.member_tier_changed.valid_until', translate),
+        valid_until: validUntil,
       },
     });
   }
@@ -517,18 +554,17 @@ export class MailsService {
     tier: MemberTier;
     userId: string;
   }): Promise<boolean> {
+    const renewalGift = MEMBER_TIER_RENEWAL_GIFTS[tier];
+
     return this.sendMarketingMail(userId, (lang) => {
       const translate = {
         args: {
-          amount: new Intl.NumberFormat(lang, {
-            style: 'currency',
-            currency: 'TWD',
-            maximumFractionDigits: 0,
-          }).format(points * AMOUNT_PER_POINT),
+          amount: this.wholeTwd(points * AMOUNT_PER_POINT, lang),
           date: new Intl.DateTimeFormat(lang, {
             dateStyle: 'medium',
             timeZone: PLATFORM_TIMEZONE,
           }).format(expiresAt),
+          discount: this.wholeTwd(MEMBER_TIER_RENEWAL_DISCOUNT, lang),
           points: new Intl.NumberFormat(lang).format(points),
           tier: this.i18n.t(`common.memberTiers.${tier}`, { lang }),
         },
@@ -539,6 +575,14 @@ export class MailsService {
         action: this.i18n.t('mail.member_tier_retention.action', translate),
         paragraphs: [
           this.i18n.t('mail.member_tier_retention.intro', translate),
+          ...(renewalGift
+            ? [
+                this.i18n.t(
+                  `mail.member_tier_retention.gift.${renewalGift}`,
+                  translate,
+                ),
+              ]
+            : []),
         ],
         path: '/auth/points/tier',
         subject: this.i18n.t('mail.member_tier_retention.subject', translate),
@@ -617,6 +661,33 @@ export class MailsService {
   }
 
   // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=I0050021&flno=20
+  private wholeTwd(amount: number, lang: Language): string {
+    return new Intl.NumberFormat(lang, {
+      style: 'currency',
+      currency: 'TWD',
+      maximumFractionDigits: 0,
+    }).format(amount);
+  }
+
+  private returnOfferText(
+    {
+      gift,
+      points,
+      tier,
+    }: { gift: MemberTierGift; points: number; tier: MemberTier },
+    lang: Language,
+  ): string {
+    return this.i18n.t(`mail.member_tier_changed.return.${gift}`, {
+      args: {
+        amount: this.wholeTwd(points * AMOUNT_PER_POINT, lang),
+        discount: this.wholeTwd(MEMBER_TIER_RENEWAL_DISCOUNT, lang),
+        points: new Intl.NumberFormat(lang).format(points),
+        tier: this.i18n.t(`common.memberTiers.${tier}`, { lang }),
+      },
+      lang,
+    });
+  }
+
   private async sendMarketingMail(
     userId: string,
     contentFor: (lang: Language) => MarketingMailContent,

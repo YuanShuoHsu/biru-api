@@ -549,22 +549,32 @@ describe('MailsService 語系', () => {
   });
 
   describe('sendMemberTierChanged', () => {
-    const member = { email: 'invitee@example.com', lang: 'en' } as const;
+    const member = {
+      email: 'invitee@example.com',
+      id: 'tier-invitee',
+      lang: 'en',
+    } as const;
     const expiresAt = new Date('2027-12-22T15:59:59.999Z');
 
     it('用會員的 lang 寫等級名稱與新的有效期限，不附取消訂閱', async () => {
       await service.sendMemberTierChanged(member, {
         expiresAt,
         fromTier: 'starter',
-        gifts: { count: 3, expiresAt: new Date('2027-03-22T16:00:00Z') },
+        gifts: {
+          discount: 1,
+          expiresAt: new Date('2027-03-22T16:00:00Z'),
+          freeDrink: 2,
+        },
         kind: 'upgraded',
+        returnOffer: null,
         toTier: 'gold',
       });
 
       expect(sent[0].subject).toBe("You've been upgraded to Cat Alien");
       expect(sent[0].html).toContain('from Kitten to Cat Alien');
       expect(sent[0].html).toContain('valid until Dec 22, 2027');
-      expect(sent[0].html).toContain('× 3, valid until Mar 22, 2027');
+      expect(sent[0].html).toContain('× 2, valid until Mar 22, 2027');
+      expect(sent[0].html).toContain('NT$50 off, valid until Mar 22, 2027');
       expect(sent[0].html).toContain(
         'href="http://localhost:3000/en/auth/points/tier"',
       );
@@ -577,6 +587,7 @@ describe('MailsService 語系', () => {
         fromTier: 'bronze',
         gifts: null,
         kind: 'refund',
+        returnOffer: null,
         toTier: 'starter',
       });
 
@@ -594,9 +605,46 @@ describe('MailsService 語系', () => {
           fromTier: 'gold',
           gifts: null,
           kind: 'expired',
+          returnOffer: null,
           toTier: 'silver',
         }),
       ).rejects.toThrow('Failed to send member-tier-changed email');
+    });
+
+    it('到期降級時，只對訂閱的會員寫升回還差幾個與會送的禮，並附取消訂閱', async () => {
+      const ids = ['tier-return', 'tier-return-unsubscribed'];
+      await db.insert(schema.user).values(
+        ids.map((id, index) => ({
+          email: `${id}@example.com`,
+          emailSubscribed: !index,
+          emailVerified: true,
+          firstName: 'Ann',
+          id,
+          name: 'Ann',
+        })),
+      );
+
+      for (const id of ids)
+        await service.sendMemberTierChanged(
+          { email: `${id}@example.com`, id, lang: 'zh-TW' },
+          {
+            expiresAt,
+            fromTier: 'silver',
+            gifts: null,
+            kind: 'expired',
+            returnOffer: { gift: 'discount', points: 1 },
+            toTier: 'bronze',
+          },
+        );
+
+      expect(sent).toHaveLength(2);
+      expect(sent[0].html).toContain(
+        '再獲得 1 個貓罐頭（約消費 $50），就能升回成貓，並送您一張 $50 折價券',
+      );
+      expect(sent[0].html).toContain('取消訂閱');
+      expect(sent[1].html).toContain('您現有的貓罐頭不會因此減少');
+      expect(sent[1].html).not.toContain('升回成貓');
+      expect(sent[1].html).not.toContain('取消訂閱');
     });
   });
 
