@@ -169,7 +169,11 @@ export const takeNewCustomerIdentity = async (
     await tx
       .insert(newCustomerIdentity)
       .values(hashes.map((identityHash) => ({ identityHash, userId })))
-      .onConflictDoNothing();
+      .onConflictDoUpdate({
+        set: { createdAt: sql`now()` },
+        setWhere: eq(newCustomerIdentity.userId, userId),
+        target: newCustomerIdentity.identityHash,
+      });
 
   return refusalOf(tx, userId, hashes);
 };

@@ -6,7 +6,7 @@ export const LINE_PROVIDER_ID = 'line' as const;
 export const lineLoginEnabled = () =>
   !!process.env.LINE_CLIENT_ID && !!process.env.LINE_CLIENT_SECRET;
 
-// 只用來確認新客資格：不要求 email 權限，所以 better-auth 會以 email_not_found 拒絕用 LINE 登入或註冊
+// 只用來確認優惠資格：不要求 email 權限，所以 better-auth 會以 email_not_found 拒絕用 LINE 登入或註冊
 export const lineProviders = () =>
   lineLoginEnabled()
     ? {

@@ -226,7 +226,7 @@ export class TasksService {
     try {
       const members = await this.couponsService.issueBirthdayCoupons();
 
-      if (members) this.logger.log(`為 ${members} 位當月壽星發放生日券`);
+      if (members) this.logger.log(`檢查 ${members} 位當月壽星的生日券`);
     } catch (error) {
       this.logger.error('發放生日券失敗', error);
     }

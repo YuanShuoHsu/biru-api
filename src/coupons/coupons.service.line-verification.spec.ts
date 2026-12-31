@@ -356,6 +356,21 @@ describe('CouponsService 新客優惠要先用 LINE 驗證', () => {
       expect(await claimableIds('member')).not.toContain('birthday');
     });
 
+    it('再拿到優惠時，LINE 紀錄的保存期限重新起算', async () => {
+      await linkLine('member');
+      await service.issueSignupCoupons('member');
+      await client.exec(
+        `update new_customer_identity set created_at = now() - interval '11 months'`,
+      );
+
+      await service.issueBirthdayCoupons();
+
+      const { rows } = await client.query(
+        `select 1 from new_customer_identity where created_at > now() - interval '1 day'`,
+      );
+      expect(rows).toHaveLength(1);
+    });
+
     it('消費過的會員直接發，不用驗證也不記下 LINE', async () => {
       await deliverOrder('member');
 
