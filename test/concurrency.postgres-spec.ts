@@ -7,7 +7,9 @@ import { inject } from 'vitest';
 import { CouponsService } from '../src/coupons/coupons.service.js';
 import * as schema from '../src/db/schema/index.js';
 import type { DrizzleDB } from '../src/drizzle/drizzle.module.js';
+import { EcpayOrderCancellationService } from '../src/ecpay/services/ecpay-order-cancellation.service.js';
 import { EcpayOrderRefundService } from '../src/ecpay/services/ecpay-order-refund.service.js';
+import { SelfRefundAlertService } from '../src/ecpay/services/self-refund-alert.service.js';
 import { EmailCampaignSenderService } from '../src/email-campaigns/email-campaign-sender.service.js';
 import { EmailCampaignsService } from '../src/email-campaigns/email-campaigns.service.js';
 import { IngredientPriceHistoryService } from '../src/inventory/ingredient-price-history.service.js';
@@ -38,7 +40,10 @@ import { SharedCartsService } from '../src/shared-carts/shared-carts.service.js'
 import { issueWaitlistQrSession } from '../src/waitlist/waitlist-qr-token.js';
 import { WaitlistService } from '../src/waitlist/waitlist.service.js';
 
-import { testInvoiceMerchants } from './ecpay-merchants.js';
+import {
+  createPaymentMerchants,
+  testInvoiceMerchants,
+} from './ecpay-merchants.js';
 
 const ORG = 'org';
 const SLUG = 'biru';
@@ -69,6 +74,7 @@ const repeat = <T>(value: T, count: number) => Array<T>(count).fill(value);
 // PGlite 只有一條連線，交易會排隊執行，測不出缺少鎖定的問題
 describe('同時操作（PostgreSQL）', () => {
   let pool: Pool;
+  let cancellations: EcpayOrderCancellationService;
   let campaigns: EmailCampaignsService;
   let campaignSender: EmailCampaignSenderService;
   let coupons: CouponsService;
@@ -88,6 +94,7 @@ describe('同時操作（PostgreSQL）', () => {
   let supplierBills: SupplierBillsService;
   let transfers: InventoryTransfersService;
   let waitlist: WaitlistService;
+  const refundAtEcpay = vi.fn();
   const redeemAtEcpay = vi.fn();
   const sendEmailCampaign = vi.fn();
 
@@ -134,7 +141,7 @@ describe('同時操作（PostgreSQL）', () => {
     );
     refunds = new EcpayOrderRefundService(
       db,
-      {} as never,
+      { execute: refundAtEcpay } as never,
       {} as never,
       {} as never,
       {} as never,
@@ -145,9 +152,16 @@ describe('同時操作（PostgreSQL）', () => {
       events,
       { t: (key: string) => key } as never,
       menuStock,
-      {} as never,
+      createPaymentMerchants(db),
       testInvoiceMerchants,
       {} as never,
+    );
+    cancellations = new EcpayOrderCancellationService(
+      db,
+      refunds,
+      {} as never,
+      orders,
+      new SelfRefundAlertService(db, {} as never),
     );
     redemptions = new PrepaidTicketRedemptionService(db, {
       redeem: redeemAtEcpay,
@@ -180,6 +194,7 @@ describe('同時操作（PostgreSQL）', () => {
   });
 
   beforeEach(async () => {
+    refundAtEcpay.mockReset().mockResolvedValue({ RtnCode: '1' });
     redeemAtEcpay.mockReset();
     sendEmailCampaign.mockReset().mockResolvedValue(true);
     await pool.query(
@@ -300,6 +315,33 @@ describe('同時操作（PostgreSQL）', () => {
     ]);
     expect(await beans()).toBe(1000);
     expect((await points.getAllMine('u0')).balance).toBe(0);
+  });
+
+  it('同一人同時取消多張已付款的自取訂單，只有 3 張成功', async () => {
+    const ids: string[] = [];
+    for (let index = 0; index < 6; index += 1)
+      ids.push((await placeOrder({ pickup: true, userId: 'u0' })).id);
+    await pool.query(
+      `update "order" set order_status = 'OrderProcessing', payment_date = now(), merchant_trade_no = id, trade_no = id, fire_at = (now() at time zone 'utc') + interval '30 hours';
+       update invoice set status = 'voided';`,
+    );
+
+    const results = await Promise.allSettled(
+      ids.map((id) =>
+        cancellations.cancel(
+          SLUG,
+          id,
+          { hasTwoFactorSession: true, id: 'u0', role: 'user' },
+          null,
+        ),
+      ),
+    );
+
+    expect(rejectedCodes(results)).toEqual(repeat('selfCancelLimitReached', 3));
+    expect(refundAtEcpay).toHaveBeenCalledTimes(3);
+    expect(await rows(`select count(*)::int as refunds from refund`)).toEqual([
+      { refunds: 3 },
+    ]);
   });
 
   it('共享點餐的逾時訂單付款到帳時同時重新下單，只成立一張', async () => {

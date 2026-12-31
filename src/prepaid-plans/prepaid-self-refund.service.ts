@@ -1,13 +1,9 @@
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 
-import { and, asc, count, desc, eq, gte, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 
-import { platformMidnight } from '../common/constants/timezone.js';
-import { notBanned } from '../common/utils/users.js';
 import { order } from '../db/schema/orders.js';
 import { prepaidPurchase } from '../db/schema/prepaid-plans.js';
-import { refund } from '../db/schema/refunds.js';
-import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   badRequestError,
@@ -15,7 +11,8 @@ import {
   type RefundErrorCode,
   serviceUnavailableError,
 } from '../ecpay/refund-errors.js';
-import { MailsService } from '../mails/mails.service.js';
+import { countSelfRefundsToday } from '../ecpay/self-refunds.js';
+import { SelfRefundAlertService } from '../ecpay/services/self-refund-alert.service.js';
 import { notFoundError } from '../orders/order-errors.js';
 
 import type {
@@ -23,14 +20,9 @@ import type {
   MyPrepaidRefundDto,
   PrepaidRefundPreviewDto,
 } from './dto/prepaid-refund.dto.js';
-import { TICKET_CURRENCY } from './prepaid-redemptions.js';
 import { PrepaidTicketRefundService } from './prepaid-ticket-refund.service.js';
-import { IS_SELF_REFUND } from './self-refunds.js';
 
 const SELF_REFUNDS_PER_DAY = 3;
-const ALERT_SELF_REFUNDS_PER_DAY = 10;
-
-const startOfToday = () => new Date(platformMidnight(Date.now()));
 
 const CUSTOMER_ERROR_CODES: readonly unknown[] = [
   'autoCaptureInProgress',
@@ -54,8 +46,8 @@ export class PrepaidSelfRefundService {
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
-    private readonly mails: MailsService,
     private readonly prepaidTicketRefundService: PrepaidTicketRefundService,
+    private readonly selfRefundAlertService: SelfRefundAlertService,
   ) {}
 
   async preview(
@@ -86,7 +78,10 @@ export class PrepaidSelfRefundService {
           if (channels.includes('manual'))
             throw conflictError('prepaidRefundManual');
           await this.assertWithinDailyLimit(tx, userId);
-          reachesAlert = await this.isAlertRefund(tx);
+          reachesAlert = await this.selfRefundAlertService.isAlertRefund(
+            tx,
+            'prepaid',
+          );
         },
       );
       return {
@@ -104,10 +99,7 @@ export class PrepaidSelfRefundService {
 
       throw serviceUnavailableError('prepaidRefundFailed');
     } finally {
-      if (reachesAlert)
-        void this.alertManyRefunds().catch((error: unknown) =>
-          this.logger.error('寄送自行退款次數通知失敗', error),
-        );
+      if (reachesAlert) void this.selfRefundAlertService.alert('prepaid');
     }
   }
 
@@ -128,71 +120,14 @@ export class PrepaidSelfRefundService {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${`prepaid_self_refund:${userId}`}, 0))`,
     );
-    const [{ today }] = await tx
-      .select({ today: count() })
-      .from(refund)
-      .innerJoin(order, eq(order.id, refund.orderId))
-      .innerJoin(prepaidPurchase, eq(prepaidPurchase.orderId, order.id))
-      .where(
-        and(
-          IS_SELF_REFUND,
-          eq(order.userId, userId),
-          gte(refund.createdAt, startOfToday()),
-        ),
-      );
+    const today = await countSelfRefundsToday(
+      tx,
+      'prepaid',
+      eq(order.userId, userId),
+    );
     if (today >= SELF_REFUNDS_PER_DAY)
       throw badRequestError('prepaidRefundLimitReached', {
         max: SELF_REFUNDS_PER_DAY,
       });
-  }
-
-  // 在建立退款的 transaction 裡算次數，同時退款才不會跳過通知的那一次
-  private async isAlertRefund(
-    tx: Pick<DrizzleDB, 'execute' | 'select'>,
-  ): Promise<boolean> {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended('prepaid_self_refund', 0))`,
-    );
-    const [{ today }] = await tx
-      .select({ today: count() })
-      .from(refund)
-      .innerJoin(prepaidPurchase, eq(prepaidPurchase.orderId, refund.orderId))
-      .where(and(IS_SELF_REFUND, gte(refund.createdAt, startOfToday())));
-
-    return today === ALERT_SELF_REFUNDS_PER_DAY - 1;
-  }
-
-  private async alertManyRefunds(): Promise<void> {
-    const refunds = await this.db
-      .select({
-        amount: sql<number>`SUM(${refund.amount})`.mapWith(Number),
-        email: user.email,
-        name: user.name,
-        refunds: count(),
-      })
-      .from(refund)
-      .innerJoin(order, eq(order.id, refund.orderId))
-      .innerJoin(prepaidPurchase, eq(prepaidPurchase.orderId, order.id))
-      .innerJoin(user, eq(user.id, order.userId))
-      .where(and(IS_SELF_REFUND, gte(refund.createdAt, startOfToday())))
-      .groupBy(user.id)
-      .orderBy(desc(count()), asc(user.email));
-    const total = refunds.reduce((sum, member) => sum + member.refunds, 0);
-
-    const admins = await this.db
-      .select({ email: user.email, lang: user.lang })
-      .from(user)
-      .where(and(eq(user.role, 'admin'), notBanned(new Date())));
-    for (const recipient of admins)
-      try {
-        await this.mails.sendPrepaidSelfRefundAlert({
-          currency: TICKET_CURRENCY,
-          members: refunds,
-          recipient,
-          total,
-        });
-      } catch (error) {
-        this.logger.error(error);
-      }
   }
 }

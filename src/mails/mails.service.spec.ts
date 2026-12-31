@@ -1421,18 +1421,35 @@ describe('MailsService 語系', () => {
   });
 
   it('自行退款次數通知列出每位會員的次數與金額', async () => {
-    await service.sendPrepaidSelfRefundAlert({
+    await service.sendSelfRefundAlert({
       recipient: { email: 'ann@example.com', lang: 'zh-TW' },
       currency: 'TWD',
-      members: [
-        { amount: 1500, email: 'amy@example.com', name: '小美', refunds: 3 },
+      customers: [
+        { amount: 1500, contact: 'amy@example.com', name: '小美', refunds: 3 },
       ],
+      kind: 'prepaid',
       total: 10,
     });
 
     expect(sent[0].subject).toBe('今天已有 10 次客人自行退寄杯與餐券');
     expect(sent[0].html).toContain('小美（amy@example.com）：3 次，共 $1,500');
     expect(sent[0].html).toContain('/zh-TW/prepaid/purchases');
+
+    await service.sendSelfRefundAlert({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      currency: 'TWD',
+      customers: [
+        { amount: 300, contact: '+886912345678', name: '小美', refunds: 3 },
+      ],
+      kind: 'order',
+      total: 10,
+    });
+
+    expect(sent[1].subject).toBe(
+      '今天已有 10 張線上自取訂單由客人自行取消並退款',
+    );
+    expect(sent[1].html).toContain('小美（+886912345678）：3 張，共 $300');
+    expect(sent[1].html).toContain('/zh-TW/orders/list');
   });
 
   it('發票申報提醒列出上一期的摘要與最多 10 筆異常（沒有訂單編號時印取餐號碼），主旨帶期別與台灣時間的申報期限', async () => {

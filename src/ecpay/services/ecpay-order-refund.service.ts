@@ -279,7 +279,7 @@ export class EcpayOrderRefundService {
     orderId: string,
     dto: CreateOrderRefundDto,
     operatorId?: string,
-    assertLocked?: (tx: Pick<DrizzleDB, 'select'>) => Promise<void>,
+    assertLocked?: (tx: Pick<DrizzleDB, 'execute' | 'select'>) => Promise<void>,
     allowsUnissuedTickets = false,
   ): Promise<OrderRefundDto> {
     const found = await this.findRefundableOrder(organizationSlug, orderId);

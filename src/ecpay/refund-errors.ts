@@ -29,6 +29,7 @@ export const refundErrorCodes = [
   'prepaidTicketsIssuing',
   'quantityExceeded',
   'resultUnknown',
+  'selfCancelLimitReached',
 ] as const;
 
 export type RefundErrorCode = (typeof refundErrorCodes)[number];

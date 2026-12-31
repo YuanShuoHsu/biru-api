@@ -659,12 +659,22 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "order_self_refund_alert": {
+    "subject": "{total} paid pickup orders canceled by customers today",
+    "title": "More self-service cancellations than usual",
+    "intro": "Customers have canceled {total} paid online pickup orders themselves today. The fee for each card payment isn't returned, so check whether they come from just a few people.",
+    "customers": "Customers who canceled today",
+    "item": "{name} ({contact}): {refunds} orders, {amount} in total",
+    "action": "View orders",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "prepaid_self_refund_alert": {
     "subject": "{total} self-service prepaid voucher refunds today",
     "title": "More self-service refunds than usual",
     "intro": "Customers have refunded prepaid vouchers themselves {total} times today. It may be a coincidence, or someone may be buying and refunding repeatedly. Check whether they come from just a few people.",
-    "members": "Members who refunded today",
-    "item": "{name} ({email}): {refunds} times, {amount} in total",
+    "customers": "Members who refunded today",
+    "item": "{name} ({contact}): {refunds} times, {amount} in total",
     "action": "View purchases",
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."

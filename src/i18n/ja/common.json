@@ -842,7 +842,8 @@
     "prepaidRefundRejected": "ECPay がチケットの返金を受け付けませんでした：{reason}",
     "prepaidTicketsIssuing": "ECPay がこの前売り券を発行中です。発行が完了してから返金できます",
     "quantityExceeded": "「{name}」は残り {remaining} 点のみ返金できます",
-    "resultUnknown": "返金を送信しましたが、ECPay からの結果がまだ届いていません。再操作はしないでください。システムが自動的に照合し、確認後にこの返金の状態を更新します。"
+    "resultUnknown": "返金を送信しましたが、ECPay からの結果がまだ届いていません。再操作はしないでください。システムが自動的に照合し、確認後にこの返金の状態を更新します。",
+    "selfCancelLimitReached": "お支払い済みの注文をご自身でキャンセルできるのは30日間に {max} 件までです。この注文のキャンセルは店舗にお問い合わせください"
   },
   "reports": {
     "annualLeaveSettlements": {

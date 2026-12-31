@@ -842,7 +842,8 @@
     "prepaidRefundRejected": "綠界沒有接受退券：{reason}",
     "prepaidTicketsIssuing": "綠界還在發行這筆寄杯與餐券，發行完成後才能退",
     "quantityExceeded": "「{name}」只剩 {remaining} 份可退",
-    "resultUnknown": "退款已送出但綠界尚未回覆結果，請勿重複操作。系統會自動核對，確認後這筆退款會更新狀態。"
+    "resultUnknown": "退款已送出但綠界尚未回覆結果，請勿重複操作。系統會自動核對，確認後這筆退款會更新狀態。",
+    "selfCancelLimitReached": "30 天內最多自行取消 {max} 張已付款的訂單，這張訂單要取消請聯絡門市"
   },
   "reports": {
     "annualLeaveSettlements": {

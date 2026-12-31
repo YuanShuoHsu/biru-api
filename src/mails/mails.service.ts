@@ -53,6 +53,7 @@ import {
   MAINTENANCE_REMINDER_DAYS,
   servingsReached,
 } from '../equipment/maintenance-due.js';
+import type { SelfRefundKind } from '../ecpay/self-refunds.js';
 import { SUPPLIER_BILL_REMINDER_DAYS } from '../inventory/supplier-billing.js';
 import type {
   I18nPath,
@@ -169,6 +170,10 @@ type PointAdjustmentLine = {
 };
 
 const LOW_REVIEW_LINE_LIMIT = 10;
+const SELF_REFUND_ALERT_PATHS: Record<SelfRefundKind, string> = {
+  order: '/orders/list',
+  prepaid: '/prepaid/purchases',
+};
 const INVOICE_ANOMALY_LINE_LIMIT = 10;
 const LOW_REVIEW_COMMENT_MAX_GRAPHEMES = 100;
 
@@ -2402,43 +2407,45 @@ export class MailsService {
     });
   }
 
-  public async sendPrepaidSelfRefundAlert({
+  public async sendSelfRefundAlert({
     recipient: { email, lang },
     currency,
-    members,
+    customers,
+    kind,
     total,
   }: {
     recipient: { email: string; lang: Language };
     currency: string;
-    members: {
+    customers: {
       amount: number;
-      email: string;
+      contact: string;
       name: string;
       refunds: number;
     }[];
+    kind: SelfRefundKind;
     total: number;
   }): Promise<void> {
     const productName = PRODUCT_NAME;
-    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}/prepaid/purchases`;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}${SELF_REFUND_ALERT_PATHS[kind]}`;
     const options = { lang };
     const translate = { args: { productName, total }, lang };
 
     await this.sendOrThrow({
       to: email,
-      subject: this.i18n.t('mail.prepaid_self_refund_alert.subject', translate),
+      subject: this.i18n.t(`mail.${kind}_self_refund_alert.subject`, translate),
       template: 'digest',
       context: {
-        action: this.i18n.t('mail.prepaid_self_refund_alert.action', options),
+        action: this.i18n.t(`mail.${kind}_self_refund_alert.action`, options),
         groups: [
           {
             heading: this.i18n.t(
-              'mail.prepaid_self_refund_alert.members',
+              `mail.${kind}_self_refund_alert.customers`,
               options,
             ),
-            items: members.map(({ amount, ...member }) =>
-              this.i18n.t('mail.prepaid_self_refund_alert.item', {
+            items: customers.map(({ amount, ...customer }) =>
+              this.i18n.t(`mail.${kind}_self_refund_alert.item`, {
                 args: {
-                  ...member,
+                  ...customer,
                   amount: currencyFormat(lang, currency).format(amount),
                 },
                 lang,
@@ -2448,15 +2455,15 @@ export class MailsService {
         ],
         home_url: url,
         i18nLang: lang,
-        intro: this.i18n.t('mail.prepaid_self_refund_alert.intro', translate),
+        intro: this.i18n.t(`mail.${kind}_self_refund_alert.intro`, translate),
         productName,
         salutation: this.i18n.t(
-          'mail.prepaid_self_refund_alert.salutation',
+          `mail.${kind}_self_refund_alert.salutation`,
           translate,
         ),
-        title: this.i18n.t('mail.prepaid_self_refund_alert.title', options),
+        title: this.i18n.t(`mail.${kind}_self_refund_alert.title`, options),
         trouble_hint: this.i18n.t(
-          'mail.prepaid_self_refund_alert.trouble_hint',
+          `mail.${kind}_self_refund_alert.trouble_hint`,
           options,
         ),
         url,
