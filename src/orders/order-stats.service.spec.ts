@@ -133,7 +133,7 @@ describe('OrderStatsService', () => {
     expect(stats.previous.revenue).toBe(50.2);
   });
 
-  it('買預購券的訂單不算點餐方式與尖峰時段，退券也不算退款品項', async () => {
+  it('買預購券與退券不算門市的業績，兌換時才以付費券的售價計入', async () => {
     await client.exec(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('prepaid', 'Prepaid', 'prepaid', now(), 'TW', '桃園市', '大園區', '中正東路一段');
@@ -156,10 +156,28 @@ describe('OrderStatsService', () => {
     await client.exec(
       `update "order" set prepaid_plan_id = 'plan' where id = 'voucher'`,
     );
+    const revenueOf = async () => {
+      const { buckets } = await service.getStats('prepaid', query, true);
+
+      return buckets.map(({ revenue }) => revenue);
+    };
+    const [before, ...rest] = await revenueOf();
+    await client.exec(
+      `insert into prepaid_purchase (order_id, gift_quantity) values ('voucher', 1);
+       insert into prepaid_ticket (id, order_id, type, status, redemption_item_id, redeemed_at) values
+         ('paid', 'voucher', 'paid', 'redeemed', 'meal', '2026-10-02T04:00:00'),
+         ('gift', 'voucher', 'gift', 'redeemed', 'meal', '2026-10-02T04:00:00');`,
+    );
+    expect(await revenueOf()).toEqual([before! + 20, ...rest]);
+
+    await client.exec(
+      `insert into prepaid_ticket (id, order_id, type, replaces_ticket_id, created_at) values ('paid-new', 'voucher', 'replacement', 'paid', '2026-10-02T05:00:00')`,
+    );
+    expect(await revenueOf()).toEqual([before, ...rest]);
 
     const stats = await service.getStats('prepaid', query, false);
 
-    expect(stats.buckets[0].orders).toBe(2);
+    expect(stats.buckets[0].orders).toBe(1);
     expect(stats.modes).toEqual([{ mode: 'counter', orders: 1 }]);
     expect(stats.hourlyOrders[10]).toBe(1);
     expect(stats.refundedItems).toEqual([

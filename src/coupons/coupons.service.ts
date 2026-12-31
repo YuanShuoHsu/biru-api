@@ -2216,7 +2216,7 @@ export class CouponsService {
 
     const { ownCupDiscount, subtotal, total } = orderTotalsOf(
       items,
-      await assignPrepaidTickets(this.db, userId, items),
+      await assignPrepaidTickets(this.db, org.id, userId, items),
       { discount, itemDiscounts },
     );
 

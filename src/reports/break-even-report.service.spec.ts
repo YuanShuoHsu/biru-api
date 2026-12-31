@@ -296,7 +296,7 @@ describe('BreakEvenReportService', () => {
     });
   });
 
-  it('charges redeemed prepaid drinks to the month but keeps them and the plans sold out of the cost rate', async () => {
+  it('counts prepaid drinks when they are redeemed, not when the plan is sold, and keeps them out of the cost rate', async () => {
     const { start, end } = payrollPeriod('2026-10');
     const before = await service.getBreakEvenReport('tax', october, now);
     const itemsBefore = await service.itemsOf('tax', start, end);
@@ -308,18 +308,23 @@ describe('BreakEvenReportService', () => {
          ('redeemed', '{"name":"客人"}', 'counter', '98', 'OrderDelivered', 'Cash', 'tax', 0, '2026-10-09T03:00:00Z'::timestamptz at time zone 'UTC', null);
        insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price, prepaid_unit_price) values
          ('bought-plan', 'bought', 'latte-plan', '寄杯', 10, 100, null),
-         ('redeemed-latte', 'redeemed', 'tax-latte', '拿鐵', 3, 0, 105);`,
+         ('redeemed-latte', 'redeemed', 'tax-latte', '拿鐵', 3, 0, 105);
+       insert into prepaid_purchase (order_id, gift_quantity) values ('bought', 1);
+       insert into prepaid_ticket (id, order_id, type, status, redemption_item_id, redeemed_at) values
+         ('paid-1', 'bought', 'paid', 'redeemed', 'redeemed-latte', '2026-10-09T03:00:00'),
+         ('paid-2', 'bought', 'paid', 'redeemed', 'redeemed-latte', '2026-10-09T03:00:00'),
+         ('gift', 'bought', 'gift', 'redeemed', 'redeemed-latte', '2026-10-09T03:00:00');`,
     );
 
     try {
       const report = await service.getBreakEvenReport('tax', october, now);
 
-      expect(report.revenue).toBe(before.revenue + 1000);
+      expect(report.revenue).toBe(before.revenue + 200);
+      expect(report.paymentFees).toBe(before.paymentFees);
       expect(report.costOfGoodsSold).toBe(before.costOfGoodsSold * 2);
       expect(report.costOfGoodsSoldRate).toBe(before.costOfGoodsSoldRate);
       expect(report.unpricedItems).toBe(0);
       expect(report.rows.map(({ menuItemId }) => menuItemId)).toEqual([
-        'latte-plan',
         'tax-latte',
       ]);
       expect(await service.itemsOf('tax', start, end, pricedAtSale)).toEqual(
@@ -327,7 +332,7 @@ describe('BreakEvenReportService', () => {
       );
     } finally {
       await client.exec(
-        `delete from "order" where id in ('bought', 'redeemed'); delete from prepaid_plan where id = 'latte-plan'`,
+        `delete from prepaid_ticket; delete from prepaid_purchase; delete from "order" where id in ('bought', 'redeemed'); delete from prepaid_plan where id = 'latte-plan'`,
       );
     }
   });

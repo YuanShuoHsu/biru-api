@@ -720,6 +720,7 @@
     "pickupTooSoon": "この受取時間では準備が間に合いません。別の時間を選択してください",
     "prepaidQuantityInvalid": "前売り券の使用枚数は、この商品の数量を超えることはできません",
     "prepaidTicketMembersOnly": "前売り券を使用するにはログインしてください",
+    "prepaidTicketStoreUnavailable": "この店舗では前売り券を使用できません",
     "prepaidTicketsInsufficient": "「{name}」に使用できる前売り券が足りません。使用枚数を減らしてください",
     "qrCardPdfTooLong": "店舗名が長すぎて、QRコードがカードに収まりません。店舗名を短くしてからもう一度お試しください",
     "qrCardPdfUnsupportedCharacter": "QRカードに印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
@@ -778,10 +779,11 @@
     "catalogItemDiscontinued": "ブランドがこの商品の提供を終了したため、前売り券プランを作成できません",
     "catalogItemNotFound": "このブランドカタログの商品が見つかりません。店舗限定の商品には前売り券プランを作成できません",
     "inUse": "このプランは購入済みのお客様がいるため削除できません。販売停止にしてください",
+    "invoiceOrganizationInvalid": "ブランドの加盟店アカウントで決済している営業中の直営店を選択してください",
     "notFound": "この前売り券プランが見つかりません",
     "planChanged": "このプランは変更されました。現在は有料 {paidQuantity} 枚・プレゼント {giftQuantity} 枚、1枚 {unitPrice} です。確認してからもう一度購入してください",
     "setQuantityExceeded": "このプランは一度に{max}セットまで購入できます。セット数を減らしてください",
-    "unavailable": "この店舗では現在この前売り券プランを購入できません"
+    "unavailable": "現在この前売り券プランを購入できません"
   },
   "promotions": {
     "applicableOrganizationNotFound": "選択した店舗の一部が見つかりません。削除された可能性があります",

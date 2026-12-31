@@ -100,7 +100,7 @@ import {
   partnerSettlement,
 } from '../../db/schema/partners.js';
 import { pointSetting, pointTransaction } from '../../db/schema/points.js';
-import { prepaidPlan } from '../../db/schema/prepaid-plans.js';
+import { prepaidPlan, prepaidSetting } from '../../db/schema/prepaid-plans.js';
 import { emailCampaign } from '../../db/schema/email-campaigns.js';
 import { promotion } from '../../db/schema/promotions.js';
 import { printer } from '../../db/schema/printers.js';
@@ -169,6 +169,7 @@ export const AUDIT_TABLES: Record<AuditedResource, AuditableTable> = {
   tablet: tabletDevice,
   catalogItemComboGroup,
   prepaidPlan,
+  prepaidSetting,
   promotion,
   emailCampaign,
   reservation,
@@ -362,6 +363,9 @@ const FK_LABEL_SOURCES: Partial<
   },
   prepaidPlan: {
     catalogItemId: { table: catalogItem, column: 'name' },
+  },
+  prepaidSetting: {
+    invoiceOrganizationId: { table: organization, column: 'name' },
   },
   promotion: {
     applicableOrganizationIds: { table: organization, column: 'name' },

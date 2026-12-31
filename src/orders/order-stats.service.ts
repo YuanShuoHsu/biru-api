@@ -42,6 +42,7 @@ import type {
   OrderStatsTotalsDto,
 } from './dto/order-stats.dto.js';
 import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
+import { redeemedValueMovements } from '../prepaid-plans/redeemed-value.js';
 
 const COUPON_LIMIT = 10;
 const MODIFIER_LIMIT = 10;
@@ -70,7 +71,12 @@ export class OrderStatsService {
       until,
     } = getStatsWindow(query);
 
-    const counted = and(eq(order.sellerId, organizationId), isCountedOrder);
+    const storeSales = and(
+      eq(order.sellerId, organizationId),
+      // 券由品牌販售，兌換時才計入兌換的門市
+      isNull(order.prepaidPlanId),
+    );
+    const counted = and(storeSales, isCountedOrder);
     const inRange = (from: Date, to: Date) =>
       and(
         counted,
@@ -80,7 +86,7 @@ export class OrderStatsService {
     const inPeriod = inRange(since, until);
     const refundsInRange = (from: Date, to: Date) =>
       and(
-        eq(order.sellerId, organizationId),
+        storeSales,
         isConfirmedRefund,
         gte(refund.createdAt, utcTimestampParam(from)),
         lt(refund.createdAt, utcTimestampParam(to)),
@@ -102,10 +108,24 @@ export class OrderStatsService {
       })
       .from(refund)
       .innerJoin(order, eq(order.id, refund.orderId))
-      .where(and(eq(order.sellerId, organizationId), isConfirmedRefund))
+      .where(and(storeSales, isConfirmedRefund))
       .groupBy(refund.orderId)
       .as('first_refund');
     const localHour = sql<number>`EXTRACT(HOUR FROM ${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::int`;
+
+    const redeemedNet = async (from: Date, to: Date, inBuckets = false) => {
+      const { rows } = await this.db.execute<{ amount: number; index: number }>(
+        sql`
+          SELECT
+            ${inBuckets ? bucketIndexOf(sql`movement.at`) : sql`0`} AS index,
+            SUM(movement.redeemed - movement.reversed)::float8 AS amount
+          FROM (${redeemedValueMovements([organizationId], from, to)}) AS movement
+          GROUP BY 1
+        `,
+      );
+
+      return new Map(rows.map(({ amount, index }) => [index, amount]));
+    };
 
     const servedLevels = <Level extends string>(
       column: 'serving_temperature_level' | 'sweetness_level',
@@ -151,6 +171,8 @@ export class OrderStatsService {
       servingTemperatureRows,
       refundedItemRows,
       refundReasons,
+      redeemedByIndex,
+      previousRedeemed,
     ] = await Promise.all([
       this.db.select({ lifetimeOrders: count() }).from(order).where(counted),
       this.db
@@ -203,12 +225,12 @@ export class OrderStatsService {
       this.db
         .select({ hour: localHour, orders: count() })
         .from(order)
-        .where(and(inPeriod, isNull(order.prepaidPlanId)))
+        .where(inPeriod)
         .groupBy(sql`1`),
       this.db
         .select({ mode: order.mode, orders: count() })
         .from(order)
-        .where(and(inPeriod, isNull(order.prepaidPlanId)))
+        .where(inPeriod)
         .groupBy(order.mode),
       this.db
         .select({ paymentMethod: order.paymentMethod, orders: count() })
@@ -267,7 +289,7 @@ export class OrderStatsService {
         JOIN ${order} ON ${order.id} = ${refund.orderId}
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(${refund.items}, '[]'::jsonb)) AS refunded_item
         JOIN order_item oi ON oi.id = refunded_item.value ->> 'orderItemId'
-        WHERE ${and(refundsInRange(since, until), isNull(order.prepaidPlanId))}
+        WHERE ${refundsInRange(since, until)}
         GROUP BY 1
         ORDER BY quantity DESC, 1
         LIMIT ${REFUNDED_ITEM_LIMIT}
@@ -281,14 +303,21 @@ export class OrderStatsService {
         .innerJoin(order, eq(order.id, refund.orderId))
         .where(and(refundsInRange(since, until), isNotNull(refund.reasonCode)))
         .groupBy(refund.reasonCode),
+      redeemedNet(since, until, true),
+      redeemedNet(previousSince, previousUntil),
     ]);
 
     const toTotals = (
       { discount, orders, revenue }: Required<OrderStatsTotalsDto>,
       refundedAmount: number,
+      redeemedAmount: number,
     ): OrderStatsTotalsDto =>
       canReadRevenue
-        ? { discount, orders, revenue: roundMoney(revenue - refundedAmount) }
+        ? {
+            discount,
+            orders,
+            revenue: roundMoney(revenue + redeemedAmount - refundedAmount),
+          }
         : { orders };
 
     const bucketByIndex = new Map(bucketRows.map((row) => [row.index, row]));
@@ -308,10 +337,15 @@ export class OrderStatsService {
         ...toTotals(
           bucketByIndex.get(index) ?? { discount: 0, orders: 0, revenue: 0 },
           refundedByIndex.get(index) ?? 0,
+          redeemedByIndex.get(index) ?? 0,
         ),
         refundedOrders: firstRefundedByIndex.get(index) ?? 0,
       })),
-      previous: toTotals(previous, previousRefunded.amount),
+      previous: toTotals(
+        previous,
+        previousRefunded.amount,
+        previousRedeemed.get(0) ?? 0,
+      ),
       refundedOrders: firstRefundBucketRows.reduce(
         (sum, { orders }) => sum + orders,
         0,

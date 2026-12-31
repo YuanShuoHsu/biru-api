@@ -128,10 +128,9 @@ describe('LeaderboardSettlementService', () => {
       );
 
     await expect(board('spending')).resolves.toEqual({
-      total: 3,
+      total: 2,
       rows: [
         [1, 300],
-        [2, 200],
         [2, 200],
       ],
     });
@@ -142,7 +141,6 @@ describe('LeaderboardSettlementService', () => {
     expect(live).toMatchObject([
       { userId: 'amy', visitsRank: 1 },
       { userId: 'bob', visitsRank: 1 },
-      { userId: 'cara', visits: 0, visitsRank: 3 },
     ]);
     await expect(leaderboards().customerRanking('a', PERIOD)).resolves.toEqual(
       live,

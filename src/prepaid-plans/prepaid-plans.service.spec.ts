@@ -13,6 +13,7 @@ import { ORDER_PAID_EVENT } from '../events/order-paid.event.js';
 import { OrdersService } from '../orders/orders.service.js';
 
 import { PrepaidPlansService } from './prepaid-plans.service.js';
+import { PrepaidSettingsService } from './prepaid-settings.service.js';
 import { PrepaidTicketIssueService } from './prepaid-ticket-issue.service.js';
 
 const MINUTE_MS = 60 * 1000;
@@ -49,6 +50,7 @@ describe('預購券的方案、購買與發行', () => {
   let client: PGlite;
   let orders: OrdersService;
   let plans: PrepaidPlansService;
+  let settings: PrepaidSettingsService;
   let tickets: PrepaidTicketIssueService;
 
   const events = new EventEmitter2();
@@ -86,7 +88,7 @@ describe('預購券的方案、購買與發行', () => {
   const buy = async (idempotencyKey: string | null = null) => {
     const { id: planId } = await plans.create(plan);
 
-    return plans.purchase('biru', planId, dto, 'ann', 'zh-TW', idempotencyKey);
+    return plans.purchase(planId, dto, 'ann', 'zh-TW', idempotencyKey);
   };
 
   const pay = async (orderId: string, amount = 300) => {
@@ -132,7 +134,11 @@ describe('預購券的方案、購買與發行', () => {
       { earnForOrder, expectedPoints: async () => new Map() } as never,
       { schedule } as never,
     );
-    plans = new PrepaidPlansService(db, ecpay as never, orders);
+    plans = new PrepaidPlansService(
+      db,
+      orders,
+      (settings = new PrepaidSettingsService(db, ecpay as never)),
+    );
     tickets = new PrepaidTicketIssueService(db, ecpay as never);
     events.on(ORDER_FIRED_EVENT, onFired);
     events.on(ORDER_PAID_EVENT, onPaid);
@@ -141,6 +147,7 @@ describe('預購券的方案、購買與發行', () => {
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
          ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段'),
          ('empty', 'Empty', 'empty', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       update prepaid_setting set invoice_organization_id = 'org';
        insert into organization_operating_type (organization_id, operating_type) select id, 'direct' from organization;
        insert into "user" (id, name, first_name, email) values ('ann', 'Ann', 'Ann', 'ann@example.com'), ('bob', 'Bob', 'Bob', 'bob@example.com');
        insert into menu (id, organization_id, name) values ('menu', 'org', '{"zh-TW":"菜單"}'), ('empty-menu', 'empty', '{"zh-TW":"菜單"}');
@@ -188,20 +195,24 @@ describe('預購券的方案、購買與發行', () => {
       ).resolves.toMatchObject({ catalogItem: { id: 'set' } });
     });
 
-    it('只列出開放中、這間門市還在賣的方案', async () => {
+    it('只列出開放中、有門市還在賣的方案，並列出可兌換的門市', async () => {
       const { id } = await plans.create(plan);
 
-      expect((await plans.findForOrganization('biru')).data).toMatchObject([
-        { id, catalogItem: { id: 'latte' }, unitPrice: '100.00' },
+      expect((await plans.findPublic()).data).toMatchObject([
+        {
+          id,
+          catalogItem: { id: 'latte' },
+          redemptionStores: [{ id: 'org', name: 'Biru', slug: 'biru' }],
+          unitPrice: '100.00',
+        },
       ]);
-      expect((await plans.findForOrganization('empty')).data).toEqual([]);
 
       await client.exec(`update offer set availability = 'Discontinued'`);
-      expect((await plans.findForOrganization('biru')).data).toEqual([]);
+      expect((await plans.findPublic()).data).toEqual([]);
 
       await client.exec(`update offer set availability = 'InStock'`);
       await plans.update(id, { isActive: false });
-      expect((await plans.findForOrganization('biru')).data).toEqual([]);
+      expect((await plans.findPublic()).data).toEqual([]);
     });
 
     it('品牌停止供應品項後不開放購買，方案列表標出停止供應', async () => {
@@ -214,7 +225,7 @@ describe('預購券的方案、購買與發行', () => {
         `update catalog_item set discontinued = true where id = 'latte'`,
       );
       const { data } = await plans.findAll();
-      const purchasable = await plans.findForOrganization('biru');
+      const purchasable = await plans.findPublic();
       await client.exec(
         `update catalog_item set discontinued = false where id = 'latte'`,
       );
@@ -225,20 +236,32 @@ describe('預購券的方案、購買與發行', () => {
       expect(purchasable.data).toEqual([]);
     });
 
-    it('門市開幕前不能買', async () => {
+    it.each([
+      [
+        '尚未開幕',
+        `update organization set coming_soon = true where id = 'org'`,
+      ],
+      ['歇業', `update organization set closed_at = now() where id = 'org'`],
+      [
+        '是加盟門市',
+        `update organization_operating_type set operating_type = 'franchise' where organization_id = 'org'`,
+      ],
+    ])('唯一有賣的門市%s時不能買', async (_, change) => {
       const { id } = await plans.create(plan);
-      await client.exec(
-        `update organization set coming_soon = true where slug = 'biru'`,
-      );
+      await settings.update({ invoiceOrganizationId: 'empty' });
+      await client.exec(change);
       try {
-        expect((await plans.findForOrganization('biru')).data).toEqual([]);
+        expect((await plans.findAll()).data[0].redemptionStores).toEqual([]);
+        expect((await plans.findPublic()).data).toEqual([]);
         expect(
-          await errorCode(
-            plans.purchase('biru', id, dto, 'ann', 'zh-TW', null),
-          ),
-        ).toBe('organizationComingSoon');
+          await errorCode(plans.purchase(id, dto, 'ann', 'zh-TW', null)),
+        ).toBe('unavailable');
       } finally {
-        await client.exec(`update organization set coming_soon = false`);
+        await client.exec(
+          `update organization set coming_soon = false, closed_at = null;
+           update organization_operating_type set operating_type = 'direct';
+           update prepaid_setting set invoice_organization_id = 'org';`,
+        );
       }
     });
 
@@ -246,29 +269,43 @@ describe('預購券的方案、購買與發行', () => {
       const { id } = await plans.create(plan);
       ecpay.isAvailable = false;
 
-      expect((await plans.findForOrganization('biru')).data).toEqual([]);
+      expect((await plans.findPublic()).data).toEqual([]);
       expect(
-        await errorCode(plans.purchase('biru', id, dto, 'ann', 'zh-TW', null)),
+        await errorCode(plans.purchase(id, dto, 'ann', 'zh-TW', null)),
       ).toBe('unavailable');
     });
 
-    it('不是以品牌特店收款的門市不能買，綠界票券只認品牌特店的付款', async () => {
+    it('沒有設定發票門市，或該門市不是以品牌特店收款時不能賣', async () => {
       await plans.create(plan);
-      await client.exec(
-        `update organization_operating_type set operating_type = 'franchise' where organization_id = 'org'`,
-      );
+      const expectSelling = async (canSell: boolean) => {
+        expect(await settings.get()).toMatchObject({ canSell });
+        expect((await plans.findPublic()).total).toBe(canSell ? 1 : 0);
+      };
 
-      expect((await plans.findForOrganization('biru')).data).toEqual([]);
+      await expectSelling(true);
+      await settings.update({ invoiceOrganizationId: null });
+      await expectSelling(false);
+      await settings.update({ invoiceOrganizationId: 'empty' });
+      await expectSelling(true);
 
       await client.exec(
-        `update organization_operating_type set operating_type = 'direct' where organization_id = 'org'`,
+        `update organization_operating_type set operating_type = 'franchise' where organization_id = 'empty'`,
       );
+      await expectSelling(false);
+      expect(
+        await errorCode(settings.update({ invoiceOrganizationId: 'empty' })),
+      ).toBe('invoiceOrganizationInvalid');
+
+      await client.exec(
+        `update organization_operating_type set operating_type = 'direct'`,
+      );
+      await settings.update({ invoiceOrganizationId: 'org' });
     });
 
     it('有人買過就不能刪除', async () => {
       const { id } = await plans.create(plan);
       const unsold = await plans.create(plan);
-      await plans.purchase('biru', id, dto, 'ann', 'zh-TW', null);
+      await plans.purchase(id, dto, 'ann', 'zh-TW', null);
 
       expect(await errorCode(plans.remove(id))).toBe('inUse');
       await expect(plans.remove(unsold.id)).resolves.toBeUndefined();
@@ -303,7 +340,6 @@ describe('預購券的方案、購買與發行', () => {
     it('一次買多組時張數與金額依組數計算', async () => {
       const { id: planId } = await plans.create(plan);
       const created = await plans.purchase(
-        'biru',
         planId,
         { ...dto, setQuantity: 2 },
         'ann',
@@ -324,14 +360,7 @@ describe('預購券的方案、購買與發行', () => {
     it('一次最多買到綠界單筆發行上限的組數', async () => {
       const { id: planId, maxSetQuantity } = await plans.create(plan);
       const purchase = (setQuantity: number) =>
-        plans.purchase(
-          'biru',
-          planId,
-          { ...dto, setQuantity },
-          'ann',
-          'zh-TW',
-          null,
-        );
+        plans.purchase(planId, { ...dto, setQuantity }, 'ann', 'zh-TW', null);
 
       expect(maxSetQuantity).toBe(33);
       expect(await errorCode(purchase(34))).toBe('setQuantityExceeded');
@@ -340,8 +369,7 @@ describe('預購券的方案、購買與發行', () => {
 
     it('同一把鍵重送回傳同一張訂單', async () => {
       const { id: planId } = await plans.create(plan);
-      const purchase = () =>
-        plans.purchase('biru', planId, dto, 'ann', 'zh-TW', 'key');
+      const purchase = () => plans.purchase(planId, dto, 'ann', 'zh-TW', 'key');
 
       expect((await purchase()).id).toBe((await purchase()).id);
     });
@@ -353,7 +381,7 @@ describe('預購券的方案、購買與發行', () => {
           await plans.create(plan);
         const confirmed = { ...dto, giftQuantity, paidQuantity, unitPrice };
         const purchase = (body: typeof confirmed) =>
-          plans.purchase('biru', id, body, 'ann', 'zh-TW', null);
+          plans.purchase(id, body, 'ann', 'zh-TW', null);
 
         expect(await errorCode(purchase({ ...confirmed, ...seen }))).toBe(
           'planChanged',
@@ -370,7 +398,6 @@ describe('預購券的方案、購買與發行', () => {
         await plans.create(plan);
       const purchase = () =>
         plans.purchase(
-          'biru',
           id,
           { ...dto, giftQuantity, paidQuantity, unitPrice },
           'ann',
@@ -389,7 +416,6 @@ describe('預購券的方案、購買與發行', () => {
       expect(
         await errorCode(
           plans.purchase(
-            'biru',
             id,
             { ...dto, customer: { name: '客人' } },
             'ann',
@@ -525,7 +551,6 @@ describe('預購券的方案、購買與發行', () => {
     it('買多組時每一組各有方案的付費與贈送張數', async () => {
       const { id: planId } = await plans.create(plan);
       const { id } = await plans.purchase(
-        'biru',
         planId,
         { ...dto, setQuantity: 2 },
         'ann',
@@ -552,7 +577,7 @@ describe('預購券的方案、購買與發行', () => {
       ]);
     });
 
-    it('「我的預購券」帶賣出的門市與訂單編號；被綠界拒絕或付款超過 1 小時還沒發行時標示延遲', async () => {
+    it('「我的預購券」帶可兌換的門市與訂單編號；被綠界拒絕或付款超過 1 小時還沒發行時標示延遲', async () => {
       const id = await buyAndPay();
       const setPurchase = async (paidMinutesAgo: number, rejected: boolean) => {
         await client.query(
@@ -574,7 +599,7 @@ describe('預購券的方案、購買與發行', () => {
       expect(await setPurchase(5, false)).toMatchObject({
         confirmationNumber,
         isIssueOverdue: false,
-        organizationName: 'Biru',
+        redemptionStores: [{ slug: 'biru' }],
       });
       expect(await setPurchase(5, true)).toMatchObject({
         isIssueOverdue: true,

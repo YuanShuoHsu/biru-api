@@ -85,7 +85,10 @@ export const rankedOrders = (sellerId: string | null, period: string) => {
     isNotFullyRefunded,
     isMemberSpending,
     notBanned(new Date()),
-    sellerId === null ? undefined : eq(order.sellerId, sellerId),
+    // 預購券由品牌販售，不算任何一間門市的消費
+    sellerId === null
+      ? undefined
+      : and(eq(order.sellerId, sellerId), isNull(order.prepaidPlanId)),
     from && gte(COUNTED_AT, utcTimestampParam(from)),
     to && lt(COUNTED_AT, utcTimestampParam(to)),
   );

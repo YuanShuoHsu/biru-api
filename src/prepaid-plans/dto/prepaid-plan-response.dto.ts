@@ -18,6 +18,12 @@ class PrepaidPlanItemDto extends PrepaidPlanCatalogItemDto {
   @ApiProperty({ type: String, nullable: true }) imageUrl: string | null;
 }
 
+export class PrepaidRedemptionStoreDto {
+  @ApiProperty() id: string;
+  @ApiProperty() name: string;
+  @ApiProperty() slug: string;
+}
+
 export class PrepaidPlanResponseDto {
   @ApiProperty() id: string;
   @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
@@ -34,6 +40,11 @@ export class PrepaidPlanResponseDto {
   @ApiProperty({ description: 'unitPrice 的幣別', example: 'TWD' })
   currency: string;
   @ApiProperty() isActive: boolean;
+  @ApiProperty({
+    description: '現在有賣這個品項、可以兌換的門市；沒有任何門市時買不到',
+    type: [PrepaidRedemptionStoreDto],
+  })
+  redemptionStores: PrepaidRedemptionStoreDto[];
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
 }
@@ -42,6 +53,16 @@ export class PrepaidPlanListResponseDto {
   @ApiProperty({ type: [PrepaidPlanResponseDto] })
   data: PrepaidPlanResponseDto[];
   @ApiProperty() total: number;
+}
+
+export class PublicPrepaidPlanListResponseDto extends PrepaidPlanListResponseDto {
+  @ApiProperty({
+    description:
+      '開立發票與收款的門市代稱，查手機條碼與購買後的訂單用；現在不能買時為 null',
+    nullable: true,
+    type: String,
+  })
+  sellerSlug: string | null;
 }
 
 export class PrepaidTicketResponseDto {
@@ -85,8 +106,11 @@ export class MyPrepaidPurchaseResponseDto {
   @ApiProperty() purchasedAt: Date;
   @ApiProperty({ nullable: true, type: String })
   confirmationNumber: string | null;
-  @ApiProperty({ description: '賣出的門市；只有這間門市能退券' })
-  organizationName: string;
+  @ApiProperty({
+    description: '現在有賣這個品項、可以兌換的門市',
+    type: [PrepaidRedemptionStoreDto],
+  })
+  redemptionStores: PrepaidRedemptionStoreDto[];
   @ApiProperty({
     description: '票券發行完成的時間；null 表示綠界還在發行，通常 5 分鐘內完成',
     nullable: true,
@@ -95,7 +119,7 @@ export class MyPrepaidPurchaseResponseDto {
   issuedAt: Date | null;
   @ApiProperty({
     description:
-      '綠界拒絕發行，或付款超過 1 小時還沒發行完成；仍會自動重試，賣出的門市已收到提醒',
+      '綠界拒絕發行，或付款超過 1 小時還沒發行完成；仍會自動重試，開立發票的門市已收到提醒',
   })
   isIssueOverdue: boolean;
   @ApiProperty({

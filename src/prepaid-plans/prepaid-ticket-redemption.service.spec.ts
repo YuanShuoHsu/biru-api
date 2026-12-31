@@ -21,6 +21,7 @@ import { OrderQrService } from '../orders/order-qr.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 
 import { PrepaidPlansService } from './prepaid-plans.service.js';
+import { PrepaidSettingsService } from './prepaid-settings.service.js';
 import { PrepaidTicketRedemptionService } from './prepaid-ticket-redemption.service.js';
 
 const QR_SECRET = 'qr-secret';
@@ -202,7 +203,11 @@ describe('預購券的兌換與取消', () => {
       points as never,
       { schedule: (_tx: unknown, placed: unknown[]) => placed } as never,
     );
-    plans = new PrepaidPlansService(db, ecpay as never, orders);
+    plans = new PrepaidPlansService(
+      db,
+      orders,
+      new PrepaidSettingsService(db, ecpay as never),
+    );
     redemptions = new PrepaidTicketRedemptionService(db, ecpay as never);
     refunds = new EcpayOrderRefundService(
       db,
@@ -341,6 +346,29 @@ describe('預購券的兌換與取消', () => {
           organization: 'second',
         }),
       ).toMatchObject({ total: '0.00' });
+    });
+
+    it('加盟門市不能用券', async () => {
+      await giveTickets('ann');
+      await client.exec(
+        `insert into organization_operating_type (organization_id, operating_type) values ('second', 'franchise')
+           on conflict (organization_id) do update set operating_type = excluded.operating_type`,
+      );
+      try {
+        expect(
+          await errorOf(
+            place([line('latte-second', { prepaidQuantity: 1 })], {
+              organization: 'second',
+              payment: 'Cash',
+            }),
+          ),
+        ).toBe('prepaidTicketStoreUnavailable');
+        expect(await ticketOf('ann-paid-1')).toMatchObject({ reserved: false });
+      } finally {
+        await client.exec(
+          `update organization_operating_type set operating_type = 'direct' where organization_id = 'second'`,
+        );
+      }
     });
 
     it.each([

@@ -8,6 +8,7 @@ import {
   gte,
   inArray,
   isNotNull,
+  isNull,
   lt,
   lte,
   or,
@@ -443,6 +444,7 @@ export class OrderNotificationsService {
           .where(
             and(
               isCountedOrder,
+              isNull(order.prepaidPlanId),
               gte(COUNTED_AT, utcTimestampParam(since)),
               lt(COUNTED_AT, utcTimestampParam(until)),
             ),

@@ -720,6 +720,7 @@
     "pickupTooSoon": "This pickup time is too soon to prepare your order. Please choose another time.",
     "prepaidQuantityInvalid": "You cannot use more vouchers than the quantity of this item",
     "prepaidTicketMembersOnly": "Please sign in to use your prepaid vouchers",
+    "prepaidTicketStoreUnavailable": "Prepaid vouchers cannot be used at this store",
     "prepaidTicketsInsufficient": "You do not have enough vouchers for \"{name}\". Please use fewer vouchers",
     "qrCardPdfTooLong": "The store name is too long to fit the QR code on the card. Shorten the store name and try again",
     "qrCardPdfUnsupportedCharacter": "These characters can't be printed on the QR card: {text}. Edit the text and try again",
@@ -778,10 +779,11 @@
     "catalogItemDiscontinued": "The brand has stopped supplying this item, so it cannot have a prepaid plan",
     "catalogItemNotFound": "This brand catalog item was not found. Items exclusive to one store cannot have a prepaid plan",
     "inUse": "Someone has already bought this plan, so it cannot be deleted. Take it off sale instead",
+    "invoiceOrganizationInvalid": "Choose an open, company-owned store that takes payments through the brand merchant account",
     "notFound": "This prepaid plan was not found",
     "planChanged": "This plan has just changed. It is now {paidQuantity} paid and {giftQuantity} free vouchers at {unitPrice} each. Please check it and buy again.",
     "setQuantityExceeded": "You can buy up to {max} sets of this plan at a time. Please lower the number of sets.",
-    "unavailable": "This prepaid plan cannot be bought at this store right now"
+    "unavailable": "This prepaid plan cannot be bought right now"
   },
   "promotions": {
     "applicableOrganizationNotFound": "Some of the selected stores were not found. They may have been deleted",

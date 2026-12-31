@@ -6,7 +6,6 @@ import {
   desc,
   eq,
   gte,
-  inArray,
   isNull,
   lt,
   lte,
@@ -26,7 +25,6 @@ import { menu, menuItem } from '../db/schema/menus.js';
 import { operatingCost } from '../db/schema/operating-costs.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import { organization } from '../db/schema/organizations.js';
-import { prepaidPlan } from '../db/schema/prepaid-plans.js';
 import { refund } from '../db/schema/refunds.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
@@ -100,7 +98,7 @@ export const breakEvenRevenueOf = (
 const perDay = (amount: number | null, days: number) =>
   amount === null || days === 0 ? null : roundMoney(amount / days);
 
-// 用預購券兌換的品項，營收在購買預購券時已計入，員工免費的品項沒有營收，品項上都只剩加價；和成本一起算會讓成本率偏高
+// 用預購券兌換的品項只有付費券有營收，員工免費的品項沒有營收，品項上都只剩加價；和成本一起算會讓成本率偏高
 export const pricedAtSale = and(
   isNull(order.prepaidPlanId),
   isNull(orderItem.prepaidUnitPrice),
@@ -204,13 +202,9 @@ export class BreakEvenReportService {
     const outputTax = roundMoney(revenue - salesExcludingTax + deemedSaleTax);
 
     const costed = monthItems.filter(({ cost }) => cost !== null);
-    const unpricedIds = monthItems
-      .filter(({ cost, quantity }) => cost === null && quantity !== 0)
-      .map(({ menuItemId }) => menuItemId);
-    const unpricedPlans = await this.db.$count(
-      prepaidPlan,
-      inArray(prepaidPlan.id, unpricedIds),
-    );
+    const unpricedItems = monthItems.filter(
+      ({ cost, quantity }) => cost === null && quantity !== 0,
+    ).length;
     const costOfGoodsSold = costOfGoodsSoldOf(monthItems);
     const costOfGoodsSoldInputTax = costed.reduce(
       (sum, { cost, grossCost }) => sum + (grossCost ?? 0) - (cost ?? 0),
@@ -299,7 +293,7 @@ export class BreakEvenReportService {
       businessTaxPayable: roundMoney(outputTax - inputTax),
       salesExcludingTax,
       costOfGoodsSold,
-      unpricedItems: unpricedIds.length - unpricedPlans,
+      unpricedItems,
       paymentFees,
       platformFees: roundMoney(monthFees.platformFees),
       unknownFeeOrders: monthFees.unknownFeeOrders,
@@ -580,6 +574,7 @@ export class BreakEvenReportService {
         and(
           eq(order.sellerId, organizationId),
           isCountedOrder,
+          isNull(order.prepaidPlanId),
           sql`${COUNTED_AT} >= ${utcTimestampParam(since)}`,
           sql`${COUNTED_AT} < ${utcTimestampParam(until)}`,
         ),

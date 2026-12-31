@@ -720,6 +720,7 @@
     "pickupTooSoon": "這個取餐時間已來不及準備，請重新選擇",
     "prepaidQuantityInvalid": "用券的份數不能超過這個品項的數量",
     "prepaidTicketMembersOnly": "請先登入會員，才能使用寄杯或餐券",
+    "prepaidTicketStoreUnavailable": "這間門市不能使用寄杯或餐券",
     "prepaidTicketsInsufficient": "「{name}」可用的券不夠，請減少用券的份數",
     "qrCardPdfTooLong": "門市名稱太長，QR code 放不進卡片，請縮短門市名稱後再試",
     "qrCardPdfUnsupportedCharacter": "QR 卡片無法印出這些字元：{text}，請修改後再試",
@@ -778,10 +779,11 @@
     "catalogItemDiscontinued": "品牌已停止供應這個商品，不能建立預購券方案",
     "catalogItemNotFound": "找不到這個品牌商品；單店獨家的商品不能建立預購券方案",
     "inUse": "已有人買過這個方案，不能刪除，請改為停止販售",
+    "invoiceOrganizationInvalid": "請選擇以品牌特店收款、營業中的直營門市",
     "notFound": "找不到這個預購券方案",
     "planChanged": "這個方案剛剛改了：現在是付費 {paidQuantity} 張、贈送 {giftQuantity} 張，每張 {unitPrice}，請確認後再購買",
     "setQuantityExceeded": "這個方案一次最多買 {max} 組，請減少組數",
-    "unavailable": "這間門市目前不能購買這個預購券方案"
+    "unavailable": "這個預購券方案目前不能購買"
   },
   "promotions": {
     "applicableOrganizationNotFound": "找不到部分所選門市，可能已被刪除",

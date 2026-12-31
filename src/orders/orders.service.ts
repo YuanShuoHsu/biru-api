@@ -865,7 +865,7 @@ export class OrdersService {
       : null;
     const { discount } = orderTotalsOf(
       items,
-      await assignPrepaidTickets(this.db, userId, items),
+      await assignPrepaidTickets(this.db, org.id, userId, items),
       applied,
     );
 
@@ -1123,7 +1123,7 @@ export class OrdersService {
     const { discount, itemDiscounts, ownCupDiscount, tickets, total } =
       orderTotalsOf(
         orderItemsData,
-        await assignPrepaidTickets(this.db, memberId, orderItemsData),
+        await assignPrepaidTickets(this.db, org.id, memberId, orderItemsData),
         applied ?? staffDiscount,
       );
 

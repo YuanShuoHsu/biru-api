@@ -4,6 +4,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { eq } from 'drizzle-orm';
 import { I18nService } from 'nestjs-i18n';
 
+import { PRODUCT_NAME } from '../common/constants/product.js';
 import {
   type LiteralArgsI18n,
   withLiteralArgs,
@@ -78,7 +79,8 @@ export class OrderRefundNotificationsService {
         paymentMethod,
         prepaidPlanId,
       } = order;
-      const { currency, name: organizationName, slug } = order.seller;
+      const { currency, name, slug } = order.seller;
+      const organizationName = prepaidPlanId ? PRODUCT_NAME : name;
       const { email } = customer;
       // 有 email 的公休退款由 SpecialHoursNotificationsService 寄專屬的信
       if (reasonCode === 'storeClosed' && email) return;

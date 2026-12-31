@@ -308,6 +308,13 @@ async function main() {
         giftQuantity: 1,
         unitPrice: latte.price,
       });
+      await tx
+        .insert(schema.prepaidSetting)
+        .values({ invoiceOrganizationId: organizationId })
+        .onConflictDoUpdate({
+          target: schema.prepaidSetting.id,
+          set: { invoiceOrganizationId: organizationId },
+        });
       // 發券要經過綠界，測試用的券直接寫進資料庫；放在一年前，不影響當期報表
       const prepaidOrderId = randomUUID();
       const purchasedAt = new Date(now);

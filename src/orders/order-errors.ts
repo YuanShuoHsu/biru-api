@@ -62,6 +62,7 @@ export const orderErrorCodes = [
   'pickupTooSoon',
   'prepaidQuantityInvalid',
   'prepaidTicketMembersOnly',
+  'prepaidTicketStoreUnavailable',
   'prepaidTicketsInsufficient',
   'qrCardPdfTooLong',
   'qrCardPdfUnsupportedCharacter',
