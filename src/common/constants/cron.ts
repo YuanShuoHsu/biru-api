@@ -9,3 +9,7 @@ export const CRON_ENABLED = process.env.CRON_ENABLED
 export const TICKET_CRON_ENABLED =
   CRON_ENABLED ||
   (!process.env.CRON_ENABLED && !!process.env.ECPAY_TICKET_HASH_KEY);
+
+// 測試環境用綠界給所有開發者共用的特店，發票清單大多是別人的：核對沒有意義，全部翻完還會用光記憶體
+export const INVOICE_RECONCILIATION_CRON_ENABLED =
+  CRON_ENABLED && process.env.ECPAY_OPERATION_MODE === 'Production';
