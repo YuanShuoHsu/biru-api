@@ -5,10 +5,13 @@ import {
   IsDefined,
   IsInt,
   IsNumberString,
+  Max,
   Min,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+
+import { TICKETS_PER_ORDER_MAX } from '../../ecpay/services/ecpay-ticket.service.js';
 
 import {
   CreateOrderCustomerDto,
@@ -32,7 +35,18 @@ export class CreatePrepaidPurchaseDto {
   invoice: CreateOrderInvoiceDto;
 
   @ApiPropertyOptional({
-    description: '顧客確認時看到的付費張數；與方案目前的不同就拒絕購買',
+    description: '買幾組，每組依方案給付費與贈送的張數；省略時為 1 組',
+    maximum: TICKETS_PER_ORDER_MAX,
+    minimum: 1,
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(TICKETS_PER_ORDER_MAX)
+  setQuantity?: number;
+
+  @ApiPropertyOptional({
+    description: '顧客確認時看到的每組付費張數；與方案目前的不同就拒絕購買',
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsInt()
@@ -40,7 +54,7 @@ export class CreatePrepaidPurchaseDto {
   paidQuantity?: number;
 
   @ApiPropertyOptional({
-    description: '顧客確認時看到的贈送張數；與方案目前的不同就拒絕購買',
+    description: '顧客確認時看到的每組贈送張數；與方案目前的不同就拒絕購買',
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsInt()

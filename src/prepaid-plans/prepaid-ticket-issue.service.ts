@@ -299,6 +299,7 @@ export class PrepaidTicketIssueService {
         .select({
           giftQuantity: prepaidPurchase.giftQuantity,
           issuedAt: prepaidPurchase.issuedAt,
+          setQuantity: prepaidPurchase.setQuantity,
         })
         .from(prepaidPurchase)
         .where(eq(prepaidPurchase.orderId, orderId))
@@ -317,18 +318,24 @@ export class PrepaidTicketIssueService {
         .where(eq(prepaidPurchase.orderId, orderId));
 
       if (!locked.issuedAt) {
+        const { giftQuantity, setQuantity } = locked;
+        const setNumberOf = (index: number, quantity: number) =>
+          Math.floor((index * setQuantity) / quantity) + 1;
+
         await tx.insert(prepaidTicket).values([
-          ...tickets.map(({ status, ticketNo, writeOffNo }) => ({
+          ...tickets.map(({ status, ticketNo, writeOffNo }, index) => ({
             id: randomUUID(),
             orderId,
+            setNumber: setNumberOf(index, paidQuantity),
             status,
             ticketNo,
             type: 'paid' as const,
             writeOffNo,
           })),
-          ...Array.from({ length: locked.giftQuantity }, () => ({
+          ...Array.from({ length: giftQuantity }, (_, index) => ({
             id: randomUUID(),
             orderId,
+            setNumber: setNumberOf(index, giftQuantity),
             type: 'gift' as const,
           })),
         ]);

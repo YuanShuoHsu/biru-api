@@ -366,9 +366,9 @@
     "prepaid": {
       "scopes": {
         "full": "Every prepaid voucher from this purchase has been refunded and the order is closed.",
-        "partial": "All the paid tickets you had not used have been refunded. Tickets you already redeemed are not affected."
+        "partial": "The paid vouchers you asked to return have been refunded. Your other vouchers are not affected."
       },
-      "gift_hint": "Any unused bonus tickets are no longer valid.",
+      "gift_hint": "Unused free vouchers from the same set are no longer valid.",
       "channels": {
         "ecpay": "The bank holding your payment returns this amount to the card you paid with ({paymentMethod}). It usually takes about 14 to 21 business days, depending on your card issuer.",
         "manual": "The store returns this amount to you directly. If you have not received it yet, please contact the store."

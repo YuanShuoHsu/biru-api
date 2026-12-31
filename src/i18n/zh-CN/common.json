@@ -780,6 +780,7 @@
     "inUse": "已有人购买过该方案，不能删除，请改为停止销售",
     "notFound": "找不到该预购券方案",
     "planChanged": "该方案刚刚有变动：现在是付费 {paidQuantity} 张、赠送 {giftQuantity} 张，每张 {unitPrice}，请确认后再购买",
+    "setQuantityExceeded": "这个方案一次最多买 {max} 组，请减少组数",
     "unavailable": "该门店目前不能购买此预购券方案"
   },
   "promotions": {

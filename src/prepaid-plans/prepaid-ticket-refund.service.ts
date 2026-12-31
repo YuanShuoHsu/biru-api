@@ -48,7 +48,7 @@ import type {
   PrepaidRefundPreviewDto,
 } from './dto/prepaid-refund.dto.js';
 import { findTicketStatus } from './find-ticket-status.js';
-import { REDEEMABLE_TICKET } from './prepaid-redemptions.js';
+import { REDEEMABLE_TICKET, TICKET_CURRENCY } from './prepaid-redemptions.js';
 import { ISSUE_STOPPED } from './prepaid-ticket-issue.service.js';
 
 const RETRY_INTERVAL_MS = 5 * 60 * 1000;
@@ -70,6 +70,9 @@ const VOIDABLE_GIFT = and(
   eq(prepaidTicket.status, 'unused'),
   isNull(prepaidTicket.redemptionItemId),
 )!;
+
+const inSets = (setNumbers?: number[]): SQL | undefined =>
+  setNumbers && inArray(prepaidTicket.setNumber, setNumbers);
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -94,6 +97,7 @@ export class PrepaidTicketRefundService {
   async preview(
     organizationSlug: string,
     orderId: string,
+    setNumbers?: number[],
   ): Promise<PrepaidRefundPreviewDto> {
     const { escrowExpiresOn, isIssueStopped, issuedAt } =
       await this.findPurchase(organizationSlug, orderId);
@@ -104,9 +108,11 @@ export class PrepaidTicketRefundService {
     if (!issuedAt)
       return {
         amount: Math.round(Number(total)),
+        currency: TICKET_CURRENCY,
         manualAmount: 0,
         quantity: 0,
         reservedQuantity: 0,
+        sets: [],
         voidedGiftQuantity: 0,
       };
 
@@ -114,13 +120,25 @@ export class PrepaidTicketRefundService {
       const [{ quantity }] = await this.db
         .select({ quantity: count() })
         .from(prepaidTicket)
-        .where(and(eq(prepaidTicket.orderId, orderId), where));
+        .where(
+          and(eq(prepaidTicket.orderId, orderId), inSets(setNumbers), where),
+        );
 
       return quantity;
     };
-    const [quantity, replacements, reservedQuantity, voidedGiftQuantity] =
+    const refundable = and(NOT_GIFT, REDEEMABLE_TICKET)!;
+    const [sets, quantity, replacements, reservedQuantity, voidedGiftQuantity] =
       await Promise.all([
-        quantityOf(and(NOT_GIFT, REDEEMABLE_TICKET)!),
+        this.db
+          .select({
+            setNumber: prepaidTicket.setNumber,
+            quantity: sql<number>`(COUNT(*) FILTER (WHERE ${refundable}))::int`,
+          })
+          .from(prepaidTicket)
+          .where(eq(prepaidTicket.orderId, orderId))
+          .groupBy(prepaidTicket.setNumber)
+          .orderBy(asc(prepaidTicket.setNumber)),
+        quantityOf(refundable),
         quantityOf(
           and(eq(prepaidTicket.type, 'replacement'), REDEEMABLE_TICKET)!,
         ),
@@ -131,17 +149,24 @@ export class PrepaidTicketRefundService {
             isNull(prepaidTicket.redeemedAt),
           )!,
         ),
-        quantityOf(VOIDABLE_GIFT),
+        quantityOf(
+          and(VOIDABLE_GIFT, this.inSameSet(this.db, orderId, refundable))!,
+        ),
       ]);
     const manualQuantity =
       refundChannelOf(escrowExpiresOn) === 'manual' ? quantity : replacements;
 
     return {
       amount: quantity * Number(unitPrice),
+      currency: TICKET_CURRENCY,
       manualAmount: manualQuantity * Number(unitPrice),
       quantity,
       reservedQuantity,
-      voidedGiftQuantity: quantity ? voidedGiftQuantity : 0,
+      sets: sets.map((set) => ({
+        ...set,
+        amount: set.quantity * Number(unitPrice),
+      })),
+      voidedGiftQuantity,
     };
   }
 
@@ -164,7 +189,7 @@ export class PrepaidTicketRefundService {
 
     const ids = await this.createRefunds(
       orderId,
-      and(NOT_GIFT, REDEEMABLE_TICKET)!,
+      and(NOT_GIFT, REDEEMABLE_TICKET, inSets(dto.setNumbers))!,
       { operatorId, reason: dto.reason, reasonCode: dto.reasonCode },
     );
     if (!ids.length) throw badRequestError('nothingToRefund');
@@ -179,6 +204,20 @@ export class PrepaidTicketRefundService {
       throw conflictError('prepaidRefundRejected', { reason: errors[0] ?? '' });
 
     return refunds;
+  }
+
+  private inSameSet(
+    db: Pick<DrizzleDB, 'selectDistinct'>,
+    orderId: string,
+    where: SQL,
+  ): SQL {
+    return inArray(
+      prepaidTicket.setNumber,
+      db
+        .selectDistinct({ setNumber: prepaidTicket.setNumber })
+        .from(prepaidTicket)
+        .where(and(eq(prepaidTicket.orderId, orderId), where)),
+    );
   }
 
   private async findPurchase(organizationSlug: string, orderId: string) {
@@ -263,7 +302,11 @@ export class PrepaidTicketRefundService {
       if (!locked?.paymentDate) throw conflictError('notPaid');
 
       const tickets = await tx
-        .select({ id: prepaidTicket.id, type: prepaidTicket.type })
+        .select({
+          id: prepaidTicket.id,
+          setNumber: prepaidTicket.setNumber,
+          type: prepaidTicket.type,
+        })
         .from(prepaidTicket)
         .where(and(eq(prepaidTicket.orderId, orderId), where))
         .orderBy(asc(prepaidTicket.id))
@@ -303,6 +346,9 @@ export class PrepaidTicketRefundService {
               eq(prepaidTicket.orderId, orderId),
               VOIDABLE_GIFT,
               isNull(prepaidTicket.refundId),
+              inArray(prepaidTicket.setNumber, [
+                ...new Set(tickets.map(({ setNumber }) => setNumber)),
+              ]),
             ),
           );
 
@@ -531,7 +577,20 @@ export class PrepaidTicketRefundService {
       await tx
         .update(prepaidTicket)
         .set({ status: 'invalid' })
-        .where(and(eq(prepaidTicket.orderId, created.orderId), VOIDABLE_GIFT));
+        .where(
+          and(
+            eq(prepaidTicket.orderId, created.orderId),
+            VOIDABLE_GIFT,
+            this.inSameSet(
+              tx,
+              created.orderId,
+              and(
+                eq(prepaidTicket.refundId, refundId),
+                eq(prepaidTicket.status, 'refunded'),
+              )!,
+            ),
+          ),
+        );
 
       return true;
     });

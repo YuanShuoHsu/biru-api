@@ -57,6 +57,7 @@ export const prepaidPurchase = pgTable(
     orderId: text('order_id')
       .primaryKey()
       .references(() => order.id, { onDelete: 'restrict' }),
+    setQuantity: integer('set_quantity').notNull().default(1),
     giftQuantity: integer('gift_quantity').notNull(),
     issueRequestedAt: timestamp('issue_requested_at'),
     issueCheckedAt: timestamp('issue_checked_at'),
@@ -102,6 +103,8 @@ export const prepaidTicket = pgTable(
     orderId: text('order_id')
       .notNull()
       .references(() => prepaidPurchase.orderId, { onDelete: 'restrict' }),
+    // 一次買多組時各組分開退券，退一組只讓那一組的贈送券失效
+    setNumber: integer('set_number').notNull().default(1),
     type: prepaidTicketTypeEnum('type').notNull(),
     status: prepaidTicketStatusEnum('status').notNull().default('unused'),
     // 只有付費的券經過綠界，其他沒有券號與核銷代碼

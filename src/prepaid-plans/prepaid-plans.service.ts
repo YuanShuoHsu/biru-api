@@ -52,7 +52,10 @@ import {
   conflictError,
   notFoundError,
 } from './prepaid-plan-errors.js';
-import { TICKET_CURRENCY } from './prepaid-redemptions.js';
+import {
+  maxPrepaidSetQuantity,
+  TICKET_CURRENCY,
+} from './prepaid-redemptions.js';
 import { isIssueOverdue } from './prepaid-ticket-issue.service.js';
 
 @Injectable()
@@ -68,7 +71,11 @@ export class PrepaidPlansService {
       .select({
         id: prepaidPlan.id,
         name: prepaidPlan.name,
-        catalogItem: { id: catalogItem.id, name: catalogItem.name },
+        catalogItem: {
+          id: catalogItem.id,
+          name: catalogItem.name,
+          imageUrl: catalogItem.image,
+        },
         isCatalogItemDiscontinued: catalogItem.discontinued,
         paidQuantity: prepaidPlan.paidQuantity,
         giftQuantity: prepaidPlan.giftQuantity,
@@ -82,7 +89,11 @@ export class PrepaidPlansService {
       .where(where)
       .orderBy(desc(prepaidPlan.createdAt), asc(prepaidPlan.id));
 
-    return plans.map((plan) => ({ ...plan, currency: TICKET_CURRENCY }));
+    return plans.map((plan) => ({
+      ...plan,
+      currency: TICKET_CURRENCY,
+      maxSetQuantity: maxPrepaidSetQuantity(plan.paidQuantity),
+    }));
   }
 
   async findAll(): Promise<PrepaidPlanListResponseDto> {
@@ -270,6 +281,7 @@ export class PrepaidPlansService {
         isReserved: sql<boolean>`${prepaidTicket.redemptionItemId} IS NOT NULL AND ${prepaidTicket.redeemedAt} IS NULL`,
         isRefunding: sql<boolean>`${prepaidTicket.refundId} IS NOT NULL AND ${prepaidTicket.status} = 'unused'`,
         orderId: prepaidTicket.orderId,
+        setNumber: prepaidTicket.setNumber,
         status: prepaidTicket.status,
         ticketNo: prepaidTicket.ticketNo,
         type: prepaidTicket.type,
@@ -281,21 +293,36 @@ export class PrepaidPlansService {
           purchases.map(({ orderId }) => orderId),
         ),
       )
-      .orderBy(asc(prepaidTicket.type), asc(prepaidTicket.id));
+      .orderBy(
+        asc(prepaidTicket.setNumber),
+        asc(prepaidTicket.type),
+        asc(prepaidTicket.id),
+      );
 
     return purchases.map(({ orderDate, paymentDate, ...purchase }) => ({
       ...purchase,
       purchasedAt: paymentDate ?? orderDate,
       tickets: tickets
         .filter(({ orderId }) => orderId === purchase.orderId)
-        .map(({ id, isRefunding, isReserved, status, ticketNo, type }) => ({
-          id,
-          isRefunding,
-          isReserved,
-          status,
-          ticketNo,
-          type,
-        })),
+        .map(
+          ({
+            id,
+            isRefunding,
+            isReserved,
+            setNumber,
+            status,
+            ticketNo,
+            type,
+          }) => ({
+            id,
+            isRefunding,
+            isReserved,
+            setNumber,
+            status,
+            ticketNo,
+            type,
+          }),
+        ),
     }));
   }
 }

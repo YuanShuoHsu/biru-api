@@ -272,6 +272,7 @@ export class PrepaidPurchasesService {
     const tickets = await this.db
       .select({
         id: prepaidTicket.id,
+        setNumber: prepaidTicket.setNumber,
         type: prepaidTicket.type,
         status: prepaidTicket.status,
         isRefunding: sql<boolean>`${prepaidTicket.refundId} IS NOT NULL AND ${prepaidTicket.status} = 'unused'`,
@@ -292,6 +293,7 @@ export class PrepaidPurchasesService {
       .leftJoin(organization, eq(organization.id, order.sellerId))
       .where(eq(prepaidTicket.orderId, orderId))
       .orderBy(
+        asc(prepaidTicket.setNumber),
         asc(prepaidTicket.type),
         asc(prepaidTicket.ticketNo),
         asc(prepaidTicket.id),

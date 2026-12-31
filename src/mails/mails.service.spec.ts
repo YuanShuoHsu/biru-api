@@ -2075,8 +2075,8 @@ describe('MailsService 語系', () => {
     await service.sendOrderRefund({ ...notice, prepaidChannel: 'ecpay' });
     await service.sendOrderRefund({ ...notice, prepaidChannel: 'manual' });
 
-    expect(sent[0].html).toContain('沒使用的付費券已全部退回');
-    expect(sent[0].html).toContain('贈送券，也同時失效');
+    expect(sent[0].html).toContain('這次申請退的付費券已退回');
+    expect(sent[0].html).toContain('同一組還沒使用的贈送券也同時失效');
     expect(sent[0].html).toContain('約 14 到 21 個工作天');
     expect(sent[1].html).toContain('由門市直接退還');
   });
