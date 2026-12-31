@@ -184,6 +184,7 @@ import {
   findIdentityRefusal,
   findNewCustomerRefusal,
   lockNewCustomer,
+  needsAutoCouponIdentity,
   needsNewCustomerIdentity,
   takeNewCustomerIdentity,
 } from './new-customers.js';
@@ -1358,8 +1359,10 @@ export class CouponsService {
     // 生日券與消費券沒有唯一索引擋重複；用 no key update 才不會擋到參照會員的 insert 而與領券互鎖
     try {
       await this.db.transaction(async (tx) => {
-        const hasNewCustomerOffer = autoCoupons.some(needsNewCustomerIdentity);
-        if (hasNewCustomerOffer) await lockNewCustomer(tx, userId);
+        const checksIdentity = autoCoupons.some(
+          (c) => needsNewCustomerIdentity(c) || c.issueTrigger === 'birthday',
+        );
+        if (checksIdentity) await lockNewCustomer(tx, userId);
 
         const [found] = await tx
           .select({ birthDate: user.birthDate, createdAt: user.createdAt })
@@ -1395,21 +1398,24 @@ export class CouponsService {
           userId,
         );
 
-        const newCustomerRefusal = autoCoupons.some((c) => c.newCustomerOnly)
+        const newCustomerRefusal = autoCoupons.some(
+          (c) => c.newCustomerOnly || c.issueTrigger === 'birthday',
+        )
           ? await findNewCustomerRefusal(tx, userId)
           : null;
-        const identityRefusal = hasNewCustomerOffer
+        const identityRefusal = checksIdentity
           ? await findIdentityRefusal(tx, userId)
           : null;
+        const needsIdentity = (c: Coupon) =>
+          needsAutoCouponIdentity(c, newCustomerRefusal);
         const isIdentityTaken = async (c: Coupon) =>
-          !needsNewCustomerIdentity(c) ||
-          !(await takeNewCustomerIdentity(tx, userId));
+          !needsIdentity(c) || !(await takeNewCustomerIdentity(tx, userId));
 
         for (const c of autoCoupons.toSorted((a, b) =>
           a.id < b.id ? -1 : 1,
         )) {
           if (c.newCustomerOnly && newCustomerRefusal) continue;
-          if (needsNewCustomerIdentity(c) && identityRefusal) continue;
+          if (needsIdentity(c) && identityRefusal) continue;
 
           if (c.issueTrigger === 'signup') {
             if (!isIssuedAtSignup(c, found.createdAt)) continue;
@@ -2089,32 +2095,54 @@ export class CouponsService {
     });
   }
 
-  // 註冊禮在 LINE 驗證後自動發放，驗證前列出來讓會員知道
-  private async findPendingSignupCoupons(userId: string): Promise<Coupon[]> {
+  // 註冊禮和還沒消費過的會員的生日券在 LINE 驗證後自動發放，驗證前列出來讓會員知道
+  private async findPendingAutoCoupons(userId: string): Promise<Coupon[]> {
     if ((await findIdentityRefusal(this.db, userId)) !== 'verificationRequired')
       return [];
 
-    const [member, signupCoupons, issued] = await Promise.all([
-      this.db.query.user.findFirst({
-        where: eq(user.id, userId),
-        columns: { createdAt: true },
-      }),
-      this.findAutoCoupons(
-        and(eq(coupon.issueTrigger, 'signup'), withinCapacity()),
-      ),
-      this.db.query.userCoupon.findMany({
-        where: and(
-          eq(userCoupon.userId, userId),
-          eq(userCoupon.source, 'signup'),
+    const taiwanNow = toPlatformTime(new Date());
+    const [member, newCustomerRefusal, autoCoupons, issued] = await Promise.all(
+      [
+        this.db.query.user.findFirst({
+          where: eq(user.id, userId),
+          columns: { birthDate: true, createdAt: true },
+        }),
+        findNewCustomerRefusal(this.db, userId),
+        this.findAutoCoupons(
+          and(
+            inArray(coupon.issueTrigger, ['signup', 'birthday']),
+            withinCapacity(),
+          ),
         ),
-        columns: { couponId: true },
-      }),
-    ]);
+        this.db.query.userCoupon.findMany({
+          where: and(
+            eq(userCoupon.userId, userId),
+            or(
+              eq(userCoupon.source, 'signup'),
+              and(
+                eq(userCoupon.source, 'birthday'),
+                gte(
+                  userCoupon.createdAt,
+                  platformMonthStart(taiwanNow.getUTCFullYear(), 0),
+                ),
+              ),
+            ),
+          ),
+          columns: { couponId: true },
+        }),
+      ],
+    );
+    if (!member) return [];
+
     const issuedIds = new Set(issued.map(({ couponId }) => couponId));
 
-    return signupCoupons.filter(
+    return autoCoupons.filter(
       (c) =>
-        member && isIssuedAtSignup(c, member.createdAt) && !issuedIds.has(c.id),
+        !issuedIds.has(c.id) &&
+        needsAutoCouponIdentity(c, newCustomerRefusal) &&
+        (c.issueTrigger === 'signup'
+          ? isIssuedAtSignup(c, member.createdAt)
+          : member.birthDate?.getUTCMonth() === taiwanNow.getUTCMonth()),
     );
   }
 
@@ -2138,8 +2166,8 @@ export class CouponsService {
   }
 
   async getAllClaimable(userId: string): Promise<MyClaimableCouponDto[]> {
-    const [pendingSignupCoupons, found] = await Promise.all([
-      this.findPendingSignupCoupons(userId),
+    const [pendingAutoCoupons, found] = await Promise.all([
+      this.findPendingAutoCoupons(userId),
       this.db.query.coupon.findMany({
         where: and(
           eq(coupon.isActive, true),
@@ -2152,9 +2180,9 @@ export class CouponsService {
         orderBy: [desc(coupon.createdAt)],
       }),
     ]);
-    const pendingIds = new Set(pendingSignupCoupons.map((c) => c.id));
+    const pendingIds = new Set(pendingAutoCoupons.map((c) => c.id));
     const claimables = [
-      ...pendingSignupCoupons,
+      ...pendingAutoCoupons,
       ...found.filter((c) => !pendingIds.has(c.id)),
     ];
     if (claimables.length === 0) return [];

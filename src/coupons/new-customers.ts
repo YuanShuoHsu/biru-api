@@ -103,6 +103,15 @@ export const needsNewCustomerIdentity = ({
 }: Pick<Coupon, 'issueTrigger' | 'newCustomerOnly'>) =>
   newCustomerOnly || issueTrigger === 'signup';
 
+// 還沒消費過的會員領生日券也要驗證，否則每年都能用新帳號再領
+export const needsAutoCouponIdentity = (
+  found: Pick<Coupon, 'issueTrigger' | 'newCustomerOnly'>,
+  newCustomerRefusal: NewCustomerRefusal | null,
+) =>
+  needsNewCustomerIdentity(found) ||
+  (found.issueTrigger === 'birthday' &&
+    newCustomerRefusal !== 'firstPurchaseCompleted');
+
 const findIdentityHashes = async (
   db: Pick<DrizzleDB, 'select'>,
   userId: string,

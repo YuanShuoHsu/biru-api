@@ -318,14 +318,102 @@ describe('CouponsService 新客優惠要先用 LINE 驗證', () => {
     ]);
   });
 
+  describe('生日券', () => {
+    beforeEach(async () => {
+      await db.insert(coupon).values({
+        code: 'BIRTHDAY',
+        discountType: 'fixed',
+        discountValue: '60',
+        id: 'birthday',
+        issueTrigger: 'birthday',
+      });
+      await client.exec(
+        `update "user" set birth_date = date_trunc('month', now() at time zone 'Asia/Taipei') - interval '20 years'`,
+      );
+    });
+
+    const claimableIds = async (userId: string) =>
+      (await service.getAllClaimable(userId)).map(({ id }) => id);
+
+    it('還沒消費過的會員驗證後才發，驗證前列出來', async () => {
+      await service.issueBirthdayCoupons();
+      expect(await walletOf('member')).toEqual([]);
+      expect(await service.getAllClaimable('member')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: 'birthday',
+            verificationRequired: true,
+          }),
+        ]),
+      );
+
+      await linkLine('member');
+      await service.issueBirthdayCoupons();
+      await service.issueBirthdayCoupons();
+
+      expect(await walletOf('member')).toEqual(['birthday']);
+      expect(await identities()).toMatchObject([{ user_id: 'member' }]);
+      expect(await claimableIds('member')).not.toContain('birthday');
+    });
+
+    it('消費過的會員直接發，不用驗證也不記下 LINE', async () => {
+      await deliverOrder('member');
+
+      expect(await claimableIds('member')).not.toContain('birthday');
+      await service.issueBirthdayCoupons();
+
+      expect(await walletOf('member')).toEqual(['birthday']);
+      expect(await identities()).toEqual([]);
+    });
+
+    it('同一個 LINE 換新帳號不能再領，消費過後才發', async () => {
+      await linkLine('member');
+      await service.issueBirthdayCoupons();
+      await client.query(`delete from "user" where id = 'member'`);
+      await linkLine('again');
+
+      await service.issueBirthdayCoupons();
+      expect(await walletOf('again')).toEqual([]);
+      expect(await claimableIds('again')).not.toContain('birthday');
+
+      await deliverOrder('again');
+      await service.issueBirthdayCoupons();
+      expect(await walletOf('again')).toEqual(['birthday']);
+    });
+
+    it('不是生日當月的會員不列出來', async () => {
+      await client.exec(
+        `update "user" set birth_date = birth_date + interval '40 days'`,
+      );
+
+      expect(await claimableIds('member')).not.toContain('birthday');
+    });
+  });
+
   it('沒設定 LINE 時維持原本的發法', async () => {
     vi.stubEnv('LINE_CLIENT_ID', '');
     vi.stubEnv('LINE_CLIENT_SECRET', '');
 
+    await db.insert(coupon).values({
+      code: 'BIRTHDAY',
+      discountType: 'fixed',
+      discountValue: '60',
+      id: 'birthday',
+      issueTrigger: 'birthday',
+    });
+    await client.exec(
+      `update "user" set birth_date = date_trunc('month', now() at time zone 'Asia/Taipei') - interval '20 years'`,
+    );
+
     await service.issueSignupCoupons('member');
+    await service.issueBirthdayCoupons();
     await service.claim('welcome', 'member');
 
-    expect((await walletOf('member')).sort()).toEqual(['hello', 'welcome']);
+    expect((await walletOf('member')).sort()).toEqual([
+      'birthday',
+      'hello',
+      'welcome',
+    ]);
     expect(await identities()).toEqual([]);
   });
 });
