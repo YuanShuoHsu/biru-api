@@ -13,7 +13,10 @@ import {
   HOURLY_THROTTLER,
 } from '../common/constants/throttle.js';
 
-import { MyPrepaidPurchaseResponseDto } from './dto/prepaid-plan-response.dto.js';
+import {
+  MyPrepaidPurchaseResponseDto,
+  PrepaidPurchasePauseDto,
+} from './dto/prepaid-plan-response.dto.js';
 import {
   CreateMyPrepaidRefundDto,
   MyPrepaidRefundDto,
@@ -37,6 +40,13 @@ export class MyPrepaidPurchasesController {
     @Session() session: UserSession,
   ): Promise<MyPrepaidPurchaseResponseDto[]> {
     return this.prepaidPlansService.findMine(session.user.id);
+  }
+
+  @Get('pause')
+  @ApiOkResponse({ type: PrepaidPurchasePauseDto })
+  @ApiOperation({ summary: '我現在是不是暫停購買預購券' })
+  findPause(@Session() session: UserSession): Promise<PrepaidPurchasePauseDto> {
+    return this.prepaidPlansService.findPause(session.user.id);
   }
 
   @Get(':orderId/refunds/preview')

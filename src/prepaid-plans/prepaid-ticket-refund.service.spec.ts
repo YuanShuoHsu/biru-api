@@ -765,7 +765,9 @@ describe('預購券退券', () => {
         amount: 300,
         quantity: 0,
       });
-      expect(await plans.findMine('ann')).toHaveLength(1);
+      expect(await plans.findMine('ann')).toMatchObject([
+        { isRefundable: true },
+      ]);
       expect(await refund()).toMatchObject([
         { amount: '300.00', channel: 'ecpay', scope: 'full' },
       ]);

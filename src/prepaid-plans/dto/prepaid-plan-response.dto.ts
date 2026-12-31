@@ -123,6 +123,11 @@ export class MyPrepaidPurchaseResponseDto {
   })
   isIssueOverdue: boolean;
   @ApiProperty({
+    description:
+      '現在能不能申請退款：還有沒用的付費或補發的券，或綠界發行不出券、可以退整筆',
+  })
+  isRefundable: boolean;
+  @ApiProperty({
     description: '價金保管到期日；過了這天券仍可使用',
     nullable: true,
     type: String,
@@ -130,4 +135,14 @@ export class MyPrepaidPurchaseResponseDto {
   escrowExpiresOn: string | null;
   @ApiProperty({ type: [PrepaidTicketResponseDto] })
   tickets: PrepaidTicketResponseDto[];
+}
+
+export class PrepaidPurchasePauseDto {
+  @ApiProperty({
+    description:
+      '短時間內自行退款太多次而暫停購買的截止時間；沒有暫停時為 null',
+    nullable: true,
+    type: Date,
+  })
+  pausedUntil: Date | null;
 }

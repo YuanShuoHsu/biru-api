@@ -27,7 +27,7 @@ Schema 檔在 `src/db/schema/`，由 `index.ts` 重新 export：
 - `banners.ts`、`store-photos.ts` — `banner`、`storePhoto`（一列一個媒體；`media_type` 為 `video`／`model` 時檔案在 `media_url`，`image` 是預覽圖，`src/images/AGENTS.md`）
 - `invoices.ts` — `invoice`（`merchant_id`：開立這張發票的門市特店，null 是綠界測試特店；查詢、作廢、折讓、列印與對帳都要用 `EcpayInvoiceMerchantService.get` 以它查回金鑰，不能用門市現在的設定；`deemed_sale_amount` 有值即員工免費餐點視為銷售、以門市自己為買受人的發票，和給客人的發票各自最多一張有效；查訂單的發票一律用 `toActiveInvoice`，直接查表時要排除它；退掉或取消時由 `EcpayStaffMealInvoiceService` 作廢或照剩下的份數重開）、`invoiceAllowance`、`invoicePrintJob`、`invoiceFilingReminder`（每間門市、每個 owner、每期一列＝已寄申報提醒；單數月 1～15 日每天補寄還沒有這列的人，寄信失敗會連同這列一起 rollback）、`invoiceReconciliation`（每間門市每期一列：和綠界發票清單核對的張數、金額與差異，每天重算本期與前一期並覆蓋；綠界查詢失敗時保留上一次的結果）
 - `staff-meals.ts` — `staffMealSignature`（員工用免費額度點餐即對就食名單的電子簽章，每張訂單一列；內容雜湊的格式見 `recordStaffMeals`，改格式會讓舊簽章無法核對）、`staffMealLimitReminder`（每位員工、每月、每個 owner 一列＝已寄伙食超額提醒，寄信失敗會連同這列一起 rollback）。免費的份數在 `order_item` 自成一列：`staff_benefit` 有值，`staff_benefit_unit_price` 是每份時價，`unit_price` 只剩加價
-- `refunds.ts` — `refund`（`reason_code` 為 `customerSelfCancelled`：下單者在開始製作前自行取消預約自取，只由取消端點寫入；結果不明而對帳確認沒退成時會再退一次，不會刪掉紀錄讓訂單恢復製作）
+- `refunds.ts` — `refund`（`reason_code` 為 `customerSelfCancelled`：下單者在開始製作前自行取消預約自取，只由取消端點寫入；會員自行退預購券也是這個值，只由 `PrepaidSelfRefundService` 寫入，次數限制（`src/prepaid-plans/self-refunds.ts`）靠它計算，後台代退要用別的原因；結果不明而對帳確認沒退成時會再退一次，不會刪掉紀錄讓訂單恢復製作）
 - `order-detail-prints.ts` — `orderDetailPrintJob`（客人要才印的消費明細，和發票共用發票印表機；排隊 5 分鐘沒印就取消）
 - `order-labels.ts` — `orderLabelSetting`（一間門市一列，沒有列就是預設值）、`orderLabelJob`（外帶訂單每一份一張；`original` 在標籤機來取單時才排入，每張只有一列，重新開火也不重印；`unknown` 是可能已印出，不自動重印，由店員補印；開火 30 分鐘沒印就取消）
 - `qr-card-prints.ts` — `qrCardPrintJob`（內用桌卡、現場外帶、貓速通與候位的 58×90 mm QR 小單，一張一列，和發票共用發票印表機；`lang` 是按下列印時的語系，內容在印表機來拉時才產生；排隊 30 分鐘沒印就取消）

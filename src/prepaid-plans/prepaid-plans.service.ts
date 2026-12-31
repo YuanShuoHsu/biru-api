@@ -38,6 +38,7 @@ import type {
   MyPrepaidPurchaseResponseDto,
   PrepaidPlanListResponseDto,
   PrepaidPlanResponseDto,
+  PrepaidPurchasePauseDto,
   PublicPrepaidPlanListResponseDto,
 } from './dto/prepaid-plan-response.dto.js';
 import {
@@ -45,6 +46,7 @@ import {
   conflictError,
   notFoundError,
 } from './prepaid-plan-errors.js';
+import { IS_REFUNDABLE } from './prepaid-purchases.service.js';
 import {
   maxPrepaidSetQuantity,
   TICKET_CURRENCY,
@@ -222,6 +224,10 @@ export class PrepaidPlansService {
     return { ...created, accessToken: orderAccessToken(created.id) };
   }
 
+  async findPause(userId: string): Promise<PrepaidPurchasePauseDto> {
+    return { pausedUntil: await findPurchasePausedUntil(this.db, userId) };
+  }
+
   async findMine(userId: string): Promise<MyPrepaidPurchaseResponseDto[]> {
     const purchases = await this.db
       .select({
@@ -233,6 +239,7 @@ export class PrepaidPlansService {
         confirmationNumber: order.confirmationNumber,
         issuedAt: prepaidPurchase.issuedAt,
         isIssueOverdue: sql<boolean>`${isIssueOverdue(Date.now())}`,
+        isRefundable: IS_REFUNDABLE,
         escrowExpiresOn: prepaidPurchase.escrowExpiresOn,
       })
       .from(prepaidPurchase)

@@ -78,6 +78,8 @@ const REFUNDABLE_QUANTITY = ticketCount(
   and(ne(prepaidTicket.type, 'gift'), REDEEMABLE_TICKET)!,
 );
 
+export const IS_REFUNDABLE = sql<boolean>`CASE WHEN ${prepaidPurchase.issuedAt} IS NULL THEN ${ISSUE_STOPPED} AND ${prepaidPurchase.refundId} IS NULL ELSE ${REFUNDABLE_QUANTITY} > 0 END`;
+
 const ISSUE_STATUS = sql<PrepaidIssueStatus>`CASE
   WHEN ${prepaidPurchase.issuedAt} IS NOT NULL THEN 'issued'
   WHEN ${prepaidPurchase.refundId} IN (SELECT ${refund.id} FROM ${refund} WHERE ${isConfirmedRefund}) THEN 'refunded'
@@ -206,7 +208,7 @@ export class PrepaidPurchasesService {
             string | null
           >`CASE WHEN ${prepaidPurchase.issuedAt} IS NULL THEN ${prepaidPurchase.issueError} END`,
           escrowExpiresOn: prepaidPurchase.escrowExpiresOn,
-          refundable: sql<boolean>`${organizationId === null} AND CASE WHEN ${prepaidPurchase.issuedAt} IS NULL THEN ${ISSUE_STOPPED} AND ${prepaidPurchase.refundId} IS NULL ELSE ${REFUNDABLE_QUANTITY} > 0 END`,
+          refundable: sql<boolean>`${organizationId === null} AND ${IS_REFUNDABLE}`,
         })
         .from(prepaidPurchase)
         .innerJoin(order, eq(order.id, prepaidPurchase.orderId))
