@@ -780,6 +780,7 @@
     "inUse": "このプランは購入済みのお客様がいるため削除できません。販売停止にしてください",
     "notFound": "この前売り券プランが見つかりません",
     "planChanged": "このプランは変更されました。現在は有料 {paidQuantity} 枚・プレゼント {giftQuantity} 枚、1枚 {unitPrice} です。確認してからもう一度購入してください",
+    "setQuantityExceeded": "このプランは一度に{max}セットまで購入できます。セット数を減らしてください",
     "unavailable": "この店舗では現在この前売り券プランを購入できません"
   },
   "promotions": {

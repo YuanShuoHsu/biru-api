@@ -101,6 +101,7 @@ const PREPAID_PURCHASE_COLUMNS = {
 
 const PREPAID_TICKET_COLUMNS = {
   id: true,
+  setNumber: true,
   type: true,
   status: true,
   ticketNo: true,

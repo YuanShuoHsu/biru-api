@@ -316,6 +316,23 @@ describe('預購券的兌換與取消', () => {
       expect(await ticketOf('ann-gift-1')).toMatchObject({ reserved: true });
     });
 
+    it('一次買多組時先用完前一組的付費券', async () => {
+      await giveTickets('ann', { gift: 0, paid: 4 });
+      await client.exec(
+        `update prepaid_ticket set set_number = 2 where id in ('ann-paid-1', 'ann-paid-3')`,
+      );
+
+      await place([line('latte', { prepaidQuantity: 2, quantity: 2 })]);
+
+      for (const [id, reserved] of [
+        ['ann-paid-1', false],
+        ['ann-paid-2', true],
+        ['ann-paid-3', false],
+        ['ann-paid-4', true],
+      ] as const)
+        expect(await ticketOf(id)).toMatchObject({ reserved });
+    });
+
     it('可以在別間門市用', async () => {
       await giveTickets('ann');
 

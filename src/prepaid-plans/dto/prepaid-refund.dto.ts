@@ -1,12 +1,66 @@
-import { ApiProperty, OmitType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PickType,
+} from '@nestjs/swagger';
+
+import { Transform } from 'class-transformer';
+import {
+  ArrayNotEmpty,
+  IsArray,
+  IsInt,
+  IsOptional,
+  Min,
+} from 'class-validator';
 
 import { CreateOrderRefundDto } from '../../ecpay/dto/order-refund.dto.js';
 
 export class CreatePrepaidRefundDto extends OmitType(CreateOrderRefundDto, [
   'items',
-] as const) {}
+] as const) {
+  @ApiPropertyOptional({
+    description: '要退哪幾組；省略時退這筆購買的每一組',
+    type: [Number],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  setNumbers?: number[];
+}
+
+export class PrepaidRefundPreviewQueryDto extends PickType(
+  CreatePrepaidRefundDto,
+  ['setNumbers'] as const,
+) {
+  @Transform(({ value }: { value: unknown }) =>
+    value === undefined ? undefined : [value].flat().map(Number),
+  )
+  declare setNumbers?: number[];
+}
+
+class PrepaidRefundableSetDto {
+  @ApiProperty() setNumber: number;
+
+  @ApiProperty({ description: '這一組現在能退的付費張數，0 表示不能退' })
+  quantity: number;
+
+  @ApiProperty({ description: '只退這一組時退給客人的金額' })
+  amount: number;
+}
 
 export class PrepaidRefundPreviewDto {
+  @ApiProperty({
+    description: '這筆購買的每一組，不受 setNumbers 影響；還沒發券時為空',
+    type: [PrepaidRefundableSetDto],
+  })
+  sets: PrepaidRefundableSetDto[];
+
+  @ApiProperty({ description: 'ISO 4217 幣別，例如 TWD' })
+  currency: string;
+
   @ApiProperty({ description: '會退給客人的總金額，不收手續費' })
   amount: number;
 

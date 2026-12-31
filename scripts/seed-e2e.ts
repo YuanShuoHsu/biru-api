@@ -26,6 +26,7 @@ const totpSecret = (password: string) =>
     .slice(0, 32);
 
 const PREPAID_TICKET_COUNT = 50;
+const PREPAID_SET_COUNT = 2;
 
 // biru-admin 的電腦版與平板版測試共用資料庫，各結案一筆
 const UNMATCHED_PAYMENTS = ['DESKTOP', 'TABLET'];
@@ -338,6 +339,7 @@ async function main() {
       });
       await tx.insert(schema.prepaidPurchase).values({
         orderId: prepaidOrderId,
+        setQuantity: PREPAID_SET_COUNT,
         giftQuantity: 0,
         issuedAt: purchasedAt,
       });
@@ -345,6 +347,8 @@ async function main() {
         Array.from({ length: PREPAID_TICKET_COUNT }, (_, index) => ({
           id: randomUUID(),
           orderId: prepaidOrderId,
+          setNumber:
+            Math.floor((index * PREPAID_SET_COUNT) / PREPAID_TICKET_COUNT) + 1,
           ticketNo: `E2E${String(index + 1).padStart(5, '0')}`,
           type: 'paid' as const,
         })),
