@@ -300,6 +300,44 @@ describe('預購券的方案、購買與發行', () => {
       expect(await plans.findMine('ann')).toEqual([]);
     });
 
+    it('一次買多組時張數與金額依組數計算', async () => {
+      const { id: planId } = await plans.create(plan);
+      const created = await plans.purchase(
+        'biru',
+        planId,
+        { ...dto, setQuantity: 2 },
+        'ann',
+        'zh-TW',
+        null,
+      );
+
+      expect(created).toMatchObject({
+        items: [{ orderQuantity: 6 }],
+        total: '600.00',
+      });
+      expect(await purchaseOf(created.id)).toMatchObject({
+        gift_quantity: 2,
+        set_quantity: 2,
+      });
+    });
+
+    it('一次最多買到綠界單筆發行上限的組數', async () => {
+      const { id: planId, maxSetQuantity } = await plans.create(plan);
+      const purchase = (setQuantity: number) =>
+        plans.purchase(
+          'biru',
+          planId,
+          { ...dto, setQuantity },
+          'ann',
+          'zh-TW',
+          null,
+        );
+
+      expect(maxSetQuantity).toBe(33);
+      expect(await errorCode(purchase(34))).toBe('setQuantityExceeded');
+      await expect(purchase(33)).resolves.toMatchObject({ total: '9900.00' });
+    });
+
     it('同一把鍵重送回傳同一張訂單', async () => {
       const { id: planId } = await plans.create(plan);
       const purchase = () =>
@@ -482,6 +520,36 @@ describe('預購券的方案、購買與發行', () => {
       expect(mine.tickets[0]).not.toHaveProperty('writeOffNo');
       expect(ecpay.issue).toHaveBeenCalledOnce();
       expect(await plans.findMine('bob')).toEqual([]);
+    });
+
+    it('買多組時每一組各有方案的付費與贈送張數', async () => {
+      const { id: planId } = await plans.create(plan);
+      const { id } = await plans.purchase(
+        'biru',
+        planId,
+        { ...dto, setQuantity: 2 },
+        'ann',
+        'zh-TW',
+        null,
+      );
+      await pay(id, 600);
+      await tickets.sync(id);
+      ecpay.findOrder.mockResolvedValue(issued(6));
+      await tickets.sync(id);
+
+      const [mine] = await plans.findMine('ann');
+      expect(
+        mine.tickets.map(({ setNumber, type }) => `${setNumber}-${type}`),
+      ).toEqual([
+        '1-paid',
+        '1-paid',
+        '1-paid',
+        '1-gift',
+        '2-paid',
+        '2-paid',
+        '2-paid',
+        '2-gift',
+      ]);
     });
 
     it('「我的預購券」帶賣出的門市與訂單編號；被綠界拒絕或付款超過 1 小時還沒發行時標示延遲', async () => {

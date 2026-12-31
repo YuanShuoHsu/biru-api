@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import {
   ApiCreatedResponse,
   ApiOkResponse,
@@ -14,6 +14,7 @@ import { Roles } from '../menus/decorators/roles.decorator.js';
 import {
   CreatePrepaidRefundDto,
   PrepaidRefundPreviewDto,
+  PrepaidRefundPreviewQueryDto,
 } from './dto/prepaid-refund.dto.js';
 import { PrepaidTicketRefundService } from './prepaid-ticket-refund.service.js';
 
@@ -31,8 +32,13 @@ export class OrganizationPrepaidRefundsController {
   preview(
     @Param('organizationSlug') organizationSlug: string,
     @Param('orderId') orderId: string,
+    @Query() { setNumbers }: PrepaidRefundPreviewQueryDto,
   ): Promise<PrepaidRefundPreviewDto> {
-    return this.prepaidTicketRefundService.preview(organizationSlug, orderId);
+    return this.prepaidTicketRefundService.preview(
+      organizationSlug,
+      orderId,
+      setNumbers,
+    );
   }
 
   @Post()
@@ -49,7 +55,7 @@ export class OrganizationPrepaidRefundsController {
   @ApiCreatedResponse({ type: [OrderRefundDto] })
   @ApiOperation({
     summary:
-      '退掉這筆購買還沒用的預購券：付費的券依售價全退，沒用的贈送券失效。款項已撥給店家的部分另列一筆 manual，由店家自行退給客人',
+      '退掉這筆購買還沒用的預購券，可以只退其中幾組：付費的券依售價全退，同一組沒用的贈送券失效。款項已撥給店家的部分另列一筆 manual，由店家自行退給客人',
   })
   refund(
     @Param('organizationSlug') organizationSlug: string,

@@ -14,17 +14,22 @@ class PrepaidPlanCatalogItemDto {
   @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
 }
 
+class PrepaidPlanItemDto extends PrepaidPlanCatalogItemDto {
+  @ApiProperty({ type: String, nullable: true }) imageUrl: string | null;
+}
+
 export class PrepaidPlanResponseDto {
   @ApiProperty() id: string;
   @ApiProperty({ type: LocalizedTextDto }) name: LocalizedText;
-  @ApiProperty({ type: PrepaidPlanCatalogItemDto })
-  catalogItem: PrepaidPlanCatalogItemDto;
+  @ApiProperty({ type: PrepaidPlanItemDto })
+  catalogItem: PrepaidPlanItemDto;
   @ApiProperty({
     description: '品牌已停止供應這個商品；開放購買的方案也買不到',
   })
   isCatalogItemDiscontinued: boolean;
   @ApiProperty() paidQuantity: number;
   @ApiProperty() giftQuantity: number;
+  @ApiProperty({ description: '一次最多能買幾組' }) maxSetQuantity: number;
   @ApiProperty() unitPrice: string;
   @ApiProperty({ description: 'unitPrice 的幣別', example: 'TWD' })
   currency: string;
@@ -41,6 +46,8 @@ export class PrepaidPlanListResponseDto {
 
 export class PrepaidTicketResponseDto {
   @ApiProperty() id: string;
+  @ApiProperty({ description: '第幾組；一次買多組時各組分開退券' })
+  setNumber: number;
   @ApiProperty({ description: '正在退券，已經不能再用' })
   isRefunding: boolean;
   @ApiProperty({

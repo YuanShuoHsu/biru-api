@@ -154,6 +154,7 @@ import { badRequestError as prepaidPlanBadRequestError } from '../prepaid-plans/
 import {
   TICKET_CURRENCY,
   assignPrepaidTickets,
+  maxPrepaidSetQuantity,
   releasePrepaidTickets,
   reservePrepaidTickets,
 } from '../prepaid-plans/prepaid-redemptions.js';
@@ -1411,6 +1412,14 @@ export class OrdersService {
           ),
         });
 
+      const { setQuantity = 1 } = dto;
+      const maxSetQuantity = maxPrepaidSetQuantity(plan.paidQuantity);
+      if (setQuantity > maxSetQuantity)
+        throw prepaidPlanBadRequestError('setQuantityExceeded', {
+          max: maxSetQuantity,
+        });
+      const paidQuantity = plan.paidQuantity * setQuantity;
+
       const orderId = randomUUID();
       await tx.insert(order).values({
         id: orderId,
@@ -1426,7 +1435,7 @@ export class OrdersService {
         orderStatus: 'OrderPaymentDue',
         confirmationNumber: generateConfirmationNumber(),
         prepaidPlanId: plan.id,
-        subtotal: (plan.paidQuantity * Number(plan.unitPrice)).toFixed(2),
+        subtotal: (paidQuantity * Number(plan.unitPrice)).toFixed(2),
         userId,
       });
       await tx.insert(orderItem).values({
@@ -1438,12 +1447,13 @@ export class OrdersService {
           Object.values(plan.name).find(Boolean) ||
           '',
         orderId,
-        orderQuantity: plan.paidQuantity,
+        orderQuantity: paidQuantity,
         unitPrice: plan.unitPrice,
       });
       await tx.insert(prepaidPurchase).values({
         orderId,
-        giftQuantity: plan.giftQuantity,
+        setQuantity,
+        giftQuantity: plan.giftQuantity * setQuantity,
       });
       await tx.insert(invoice).values({
         id: randomUUID(),

@@ -896,6 +896,7 @@ export type I18nTranslations = {
             "inUse": string;
             "notFound": string;
             "planChanged": string;
+            "setQuantityExceeded": string;
             "unavailable": string;
         };
         "promotions": {

@@ -3186,6 +3186,13 @@
       "when": 1798651674857,
       "tag": "0454_promotion_discount_currency",
       "breakpoints": true
+    },
+    {
+      "idx": 455,
+      "version": "7",
+      "when": 1798683938218,
+      "tag": "0455_prepaid_sets",
+      "breakpoints": true
     }
   ]
 }

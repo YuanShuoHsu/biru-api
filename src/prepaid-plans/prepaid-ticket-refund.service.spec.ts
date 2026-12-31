@@ -110,8 +110,22 @@ describe('預購券退券', () => {
       [id],
     );
 
-  const refund = (slug = 'biru') =>
-    refunds.refund(slug, 'buy', { reasonCode: 'customerCancelled' });
+  const refund = (slug = 'biru', setNumbers?: number[]) =>
+    refunds.refund(slug, 'buy', {
+      reasonCode: 'customerCancelled',
+      setNumbers,
+    });
+
+  const buyTwoSets = async () => {
+    await buy();
+    await client.exec(
+      `update "order" set subtotal = 600 where id = 'buy';
+       update order_item set order_quantity = 6 where id = 'buy-item';
+       update prepaid_purchase set set_quantity = 2, gift_quantity = 2 where order_id = 'buy';
+       insert into prepaid_ticket (id, order_id, set_number, type, ticket_no, write_off_no) values ('paid-4', 'buy', 2, 'paid', 'T4', 'W4'), ('paid-5', 'buy', 2, 'paid', 'T5', 'W5'), ('paid-6', 'buy', 2, 'paid', 'T6', 'W6');
+       insert into prepaid_ticket (id, order_id, set_number, type) values ('gift-2', 'buy', 2, 'gift');`,
+    );
+  };
 
   const statusAtEcpay = (statuses: Record<string, TicketStatus>) =>
     ecpay.findOrder.mockResolvedValue({
@@ -206,6 +220,7 @@ describe('預購券退券', () => {
       manualAmount: 0,
       quantity: 3,
       reservedQuantity: 0,
+      sets: [{ amount: 300, quantity: 3, setNumber: 1 }],
       voidedGiftQuantity: 1,
     });
     expect(await refund()).toMatchObject([
@@ -259,6 +274,83 @@ describe('預購券退券', () => {
     expect(await statusOf()).toMatchObject({
       'gift-1': 'invalid',
       'paid-1': 'redeemed',
+    });
+  });
+
+  describe('一次買多組', () => {
+    it('只退其中一組時，其他組的付費券與贈送券照常可用', async () => {
+      await buyTwoSets();
+      await redeem('paid-1');
+
+      expect(await refunds.preview('biru', 'buy', [2])).toEqual({
+        amount: 300,
+        manualAmount: 0,
+        quantity: 3,
+        reservedQuantity: 0,
+        sets: [
+          { amount: 200, quantity: 2, setNumber: 1 },
+          { amount: 300, quantity: 3, setNumber: 2 },
+        ],
+        voidedGiftQuantity: 1,
+      });
+      expect(await refund('biru', [2])).toMatchObject([
+        { amount: '300.00', invoiceAction: 'allowance', scope: 'partial' },
+      ]);
+
+      expect(ecpay.refund.mock.calls).toEqual([['T4'], ['T5'], ['T6']]);
+      expect(await statusOf()).toEqual({
+        'gift-1': 'unused',
+        'gift-2': 'invalid',
+        'paid-1': 'redeemed',
+        'paid-2': 'unused',
+        'paid-3': 'unused',
+        'paid-4': 'refunded',
+        'paid-5': 'refunded',
+        'paid-6': 'refunded',
+      });
+      expect(await orderStatus()).toBe('OrderDelivered');
+      expect(await errorOf(refund('biru', [2]))).toBe('nothingToRefund');
+    });
+
+    it('分次退完每一組後，整筆購買才算退掉', async () => {
+      await buyTwoSets();
+      await refund('biru', [1]);
+      expect(await orderStatus()).toBe('OrderDelivered');
+
+      expect(await refund('biru', [2])).toMatchObject([
+        { amount: '300.00', scope: 'full' },
+      ]);
+      expect(await orderStatus()).toBe('OrderReturned');
+    });
+
+    it('整筆退時，付費券已用完的那一組仍保留贈送券', async () => {
+      await buyTwoSets();
+      for (const id of ['paid-1', 'paid-2', 'paid-3']) await redeem(id);
+
+      expect(await refunds.preview('biru', 'buy')).toMatchObject({
+        amount: 300,
+        voidedGiftQuantity: 1,
+      });
+      await refund();
+
+      expect(await statusOf()).toMatchObject({
+        'gift-1': 'unused',
+        'gift-2': 'invalid',
+      });
+    });
+
+    it('退券後才取消的訂單，只有退掉的那一組不還贈送券', async () => {
+      await buyTwoSets();
+      await reserve('gift-1');
+      await reserve('gift-2');
+      await refund('biru', [2]);
+
+      await db.transaction((tx) => releasePrepaidTickets(tx, 'cup'));
+
+      expect(await statusOf()).toMatchObject({
+        'gift-1': 'unused',
+        'gift-2': 'invalid',
+      });
     });
   });
 

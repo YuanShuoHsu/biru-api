@@ -268,6 +268,7 @@ export class PrepaidTicketRedemptionService {
           id: randomUUID(),
           orderId: ticket.orderId,
           replacesTicketId: ticket.id,
+          setNumber: ticket.setNumber,
           type: 'replacement',
         })
         .onConflictDoNothing({ target: prepaidTicket.replacesTicketId });

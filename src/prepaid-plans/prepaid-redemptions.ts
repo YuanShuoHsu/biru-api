@@ -15,12 +15,16 @@ import { order, orderItem } from '../db/schema/orders.js';
 import { prepaidPlan, prepaidTicket } from '../db/schema/prepaid-plans.js';
 import { refund } from '../db/schema/refunds.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
+import { TICKETS_PER_ORDER_MAX } from '../ecpay/services/ecpay-ticket.service.js';
 import { isConfirmedRefund } from '../orders/counted-orders.js';
 import { badRequestError } from '../orders/order-errors.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
 
 // 綠界電子票券的價金只能是新臺幣，其他幣別的門市買不到方案
 export const TICKET_CURRENCY = 'TWD';
+
+export const maxPrepaidSetQuantity = (paidQuantity: number): number =>
+  Math.floor(TICKETS_PER_ORDER_MAX / paidQuantity);
 
 export interface AssignedPrepaidTicket {
   id: string;
@@ -76,7 +80,13 @@ export const assignPrepaidTickets = async (
         REDEEMABLE_TICKET,
       ),
     )
-    .orderBy(asc(GIFT_LAST), asc(order.paymentDate), asc(prepaidTicket.id));
+    .orderBy(
+      asc(GIFT_LAST),
+      asc(order.paymentDate),
+      asc(order.id),
+      asc(prepaidTicket.setNumber),
+      asc(prepaidTicket.id),
+    );
 
   return servings.map((item) => {
     const index = available.findIndex(
@@ -191,8 +201,8 @@ export const releasePrepaidTickets = async (
     await tx
       .update(prepaidTicket)
       .set({
-        // 已經退券的購買，贈送的券跟著失效
-        status: sql`CASE WHEN ${prepaidTicket.type} = 'gift' AND EXISTS (SELECT 1 FROM ${refund} WHERE ${refund.orderId} = ${prepaidTicket.orderId} AND ${isConfirmedRefund}) THEN 'invalid' ELSE 'unused' END::prepaid_ticket_status`,
+        // 已經退券的那一組，贈送的券跟著失效
+        status: sql`CASE WHEN ${prepaidTicket.type} = 'gift' AND EXISTS (SELECT 1 FROM ${prepaidTicket} AS sibling INNER JOIN ${refund} ON ${refund.id} = sibling.refund_id WHERE sibling.order_id = ${prepaidTicket.orderId} AND sibling.set_number = ${prepaidTicket.setNumber} AND sibling.type <> 'gift' AND sibling.status = 'refunded' AND ${isConfirmedRefund}) THEN 'invalid' ELSE 'unused' END::prepaid_ticket_status`,
       })
       .where(
         and(inArray(prepaidTicket.id, freed), ne(prepaidTicket.type, 'paid')),

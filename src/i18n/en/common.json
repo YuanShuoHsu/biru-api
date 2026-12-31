@@ -780,6 +780,7 @@
     "inUse": "Someone has already bought this plan, so it cannot be deleted. Take it off sale instead",
     "notFound": "This prepaid plan was not found",
     "planChanged": "This plan has just changed. It is now {paidQuantity} paid and {giftQuantity} free vouchers at {unitPrice} each. Please check it and buy again.",
+    "setQuantityExceeded": "You can buy up to {max} sets of this plan at a time. Please lower the number of sets.",
     "unavailable": "This prepaid plan cannot be bought at this store right now"
   },
   "promotions": {
