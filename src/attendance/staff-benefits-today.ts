@@ -42,7 +42,6 @@ export async function staffBenefitsToday(
         and(
           eq(attendanceShift.employeeId, employee.id),
           ne(attendanceShift.status, 'cancelled'),
-          eq(attendanceShift.dayKind, 'workday'),
           gte(attendanceShift.startsAt, dayStart),
           lt(attendanceShift.startsAt, dayEnd),
         ),

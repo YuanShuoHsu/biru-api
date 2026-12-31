@@ -672,7 +672,7 @@ describe('MailsService 語系', () => {
       );
       expect(sent[0].html).toContain('A 店第 1,000 位顧客：優惠券 THANKS');
       expect(sent[0].html).toContain(
-        'href="http://localhost:3000/zh-TW/auth/coupons"',
+        'href="http://localhost:3000/zh-TW/vouchers"',
       );
     });
 
@@ -2111,7 +2111,7 @@ describe('MailsService 語系', () => {
     expect(sent[0].html).toContain('/zh-TW/order/pickup/biru/complete?orderId');
     expect(sent[1].html).not.toContain('款項會全額退回');
     expect(sent[1].html).toContain('請重新下單');
-    expect(sent[2].html).toContain('不會發行預購券');
+    expect(sent[2].html).toContain('不會發行寄杯與餐券');
     expect(sent[2].html).toContain('款項會全額退回');
     expect(sent[2].html).not.toContain('取餐');
     expect(sent[2].html).not.toContain('請重新下單');

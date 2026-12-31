@@ -104,6 +104,8 @@ import type { PointsPaginationQueryDto } from './dto/points-pagination-query.dto
 import type {
   ExpiringPointsDto,
   MyPointsDto,
+  PointsCouponDto,
+  PublicRedeemableCouponsDto,
   OrganizationPointTransactionDto,
   OrganizationPointTransactionListResponseDto,
   PointAdjustmentLimitDto,
@@ -135,6 +137,10 @@ const EARN_AMOUNT_PER_POINT = earnedFromSnapshotOr<string | null>(
 );
 
 const IS_REWARD = sql<boolean>`${pointTransaction.type} = 'adjust' AND ${pointTransaction.adjustedBy} IS NULL`;
+// 預購券由品牌販售，買券送的點數不算開發票的門市發放
+const ISSUING_ORGANIZATION_ID = sql<
+  string | null
+>`CASE WHEN ${order.prepaidPlanId} IS NULL THEN ${order.sellerId} END`;
 const EARN_SUBTOTAL = sql<string>`COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0)`;
 
 const expiringByPlatformDay = (
@@ -295,7 +301,7 @@ export class PointsService {
         amountPerPoint: EARN_AMOUNT_PER_POINT,
         discount: order.discount,
         orderId: order.id,
-        organizationId: order.sellerId,
+        organizationId: ISSUING_ORGANIZATION_ID,
         paymentDate: order.paymentDate,
         recorded: sql<boolean>`bool_or(${pointTransaction.id} IS NOT NULL)`,
         isMemberSpending: sql<boolean>`${isMemberSpending}`,
@@ -405,7 +411,7 @@ export class PointsService {
       )
       .where(
         and(
-          eq(pointTransaction.organizationId, scope.organizationId),
+          eq(order.sellerId, scope.organizationId),
           eq(pointTransaction.type, 'earn'),
           gte(pointTransaction.remainingPoints, 0),
           isNull(revoked.id),
@@ -840,7 +846,7 @@ export class PointsService {
     orderId: string,
   ): Promise<{
     expiresAt: Date | null;
-    organizationId: string;
+    organizationId: string | null;
     points: number;
     userId: string;
   } | null> {
@@ -848,7 +854,7 @@ export class PointsService {
       .select({
         amountPerPoint: EARN_AMOUNT_PER_POINT,
         discount: order.discount,
-        organizationId: order.sellerId,
+        organizationId: ISSUING_ORGANIZATION_ID,
         paymentDate: order.paymentDate,
         isMemberSpending: sql<boolean>`${isMemberSpending}`,
         subtotal: EARN_SUBTOTAL,
@@ -1117,6 +1123,7 @@ export class PointsService {
           eq(order.sellerId, organizationId),
           eq(order.userId, userId),
           isNotNull(order.paymentDate),
+          isNull(order.prepaidPlanId),
         ),
       )
       .limit(1);
@@ -1390,7 +1397,10 @@ export class PointsService {
     if (deducted < points) await this.settleDebts(tx, userId);
   }
 
-  private findRedeemables(userId: string, ...conditions: (SQL | undefined)[]) {
+  private findRedeemables(
+    userId: string | null,
+    ...conditions: (SQL | undefined)[]
+  ) {
     return this.db.query.coupon.findMany({
       where: and(
         eq(coupon.isActive, true),
@@ -1398,10 +1408,12 @@ export class PointsService {
         usableAtOpenStore(),
         withinCapacity(),
         withinValidity(),
-        or(
-          isNull(coupon.perUserLimit),
-          sql`(SELECT COUNT(*) FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."user_id" = ${userId} AND "uc"."source" = 'redeemed') < ${coupon.perUserLimit}`,
-        ),
+        userId === null
+          ? undefined
+          : or(
+              isNull(coupon.perUserLimit),
+              sql`(SELECT COUNT(*) FROM ${userCoupon} AS "uc" WHERE "uc"."coupon_id" = ${coupon.id} AND "uc"."user_id" = ${userId} AND "uc"."source" = 'redeemed') < ${coupon.perUserLimit}`,
+            ),
         ...conditions,
       ),
       orderBy: [asc(coupon.pointsCost)],
@@ -1441,6 +1453,42 @@ export class PointsService {
     };
   }
 
+  private async findRedeemableCoupons(
+    userId: string | null,
+  ): Promise<PointsCouponDto[]> {
+    const redeemables = await this.findRedeemables(userId);
+    const applicableIds = [
+      ...new Set(redeemables.flatMap((c) => c.applicableOrganizationIds || [])),
+    ];
+    const applicableOrgs = applicableIds.length
+      ? await this.db
+          .select({ id: organization.id, name: organization.name })
+          .from(organization)
+          .where(inArray(organization.id, applicableIds))
+          .orderBy(asc(organization.createdAt))
+      : [];
+    const names = new Map(applicableOrgs.map((row) => [row.id, row.name]));
+    const orderedOrgIds = [...names.keys()];
+    const toCustomerCoupon = await customerCouponMapper(this.db, redeemables);
+
+    return redeemables.map((c) => ({
+      ...toCustomerCoupon(c),
+      pointsCost: c.pointsCost!,
+      applicableOrganizationNames: c.applicableOrganizationIds
+        ? orderedOrgIds
+            .filter((id) => c.applicableOrganizationIds?.includes(id))
+            .map((id) => names.get(id) || '')
+        : null,
+    }));
+  }
+
+  async findPublicRedeemables(): Promise<PublicRedeemableCouponsDto> {
+    return {
+      redeemableCoupons: await this.findRedeemableCoupons(null),
+      redeemedCouponValidDays: EARNED_COUPON_VALID_DAYS,
+    };
+  }
+
   async getAllMine(
     userId: string,
     query: PointsPaginationQueryDto = {},
@@ -1451,7 +1499,7 @@ export class PointsService {
       transactions,
       [{ balance, transactionsTotal }],
       expiringLots,
-      redeemables,
+      redeemableCoupons,
     ] = await Promise.all([
       this.db
         .select({
@@ -1481,35 +1529,13 @@ export class PointsService {
         .from(pointTransaction)
         .where(eq(pointTransaction.userId, userId)),
       this.expiringLots([userId]),
-      this.findRedeemables(userId),
+      this.findRedeemableCoupons(userId),
     ]);
-
-    const applicableIds = [
-      ...new Set(redeemables.flatMap((c) => c.applicableOrganizationIds || [])),
-    ];
-    const applicableOrgs = applicableIds.length
-      ? await this.db
-          .select({ id: organization.id, name: organization.name })
-          .from(organization)
-          .where(inArray(organization.id, applicableIds))
-          .orderBy(asc(organization.createdAt))
-      : [];
-    const names = new Map(applicableOrgs.map((row) => [row.id, row.name]));
-    const orderedOrgIds = [...names.keys()];
-    const toCustomerCoupon = await customerCouponMapper(this.db, redeemables);
 
     return {
       balance,
       expiringSoon: expiringByPlatformDay(expiringLots, balance),
-      redeemableCoupons: redeemables.map((c) => ({
-        ...toCustomerCoupon(c),
-        pointsCost: c.pointsCost!,
-        applicableOrganizationNames: c.applicableOrganizationIds
-          ? orderedOrgIds
-              .filter((id) => c.applicableOrganizationIds?.includes(id))
-              .map((id) => names.get(id) || '')
-          : null,
-      })),
+      redeemableCoupons,
       redeemedCouponValidDays: EARNED_COUPON_VALID_DAYS,
       transactions: transactions.map(
         ({

@@ -73,11 +73,6 @@ export class PrepaidPurchaseDto {
   @ApiProperty({ nullable: true, type: String })
   confirmationNumber: string | null;
 
-  @ApiProperty({ description: '賣出這筆預購券的門市' })
-  organizationId: string;
-
-  @ApiProperty() organizationName: string;
-
   @ApiProperty({ nullable: true, type: String })
   userName: string | null;
 
@@ -125,14 +120,14 @@ export class PrepaidPurchaseDto {
   issueError: string | null;
 
   @ApiProperty({
-    description: '價金保管到期日；過了這天券仍可使用，退款由店家自行退給客人',
+    description: '價金保管到期日；過了這天券仍可使用，退款由品牌自行退給客人',
     nullable: true,
     type: String,
   })
   escrowExpiresOn: string | null;
 
   @ApiProperty({
-    description: '這間門市現在能不能退這筆購買；只有賣出的門市能退',
+    description: '現在能不能退這筆購買；由平台管理員退，門市查詢時一律為 false',
   })
   refundable: boolean;
 }

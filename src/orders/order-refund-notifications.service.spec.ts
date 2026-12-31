@@ -156,6 +156,9 @@ describe('OrderRefundNotificationsService', () => {
       expect.objectContaining({
         push: expect.objectContaining({
           body: 'push.order_refunded.body_prepaid',
+          path: expect.stringMatching(
+            /^\/prepaid\/complete\?orderId=o1&accessToken=.+&seller=biru$/,
+          ),
         }),
       }),
     );

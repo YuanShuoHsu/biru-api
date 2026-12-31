@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
 import {
   pointTransactionTypeEnum,
@@ -116,6 +116,11 @@ export class MyPointsDto {
   transactions: PointTransactionDto[];
   @ApiProperty({ description: '明細總筆數' }) transactionsTotal: number;
 }
+
+export class PublicRedeemableCouponsDto extends PickType(MyPointsDto, [
+  'redeemableCoupons',
+  'redeemedCouponValidDays',
+] as const) {}
 
 export class PointAdjustmentLimitDto {
   @ApiProperty({

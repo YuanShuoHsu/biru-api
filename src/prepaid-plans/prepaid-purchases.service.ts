@@ -11,7 +11,6 @@ import {
   isNotNull,
   isNull,
   ne,
-  or,
   sql,
   type Column,
   type SQL,
@@ -90,37 +89,36 @@ const ISSUE_STATUS = sql<PrepaidIssueStatus>`CASE
 export class PrepaidPurchasesService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
-  // 會員資料只給有往來的門市看：在本店買的，或在本店用過的
-  private visibleTo(organizationId: string) {
+  // 會員資料只給有往來的門市看，也就是在本店用過的；organizationId 為 null 時是平台管理員
+  private visibleTo(organizationId: string | null) {
     const redemption = alias(order, 'redemption');
 
     return and(
       isNotNull(order.paymentDate),
       isCountedOrder,
-      or(
-        eq(order.sellerId, organizationId),
-        exists(
-          this.db
-            .select({ id: prepaidTicket.id })
-            .from(prepaidTicket)
-            .innerJoin(
-              orderItem,
-              eq(orderItem.id, prepaidTicket.redemptionItemId),
-            )
-            .innerJoin(redemption, eq(redemption.id, orderItem.orderId))
-            .where(
-              and(
-                eq(prepaidTicket.orderId, prepaidPurchase.orderId),
-                eq(redemption.sellerId, organizationId),
+      organizationId === null
+        ? undefined
+        : exists(
+            this.db
+              .select({ id: prepaidTicket.id })
+              .from(prepaidTicket)
+              .innerJoin(
+                orderItem,
+                eq(orderItem.id, prepaidTicket.redemptionItemId),
+              )
+              .innerJoin(redemption, eq(redemption.id, orderItem.orderId))
+              .where(
+                and(
+                  eq(prepaidTicket.orderId, prepaidPurchase.orderId),
+                  eq(redemption.sellerId, organizationId),
+                ),
               ),
-            ),
-        ),
-      ),
+          ),
     );
   }
 
   async findAll(
-    organizationSlug: string,
+    organizationSlug: string | null,
     {
       limit = 10,
       offset = 0,
@@ -133,10 +131,10 @@ export class PrepaidPurchasesService {
       sortDirection = 'desc',
     }: PrepaidPurchaseQueryDto = {},
   ): Promise<PrepaidPurchaseListResponseDto> {
-    const organizationId = await getOrganizationIdBySlug(
-      this.db,
-      organizationSlug,
-    );
+    const organizationId =
+      organizationSlug === null
+        ? null
+        : await getOrganizationIdBySlug(this.db, organizationSlug);
 
     const soldQuantity = orderItem.orderQuantity;
     const fieldMap: Record<string, Column | SQL> = {
@@ -193,8 +191,6 @@ export class PrepaidPurchasesService {
         .select({
           orderId: prepaidPurchase.orderId,
           confirmationNumber: order.confirmationNumber,
-          organizationId: organization.id,
-          organizationName: organization.name,
           userName: user.name,
           userEmail: user.email,
           planName: prepaidPlan.name,
@@ -210,12 +206,11 @@ export class PrepaidPurchasesService {
             string | null
           >`CASE WHEN ${prepaidPurchase.issuedAt} IS NULL THEN ${prepaidPurchase.issueError} END`,
           escrowExpiresOn: prepaidPurchase.escrowExpiresOn,
-          refundable: sql<boolean>`${order.sellerId} = ${organizationId} AND CASE WHEN ${prepaidPurchase.issuedAt} IS NULL THEN ${ISSUE_STOPPED} AND ${prepaidPurchase.refundId} IS NULL ELSE ${REFUNDABLE_QUANTITY} > 0 END`,
+          refundable: sql<boolean>`${organizationId === null} AND CASE WHEN ${prepaidPurchase.issuedAt} IS NULL THEN ${ISSUE_STOPPED} AND ${prepaidPurchase.refundId} IS NULL ELSE ${REFUNDABLE_QUANTITY} > 0 END`,
         })
         .from(prepaidPurchase)
         .innerJoin(order, eq(order.id, prepaidPurchase.orderId))
         .innerJoin(orderItem, eq(orderItem.orderId, order.id))
-        .innerJoin(organization, eq(organization.id, order.sellerId))
         .innerJoin(prepaidPlan, eq(prepaidPlan.id, order.prepaidPlanId))
         .leftJoin(user, eq(user.id, order.userId))
         .where(where)
@@ -248,13 +243,13 @@ export class PrepaidPurchasesService {
   }
 
   async findTickets(
-    organizationSlug: string,
+    organizationSlug: string | null,
     orderId: string,
   ): Promise<PurchasedPrepaidTicketDto[]> {
-    const organizationId = await getOrganizationIdBySlug(
-      this.db,
-      organizationSlug,
-    );
+    const organizationId =
+      organizationSlug === null
+        ? null
+        : await getOrganizationIdBySlug(this.db, organizationSlug);
     const [purchase] = await this.db
       .select({ orderId: prepaidPurchase.orderId })
       .from(prepaidPurchase)

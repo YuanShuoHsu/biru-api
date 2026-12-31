@@ -255,7 +255,7 @@
     "grantExpired": "This coupon has expired and can't be granted",
     "grantInactive": "This coupon has been deactivated and can't be granted",
     "grantNotNewCustomer": "This member has already made a first purchase or used a new customer offer, so it can't be granted",
-    "grantVerificationRequired": "This member hasn't verified with LINE yet. Ask them to verify in My coupons before you grant this",
+    "grantVerificationRequired": "This member hasn't verified with LINE yet. Ask them to verify in My vouchers before you grant this",
     "heldByOrder": "You can use this coupon once we start making your scheduled order",
     "identityUsed": "This LINE account has already been used for a new customer offer on another member account",
     "inUse": "Customers have already claimed or used this coupon, so it can't be deleted. Deactivate it instead.",
@@ -283,7 +283,7 @@
     "systemReserved": "This coupon is issued by the system and cannot be created, edited or granted",
     "usedAsReward": "This coupon is a leaderboard or milestone reward. Remove it from the reward settings first",
     "usedUp": "This promo code has reached its usage limit",
-    "verificationRequired": "Verify with LINE in My coupons before using this offer",
+    "verificationRequired": "Verify with LINE in My vouchers before using this offer",
     "walletOnly": "This coupon can only be used from My coupons"
   },
   "deletedRecords": {
@@ -720,6 +720,7 @@
     "pickupTooSoon": "This pickup time is too soon to prepare your order. Please choose another time.",
     "prepaidQuantityInvalid": "You cannot use more vouchers than the quantity of this item",
     "prepaidTicketMembersOnly": "Please sign in to use your prepaid vouchers",
+    "prepaidTicketStoreUnavailable": "Prepaid vouchers cannot be used at this store",
     "prepaidTicketsInsufficient": "You do not have enough vouchers for \"{name}\". Please use fewer vouchers",
     "qrCardPdfTooLong": "The store name is too long to fit the QR code on the card. Shorten the store name and try again",
     "qrCardPdfUnsupportedCharacter": "These characters can't be printed on the QR card: {text}. Edit the text and try again",
@@ -778,10 +779,11 @@
     "catalogItemDiscontinued": "The brand has stopped supplying this item, so it cannot have a prepaid plan",
     "catalogItemNotFound": "This brand catalog item was not found. Items exclusive to one store cannot have a prepaid plan",
     "inUse": "Someone has already bought this plan, so it cannot be deleted. Take it off sale instead",
+    "invoiceOrganizationInvalid": "Choose an open, company-owned store that takes payments through the brand merchant account",
     "notFound": "This prepaid plan was not found",
     "planChanged": "This plan has just changed. It is now {paidQuantity} paid and {giftQuantity} free vouchers at {unitPrice} each. Please check it and buy again.",
     "setQuantityExceeded": "You can buy up to {max} sets of this plan at a time. Please lower the number of sets.",
-    "unavailable": "This prepaid plan cannot be bought at this store right now"
+    "unavailable": "This prepaid plan cannot be bought right now"
   },
   "promotions": {
     "applicableOrganizationNotFound": "Some of the selected stores were not found. They may have been deleted",

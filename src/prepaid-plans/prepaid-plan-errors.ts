@@ -10,6 +10,7 @@ export const prepaidPlanErrorCodes = [
   'catalogItemDiscontinued',
   'catalogItemNotFound',
   'inUse',
+  'invoiceOrganizationInvalid',
   'notFound',
   'planChanged',
   'setQuantityExceeded',

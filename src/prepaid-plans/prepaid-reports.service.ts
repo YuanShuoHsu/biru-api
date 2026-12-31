@@ -28,7 +28,6 @@ import { reportPeriod } from '../points/report-period.js';
 
 import { TICKET_CURRENCY } from './prepaid-redemptions.js';
 import type {
-  PrepaidReportFiguresDto,
   PrepaidReportResponseDto,
   PrepaidReportRowDto,
 } from './dto/prepaid-report.dto.js';
@@ -52,7 +51,6 @@ export class PrepaidReportsService {
 
     return this.db
       .select({
-        organizationId: order.sellerId,
         quantity: sumWhere(orderItem.orderQuantity, inMonth),
         amount: sumWhere(amount, inMonth),
         quantityToDate: sumWhere(orderItem.orderQuantity, sql`true`),
@@ -67,8 +65,7 @@ export class PrepaidReportsService {
           isCountedOrder,
           lt(COUNTED_AT, asOf),
         ),
-      )
-      .groupBy(order.sellerId);
+      );
   }
 
   private refunds(month: string) {
@@ -78,7 +75,6 @@ export class PrepaidReportsService {
 
     return this.db
       .select({
-        organizationId: order.sellerId,
         quantity: sumWhere(quantity, inMonth),
         amount: sumWhere(refund.amount, inMonth),
         quantityToDate: sumWhere(quantity, sql`true`),
@@ -94,14 +90,12 @@ export class PrepaidReportsService {
           isConfirmedRefund,
           lt(refund.createdAt, asOf),
         ),
-      )
-      .groupBy(order.sellerId);
+      );
   }
 
   // 隔天才取消的，原本的券仍是已核銷，另外補發一張；補發的時間就是扣回兌換的時間
   private redemptions(month: string) {
     const { asOf, start } = reportPeriod(month);
-    const purchase = alias(order, 'purchase');
     const purchaseItem = alias(orderItem, 'purchase_item');
     const replacement = alias(prepaidTicket, 'replacement');
 
@@ -119,8 +113,7 @@ export class PrepaidReportsService {
 
     return this.db
       .select({
-        sourceId: purchase.sellerId,
-        consumerId: order.sellerId,
+        organizationId: order.sellerId,
         quantity: net(one, isPaid, sql`${start}`),
         amount: net(purchaseItem.unitPrice, isPaid, sql`${start}`),
         quantityToDate: net(one, isPaid),
@@ -128,17 +121,16 @@ export class PrepaidReportsService {
         giftQuantity: net(one, isGift, sql`${start}`),
       })
       .from(prepaidTicket)
-      .innerJoin(purchase, eq(purchase.id, prepaidTicket.orderId))
-      .innerJoin(purchaseItem, eq(purchaseItem.orderId, purchase.id))
+      .innerJoin(purchaseItem, eq(purchaseItem.orderId, prepaidTicket.orderId))
       .innerJoin(orderItem, eq(orderItem.id, prepaidTicket.redemptionItemId))
       .innerJoin(order, eq(order.id, orderItem.orderId))
       .leftJoin(replacement, eq(replacement.replacesTicketId, prepaidTicket.id))
       .where(isNotNull(prepaidTicket.redeemedAt))
-      .groupBy(purchase.sellerId, order.sellerId);
+      .groupBy(order.sellerId);
   }
 
   async getReport(month: string): Promise<PrepaidReportResponseDto> {
-    const [organizations, sales, refunds, redemptions] = await Promise.all([
+    const [organizations, [sold], [refunded], redemptions] = await Promise.all([
       this.db
         .select({ id: organization.id, name: organization.name })
         .from(organization)
@@ -149,65 +141,37 @@ export class PrepaidReportsService {
     ]);
 
     const rows = organizations.map(({ id, name }): PrepaidReportRowDto => {
-      const sold = sales.find((row) => row.organizationId === id);
-      const refunded = refunds.find((row) => row.organizationId === id);
-      const ownRedeemed = redemptions.filter((row) => row.sourceId === id);
-      const redeemedHere = redemptions.filter((row) => row.consumerId === id);
-      const redeemedAtOtherStoresAmount = sumOf(
-        ownRedeemed.filter(({ consumerId }) => consumerId !== id),
-        ({ amount }) => amount,
-      );
-      const otherStoresRedeemedHereAmount = sumOf(
-        redeemedHere.filter(({ sourceId }) => sourceId !== id),
-        ({ amount }) => amount,
-      );
+      const redeemed = redemptions.find((row) => row.organizationId === id);
 
       return {
         organizationId: id,
         organizationName: name,
-        soldQuantity: sold?.quantity ?? 0,
-        soldAmount: sold?.amount ?? 0,
-        redeemedQuantity: sumOf(ownRedeemed, ({ quantity }) => quantity),
-        redeemedAmount: sumOf(ownRedeemed, ({ amount }) => amount),
-        refundedQuantity: refunded?.quantity ?? 0,
-        refundedAmount: refunded?.amount ?? 0,
-        outstandingQuantity:
-          (sold?.quantityToDate ?? 0) -
-          (refunded?.quantityToDate ?? 0) -
-          sumOf(ownRedeemed, ({ quantityToDate }) => quantityToDate),
-        outstandingAmount: roundMoney(
-          (sold?.amountToDate ?? 0) -
-            (refunded?.amountToDate ?? 0) -
-            sumOf(ownRedeemed, ({ amountToDate }) => amountToDate),
-        ),
-        giftRedeemedQuantity: sumOf(
-          redeemedHere,
-          ({ giftQuantity }) => giftQuantity,
-        ),
-        redeemedAtOtherStoresAmount,
-        otherStoresRedeemedHereAmount,
-        crossStoreNetAmount: roundMoney(
-          redeemedAtOtherStoresAmount - otherStoresRedeemedHereAmount,
-        ),
+        redeemedQuantity: redeemed?.quantity ?? 0,
+        redeemedAmount: redeemed?.amount ?? 0,
+        giftRedeemedQuantity: redeemed?.giftQuantity ?? 0,
       };
     });
-
-    const totalOf = (key: keyof PrepaidReportFiguresDto) =>
-      sumOf(rows, (row) => row[key]);
 
     return {
       month,
       currency: TICKET_CURRENCY,
       total: {
-        soldQuantity: totalOf('soldQuantity'),
-        soldAmount: totalOf('soldAmount'),
-        redeemedQuantity: totalOf('redeemedQuantity'),
-        redeemedAmount: totalOf('redeemedAmount'),
-        refundedQuantity: totalOf('refundedQuantity'),
-        refundedAmount: totalOf('refundedAmount'),
-        outstandingQuantity: totalOf('outstandingQuantity'),
-        outstandingAmount: totalOf('outstandingAmount'),
-        giftRedeemedQuantity: totalOf('giftRedeemedQuantity'),
+        soldQuantity: sold.quantity,
+        soldAmount: sold.amount,
+        redeemedQuantity: sumOf(rows, (row) => row.redeemedQuantity),
+        redeemedAmount: sumOf(rows, (row) => row.redeemedAmount),
+        giftRedeemedQuantity: sumOf(rows, (row) => row.giftRedeemedQuantity),
+        refundedQuantity: refunded.quantity,
+        refundedAmount: refunded.amount,
+        outstandingQuantity:
+          sold.quantityToDate -
+          refunded.quantityToDate -
+          sumOf(redemptions, ({ quantityToDate }) => quantityToDate),
+        outstandingAmount: roundMoney(
+          sold.amountToDate -
+            refunded.amountToDate -
+            sumOf(redemptions, ({ amountToDate }) => amountToDate),
+        ),
       },
       rows,
     };

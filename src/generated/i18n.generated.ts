@@ -836,6 +836,7 @@ export type I18nTranslations = {
             "pickupTooSoon": string;
             "prepaidQuantityInvalid": string;
             "prepaidTicketMembersOnly": string;
+            "prepaidTicketStoreUnavailable": string;
             "prepaidTicketsInsufficient": string;
             "qrCardPdfTooLong": string;
             "qrCardPdfUnsupportedCharacter": string;
@@ -894,6 +895,7 @@ export type I18nTranslations = {
             "catalogItemDiscontinued": string;
             "catalogItemNotFound": string;
             "inUse": string;
+            "invoiceOrganizationInvalid": string;
             "notFound": string;
             "planChanged": string;
             "setQuantityExceeded": string;

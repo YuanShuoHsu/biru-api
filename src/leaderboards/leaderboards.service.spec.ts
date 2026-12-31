@@ -428,7 +428,7 @@ describe('LeaderboardsService', () => {
     );
   });
 
-  it('買預購券只算消費金額，到店兌換那天才算來店', async () => {
+  it('買預購券只算全品牌的消費金額，到店兌換那天才算來店', async () => {
     const period = '2026-09';
     await client.exec(
       `insert into catalog_section (id, name) values ('coffee', '{"zh-TW":"咖啡"}');
@@ -442,17 +442,17 @@ describe('LeaderboardsService', () => {
     await addOrder('amy', 0, '2026-09-03T02:00:00Z');
 
     try {
-      await expect(ranks({ period })).resolves.toEqual([
+      await expect(ranks({ scope: 'brand', period })).resolves.toEqual([
         [1, 500],
         [1, 500],
       ]);
+      await expect(ranks({ period })).resolves.toEqual([[1, 0]]);
       await expect(ranks({ board: 'visits', period })).resolves.toEqual([
         [1, 1],
       ]);
       await expect(
         service.listMine('bob', {
-          scope: 'store',
-          organizationSlug: 'a',
+          scope: 'brand',
           period,
         }),
       ).resolves.toEqual([
@@ -461,10 +461,7 @@ describe('LeaderboardsService', () => {
         { board: 'game', currency: null, rank: null, value: 0, total: 0 },
       ]);
       await expect(service.customerRanking('a', period)).resolves.toMatchObject(
-        [
-          { userId: 'amy', spending: 500, visits: 1, visitsRank: 1 },
-          { userId: 'bob', spending: 500, visits: 0, visitsRank: 2 },
-        ],
+        [{ userId: 'amy', spending: 0, visits: 1, visitsRank: 1 }],
       );
     } finally {
       await client.exec(

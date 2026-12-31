@@ -113,6 +113,7 @@ const AUDIT_LOG_READ_PERMISSIONS: Record<
   pointSetting: null,
   pointTransaction: null,
   prepaidPlan: null,
+  prepaidSetting: null,
   promotion: null,
   purchaseOrder: null,
   recipe: null,

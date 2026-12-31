@@ -18,6 +18,7 @@ import { catalogItem } from './catalog.js';
 import { timestamps } from './columns.helpers.js';
 import type { LocalizedText } from './enums.js';
 import { order, orderItem } from './orders.js';
+import { organization } from './organizations.js';
 import { refund } from './refunds.js';
 
 export const prepaidPlan = pgTable(
@@ -50,6 +51,28 @@ export const prepaidPlan = pgTable(
 ).enableRLS();
 
 export type PrepaidPlan = typeof prepaidPlan.$inferSelect;
+
+export const PREPAID_SETTING_ID = 'brand';
+
+export const prepaidSetting = pgTable(
+  'prepaid_setting',
+  {
+    id: text('id').primaryKey().default(PREPAID_SETTING_ID),
+    invoiceOrganizationId: text('invoice_organization_id').references(
+      () => organization.id,
+      { onDelete: 'set null' },
+    ),
+    ...timestamps,
+  },
+  (table) => [
+    index('prepaidSetting_invoiceOrganizationId_idx').on(
+      table.invoiceOrganizationId,
+    ),
+    check('prepaid_setting_single_row', sql`${table.id} = 'brand'`),
+  ],
+).enableRLS();
+
+export type PrepaidSetting = typeof prepaidSetting.$inferSelect;
 
 export const prepaidPurchase = pgTable(
   'prepaid_purchase',

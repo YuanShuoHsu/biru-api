@@ -875,6 +875,64 @@ describe('SalesReportService', () => {
     });
   });
 
+  it('預購券賣出與退券不計入門市，兌換時以付費券的售價計入，隔天取消的從取消那天扣回', async () => {
+    await client.exec(
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+         ('prepaid', 'Prepaid', 'prepaid', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+       insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, gift_quantity, unit_price) values
+         ('plan', '{"zh-TW":"寄杯"}', 'latte', 5, 1, 100);`,
+    );
+    await addOrder('purchase', { sellerId: 'prepaid', subtotal: 500 });
+    await addOrderItem('purchase-item', 'purchase', 'plan', '寄杯', 5, 100);
+    await addRefund('purchase-refund', 'purchase', 100, '2026-10-02T03:00:00Z');
+    await addOrder('cup', { sellerId: 'prepaid', subtotal: 30 });
+    await addOrderItem('cup-latte', 'cup', 'latte', '拿鐵', 3, 10, [
+      {
+        menuItemId: 'oat',
+        menuItemName: '燕麥奶',
+        unitPrice: '10.00',
+        modifiers: [],
+      },
+    ]);
+    await client.exec(
+      `update "order" set prepaid_plan_id = 'plan' where id = 'purchase';
+       insert into prepaid_purchase (order_id, gift_quantity) values ('purchase', 1);
+       insert into prepaid_ticket (id, order_id, type, status, redemption_item_id, redeemed_at) values
+         ('paid-1', 'purchase', 'paid', 'redeemed', 'cup-latte', '2026-10-01T02:30:00'),
+         ('paid-2', 'purchase', 'paid', 'redeemed', 'cup-latte', '2026-10-01T02:30:00'),
+         ('gift', 'purchase', 'gift', 'redeemed', 'cup-latte', '2026-10-01T02:30:00');
+       insert into prepaid_ticket (id, order_id, type, replaces_ticket_id, created_at) values
+         ('paid-2-new', 'purchase', 'replacement', 'paid-2', '2026-10-02T02:00:00');`,
+    );
+
+    const days = await service.getSalesReport('prepaid', {
+      ...range,
+      groupBy: 'day',
+    });
+    expect(
+      days.rows.map(({ key, orders, refunded, revenue }) => [
+        key,
+        orders,
+        revenue,
+        refunded,
+      ]),
+    ).toEqual([
+      ['2026-10-01', 1, 230, 0],
+      ['2026-10-02', 0, 0, 100],
+    ]);
+
+    const items = await service.getSalesReport('prepaid', {
+      ...range,
+      groupBy: 'menuItem',
+    });
+    expect(
+      items.rows.map(({ key, net, revenue }) => [key, revenue, net]),
+    ).toEqual([
+      ['latte', 200, 100],
+      ['oat', 30, 30],
+    ]);
+  });
+
   it('依品項目前所屬的菜單分類分組，找不到分類的歸為未分類', async () => {
     const { rows } = await service.getSalesReport('items', {
       ...range,

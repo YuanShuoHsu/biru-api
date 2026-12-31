@@ -275,6 +275,7 @@ export class EcpayOrderRefundService {
     dto: CreateOrderRefundDto,
     operatorId?: string,
     assertLocked?: (tx: Pick<DrizzleDB, 'select'>) => Promise<void>,
+    allowsUnissuedTickets = false,
   ): Promise<OrderRefundDto> {
     const found = await this.findRefundableOrder(organizationSlug, orderId);
 
@@ -295,6 +296,7 @@ export class EcpayOrderRefundService {
       if (locked.orderStatus === 'OrderReturned')
         throw conflictError('alreadyRefunded');
       const unissued =
+        allowsUnissuedTickets &&
         !!locked.prepaidPlanId &&
         !dto.items &&
         (await this.isIssueStopped(tx, orderId));

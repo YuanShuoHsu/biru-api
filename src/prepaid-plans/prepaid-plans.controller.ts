@@ -23,22 +23,20 @@ import { toLanguage } from '../common/utils/language.js';
 import { CreatePrepaidPurchaseDto } from '../orders/dto/create-prepaid-purchase.dto.js';
 import { CreateOrderResponseDto } from '../orders/dto/order-response.dto.js';
 
-import { PrepaidPlanListResponseDto } from './dto/prepaid-plan-response.dto.js';
+import { PublicPrepaidPlanListResponseDto } from './dto/prepaid-plan-response.dto.js';
 import { PrepaidPlansService } from './prepaid-plans.service.js';
 
 @ApiTags('prepaid-plans')
-@Controller('organizations/:organizationSlug/prepaid-plans')
-export class OrganizationPrepaidPlansController {
+@Controller('prepaid-plans')
+export class PrepaidPlansController {
   constructor(private readonly prepaidPlansService: PrepaidPlansService) {}
 
-  @Get()
+  @Get('public')
   @AllowAnonymous()
-  @ApiOperation({ summary: '查詢在這間門市可購買的預購券方案' })
-  @ApiOkResponse({ type: PrepaidPlanListResponseDto })
-  findAll(
-    @Param('organizationSlug') organizationSlug: string,
-  ): Promise<PrepaidPlanListResponseDto> {
-    return this.prepaidPlansService.findForOrganization(organizationSlug);
+  @ApiOperation({ summary: '查詢可購買的預購券方案' })
+  @ApiOkResponse({ type: PublicPrepaidPlanListResponseDto })
+  findAll(): Promise<PublicPrepaidPlanListResponseDto> {
+    return this.prepaidPlansService.findPublic();
   }
 
   @Post(':prepaidPlanId/orders')
@@ -55,7 +53,6 @@ export class OrganizationPrepaidPlansController {
     summary: '購買預購券：建立只含預購券、以信用卡付款的訂單（限會員）',
   })
   purchase(
-    @Param('organizationSlug') organizationSlug: string,
     @Param('prepaidPlanId') prepaidPlanId: string,
     @Body() dto: CreatePrepaidPurchaseDto,
     @IdempotencyKey() idempotencyKey: string | null,
@@ -63,7 +60,6 @@ export class OrganizationPrepaidPlansController {
     @Session() session: UserSession,
   ): Promise<CreateOrderResponseDto> {
     return this.prepaidPlansService.purchase(
-      organizationSlug,
       prepaidPlanId,
       dto,
       session.user.id,

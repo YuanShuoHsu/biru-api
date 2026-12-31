@@ -36,6 +36,7 @@ export const auditResources = [
   'team',
   'pointTransaction',
   'pointSetting',
+  'prepaidSetting',
   'storePhoto',
   'catalogSection',
   'catalogItem',

@@ -319,7 +319,7 @@ describe('排行榜與里程碑獎勵', () => {
       { orderId: id },
       expect.objectContaining({
         push: expect.objectContaining({
-          path: '/auth/coupons',
+          path: '/vouchers',
         }) as unknown,
       }),
     );

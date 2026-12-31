@@ -11,6 +11,7 @@ import { PointReportsService } from './point-reports.service.js';
 import { PointSettingsController } from './point-settings.controller.js';
 import { PointSettingsService } from './point-settings.service.js';
 import { PointsService } from './points.service.js';
+import { RedeemableCouponsController } from './redeemable-coupons.controller.js';
 
 @Module({
   imports: [MailsModule, MemberTiersModule],
@@ -20,6 +21,7 @@ import { PointsService } from './points.service.js';
     MyPointsController,
     OrganizationPointsController,
     PointSettingsController,
+    RedeemableCouponsController,
   ],
   providers: [PointReportsService, PointSettingsService, PointsService],
   exports: [PointsService],

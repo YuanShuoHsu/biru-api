@@ -7,7 +7,6 @@ import {
   asc,
   desc,
   eq,
-  exists,
   inArray,
   isNotNull,
   isNull,
@@ -15,24 +14,16 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
-import { listingStillSold } from '../catalog/listing-still-sold.js';
-import { assertOrganizationServing } from '../common/utils/organization-closure.js';
-import { isComingSoon } from '../common/utils/organization-opening.js';
-import { organizationNotFoundError } from '../common/utils/organizations.js';
 import { isForeignKeyViolation } from '../common/utils/pg-errors.js';
 import { catalogItem } from '../db/schema/catalog.js';
 import type { Language } from '../db/schema/enums.js';
-import { menu, menuItem } from '../db/schema/menus.js';
 import { order } from '../db/schema/orders.js';
-import { organization } from '../db/schema/organizations.js';
 import {
   prepaidPlan,
   prepaidPurchase,
   prepaidTicket,
 } from '../db/schema/prepaid-plans.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
-import { EcpayTicketService } from '../ecpay/services/ecpay-ticket.service.js';
-import { findPaymentResolution } from '../ecpay/utils/find-payment-resolution.js';
 import type { CreatePrepaidPurchaseDto } from '../orders/dto/create-prepaid-purchase.dto.js';
 import type { CreateOrderResponseDto } from '../orders/dto/order-response.dto.js';
 import { orderAccessToken } from '../orders/order-access-token.js';
@@ -46,6 +37,7 @@ import type {
   MyPrepaidPurchaseResponseDto,
   PrepaidPlanListResponseDto,
   PrepaidPlanResponseDto,
+  PublicPrepaidPlanListResponseDto,
 } from './dto/prepaid-plan-response.dto.js';
 import {
   badRequestError,
@@ -56,14 +48,16 @@ import {
   maxPrepaidSetQuantity,
   TICKET_CURRENCY,
 } from './prepaid-redemptions.js';
+import { PrepaidSettingsService } from './prepaid-settings.service.js';
 import { isIssueOverdue } from './prepaid-ticket-issue.service.js';
+import { findRedemptionStores } from './redemption-stores.js';
 
 @Injectable()
 export class PrepaidPlansService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
-    private readonly ecpayTicketService: EcpayTicketService,
     private readonly ordersService: OrdersService,
+    private readonly prepaidSettingsService: PrepaidSettingsService,
   ) {}
 
   private async find(where?: SQL): Promise<PrepaidPlanResponseDto[]> {
@@ -89,10 +83,16 @@ export class PrepaidPlansService {
       .where(where)
       .orderBy(desc(prepaidPlan.createdAt), asc(prepaidPlan.id));
 
+    const stores = await findRedemptionStores(
+      this.db,
+      plans.map((plan) => plan.catalogItem.id),
+    );
+
     return plans.map((plan) => ({
       ...plan,
       currency: TICKET_CURRENCY,
       maxSetQuantity: maxPrepaidSetQuantity(plan.paidQuantity),
+      redemptionStores: stores.get(plan.catalogItem.id) ?? [],
     }));
   }
 
@@ -160,81 +160,42 @@ export class PrepaidPlansService {
     if (!deleted) throw notFoundError('notFound');
   }
 
-  private async findOrganization(slug: string) {
-    const found = await this.db.query.organization.findFirst({
-      where: eq(organization.slug, slug),
-      columns: {
-        closedAt: true,
-        comingSoon: true,
-        currency: true,
-        id: true,
-        openingDate: true,
-      },
-    });
-    if (!found) throw organizationNotFoundError();
-
-    return found;
-  }
-
   private async findPurchasable(
-    { currency, id }: { currency: string; id: string },
     planId?: string,
   ): Promise<PrepaidPlanResponseDto[]> {
-    if (!this.ecpayTicketService.isAvailable || currency !== TICKET_CURRENCY)
-      return [];
-
-    // 電子票券以品牌特店發行，只能用品牌特店收到的款項
-    const { source } = await findPaymentResolution(this.db, id);
-    if (source !== 'brand') return [];
-
-    return this.find(
+    const plans = await this.find(
       and(
         planId ? eq(prepaidPlan.id, planId) : undefined,
         eq(prepaidPlan.isActive, true),
         eq(catalogItem.discontinued, false),
-        exists(
-          this.db
-            .select({ id: menuItem.id })
-            .from(menuItem)
-            .innerJoin(menu, eq(menu.id, menuItem.menuId))
-            .where(
-              and(
-                eq(menu.organizationId, id),
-                eq(menuItem.catalogItemId, prepaidPlan.catalogItemId),
-                listingStillSold,
-              ),
-            ),
-        ),
       ),
     );
+
+    return plans.filter(({ redemptionStores }) => redemptionStores.length);
   }
 
-  async findForOrganization(slug: string): Promise<PrepaidPlanListResponseDto> {
-    const found = await this.findOrganization(slug);
-    const data =
-      found.closedAt || isComingSoon(found, new Date())
-        ? []
-        : await this.findPurchasable(found);
+  async findPublic(): Promise<PublicPrepaidPlanListResponseDto> {
+    const seller = await this.prepaidSettingsService.findSeller();
+    const data = seller ? await this.findPurchasable() : [];
 
-    return { data, total: data.length };
+    return { data, sellerSlug: seller?.slug ?? null, total: data.length };
   }
 
   async purchase(
-    slug: string,
     planId: string,
     dto: CreatePrepaidPurchaseDto,
     userId: string,
     locale: Language,
     idempotencyKey: string | null,
   ): Promise<CreateOrderResponseDto> {
-    const found = await this.findOrganization(slug);
-    assertOrganizationServing(found);
-
-    const [plan] = await this.findPurchasable(found, planId);
-    if (!plan) throw badRequestError('unavailable');
+    const [seller, [plan]] = await Promise.all([
+      this.prepaidSettingsService.findSeller(),
+      this.findPurchasable(planId),
+    ]);
+    if (!seller || !plan) throw badRequestError('unavailable');
 
     const created = await this.ordersService.createPrepaidPurchase(
-      found.id,
+      seller.id,
       plan,
       dto,
       userId,
@@ -254,14 +215,12 @@ export class PrepaidPlansService {
         paymentDate: order.paymentDate,
         orderDate: order.orderDate,
         confirmationNumber: order.confirmationNumber,
-        organizationName: organization.name,
         issuedAt: prepaidPurchase.issuedAt,
         isIssueOverdue: sql<boolean>`${isIssueOverdue(Date.now())}`,
         escrowExpiresOn: prepaidPurchase.escrowExpiresOn,
       })
       .from(prepaidPurchase)
       .innerJoin(order, eq(order.id, prepaidPurchase.orderId))
-      .innerJoin(organization, eq(organization.id, order.sellerId))
       .innerJoin(prepaidPlan, eq(prepaidPlan.id, order.prepaidPlanId))
       .innerJoin(catalogItem, eq(catalogItem.id, prepaidPlan.catalogItemId))
       .where(
@@ -299,8 +258,14 @@ export class PrepaidPlansService {
         asc(prepaidTicket.id),
       );
 
+    const stores = await findRedemptionStores(
+      this.db,
+      purchases.map((purchase) => purchase.catalogItem.id),
+    );
+
     return purchases.map(({ orderDate, paymentDate, ...purchase }) => ({
       ...purchase,
+      redemptionStores: stores.get(purchase.catalogItem.id) ?? [],
       purchasedAt: paymentDate ?? orderDate,
       tickets: tickets
         .filter(({ orderId }) => orderId === purchase.orderId)
