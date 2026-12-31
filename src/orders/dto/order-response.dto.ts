@@ -293,7 +293,7 @@ export class ReturnedPaymentDto {
   @ApiProperty() amount: string;
   @ApiProperty({
     description:
-      'duplicate：同一張訂單重複付款；cancelled：付款時訂單已取消；amountMismatch：付款金額與訂單不符',
+      'duplicate：重複付款（餐點已付款，或已在共享點餐重新下單）；cancelled：付款時訂單已取消；amountMismatch：付款金額與訂單不符',
     enum: ecpayAttemptRefundReasonEnum.enumValues,
     enumName: 'EcpayAttemptRefundReason',
   })
@@ -316,6 +316,11 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
     type: Date,
   })
   cancellableUntil: Date | null;
+
+  @ApiProperty({
+    description: '由共享點餐送出；還沒付款時自行取消，品項會回到共享點餐',
+  })
+  isSharedCart: boolean;
 
   @ApiProperty({
     description: '下單者已自行取消，還在確認款項是否退回',

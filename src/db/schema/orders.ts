@@ -203,6 +203,7 @@ export const order = pgTable(
     unattendedNotifiedAt: timestamp('unattended_notified_at'),
     // 不設外鍵：共享單閒置兩小時就刪除，之後仍要靠這個 id 認出同一群組的各輪訂單
     sharedCartId: text('shared_cart_id'),
+    sharedCartParticipantId: text('shared_cart_participant_id'),
     prepaidPlanId: text('prepaid_plan_id').references(
       (): AnyPgColumn => prepaidPlan.id,
       { onDelete: 'restrict' },

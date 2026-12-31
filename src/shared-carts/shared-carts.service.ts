@@ -7,6 +7,7 @@ import {
   and,
   asc,
   count,
+  desc,
   eq,
   exists,
   gt,
@@ -20,6 +21,7 @@ import {
   sql,
   type SQL,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { I18nContext } from 'nestjs-i18n';
 
 import { isUniqueViolation } from '../common/utils/pg-errors.js';
@@ -28,7 +30,7 @@ import {
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
 import { languagesEnum, type Language } from '../db/schema/enums.js';
-import { order, type OrderMode } from '../db/schema/orders.js';
+import { order, type Order, type OrderMode } from '../db/schema/orders.js';
 import { organization, type Organization } from '../db/schema/organizations.js';
 import {
   SHARED_CART_ANIMAL_AVATARS,
@@ -493,6 +495,10 @@ export const claimSharedCartOrder = async (
     throw conflictError('sharedCartItemsChanged');
 
   await tx
+    .update(order)
+    .set({ sharedCartParticipantId: participantId })
+    .where(eq(order.id, orderId));
+  await tx
     .update(sharedCartItem)
     .set({ orderId })
     .where(and(eq(sharedCartItem.sharedCartId, sharedCartId), isInCart(tx)));
@@ -505,6 +511,50 @@ export const claimSharedCartOrder = async (
       lastActivityAt: new Date(),
     })
     .where(eq(sharedCart.id, sharedCartId));
+};
+
+export const releaseSharedCartItems = async (tx: Tx, orderId: string) => {
+  await tx
+    .update(sharedCartItem)
+    .set({ orderId: null })
+    .where(eq(sharedCartItem.orderId, orderId));
+};
+
+// 付款沒成功、品項回到共享點餐後，已由別張訂單送出
+export const isReorderedFromSharedCart = async (
+  tx: Tx,
+  { id, sharedCartId }: Pick<Order, 'id' | 'sharedCartId'>,
+): Promise<boolean> => {
+  if (!sharedCartId) return false;
+
+  // 與送單鎖同一列，否則兩邊同時進行時會各自成立
+  await tx
+    .select({ id: sharedCart.id })
+    .from(sharedCart)
+    .where(eq(sharedCart.id, sharedCartId))
+    .for('no key update');
+
+  const [held] = await tx
+    .select({ id: sharedCartItem.id })
+    .from(sharedCartItem)
+    .where(eq(sharedCartItem.orderId, id))
+    .limit(1);
+  if (held) return false;
+
+  const placed = alias(order, 'placed');
+  const [reordered] = await tx
+    .select({ id: order.id })
+    .from(order)
+    .innerJoin(placed, eq(placed.id, id))
+    .where(
+      and(
+        eq(order.sharedCartId, sharedCartId),
+        ne(order.id, id),
+        gt(order.createdAt, placed.createdAt),
+      ),
+    )
+    .limit(1);
+  return !!reordered;
 };
 
 @Injectable()
@@ -881,6 +931,20 @@ export class SharedCartsService {
           )
           .orderBy(asc(sharedCartItem.createdAt), asc(sharedCartItem.id))
       : [];
+    const [pendingPayment] = isActive
+      ? await this.db
+          .select({ participantId: order.sharedCartParticipantId })
+          .from(order)
+          .where(
+            and(
+              eq(order.sharedCartId, cart.id),
+              eq(order.orderStatus, 'OrderPaymentDue'),
+              ne(order.paymentMethod, 'Cash'),
+            ),
+          )
+          .orderBy(desc(order.createdAt))
+          .limit(1)
+      : [];
     const quote = await this.orderPricingService.quoteOrderItems(
       org.id,
       items,
@@ -938,6 +1002,7 @@ export class SharedCartsService {
             ...profileOf(person),
             isMe: person.id === participantId,
           })),
+        pendingPayment: pendingPayment ?? null,
         priceCurrency: org.currency,
         requests: visible
           .filter(({ status }) => status === 'pending')

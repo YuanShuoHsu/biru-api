@@ -297,12 +297,16 @@ describe('OrdersService.createPaymentAttempt', () => {
 
     expect(candidates.find(({ id }) => id === 'r1')?.attempts).toEqual([
       {
+        createdAt: expect.any(Date),
+        failedAt: null,
         integration: 'embedded',
         merchantId: '2000132',
         merchantTradeNo: 'r1-embedded',
         paymentRequestedAt: null,
       },
       {
+        createdAt: expect.any(Date),
+        failedAt: null,
         integration: 'aio',
         merchantId: null,
         merchantTradeNo: 'r1-aio',

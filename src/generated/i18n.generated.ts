@@ -945,6 +945,7 @@ export type I18nTranslations = {
             "notRefundable": string;
             "nothingToRefund": string;
             "paymentNotAwaitingRefund": string;
+            "paymentResultUnknown": string;
             "prepaidRefundRejected": string;
             "prepaidTicketsIssuing": string;
             "quantityExceeded": string;

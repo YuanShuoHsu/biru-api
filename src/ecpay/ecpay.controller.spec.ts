@@ -36,6 +36,7 @@ const ordersService = {
   startEmbeddedPayment: vi.fn(),
   canReadOrderById: vi.fn(),
   createPaymentAttempt: vi.fn(),
+  findAttemptOrderId: vi.fn(),
   findPaymentReturnUrl: vi.fn(),
   isEmbeddedPaymentAttempt: vi.fn(),
   recordPaymentResult: vi.fn(),
@@ -429,6 +430,21 @@ describe('EcpayController 站內付付款結果', () => {
     );
     expect(callbackLog.markHandled).toHaveBeenCalledWith('log');
     expect(callbackLog.markFailed).not.toHaveBeenCalled();
+  });
+
+  it('還有其他付款沒有結果時回 1|OK，並立刻查證那些付款', async () => {
+    ordersService.recordPaymentResult.mockResolvedValue('held');
+    ordersService.findAttemptOrderId.mockResolvedValue('order');
+
+    await expect(controller.embeddedReturn(notification())).resolves.toBe(
+      '1|OK',
+    );
+    expect(callbackLog.markHandled).toHaveBeenCalledWith('log');
+    await vi.waitFor(() =>
+      expect(previousPayment.recoverPreviousPayment).toHaveBeenCalledWith(
+        'order',
+      ),
+    );
   });
 
   it('對不上訂單時回 0|FAIL 讓綠界重送', async () => {

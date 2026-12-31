@@ -197,7 +197,8 @@ describe('EcpayOrderCancellationService', () => {
     orderId: string,
     viewer: OrderViewer | null = viewerOf('me'),
     accessToken: string | null = null,
-  ) => cancellations.cancel(SLUG, orderId, viewer, accessToken);
+    unpaidOnly = false,
+  ) => cancellations.cancel(SLUG, orderId, viewer, accessToken, unpaidOnly);
 
   const beans = async () =>
     Number(
@@ -297,6 +298,56 @@ describe('EcpayOrderCancellationService', () => {
 
     await expect(cancel(orderId)).resolves.toMatchObject({
       orderStatus: 'OrderProcessing',
+    });
+  });
+
+  describe('只取消還沒付款的訂單', () => {
+    const release = (orderId: string) =>
+      cancel(orderId, null, orderAccessToken(orderId), true);
+
+    it('已付款的訂單不取消也不退款', async () => {
+      const orderId = await reserve(null);
+
+      await expect(release(orderId)).resolves.toMatchObject({
+        orderStatus: 'OrderProcessing',
+      });
+      expect(execute).not.toHaveBeenCalled();
+      expect(await refundRows()).toEqual([]);
+    });
+
+    it('查不到付款結果時不取消，之後查得到再取消', async () => {
+      const orderId = await placeUnpaid(null);
+      recoverPreviousPayment.mockRejectedValueOnce(new Error('timeout'));
+
+      await expect(release(orderId)).rejects.toMatchObject({
+        response: { code: 'paymentResultUnknown' },
+      });
+      expect(await stateOf(orderId)).toMatchObject({
+        order_status: 'OrderPaymentDue',
+      });
+
+      await expect(release(orderId)).resolves.toMatchObject({
+        orderStatus: 'OrderCancelled',
+      });
+    });
+
+    it('連按兩次、取消後再按或付款已失敗時，都只回傳訂單', async () => {
+      const orderId = await placeUnpaid(null);
+
+      for (const receipt of await Promise.all([
+        release(orderId),
+        release(orderId),
+      ]))
+        expect(receipt).toMatchObject({ orderStatus: 'OrderCancelled' });
+      await expect(release(orderId)).resolves.toMatchObject({
+        orderStatus: 'OrderCancelled',
+      });
+      expect(await beans()).toBe(1000);
+
+      await client.exec(`update "order" set order_status = 'OrderProblem'`);
+      await expect(release(orderId)).resolves.toMatchObject({
+        orderStatus: 'OrderProblem',
+      });
     });
   });
 

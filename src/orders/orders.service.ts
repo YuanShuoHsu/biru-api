@@ -19,6 +19,7 @@ import {
   desc,
   eq,
   exists,
+  gt,
   gte,
   ilike,
   inArray,
@@ -26,6 +27,7 @@ import {
   isNull,
   lt,
   ne,
+  notExists,
   notInArray,
   or,
   sql,
@@ -135,6 +137,7 @@ import {
 } from '../events/customer-milestone.event.js';
 import { ECPAY_PENDING_RTN_CODES } from '../ecpay/dto/return-ecpay.dto.js';
 import {
+  BANK_PENDING_MS,
   isChargedInSdk,
   paymentIntegrationOf,
 } from '../ecpay/ecpay-payment-routes.js';
@@ -187,6 +190,8 @@ import {
 import { PointsService } from '../points/points.service.js';
 import {
   claimSharedCartOrder,
+  isReorderedFromSharedCart,
+  releaseSharedCartItems,
   sharedCartOrderOf,
   type SharedCartCookies,
 } from '../shared-carts/shared-carts.service.js';
@@ -337,6 +342,9 @@ const PICKUP_LEAD_TOLERANCE_MS = 60 * 1000;
 
 export const MAX_PAYMENT_ATTEMPTS_PER_ORDER = 10;
 
+// 還在輸入卡號的付款代碼尚未送出，放回餐點會讓他付不了
+const UNSENT_PAYMENT_MS = 10 * 60 * 1000;
+
 const CANCELLED_RECHECK_DELAY_MS = DAY_MS;
 const CANCELLED_RECHECK_WINDOW_MS = 7 * DAY_MS;
 
@@ -358,7 +366,7 @@ const RECONCILE_DEADLINE = sql`CASE WHEN ${eq(order.paymentMethod, 'Cash')}
 END`.mapWith(order.createdAt);
 
 export type PaymentResultOutcome =
-  'handled' | 'ignored' | 'refundPending' | 'unmatched';
+  'handled' | 'held' | 'ignored' | 'refundPending' | 'unmatched';
 
 // 預購券只有買的會員能用，帳號刪除後才到的付款不能認列，否則收了錢卻沒有人能用券
 const isBuyerDeleted = ({
@@ -403,6 +411,8 @@ const unrecognizedPaymentReason = (
 };
 
 export interface ReconcilableAttempt {
+  createdAt: Date;
+  failedAt: Date | null;
   integration: EcpayIntegration;
   merchantId: string | null;
   merchantTradeNo: string;
@@ -663,7 +673,12 @@ export class OrdersService {
   ): Promise<OrderReceiptResponseDto> {
     const row = await this.db.query.order.findFirst({
       where: and(eq(order.id, orderId), eq(order.sellerId, sellerId)),
-      columns: { ...ORDER_RECEIPT_COLUMNS, tabletDeviceId: true, userId: true },
+      columns: {
+        ...ORDER_RECEIPT_COLUMNS,
+        sharedCartId: true,
+        tabletDeviceId: true,
+        userId: true,
+      },
       with: {
         invoices: { columns: ORDER_RECEIPT_INVOICE_COLUMNS },
         items: true,
@@ -671,7 +686,7 @@ export class OrdersService {
     });
     if (!row) throw notFoundError('orderNotFound');
 
-    const { tabletDeviceId, userId, ...rest } = row;
+    const { sharedCartId, tabletDeviceId, userId, ...rest } = row;
     const isBuyer = !!memberId && userId === memberId;
     const found =
       tabletDeviceId && isBuyer
@@ -705,6 +720,7 @@ export class OrdersService {
         tabletDeviceId && !isBuyer
           ? null
           : (expectedPoints.get(found.id) ?? null),
+      isSharedCart: !!sharedCartId,
       paymentDeadline: unpaidDeadlineOf(found),
       paymentIntegration: paymentIntegrationOf(found.paymentMethod),
       refundedAmount: refunds?.refundedAmount ?? '0.00',
@@ -1343,7 +1359,7 @@ export class OrdersService {
       .select({ id: organization.id })
       .from(organization)
       .where(eq(organization.id, organizationId))
-      .for('update');
+      .for('no key update');
   }
 
   // 要在鎖住門市列的 transaction 內呼叫，兩張訂單才不會拿到同一號
@@ -1695,7 +1711,11 @@ export class OrdersService {
         orderBy: [desc(order.createdAt), desc(order.id)],
         limit,
         offset,
-        columns: { ...ORDER_RECEIPT_COLUMNS, tabletDeviceId: true },
+        columns: {
+          ...ORDER_RECEIPT_COLUMNS,
+          sharedCartId: true,
+          tabletDeviceId: true,
+        },
         with: {
           invoices: { columns: ORDER_RECEIPT_INVOICE_COLUMNS },
           items: true,
@@ -1736,7 +1756,7 @@ export class OrdersService {
     ]);
 
     return {
-      data: data.map(({ tabletDeviceId, ...found }) => ({
+      data: data.map(({ sharedCartId, tabletDeviceId, ...found }) => ({
         ...toActiveInvoice(
           tabletDeviceId
             ? { ...found, invoices: found.invoices.map(withoutInvoiceBuyer) }
@@ -1753,6 +1773,7 @@ export class OrdersService {
             : null,
         customerProvidedCup: ownCupOrderIds.has(found.id),
         expectedPoints: expectedPoints.get(found.id) ?? null,
+        isSharedCart: !!sharedCartId,
         paymentDeadline: unpaidDeadlineOf(found),
         paymentIntegration: paymentIntegrationOf(found.paymentMethod),
         refundedAmount: refundSummaries.get(found.id)?.refundedAmount ?? '0.00',
@@ -2632,18 +2653,30 @@ export class OrdersService {
     )
       throw badRequestError('notAwaitingPayment');
 
-    const [stamped] = await this.db
-      .update(ecpayPaymentAttempt)
-      .set({ paymentRequestedAt: new Date(), updatedAt: new Date() })
-      .where(
-        and(
-          eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
-          isNull(ecpayPaymentAttempt.paymentRequestedAt),
-        ),
-      )
-      .returning({
-        paymentRequestedAt: ecpayPaymentAttempt.paymentRequestedAt,
-      });
+    const stamped = await this.db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select({ orderStatus: order.orderStatus })
+        .from(order)
+        .where(eq(order.id, found.orderId))
+        .for('update');
+      if (locked?.orderStatus !== 'OrderPaymentDue')
+        throw badRequestError('notAwaitingPayment');
+
+      const [updated] = await tx
+        .update(ecpayPaymentAttempt)
+        .set({ paymentRequestedAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(ecpayPaymentAttempt.merchantTradeNo, merchantTradeNo),
+            isNull(ecpayPaymentAttempt.paymentRequestedAt),
+          ),
+        )
+        .returning({
+          paymentRequestedAt: ecpayPaymentAttempt.paymentRequestedAt,
+        });
+
+      return updated;
+    });
 
     if (!stamped?.paymentRequestedAt)
       throw conflictError('embeddedPaymentAlreadyRequested');
@@ -2737,7 +2770,9 @@ export class OrdersService {
           merchantTradeNo: order.merchantTradeNo,
           orderStatus: order.orderStatus,
           paymentDate: order.paymentDate,
+          paymentExpiredAt: order.paymentExpiredAt,
           prepaidPlanId: order.prepaidPlanId,
+          sharedCartId: order.sharedCartId,
           total: order.total,
           tradeNo: order.tradeNo,
           userId: order.userId,
@@ -2745,6 +2780,20 @@ export class OrdersService {
         .from(order)
         .where(eq(order.id, this.attemptOrderId(tx, body.MerchantTradeNo)))
         .for('update');
+
+      if (!succeeded) {
+        await tx
+          .update(ecpayPaymentAttempt)
+          .set({ failedAt: new Date(), updatedAt: new Date() })
+          .where(eq(ecpayPaymentAttempt.merchantTradeNo, body.MerchantTradeNo));
+
+        if (
+          current?.sharedCartId &&
+          current.orderStatus === 'OrderPaymentDue' &&
+          (await this.hasOtherOpenPayment(tx, current.id, body.MerchantTradeNo))
+        )
+          return { held: true };
+      }
 
       const paidStatus = current?.prepaidPlanId
         ? 'OrderDelivered'
@@ -2757,8 +2806,16 @@ export class OrdersService {
           current.orderStatus,
           succeeded ? paidStatus : 'OrderProblem',
         );
+      const isReordered =
+        succeeded &&
+        !!current &&
+        (current.orderStatus === 'OrderProblem' ||
+          (current.orderStatus === 'OrderCancelled' &&
+            !!current.paymentExpiredAt)) &&
+        (await isReorderedFromSharedCart(tx, current));
       if (
         rule &&
+        !isReordered &&
         (!rule.enforcesStock ||
           (await this.isRevivable(
             tx,
@@ -2798,9 +2855,11 @@ export class OrdersService {
           };
       }
 
-      const refundReason = succeeded
-        ? unrecognizedPaymentReason(current, body)
-        : undefined;
+      const refundReason = isReordered
+        ? 'duplicate'
+        : succeeded
+          ? unrecognizedPaymentReason(current, body)
+          : undefined;
       if (!refundReason) return undefined;
 
       await tx
@@ -2815,6 +2874,14 @@ export class OrdersService {
 
       return { refundReason };
     });
+
+    if (transitioned && 'held' in transitioned) {
+      this.logger.warn(
+        `共享點餐的付款失敗，但同一張訂單還有其他付款沒有結果，先不放回餐點：${body.MerchantTradeNo}`,
+      );
+
+      return 'held';
+    }
 
     if (transitioned && 'refundReason' in transitioned) {
       this.logger.warn(
@@ -2835,6 +2902,49 @@ export class OrdersService {
     );
 
     return 'handled';
+  }
+
+  private async hasOtherOpenPayment(
+    tx: Pick<DrizzleDB, 'select'>,
+    orderId: string,
+    failedTradeNo: string,
+  ): Promise<boolean> {
+    const attempts = await tx
+      .select({
+        createdAt: ecpayPaymentAttempt.createdAt,
+        failedAt: ecpayPaymentAttempt.failedAt,
+        integration: ecpayPaymentAttempt.integration,
+        merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
+        paymentRequestedAt: ecpayPaymentAttempt.paymentRequestedAt,
+        refundStatus: ecpayPaymentAttempt.refundStatus,
+      })
+      .from(ecpayPaymentAttempt)
+      .where(eq(ecpayPaymentAttempt.orderId, orderId));
+    const failed = attempts.find(
+      ({ merchantTradeNo }) => merchantTradeNo === failedTradeNo,
+    );
+    const now = Date.now();
+
+    return attempts.some(
+      ({
+        createdAt,
+        failedAt,
+        integration,
+        paymentRequestedAt,
+        refundStatus,
+      }) => {
+        if (failedAt || refundStatus) return false;
+
+        const sentAt = integration === 'aio' ? createdAt : paymentRequestedAt;
+        if (sentAt) return sentAt.getTime() > now - BANK_PENDING_MS;
+
+        return (
+          !!failed &&
+          createdAt > failed.createdAt &&
+          createdAt.getTime() > now - UNSENT_PAYMENT_MS
+        );
+      },
+    );
   }
 
   // 取消後才付款：比照下單時的檢查，確定現在還能照原單製作才補回
@@ -2934,6 +3044,12 @@ export class OrdersService {
     return !unavailableModifier;
   }
 
+  async findAttemptOrderId(merchantTradeNo: string): Promise<string | null> {
+    const [found] = await this.attemptOrderId(this.db, merchantTradeNo);
+
+    return found?.orderId ?? null;
+  }
+
   private attemptOrderId(
     db: Pick<DrizzleDB, 'select'>,
     merchantTradeNo: string,
@@ -3003,15 +3119,39 @@ export class OrdersService {
       attempts: ReconcilableAttempt[];
       confirmationNumber: string | null;
       id: string;
+      isHeld: boolean;
       orderStatus: OrderStatus;
       paymentDeadline: Date;
       paymentMethod: PaymentMethod;
     }[]
   > {
     const now = Date.now();
+    const attemptsOf = (where: SQL | undefined) =>
+      this.db
+        .select({ one: sql`1` })
+        .from(ecpayPaymentAttempt)
+        .where(and(eq(ecpayPaymentAttempt.orderId, order.id), where));
+    const isHeld = and(
+      eq(order.orderStatus, 'OrderPaymentDue'),
+      isNotNull(order.sharedCartId),
+      exists(attemptsOf(isNotNull(ecpayPaymentAttempt.failedAt))),
+      notExists(
+        attemptsOf(
+          and(
+            eq(ecpayPaymentAttempt.integration, 'embedded'),
+            isNull(ecpayPaymentAttempt.paymentRequestedAt),
+            gt(
+              ecpayPaymentAttempt.createdAt,
+              new Date(now - UNSENT_PAYMENT_MS),
+            ),
+          ),
+        ),
+      ),
+    );
     const columns = {
       confirmationNumber: order.confirmationNumber,
       id: order.id,
+      isHeld: sql<boolean>`${isHeld}`,
       orderStatus: order.orderStatus,
       paymentDeadline: RECONCILE_DEADLINE,
       paymentMethod: order.paymentMethod,
@@ -3026,6 +3166,7 @@ export class OrdersService {
             eq(order.orderStatus, 'OrderPaymentDue'),
             lt(RECONCILE_DEADLINE, utcTimestampParam(new Date(now))),
           ),
+          isHeld,
           isProblemAwaitingRecheck(now),
         ),
       )
@@ -3077,6 +3218,8 @@ export class OrdersService {
     const attempts = candidates.length
       ? await this.db
           .select({
+            createdAt: ecpayPaymentAttempt.createdAt,
+            failedAt: ecpayPaymentAttempt.failedAt,
             integration: ecpayPaymentAttempt.integration,
             merchantId: ecpayPaymentAttempt.merchantId,
             merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
@@ -3103,11 +3246,15 @@ export class OrdersService {
         .filter(({ orderId }) => orderId === candidate.id)
         .map(
           ({
+            createdAt,
+            failedAt,
             integration,
             merchantId,
             merchantTradeNo,
             paymentRequestedAt,
           }) => ({
+            createdAt,
+            failedAt,
             integration,
             merchantId,
             merchantTradeNo,
@@ -3122,6 +3269,8 @@ export class OrdersService {
   ): Promise<ReconcilableAttempt[]> {
     return this.db
       .select({
+        createdAt: ecpayPaymentAttempt.createdAt,
+        failedAt: ecpayPaymentAttempt.failedAt,
         integration: ecpayPaymentAttempt.integration,
         merchantId: ecpayPaymentAttempt.merchantId,
         merchantTradeNo: ecpayPaymentAttempt.merchantTradeNo,
@@ -3192,10 +3341,18 @@ export class OrdersService {
 
   // 不寫 paymentExpiredAt：之後才到帳的付款要退回，不能讓訂單復活
   async cancelUnpaidOrder(orderId: string): Promise<boolean> {
-    const { offerStockChanged, updated } = await this.db.transaction((tx) =>
-      this.runTransition(tx, CANCEL_UNPAID_ORDER, [orderId], {
-        where: ne(order.paymentMethod, 'Cash'),
-      }),
+    const { offerStockChanged, updated } = await this.db.transaction(
+      async (tx) => {
+        const result = await this.runTransition(
+          tx,
+          CANCEL_UNPAID_ORDER,
+          [orderId],
+          { where: ne(order.paymentMethod, 'Cash') },
+        );
+        if (result.updated.length) await releaseSharedCartItems(tx, orderId);
+
+        return result;
+      },
     );
 
     this.emitTransitioned(

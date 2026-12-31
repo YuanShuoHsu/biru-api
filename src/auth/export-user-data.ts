@@ -62,6 +62,7 @@ const ORDER_COLUMNS = {
   readyAt: true,
   tableNumber: true,
   sharedCartId: true,
+  sharedCartParticipantId: true,
   discount: true,
   ownCupDiscount: true,
   discountCode: true,

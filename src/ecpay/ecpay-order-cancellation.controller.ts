@@ -1,4 +1,11 @@
-import { Controller, HttpCode, Param, Post, Query } from '@nestjs/common';
+import {
+  Controller,
+  HttpCode,
+  Param,
+  ParseBoolPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiOkResponse,
   ApiOperation,
@@ -41,6 +48,13 @@ export class EcpayOrderCancellationController {
       '下單者取消還沒付款的線上付款訂單，或在開始製作前取消預約自取的訂單並全額退款（重複送出不會重複退款）；取消前查到已付款時不取消，回傳已付款的訂單',
   })
   @ApiQuery({ name: 'accessToken', required: false, type: String })
+  @ApiQuery({
+    description:
+      '只取消還沒付款的訂單：已付款或已結束的訂單不動、直接回傳，查不到付款結果時回 503（paymentResultUnknown）、不取消',
+    name: 'unpaidOnly',
+    required: false,
+    type: Boolean,
+  })
   @ApiOkResponse({
     type: OrderReceiptResponseDto,
     description: 'cancellationPending 為 true 時，款項是否退回還在確認',
@@ -49,6 +63,8 @@ export class EcpayOrderCancellationController {
     @Param('organizationSlug') organizationSlug: string,
     @Param('orderId') orderId: string,
     @Query('accessToken') accessToken: string | undefined,
+    @Query('unpaidOnly', new ParseBoolPipe({ optional: true }))
+    unpaidOnly: boolean | undefined,
     @Session() session: UserSession<Auth> | null,
   ): Promise<OrderReceiptResponseDto> {
     return this.ecpayOrderCancellationService.cancel(
@@ -56,6 +72,7 @@ export class EcpayOrderCancellationController {
       orderId,
       toOrderViewer(session),
       accessToken || null,
+      unpaidOnly,
     );
   }
 }

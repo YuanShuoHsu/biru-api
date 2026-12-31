@@ -22,6 +22,7 @@ import { OrderFiringService } from '../src/orders/order-firing.service.js';
 import { OrderPricingService } from '../src/orders/order-pricing.service.js';
 import { issueOrderQrSession } from '../src/orders/order-qr-token.js';
 import { OrderQrService } from '../src/orders/order-qr.service.js';
+import { orderAccessToken } from '../src/orders/order-access-token.js';
 import { OrdersService } from '../src/orders/orders.service.js';
 import { PrepEstimateService } from '../src/orders/prep-estimate.service.js';
 import { PartnerCodesService } from '../src/partners/partner-codes.service.js';
@@ -33,6 +34,7 @@ import { PointsService } from '../src/points/points.service.js';
 import { PrepaidTicketRedemptionService } from '../src/prepaid-plans/prepaid-ticket-redemption.service.js';
 import { ReservationsService } from '../src/reservations/reservations.service.js';
 import { ServiceCallsService } from '../src/service-calls/service-calls.service.js';
+import { SharedCartsService } from '../src/shared-carts/shared-carts.service.js';
 import { issueWaitlistQrSession } from '../src/waitlist/waitlist-qr-token.js';
 import { WaitlistService } from '../src/waitlist/waitlist.service.js';
 
@@ -81,6 +83,7 @@ describe('同時操作（PostgreSQL）', () => {
   let reservations: ReservationsService;
   let serviceCalls: ServiceCallsService;
   let settlements: PartnerSettlementsService;
+  let sharedCarts: SharedCartsService;
   let supplierBills: SupplierBillsService;
   let transfers: InventoryTransfersService;
   let waitlist: WaitlistService;
@@ -150,6 +153,9 @@ describe('同時操作（PostgreSQL）', () => {
     reservations = new ReservationsService(db, events, {} as never);
     waitlist = new WaitlistService(db, events, orderQr);
     serviceCalls = new ServiceCallsService(db, events);
+    sharedCarts = new SharedCartsService(db, orderQr, pricing, events, {
+      publicMemberImage: (image: string | null) => image,
+    } as never);
     supplierBills = new SupplierBillsService(db);
     labels = new OrderLabelsService(db, { t: (key: string) => key } as never);
     partners = new PartnersService(db, coupons);
@@ -283,6 +289,240 @@ describe('同時操作（PostgreSQL）', () => {
     ]);
     expect(await beans()).toBe(1000);
     expect((await points.getAllMine('u0')).balance).toBe(0);
+  });
+
+  it('共享點餐的逾時訂單付款到帳時同時重新下單，只成立一張', async () => {
+    const qrSession = issueOrderQrSession(
+      ORG,
+      QR_SECRET,
+      'counter',
+      null,
+    ).value;
+
+    const results = await times(CONCURRENCY, async (index) => {
+      const { issued } = await sharedCarts.create(
+        SLUG,
+        { avatar: 'cat', mode: 'counter', nickname: '小明' },
+        null,
+        qrSession,
+        undefined,
+      );
+      const cookies = { [issued.name]: issued.value };
+      const submit = async () => {
+        await sharedCarts.acquireCheckout(SLUG, null, cookies);
+        return orders.createOrder(
+          SLUG,
+          {
+            customer: { email: 'amy@example.com', name: 'Amy' },
+            invoice: { type: 'personal' },
+            mode: 'counter',
+            payment: 'Credit',
+            sharedCart: true,
+          } as CreateOrderDto,
+          null,
+          'zh-TW',
+          null,
+          qrSession,
+          cookies,
+        );
+      };
+      await sharedCarts.addItems(
+        SLUG,
+        {
+          items: [
+            { addOns: [], menuItemId: 'latte', modifiers: {}, quantity: 1 },
+          ],
+        },
+        null,
+        cookies,
+      );
+      const { id } = await submit();
+      await orders.cancelOrders([id]);
+      await pool.query(
+        `insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration) values ($1, $1, 'aio')`,
+        [id],
+      );
+
+      const [paid, reordered] = await Promise.allSettled([
+        new Promise((resolve) => setTimeout(resolve, index * 3)).then(() =>
+          orders.recordPaymentResult({
+            MerchantTradeNo: id,
+            PaymentDate: '',
+            RtnCode: '1',
+            RtnMsg: '交易成功',
+            TradeAmt: '100',
+            TradeNo: `t-${id}`,
+          }),
+        ),
+        submit(),
+      ]);
+
+      return { paid, reordered };
+    });
+
+    expect(rejectedCodes(results)).toEqual([]);
+    for (const { paid, reordered } of fulfilled(results))
+      expect(paid).toEqual({
+        status: 'fulfilled',
+        value: reordered.status === 'fulfilled' ? 'refundPending' : 'handled',
+      });
+  });
+
+  it('付款到帳時同時回到點餐頁取消，不是照單製作就是退款並放回餐點', async () => {
+    const qrSession = issueOrderQrSession(
+      ORG,
+      QR_SECRET,
+      'counter',
+      null,
+    ).value;
+
+    const results = await times(CONCURRENCY, async (index) => {
+      const { issued } = await sharedCarts.create(
+        SLUG,
+        { avatar: 'cat', mode: 'counter', nickname: '小明' },
+        null,
+        qrSession,
+        undefined,
+      );
+      const cookies = { [issued.name]: issued.value };
+      const submit = async () => {
+        await sharedCarts.acquireCheckout(SLUG, null, cookies);
+        return orders.createOrder(
+          SLUG,
+          {
+            customer: { email: 'amy@example.com', name: 'Amy' },
+            invoice: { type: 'personal' },
+            mode: 'counter',
+            payment: 'Credit',
+            sharedCart: true,
+          } as CreateOrderDto,
+          null,
+          'zh-TW',
+          null,
+          qrSession,
+          cookies,
+        );
+      };
+      await sharedCarts.addItems(
+        SLUG,
+        {
+          items: [
+            { addOns: [], menuItemId: 'latte', modifiers: {}, quantity: 1 },
+          ],
+        },
+        null,
+        cookies,
+      );
+      const { id } = await submit();
+      await pool.query(
+        `insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration) values ($1, $1, 'aio')`,
+        [id],
+      );
+
+      const [paid, ...cancelled] = await Promise.all([
+        new Promise((resolve) => setTimeout(resolve, index * 2)).then(() =>
+          orders.recordPaymentResult({
+            MerchantTradeNo: id,
+            PaymentDate: '',
+            RtnCode: '1',
+            RtnMsg: '交易成功',
+            TradeAmt: '100',
+            TradeNo: `t-${id}`,
+          }),
+        ),
+        orders.cancelUnpaidOrder(id),
+        orders.cancelUnpaidOrder(id),
+      ]);
+      const { cart } = await sharedCarts.findCurrent(SLUG, null, cookies);
+
+      return { cancelled, items: cart.items.length, paid };
+    });
+
+    expect(rejectedCodes(results)).toEqual([]);
+    for (const { cancelled, items, paid } of fulfilled(results)) {
+      const isCancelled = paid === 'refundPending';
+      expect(paid).toBe(isCancelled ? 'refundPending' : 'handled');
+      expect(cancelled.filter(Boolean)).toHaveLength(isCancelled ? 1 : 0);
+      expect(items).toBe(isCancelled ? 1 : 0);
+    }
+  });
+
+  it('共享點餐付款失敗時同時送出另一筆付款，不會又放回餐點又扣款', async () => {
+    const qrSession = issueOrderQrSession(
+      ORG,
+      QR_SECRET,
+      'counter',
+      null,
+    ).value;
+
+    const results = await times(CONCURRENCY, async (index) => {
+      const { issued } = await sharedCarts.create(
+        SLUG,
+        { avatar: 'cat', mode: 'counter', nickname: '小明' },
+        null,
+        qrSession,
+        undefined,
+      );
+      const cookies = { [issued.name]: issued.value };
+      const submit = async () => {
+        await sharedCarts.acquireCheckout(SLUG, null, cookies);
+        return orders.createOrder(
+          SLUG,
+          {
+            customer: { email: 'amy@example.com', name: 'Amy' },
+            invoice: { type: 'personal' },
+            mode: 'counter',
+            payment: 'Credit',
+            sharedCart: true,
+          } as CreateOrderDto,
+          null,
+          'zh-TW',
+          null,
+          qrSession,
+          cookies,
+        );
+      };
+      await sharedCarts.addItems(
+        SLUG,
+        {
+          items: [
+            { addOns: [], menuItemId: 'latte', modifiers: {}, quantity: 1 },
+          ],
+        },
+        null,
+        cookies,
+      );
+      const { id } = await submit();
+      await pool.query(
+        `insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration, payment_requested_at, created_at) values
+          ($1 || '-typing', $1, 'embedded', null, now() - interval '20 minutes'),
+          ($1 || '-sent', $1, 'embedded', now(), now())`,
+        [id],
+      );
+
+      const [failed, sent] = await Promise.allSettled([
+        new Promise((resolve) => setTimeout(resolve, index)).then(() =>
+          orders.recordPaymentResult({
+            MerchantTradeNo: `${id}-sent`,
+            PaymentDate: '',
+            RtnCode: '10100248',
+            RtnMsg: '拒絕交易',
+            TradeAmt: '100',
+            TradeNo: `t-${id}`,
+          }),
+        ),
+        orders.startEmbeddedPayment(`${id}-typing`, null, orderAccessToken(id)),
+      ]);
+
+      return { failed, sent };
+    });
+
+    expect(rejectedCodes(results)).toEqual([]);
+    for (const { failed, sent } of fulfilled(results))
+      expect(failed).toEqual({
+        status: 'fulfilled',
+        value: sent.status === 'fulfilled' ? 'held' : 'handled',
+      });
   });
 
   it('限量 3 張的優惠券同時領取，只發出 3 張', async () => {

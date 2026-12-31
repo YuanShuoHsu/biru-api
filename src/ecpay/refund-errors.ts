@@ -20,6 +20,7 @@ export const refundErrorCodes = [
   'notRefundable',
   'nothingToRefund',
   'paymentNotAwaitingRefund',
+  'paymentResultUnknown',
   'prepaidRefundRejected',
   'prepaidTicketsIssuing',
   'quantityExceeded',
