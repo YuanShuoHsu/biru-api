@@ -33,6 +33,9 @@ class SharedCartProfileResponseDto {
 }
 
 class SharedCartMeResponseDto extends SharedCartProfileResponseDto {
+  @ApiProperty({ description: '暱稱是自動產生的「匿名＋動物」' })
+  anonymous: boolean;
+
   @ApiProperty({
     description:
       'pending 時看不到單內的參與者、品項與加入請求，也不能修改或送單',
