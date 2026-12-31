@@ -333,6 +333,20 @@ describe('員工用免費額度點餐', () => {
     expect(await quote([item('tea')])).toMatchObject({ total: '0.00' });
   });
 
+  it.each(['holiday', 'restDay', 'regularLeave'])(
+    '%s 的班和平日的班有一樣的額度',
+    async (dayKind) => {
+      await employ();
+      await client.query('update attendance_shift set day_kind = $1', [
+        dayKind,
+      ]);
+
+      expect(
+        await quote([item('carbonara'), item('latte', 2), item('cookie', 2)]),
+      ).toMatchObject({ staffDiscount: '15.00', total: '85.00' });
+    },
+  );
+
   it('用掉員工餐後班次縮短成沒有員工餐，不影響還沒用的飲料', async () => {
     await employ();
     await placeOrder([item('carbonara')]);
