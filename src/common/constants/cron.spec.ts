@@ -58,3 +58,23 @@ describe('TICKET_CRON_ENABLED', () => {
     },
   );
 });
+
+describe('INVOICE_RECONCILIATION_CRON_ENABLED', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['true', 'Test', false],
+    ['', 'Production', true],
+    ['false', 'Production', false],
+  ])('CRON_ENABLED=%s, %s → %s', async (cron, mode, expected) => {
+    vi.stubEnv('CRON_ENABLED', cron);
+    vi.stubEnv('ECPAY_OPERATION_MODE', mode);
+    vi.resetModules();
+
+    expect(
+      (await import('./cron.js')).INVOICE_RECONCILIATION_CRON_ENABLED,
+    ).toBe(expected);
+  });
+});
