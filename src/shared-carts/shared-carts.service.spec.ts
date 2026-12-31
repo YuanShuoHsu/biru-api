@@ -98,7 +98,7 @@ describe('SharedCartsService', () => {
   const requestToJoin = (
     code: string | null,
     cookies?: Record<string, string>,
-    profile: { avatar?: 'dog'; nickname?: string } = {},
+    profile: { avatar?: 'cat' | 'dog'; nickname?: string | null } = {},
   ) =>
     service.join(
       SLUG,
@@ -236,6 +236,42 @@ describe('SharedCartsService', () => {
       expect(cart.participants).toEqual([
         expect.objectContaining({ avatar: 'fox', nickname: '匿名狐狸' }),
       ]);
+    });
+
+    it('hides the member name when the nickname is left blank', async () => {
+      const { cart } = await service.create(
+        SLUG,
+        { mode: 'pickup', nickname: null },
+        AMY,
+        undefined,
+        undefined,
+      );
+
+      expect(cart.me).toMatchObject({ anonymous: true, avatar: 'member' });
+      expect(cart.me.nickname).not.toBe('Amy');
+    });
+
+    it('gives everyone in a cart a different anonymous nickname', async () => {
+      const host = await service.create(
+        SLUG,
+        { mode: 'pickup' },
+        null,
+        undefined,
+        undefined,
+      );
+      for (let i = 1; i < 10; i++) await joinApproved(host);
+
+      const { cart } = await service.findCurrent(
+        SLUG,
+        null,
+        cookiesOf(host.issued),
+      );
+      const nicknames = cart.participants.map(({ nickname }) => nickname);
+
+      expect(new Set(nicknames).size).toBe(10);
+      expect(
+        nicknames.filter((nickname) => !/ \d+$/.test(nickname)),
+      ).toHaveLength(8);
     });
 
     it('defaults a member to the member avatar and name', async () => {
@@ -867,6 +903,7 @@ describe('SharedCartsService', () => {
         items: [],
         me: {
           avatar: 'dog',
+          anonymous: false,
           carriedOverAt: null,
           id: guest.cart.me.id,
           image: null,
@@ -1534,6 +1571,7 @@ describe('SharedCartsService', () => {
 
       expect(cart.me).toEqual({
         ...anonymous(host.cart.me.id),
+        anonymous: true,
         carriedOverAt: null,
         status: 'active',
       });
@@ -1572,6 +1610,7 @@ describe('SharedCartsService', () => {
 
       expect(cart.me).toEqual({
         ...anonymous(host.cart.me.id),
+        anonymous: true,
         carriedOverAt: null,
         status: 'active',
       });
@@ -1728,6 +1767,66 @@ describe('SharedCartsService', () => {
           nickname: '阿美',
         }),
       ]);
+    });
+
+    it('goes back to an anonymous nickname that follows the animal', async () => {
+      const host = await startPickup();
+      const update = async (
+        profile: Parameters<typeof service.updateMe>[1],
+        member: typeof AMY | null = null,
+      ) =>
+        (await service.updateMe(SLUG, profile, member, cookiesOf(host.issued)))
+          .cart.me;
+      expect(host.cart.me.anonymous).toBe(false);
+
+      expect(await update({ avatar: 'fox', nickname: null })).toMatchObject({
+        anonymous: true,
+        nickname: 'fox',
+      });
+      expect(await update({ avatar: 'panda', nickname: null })).toMatchObject({
+        nickname: 'panda',
+      });
+      expect(
+        await update({ avatar: 'member', nickname: null }, AMY),
+      ).toMatchObject({ avatar: 'member', nickname: 'panda' });
+      expect(await update({ avatar: 'dog' })).toMatchObject({
+        avatar: 'dog',
+      });
+    });
+
+    it('keeps the number of an anonymous nickname when nothing changes', async () => {
+      const host = await service.create(
+        SLUG,
+        { avatar: 'cat', mode: 'pickup' },
+        null,
+        undefined,
+        undefined,
+      );
+      const guest = await requestToJoin(host.cart.code, undefined, {
+        avatar: 'cat',
+      });
+      await service.approveRequest(
+        SLUG,
+        guest.cart.me.id,
+        null,
+        cookiesOf(host.issued),
+      );
+      expect(guest.cart.me).toMatchObject({
+        anonymous: true,
+        nickname: 'cat 2',
+      });
+      await service.leaveMe(SLUG, cookiesOf(host.issued));
+
+      expect(
+        (
+          await service.updateMe(
+            SLUG,
+            { avatar: 'cat', nickname: null },
+            null,
+            cookiesOf(guest.issued),
+          )
+        ).cart.me.nickname,
+      ).toBe('cat 2');
     });
 
     it('refuses the member avatar to a guest', async () => {

@@ -25,6 +25,12 @@ describe('SharedCartProfileDto', () => {
     expect((await errorsOf(SharedCartProfileDto, {})).errors).toEqual([]);
   });
 
+  it('accepts null to go back to the anonymous nickname', async () => {
+    expect(
+      await errorsOf(SharedCartProfileDto, { nickname: null }),
+    ).toMatchObject({ errors: [], instance: { nickname: null } });
+  });
+
   it('trims the nickname', async () => {
     const { errors, instance } = await errorsOf(SharedCartProfileDto, {
       nickname: ' 小明 ',
@@ -35,7 +41,6 @@ describe('SharedCartProfileDto', () => {
 
   it.each([
     ['blank', '   '],
-    ['null', null],
     ['a number', 1],
     ['21 characters', 'あ'.repeat(21)],
     ['multi-line', '小明\n小華'],

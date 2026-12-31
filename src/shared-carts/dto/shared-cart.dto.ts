@@ -8,6 +8,7 @@ import {
   IsBoolean,
   IsEnum,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Matches,
   MaxLength,
@@ -45,10 +46,12 @@ export class SharedCartProfileDto {
 
   @ApiPropertyOptional({
     description:
-      '未帶時：登入且名稱審核通過（nameModerationStatus 為 passed）的會員為會員名字，其他人為「匿名＋動物」',
+      'null 為「匿名＋動物」，同一張單內重複時加上編號。未帶時：修改則維持不變；發起或加入時，登入且名稱審核通過（nameModerationStatus 為 passed）的會員為會員名字，其他人同 null',
     maxLength: SHARED_CART_NICKNAME_MAX_LENGTH,
+    nullable: true,
+    type: String,
   })
-  @ValidateIf((_, value) => value !== undefined)
+  @IsOptional()
   @Transform(trim)
   @IsString({ message: i18nValidationMessage('validation.isString') })
   @IsNotEmpty({ message: i18nValidationMessage('validation.isNotEmpty') })
@@ -58,7 +61,7 @@ export class SharedCartProfileDto {
   @Matches(new RegExp(`^[^${UNPRINTABLE}]*$`, 'u'), {
     message: i18nValidationMessage('validation.printableText'),
   })
-  nickname?: string;
+  nickname?: string | null;
 }
 
 export class CreateSharedCartDto extends SharedCartProfileDto {
