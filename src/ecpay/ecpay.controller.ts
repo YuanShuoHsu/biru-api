@@ -213,6 +213,24 @@ export class EcpayController {
     };
   }
 
+  // 綠界在等回應，查證不能擋住通知
+  private recheckHeldOrder(merchantTradeNo: string): void {
+    void this.ordersService
+      .findAttemptOrderId(merchantTradeNo)
+      .then(async (orderId) => {
+        if (orderId)
+          await this.ecpayPreviousPaymentService.recoverPreviousPayment(
+            orderId,
+          );
+      })
+      .catch((error: unknown) =>
+        this.logger.error(
+          `付款失敗後查證其他付款失敗：${merchantTradeNo}`,
+          error,
+        ),
+      );
+  }
+
   private async handleCallback(
     endpoint: 'return' | 'result',
     verify: () => Promise<VerifiedCallback>,
@@ -243,6 +261,8 @@ export class EcpayController {
 
       const outcome = await this.ordersService.recordPaymentResult(body);
 
+      if (outcome === 'held') this.recheckHeldOrder(body.MerchantTradeNo);
+
       if (outcome === 'unmatched') {
         await this.ecpayCallbackLogService.markFailed(
           logId,
@@ -252,7 +272,7 @@ export class EcpayController {
         return outcomeOf(false);
       }
 
-      if (outcome === 'handled' || outcome === 'refundPending')
+      if (['handled', 'held', 'refundPending'].includes(outcome))
         await this.ecpayCallbackLogService.markHandled(logId);
 
       return outcomeOf(true);

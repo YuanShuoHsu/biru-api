@@ -49,6 +49,7 @@ export const ecpayPaymentAttempt = pgTable(
     authorizationNo: text('authorization_no'),
     paidAmount: numeric('paid_amount', { precision: 10, scale: 2 }),
     paidAt: timestamp('paid_at'),
+    failedAt: timestamp('failed_at'),
     refundStatus: ecpayAttemptRefundStatusEnum('refund_status'),
     refundReason: ecpayAttemptRefundReasonEnum('refund_reason'),
     refundError: text('refund_error'),

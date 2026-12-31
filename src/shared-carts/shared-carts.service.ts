@@ -7,6 +7,7 @@ import {
   and,
   asc,
   count,
+  desc,
   eq,
   exists,
   gt,
@@ -494,6 +495,10 @@ export const claimSharedCartOrder = async (
     throw conflictError('sharedCartItemsChanged');
 
   await tx
+    .update(order)
+    .set({ sharedCartParticipantId: participantId })
+    .where(eq(order.id, orderId));
+  await tx
     .update(sharedCartItem)
     .set({ orderId })
     .where(and(eq(sharedCartItem.sharedCartId, sharedCartId), isInCart(tx)));
@@ -506,6 +511,13 @@ export const claimSharedCartOrder = async (
       lastActivityAt: new Date(),
     })
     .where(eq(sharedCart.id, sharedCartId));
+};
+
+export const releaseSharedCartItems = async (tx: Tx, orderId: string) => {
+  await tx
+    .update(sharedCartItem)
+    .set({ orderId: null })
+    .where(eq(sharedCartItem.orderId, orderId));
 };
 
 // 付款沒成功、品項回到共享點餐後，已由別張訂單送出
@@ -919,6 +931,20 @@ export class SharedCartsService {
           )
           .orderBy(asc(sharedCartItem.createdAt), asc(sharedCartItem.id))
       : [];
+    const [pendingPayment] = isActive
+      ? await this.db
+          .select({ participantId: order.sharedCartParticipantId })
+          .from(order)
+          .where(
+            and(
+              eq(order.sharedCartId, cart.id),
+              eq(order.orderStatus, 'OrderPaymentDue'),
+              ne(order.paymentMethod, 'Cash'),
+            ),
+          )
+          .orderBy(desc(order.createdAt))
+          .limit(1)
+      : [];
     const quote = await this.orderPricingService.quoteOrderItems(
       org.id,
       items,
@@ -976,6 +1002,7 @@ export class SharedCartsService {
             ...profileOf(person),
             isMe: person.id === participantId,
           })),
+        pendingPayment: pendingPayment ?? null,
         priceCurrency: org.currency,
         requests: visible
           .filter(({ status }) => status === 'pending')

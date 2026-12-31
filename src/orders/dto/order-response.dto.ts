@@ -318,6 +318,11 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
   cancellableUntil: Date | null;
 
   @ApiProperty({
+    description: '由共享點餐送出；還沒付款時自行取消，品項會回到共享點餐',
+  })
+  isSharedCart: boolean;
+
+  @ApiProperty({
     description: '下單者已自行取消，還在確認款項是否退回',
   })
   cancellationPending: boolean;

@@ -1,5 +1,5 @@
 import type { EcpayIntegration } from '../../db/schema/ecpay-payment-attempts.js';
-import { isChargedInSdk } from '../ecpay-payment-routes.js';
+import { BANK_PENDING_MS, isChargedInSdk } from '../ecpay-payment-routes.js';
 
 import { ECPAY_TRADE_STATUS } from '../dto/query-trade-info-ecpay.dto.js';
 
@@ -30,9 +30,6 @@ const QUERY_LIMIT_PER_RUN = 20;
 const RATE_LIMIT_COOLDOWN_MS = 30 * 60 * 1000;
 
 const UNPAID_GRACE_MS = 15 * 60 * 1000;
-
-// https://developers.ecpay.com.tw/9083/
-const EMBEDDED_BANK_PENDING_MS = 40 * 60 * 1000;
 
 // https://developers.ecpay.com.tw/9040/
 const EMBEDDED_TOKEN_TTL_MS = 30 * 60 * 1000;
@@ -107,6 +104,7 @@ export class EcpayUnpaidOrderReconcileService {
       cancelled: boolean;
       confirmationNumber: string;
       id: string;
+      isHeld: boolean;
       paymentDeadline: Date;
       unpaidSettlesAfterMs: number;
       unqueriedChecks: TradeCheck[];
@@ -116,6 +114,7 @@ export class EcpayUnpaidOrderReconcileService {
       attempts,
       confirmationNumber,
       id,
+      isHeld,
       orderStatus,
       paymentDeadline,
       paymentMethod,
@@ -131,8 +130,9 @@ export class EcpayUnpaidOrderReconcileService {
 
       // 沒送出建立交易的站內付嘗試，綠界不會扣款
       const queryable = attempts.filter(
-        ({ integration, paymentRequestedAt }) =>
-          integration === 'aio' || paymentRequestedAt,
+        ({ failedAt, integration, paymentRequestedAt }) =>
+          (integration === 'aio' || paymentRequestedAt) &&
+          !(isHeld && failedAt),
       );
       const unqueriedCheck: TradeCheck = {
         hasPayment: false,
@@ -143,7 +143,7 @@ export class EcpayUnpaidOrderReconcileService {
         queryable.length < attempts.length ? [unqueriedCheck] : [];
 
       if (!queryable.length) {
-        if (this.shouldCancel(unqueriedCheck, paymentDeadline))
+        if (this.shouldCancel(unqueriedCheck, paymentDeadline, isHeld))
           (cancellable ? orderIdsToCancel : orderIdsReconciled).push(id);
 
         continue;
@@ -155,9 +155,10 @@ export class EcpayUnpaidOrderReconcileService {
         cancelled: orderStatus === 'OrderCancelled',
         confirmationNumber,
         id,
+        isHeld,
         paymentDeadline,
         unpaidSettlesAfterMs:
-          EMBEDDED_BANK_PENDING_MS +
+          BANK_PENDING_MS +
           (isChargedInSdk(paymentMethod) ? EMBEDDED_TOKEN_TTL_MS : 0),
         unqueriedChecks,
       });
@@ -179,6 +180,7 @@ export class EcpayUnpaidOrderReconcileService {
       cancellable,
       confirmationNumber,
       id,
+      isHeld,
       paymentDeadline,
       unpaidSettlesAfterMs,
       unqueriedChecks,
@@ -202,6 +204,7 @@ export class EcpayUnpaidOrderReconcileService {
 
         // 新到舊逐筆查，任一次嘗試付了款就以那筆認列
         for (const {
+          createdAt,
           integration,
           merchantId,
           merchantTradeNo,
@@ -259,7 +262,9 @@ export class EcpayUnpaidOrderReconcileService {
             unpaidSettlesAt:
               integration === 'embedded' && paymentRequestedAt
                 ? paymentRequestedAt.getTime() + unpaidSettlesAfterMs
-                : 0,
+                : isHeld
+                  ? createdAt.getTime() + BANK_PENDING_MS
+                  : 0,
           });
         }
 
@@ -273,7 +278,9 @@ export class EcpayUnpaidOrderReconcileService {
         const tradeStatuses = checks.map(({ tradeStatus }) => tradeStatus);
 
         if (
-          checks.every((check) => this.shouldCancel(check, paymentDeadline))
+          checks.every((check) =>
+            this.shouldCancel(check, paymentDeadline, isHeld),
+          )
         ) {
           if (cancellable) orderIdsToCancel.push(id);
           else orderIdsReconciled.push(id);
@@ -321,7 +328,15 @@ export class EcpayUnpaidOrderReconcileService {
   private shouldCancel(
     { hasPayment, tradeStatus, unpaidSettlesAt }: TradeCheck,
     paymentDeadline: Date,
+    isHeld: boolean,
   ): boolean {
+    // 剛送出的付款可能還查不到，不能當成沒付而放回餐點
+    if (isHeld)
+      return (
+        tradeStatus === ECPAY_TRADE_STATUS.Failed ||
+        (!hasPayment && unpaidSettlesAt < Date.now())
+      );
+
     if (
       tradeStatus === ECPAY_TRADE_STATUS.NotFound ||
       tradeStatus === ECPAY_TRADE_STATUS.Failed

@@ -80,6 +80,15 @@ class SharedCartCheckoutDto {
   lockedUntil: Date;
 }
 
+class SharedCartPendingPaymentDto {
+  @ApiProperty({
+    description: '送出這張訂單的參與者；可能已離開而不在 participants',
+    nullable: true,
+    type: String,
+  })
+  participantId: string | null;
+}
+
 export class SharedCartResponseDto {
   @ApiProperty({
     description: '待允許時為 null：單號會因拒絕而換發，允許後才看得到新的單號',
@@ -108,6 +117,14 @@ export class SharedCartResponseDto {
     type: SharedCartCheckoutDto,
   })
   checkout: SharedCartCheckoutDto | null;
+
+  @ApiProperty({
+    description:
+      '已送出、還在等線上付款結果的最新一張訂單；它的品項要等確定沒付成功或付款的人取消才會回到 items。沒有這種訂單或待允許時為 null',
+    nullable: true,
+    type: SharedCartPendingPaymentDto,
+  })
+  pendingPayment: SharedCartPendingPaymentDto | null;
 
   @ApiProperty({
     description:

@@ -21,6 +21,8 @@ const candidateOf = (
   integration: 'aio' | 'embedded' = 'aio',
 ) => ({
   attempts: Array.from({ length: attempts }, (_, i) => ({
+    createdAt: LONG_AGO,
+    failedAt: null as Date | null,
     integration,
     merchantId: null as string | null,
     merchantTradeNo: `${id}-${i}`,
@@ -28,6 +30,7 @@ const candidateOf = (
   })),
   confirmationNumber: `c-${id}`,
   id,
+  isHeld: false,
   orderStatus: 'OrderPaymentDue' as const,
   paymentDeadline,
   paymentMethod: 'Credit' as const,
@@ -515,4 +518,24 @@ describe('EcpayUnpaidOrderReconcileService', () => {
     );
     expect(ordersService.markReconciled).toHaveBeenCalledWith([]);
   });
+
+  it.each([
+    ['剛送出、還查不到交易', 5, ECPAY_TRADE_STATUS.NotFound, []],
+    ['綠界確定交易失敗', 5, ECPAY_TRADE_STATUS.Failed, ['a']],
+    ['超過 40 分鐘仍未付款', 41, ECPAY_TRADE_STATUS.Unpaid, ['a']],
+  ])(
+    '共享點餐先保留的訂單，另一筆付款%s',
+    async (_, minutes, status, cancelledIds) => {
+      const held = candidateOf('a', 2, new Date(Date.now() + 60 * 60 * 1000));
+      held.isHeld = true;
+      held.attempts[0].failedAt = new Date();
+      held.attempts[1].createdAt = new Date(Date.now() - minutes * 60 * 1000);
+      const { cancelled, queryTradeInfo, service } = setup([held], [], status);
+
+      await service.reconcileExpiredUnpaidOrders();
+
+      expect(queryTradeInfo.mock.calls.map(([no]) => no)).toEqual(['a-1']);
+      expect(cancelled(0)).toEqual(cancelledIds);
+    },
+  );
 });

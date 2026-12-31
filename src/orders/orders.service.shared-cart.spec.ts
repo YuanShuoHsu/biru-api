@@ -24,6 +24,7 @@ import {
 } from '../shared-carts/shared-carts.service.js';
 
 import type { CreateOrderDto } from './dto/create-order.dto.js';
+import { orderAccessToken } from './order-access-token.js';
 import { OrderPricingService } from './order-pricing.service.js';
 import { issueOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
@@ -403,6 +404,146 @@ describe('OrdersService.createOrder from a shared cart', () => {
       });
     },
   );
+
+  describe('while another payment of the same order has no result yet', () => {
+    const MINUTE_MS = 60 * 1000;
+    const minutesAgo = (minutes: number) =>
+      new Date(Date.now() - minutes * MINUTE_MS);
+
+    const attempt = (
+      orderId: string,
+      merchantTradeNo: string,
+      minutes: number,
+      sent = true,
+      integration: 'aio' | 'embedded' = 'embedded',
+    ) =>
+      db.insert(ecpayPaymentAttempt).values({
+        createdAt: minutesAgo(minutes),
+        integration,
+        merchantTradeNo,
+        orderId,
+        paymentRequestedAt:
+          sent && integration === 'embedded' ? minutesAgo(minutes) : null,
+      });
+
+    const result = (merchantTradeNo: string, RtnCode: string) =>
+      orders.recordPaymentResult({
+        MerchantTradeNo: merchantTradeNo,
+        PaymentDate: '',
+        PaymentTypeChargeFee: '3',
+        RtnCode,
+        RtnMsg: '',
+        TradeAmt: '100',
+        TradeNo: `t-${merchantTradeNo}`,
+      });
+
+    const viewOf = async ({ issued }: SharedCartResult) =>
+      (await carts.findCurrent(SLUG, null, cookiesOf(issued))).cart;
+
+    const startOrder = async () => {
+      const host = await startCart();
+      await addItems(host, [item('latte')]);
+      const { id } = await placeOrder(host);
+      return { host, id };
+    };
+
+    const heldIds = async () =>
+      (await orders.findOrdersToReconcile(10))
+        .filter(({ isHeld }) => isHeld)
+        .map(({ id }) => id);
+
+    it.each(['embedded', 'aio'] as const)(
+      'keeps the items out and names the payer (%s), then makes the order',
+      async (integration) => {
+        const { host, id } = await startOrder();
+        const guest = await joinApproved(host);
+        await attempt(id, 'first', 5, true, integration);
+        await attempt(id, 'second', 1, true, integration);
+
+        await expect(result('second', '10100248')).resolves.toBe('held');
+        expect(await viewOf(guest)).toMatchObject({
+          items: [],
+          pendingPayment: { participantId: host.cart.me.id },
+        });
+        expect(await heldIds()).toEqual([id]);
+
+        await expect(result('first', '1')).resolves.toBe('handled');
+        expect(await viewOf(guest)).toMatchObject({
+          items: [],
+          pendingPayment: null,
+        });
+        expect(await heldIds()).toEqual([]);
+      },
+    );
+
+    it('brings the items back once the last payment fails too', async () => {
+      const { host, id } = await startOrder();
+      await attempt(id, 'first', 5);
+      await attempt(id, 'second', 1);
+
+      await result('second', '10100248');
+      await expect(result('first', '10100248')).resolves.toBe('handled');
+
+      expect(await viewOf(host)).toMatchObject({
+        items: [{ menuItemId: 'latte' }],
+        pendingPayment: null,
+      });
+    });
+
+    it.each([
+      ['was never sent', 5, false],
+      ['is older than the bank may take', 41, true],
+    ])(
+      'brings the items back at once when the other one %s',
+      async (_, minutes, sent) => {
+        const { host, id } = await startOrder();
+        await attempt(id, 'first', minutes, sent);
+        await attempt(id, 'second', 1);
+
+        await expect(result('second', '10100248')).resolves.toBe('handled');
+        expect(await itemsSeenBy(host)).toEqual(['latte']);
+      },
+    );
+
+    it('waits for a retry that is still being filled in', async () => {
+      const { host, id } = await startOrder();
+      await attempt(id, 'first', 5);
+      await attempt(id, 'retry', 1, false);
+
+      await expect(result('first', '10100248')).resolves.toBe('held');
+      expect(await itemsSeenBy(host)).toEqual([]);
+      expect(await heldIds()).toEqual([]);
+    });
+
+    it('brings the items back when the payer gives up, and refunds a late payment', async () => {
+      const { host, id } = await startOrder();
+      await attempt(id, 'first', 5);
+
+      await expect(orders.cancelUnpaidOrder(id)).resolves.toBe(true);
+      expect(await viewOf(host)).toMatchObject({
+        items: [{ menuItemId: 'latte' }],
+        pendingPayment: null,
+      });
+      await placeOrder(host);
+
+      await expect(result('first', '1')).resolves.toBe('refundPending');
+    });
+
+    it('refuses to send a payment once the items are back', async () => {
+      const { id } = await startOrder();
+      await attempt(id, 'typing', 5, false);
+      await attempt(id, 'sent', 6);
+      await db
+        .update(ecpayPaymentAttempt)
+        .set({ createdAt: minutesAgo(20) })
+        .where(eq(ecpayPaymentAttempt.merchantTradeNo, 'typing'));
+      await result('sent', '10100248');
+
+      await expect(
+        orders.startEmbeddedPayment('typing', null, orderAccessToken(id)),
+      ).rejects.toMatchObject({ response: { code: 'notAwaitingPayment' } });
+    });
+  });
 
   it('keeps the items out when staff cancel the order', async () => {
     const host = await startCart();

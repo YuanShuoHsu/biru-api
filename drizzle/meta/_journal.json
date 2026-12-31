@@ -3193,6 +3193,13 @@
       "when": 1798683938218,
       "tag": "0455_prepaid_sets",
       "breakpoints": true
+    },
+    {
+      "idx": 456,
+      "version": "7",
+      "when": 1798698399569,
+      "tag": "0456_shared_cart_pending_payment",
+      "breakpoints": true
     }
   ]
 }
