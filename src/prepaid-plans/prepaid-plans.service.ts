@@ -14,6 +14,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
+import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { isForeignKeyViolation } from '../common/utils/pg-errors.js';
 import { catalogItem } from '../db/schema/catalog.js';
 import type { Language } from '../db/schema/enums.js';
@@ -51,6 +52,10 @@ import {
 import { PrepaidSettingsService } from './prepaid-settings.service.js';
 import { isIssueOverdue } from './prepaid-ticket-issue.service.js';
 import { findRedemptionStores } from './redemption-stores.js';
+import {
+  findPurchasePausedUntil,
+  PAUSE_AFTER_REFUNDS,
+} from './self-refunds.js';
 
 @Injectable()
 export class PrepaidPlansService {
@@ -193,6 +198,17 @@ export class PrepaidPlansService {
       this.findPurchasable(planId),
     ]);
     if (!seller || !plan) throw badRequestError('unavailable');
+
+    const pausedUntil = await findPurchasePausedUntil(this.db, userId);
+    if (pausedUntil)
+      throw badRequestError('purchasePaused', {
+        date: new Intl.DateTimeFormat(locale, {
+          dateStyle: 'medium',
+          timeZone: PLATFORM_TIMEZONE,
+          timeStyle: 'short',
+        }).format(pausedUntil),
+        max: PAUSE_AFTER_REFUNDS,
+      });
 
     const created = await this.ordersService.createPrepaidPurchase(
       seller.id,

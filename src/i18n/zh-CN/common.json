@@ -782,6 +782,7 @@
     "invoiceOrganizationInvalid": "请选择以品牌特店收款、营业中的直营门店",
     "notFound": "找不到该寄杯与餐券方案",
     "planChanged": "该方案刚刚有变动：现在是付费 {paidQuantity} 张、赠送 {giftQuantity} 张，每张 {unitPrice}，请确认后再购买",
+    "purchasePaused": "您在 30 天内退款 {max} 次，{date} 之后才能再买。已经买的券照常可以用或退",
     "setQuantityExceeded": "这个方案一次最多买 {max} 组，请减少组数",
     "unavailable": "该寄杯与餐券方案目前不能购买"
   },

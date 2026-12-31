@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { EcpayModule } from '../ecpay/ecpay.module.js';
+import { MailsModule } from '../mails/mails.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 
 import { AdminPrepaidPlansController } from './admin-prepaid-plans.controller.js';
@@ -22,7 +23,7 @@ import { PrepaidTicketRedemptionService } from './prepaid-ticket-redemption.serv
 import { PrepaidTicketNotificationsController } from './prepaid-ticket-notifications.controller.js';
 
 @Module({
-  imports: [EcpayModule, OrdersModule],
+  imports: [EcpayModule, MailsModule, OrdersModule],
   controllers: [
     // public 要先於 :prepaidPlanId 比對
     PrepaidPlansController,

@@ -782,6 +782,7 @@
     "invoiceOrganizationInvalid": "ブランドの加盟店アカウントで決済している営業中の直営店を選択してください",
     "notFound": "この前売り券プランが見つかりません",
     "planChanged": "このプランは変更されました。現在は有料 {paidQuantity} 枚・プレゼント {giftQuantity} 枚、1枚 {unitPrice} です。確認してからもう一度購入してください",
+    "purchasePaused": "過去30日間に {max} 回返金されたため、次のご購入は {date} 以降になります。お持ちの券は引き続きご利用・返金いただけます",
     "setQuantityExceeded": "このプランは一度に{max}セットまで購入できます。セット数を減らしてください",
     "unavailable": "現在この前売り券プランを購入できません"
   },

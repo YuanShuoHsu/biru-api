@@ -1,11 +1,13 @@
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 
-import { and, count, eq, gte, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, sql } from 'drizzle-orm';
 
 import { platformMidnight } from '../common/constants/timezone.js';
+import { notBanned } from '../common/utils/users.js';
 import { order } from '../db/schema/orders.js';
 import { prepaidPurchase } from '../db/schema/prepaid-plans.js';
 import { refund } from '../db/schema/refunds.js';
+import { user } from '../db/schema/users.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
   badRequestError,
@@ -13,6 +15,7 @@ import {
   type RefundErrorCode,
   serviceUnavailableError,
 } from '../ecpay/refund-errors.js';
+import { MailsService } from '../mails/mails.service.js';
 import { notFoundError } from '../orders/order-errors.js';
 
 import type {
@@ -20,9 +23,14 @@ import type {
   MyPrepaidRefundDto,
   PrepaidRefundPreviewDto,
 } from './dto/prepaid-refund.dto.js';
+import { TICKET_CURRENCY } from './prepaid-redemptions.js';
 import { PrepaidTicketRefundService } from './prepaid-ticket-refund.service.js';
+import { IS_SELF_REFUND } from './self-refunds.js';
 
 const SELF_REFUNDS_PER_DAY = 3;
+const ALERT_SELF_REFUNDS_PER_DAY = 10;
+
+const startOfToday = () => new Date(platformMidnight(Date.now()));
 
 const CUSTOMER_ERROR_CODES: readonly unknown[] = [
   'autoCaptureInProgress',
@@ -40,20 +48,13 @@ const codeOf = (error: HttpException): unknown => {
     : undefined;
 };
 
-// 綠界發不出券而退整筆的不是客人反悔，不計入次數
-const isSelfRefundOf = (userId: string) =>
-  and(
-    eq(order.userId, userId),
-    eq(refund.reasonCode, 'customerSelfCancelled'),
-    isNull(prepaidPurchase.refundId),
-  );
-
 @Injectable()
 export class PrepaidSelfRefundService {
   private readonly logger = new Logger(PrepaidSelfRefundService.name);
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly mails: MailsService,
     private readonly prepaidTicketRefundService: PrepaidTicketRefundService,
   ) {}
 
@@ -84,6 +85,9 @@ export class PrepaidSelfRefundService {
             throw conflictError('prepaidRefundManual');
           await this.assertWithinDailyLimit(tx, userId);
         },
+      );
+      void this.alertManyRefunds().catch((error: unknown) =>
+        this.logger.error('寄送自行退款次數通知失敗', error),
       );
 
       return {
@@ -127,13 +131,49 @@ export class PrepaidSelfRefundService {
       .innerJoin(prepaidPurchase, eq(prepaidPurchase.orderId, order.id))
       .where(
         and(
-          isSelfRefundOf(userId),
-          gte(refund.createdAt, new Date(platformMidnight(Date.now()))),
+          IS_SELF_REFUND,
+          eq(order.userId, userId),
+          gte(refund.createdAt, startOfToday()),
         ),
       );
     if (today >= SELF_REFUNDS_PER_DAY)
       throw badRequestError('prepaidRefundLimitReached', {
         max: SELF_REFUNDS_PER_DAY,
       });
+  }
+
+  private async alertManyRefunds(): Promise<void> {
+    const refunds = await this.db
+      .select({
+        amount: sql<number>`SUM(${refund.amount})`.mapWith(Number),
+        email: user.email,
+        name: user.name,
+        refunds: count(),
+      })
+      .from(refund)
+      .innerJoin(order, eq(order.id, refund.orderId))
+      .innerJoin(prepaidPurchase, eq(prepaidPurchase.orderId, order.id))
+      .innerJoin(user, eq(user.id, order.userId))
+      .where(and(IS_SELF_REFUND, gte(refund.createdAt, startOfToday())))
+      .groupBy(user.id)
+      .orderBy(desc(count()), asc(user.email));
+    const total = refunds.reduce((sum, member) => sum + member.refunds, 0);
+    if (total !== ALERT_SELF_REFUNDS_PER_DAY) return;
+
+    const admins = await this.db
+      .select({ email: user.email, lang: user.lang })
+      .from(user)
+      .where(and(eq(user.role, 'admin'), notBanned(new Date())));
+    for (const recipient of admins)
+      try {
+        await this.mails.sendPrepaidSelfRefundAlert({
+          currency: TICKET_CURRENCY,
+          members: refunds,
+          recipient,
+          total,
+        });
+      } catch (error) {
+        this.logger.error(error);
+      }
   }
 }

@@ -782,6 +782,7 @@
     "invoiceOrganizationInvalid": "Choose an open, company-owned store that takes payments through the brand merchant account",
     "notFound": "This prepaid plan was not found",
     "planChanged": "This plan has just changed. It is now {paidQuantity} paid and {giftQuantity} free vouchers at {unitPrice} each. Please check it and buy again.",
+    "purchasePaused": "You've requested {max} refunds in the last 30 days, so you can buy again after {date}. Vouchers you already have can still be used or refunded",
     "setQuantityExceeded": "You can buy up to {max} sets of this plan at a time. Please lower the number of sets.",
     "unavailable": "This prepaid plan cannot be bought right now"
   },

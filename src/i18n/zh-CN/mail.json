@@ -659,6 +659,16 @@
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
+  "prepaid_self_refund_alert": {
+    "subject": "今天已有 {total} 次客人自行退寄杯与餐券",
+    "title": "今天自行退款的次数偏多",
+    "intro": "今天客人自行退寄杯与餐券已达 {total} 次。可能只是巧合，也可能有人反复买了又退。请看看是不是集中在少数人。",
+    "members": "今天退款的会员",
+    "item": "{name}（{email}）：{refunds} 次，共 {amount}",
+    "action": "查看购买记录",
+    "salutation": "谢谢，<br>{productName} 团队",
+    "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
+  },
   "checklist_reminder": {
     "subject": "{organizationName}：检查表还没填完",
     "title": "检查表还没填完",

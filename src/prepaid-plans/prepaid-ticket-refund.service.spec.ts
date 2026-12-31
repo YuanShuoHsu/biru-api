@@ -9,7 +9,7 @@ import {
   testInvoiceMerchants,
 } from '../../test/ecpay-merchants.js';
 import { createPGlite } from '../../test/pglite.js';
-import { platformMidnight } from '../common/constants/timezone.js';
+import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { EcpayOrderRefundService } from '../ecpay/services/ecpay-order-refund.service.js';
@@ -22,6 +22,7 @@ import { PrepaidPlansService } from './prepaid-plans.service.js';
 import { PrepaidSelfRefundService } from './prepaid-self-refund.service.js';
 import { PrepaidTicketIssueService } from './prepaid-ticket-issue.service.js';
 import { PrepaidTicketRefundService } from './prepaid-ticket-refund.service.js';
+import { findPurchasePausedUntil } from './self-refunds.js';
 
 type TicketStatus = TicketOrder['tickets'][number]['status'];
 
@@ -44,6 +45,7 @@ describe('預購券退券', () => {
   const events = new EventEmitter2();
   const onSettled = vi.fn();
   const revokeForOrder = vi.fn();
+  const sendPrepaidSelfRefundAlert = vi.fn();
   const ecpay = {
     isAvailable: true,
     findOrder: vi.fn(),
@@ -173,7 +175,11 @@ describe('預購券退券', () => {
       testInvoiceMerchants,
     );
     refunds = new PrepaidTicketRefundService(db, ecpay as never, orderRefunds);
-    selfRefunds = new PrepaidSelfRefundService(db, refunds);
+    selfRefunds = new PrepaidSelfRefundService(
+      db,
+      { sendPrepaidSelfRefundAlert } as never,
+      refunds,
+    );
     tickets = new PrepaidTicketIssueService(db, ecpay as never);
     plans = new PrepaidPlansService(db, {} as never, {} as never);
     events.on(REFUND_SETTLED_EVENT, onSettled);
@@ -664,6 +670,53 @@ describe('預購券退券', () => {
       );
 
       expect(await selfRefund()).toMatchObject({ amount: 300 });
+    });
+
+    it('30 天內退 3 次後暫停再買，直到第 3 近的那次滿 30 天', async () => {
+      await buy();
+      const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
+      await addEarlierRefunds(3, daysAgo(31).toISOString());
+      expect(await findPurchasePausedUntil(db, 'ann')).toBeNull();
+
+      await client.query(
+        `update refund set created_at = case id when 'earlier-1' then $1::timestamp when 'earlier-2' then $2::timestamp else $3::timestamp end`,
+        [20, 10, 1].map((days) => daysAgo(days).toISOString()),
+      );
+      const pausedUntil = await findPurchasePausedUntil(db, 'ann');
+      expect(Math.round((pausedUntil!.getTime() - Date.now()) / DAY_MS)).toBe(
+        10,
+      );
+      expect(await findPurchasePausedUntil(db, 'bob')).toBeNull();
+      expect(await selfRefund()).toMatchObject({ amount: 300 });
+    });
+
+    it('全品牌當天第 10 次自行退款時通知平台管理員一次', async () => {
+      await buyTwoSets();
+      await client.exec(
+        `insert into "user" (id, name, first_name, email, role) values ('boss', 'Boss', 'Boss', 'boss@example.com', 'admin');
+         insert into "order" (id, seller_id, customer, mode, order_number, payment_method, subtotal, user_id, prepaid_plan_id) values ('boss-buy', 'org', '{"name":"客人"}', 'pickup', 'P2', 'Credit', 300, 'boss', 'plan');
+         insert into prepaid_purchase (order_id, gift_quantity) values ('boss-buy', 1);`,
+      );
+      await addEarlierRefunds(9, new Date().toISOString());
+      await client.exec(`update refund set order_id = 'boss-buy'`);
+
+      await selfRefund([1]);
+      await vi.waitFor(() =>
+        expect(sendPrepaidSelfRefundAlert).toHaveBeenCalledTimes(1),
+      );
+      expect(sendPrepaidSelfRefundAlert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          members: [
+            { amount: 0, email: 'boss@example.com', name: 'Boss', refunds: 9 },
+            { amount: 300, email: 'ann@example.com', name: 'Ann', refunds: 1 },
+          ],
+          recipient: { email: 'boss@example.com', lang: 'zh-TW' },
+          total: 10,
+        }),
+      );
+
+      await selfRefund([2]);
+      expect(sendPrepaidSelfRefundAlert).toHaveBeenCalledTimes(1);
     });
 
     it('款項已撥給店家的券不能自己退', async () => {
