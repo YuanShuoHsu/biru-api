@@ -131,7 +131,14 @@ describe('OrderCancelNotificationsService', () => {
       { orderId: 'o1' },
       expect.objectContaining({
         push: expect.objectContaining({
+          args: {
+            orderNumber: expect.any(String),
+            organizationName: 'Biru Coffee',
+          },
           body: 'push.order_cancelled.body_prepaid',
+          path: expect.stringMatching(
+            /^\/prepaid\/complete\?orderId=o1&accessToken=.+&seller=biru$/,
+          ),
         }),
       }),
     );

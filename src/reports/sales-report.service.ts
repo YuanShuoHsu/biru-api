@@ -9,6 +9,7 @@ import {
   gte,
   inArray,
   isNotNull,
+  isNull,
   lt,
   sql,
 } from 'drizzle-orm';
@@ -38,6 +39,8 @@ import {
   isConfirmedRefund,
   isCountedOrder,
 } from '../orders/counted-orders.js';
+
+import { redeemedValueMovements } from '../prepaid-plans/redeemed-value.js';
 
 import {
   type ItemSalesReportGroupBy,
@@ -218,7 +221,7 @@ export class SalesReportService {
     groupBy?: OrderSalesReportGroupBy,
     filter?: SQL,
   ): Promise<StoreSalesRow[]> {
-    const [orderRows, refundRows] = await Promise.all([
+    const [orderRows, refundRows, { rows: redeemedRows }] = await Promise.all([
       this.db
         .select({
           organizationId: order.sellerId,
@@ -236,6 +239,7 @@ export class SalesReportService {
           and(
             inArray(order.sellerId, organizationIds),
             isCountedOrder,
+            isNull(order.prepaidPlanId),
             gte(COUNTED_AT, utcTimestampParam(since)),
             lt(COUNTED_AT, utcTimestampParam(until)),
             filter,
@@ -258,12 +262,30 @@ export class SalesReportService {
           and(
             inArray(order.sellerId, organizationIds),
             isConfirmedRefund,
+            isNull(order.prepaidPlanId),
             gte(refund.createdAt, utcTimestampParam(since)),
             lt(refund.createdAt, utcTimestampParam(until)),
             filter,
           ),
         )
         .groupBy(sql`1`, sql`2`),
+      this.db.execute<{
+        organizationId: string;
+        key: string;
+        redeemed: number;
+        reversed: number;
+      }>(sql`
+        SELECT
+          ${order.sellerId} AS "organizationId",
+          ${groupBy ? groupKeyOf(groupBy, sql`movement.at`) : sql`''`} AS key,
+          SUM(movement.redeemed)::float8 AS redeemed,
+          SUM(movement.reversed)::float8 AS reversed
+        FROM (${redeemedValueMovements(organizationIds, since, until)}) AS movement
+        JOIN ${orderItem} ON ${orderItem.id} = movement.order_item_id
+        JOIN ${order} ON ${order.id} = ${orderItem.orderId}
+        WHERE ${filter ?? sql`true`}
+        GROUP BY 1, 2
+      `),
     ]);
 
     const rowsByKey = new Map<string, StoreSalesRow>();
@@ -285,6 +307,11 @@ export class SalesReportService {
       Object.assign(rowOf(organizationId, key), sales);
     for (const { organizationId, key, refunded } of refundRows)
       rowOf(organizationId, key).refunded = refunded;
+    for (const { organizationId, key, redeemed, reversed } of redeemedRows) {
+      const row = rowOf(organizationId, key);
+      row.revenue = roundMoney(row.revenue + redeemed);
+      row.refunded = roundMoney(row.refunded + reversed);
+    }
 
     const rows = [...rowsByKey.values()];
     for (const row of rows) row.net = roundMoney(row.revenue - row.refunded);
@@ -364,6 +391,7 @@ export class SalesReportService {
         WHERE ${and(
           inArray(order.sellerId, organizationIds),
           isCountedOrder,
+          isNull(order.prepaidPlanId),
           gte(COUNTED_AT, utcTimestampParam(since)),
           lt(COUNTED_AT, utcTimestampParam(until)),
         )}
@@ -389,6 +417,7 @@ export class SalesReportService {
         WHERE ${and(
           inArray(order.sellerId, organizationIds),
           isConfirmedRefund,
+          isNull(order.prepaidPlanId),
           gte(refund.createdAt, utcTimestampParam(since)),
           lt(refund.createdAt, utcTimestampParam(until)),
         )}
@@ -402,6 +431,8 @@ export class SalesReportService {
           share * subtotal - COALESCE(line_discount, share * order_discount) AS revenue,
           COALESCE(line_discount, share * order_discount) AS discount,
           0 AS refunded,
+          0 AS redeemed,
+          0 AS reversed,
           likes,
           dislikes
         FROM sold
@@ -415,8 +446,13 @@ export class SalesReportService {
           0,
           amount * weight / NULLIF(SUM(weight) OVER (PARTITION BY refund_id), 0),
           0,
+          0,
+          0,
           0
         FROM refunded
+        UNION ALL
+        SELECT order_item_id, NULL, 0, 0, 0, 0, 0, redeemed, reversed, 0, 0
+        FROM (${redeemedValueMovements(organizationIds, since, until)}) AS movement
       )
       SELECT
         ${order.sellerId} AS "organizationId",
@@ -425,9 +461,9 @@ export class SalesReportService {
         COUNT(DISTINCT line.order_id)::int AS orders,
         SUM(line.quantity)::int AS quantity,
         SUM(line.refunded_quantity)::int AS "refundedQuantity",
-        ROUND(COALESCE(SUM(part.share * line.revenue), 0), 2)::float8 AS revenue,
+        ROUND(COALESCE(SUM(part.share * line.revenue), 0) + COALESCE(SUM(line.redeemed) FILTER (WHERE part.is_main), 0), 2)::float8 AS revenue,
         ROUND(COALESCE(SUM(part.share * line.discount), 0), 2)::float8 AS discount,
-        ROUND(COALESCE(SUM(part.share * line.refunded), 0), 2)::float8 AS refunded,
+        ROUND(COALESCE(SUM(part.share * line.refunded), 0) + COALESCE(SUM(line.reversed) FILTER (WHERE part.is_main), 0), 2)::float8 AS refunded,
         COALESCE(SUM(line.likes) FILTER (WHERE part.is_main), 0)::int AS likes,
         COALESCE(SUM(line.dislikes) FILTER (WHERE part.is_main), 0)::int AS dislikes
       FROM line

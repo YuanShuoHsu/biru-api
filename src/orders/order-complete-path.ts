@@ -7,15 +7,22 @@ export const orderCompletePath = ({
   mode,
   orderId,
   organizationSlug,
+  prepaidPlanId,
 }: {
   mode: OrderMode;
   orderId: string;
   organizationSlug: string;
+  prepaidPlanId?: string | null;
 }): string => {
   const search = new URLSearchParams({
     orderId,
     accessToken: orderAccessToken(orderId),
   });
+
+  if (prepaidPlanId) {
+    search.set('seller', organizationSlug);
+    return `/prepaid/complete?${search}`;
+  }
 
   return `/order/${ORDER_PAGE_MODES[mode]}/${encodeURIComponent(organizationSlug)}/complete?${search}`;
 };

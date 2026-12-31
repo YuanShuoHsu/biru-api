@@ -12,6 +12,7 @@ import {
 
 import { userCoupon } from '../db/schema/coupons.js';
 import { order, orderItem } from '../db/schema/orders.js';
+import { organizationOperatingType } from '../db/schema/organizations.js';
 import { prepaidPlan, prepaidTicket } from '../db/schema/prepaid-plans.js';
 import { refund } from '../db/schema/refunds.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -20,7 +21,7 @@ import { isConfirmedRefund } from '../orders/counted-orders.js';
 import { badRequestError } from '../orders/order-errors.js';
 import type { ResolvedOrderItem } from '../orders/order-pricing.service.js';
 
-// 綠界電子票券的價金只能是新臺幣，其他幣別的門市買不到方案
+// 綠界電子票券的價金只能是新臺幣，其他幣別的門市不能兌換
 export const TICKET_CURRENCY = 'TWD';
 
 export const maxPrepaidSetQuantity = (paidQuantity: number): number =>
@@ -52,6 +53,7 @@ export const holdsPrepaidItems = (): SQL =>
 
 export const assignPrepaidTickets = async (
   db: Pick<DrizzleDB, 'select'>,
+  organizationId: string,
   userId: string | null,
   items: ResolvedOrderItem[],
 ): Promise<AssignedPrepaidTicket[]> => {
@@ -61,6 +63,15 @@ export const assignPrepaidTickets = async (
     .flatMap((item) => Array.from({ length: item.orderQuantity }, () => item));
   if (!servings.length) return [];
   if (!userId) throw badRequestError('prepaidTicketMembersOnly');
+
+  const [store] = await db
+    .select({ operatingType: organizationOperatingType.operatingType })
+    .from(organizationOperatingType)
+    .where(eq(organizationOperatingType.organizationId, organizationId));
+  // 發行人不是實際提供者時，實收資本額要達三千萬元或取得主管機關許可
+  // https://www.cdc.gov.tw/Uploads/files/37b8ac7b-b94c-487d-ba82-bbe97b6dbcc1.pdf
+  if (store?.operatingType === 'franchise')
+    throw badRequestError('prepaidTicketStoreUnavailable');
 
   const available = await db
     .select({

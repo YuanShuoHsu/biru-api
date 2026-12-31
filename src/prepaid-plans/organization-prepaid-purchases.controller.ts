@@ -19,7 +19,7 @@ export class OrganizationPrepaidPurchasesController {
 
   @Get()
   @Roles({ order: ['read'] }, 'organizationSlug')
-  @ApiOperation({ summary: '查詢在本店買過或用過的會員預購券' })
+  @ApiOperation({ summary: '查詢在本店用過的會員預購券' })
   @ApiOkResponse({ type: PrepaidPurchaseListResponseDto })
   findAll(
     @Param('organizationSlug') organizationSlug: string,

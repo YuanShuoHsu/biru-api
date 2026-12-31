@@ -68,5 +68,5 @@ export const customerRewardLines = (
 
 export const customerRewardPath = (rewards: CustomerRewardNotice[]) =>
   rewards.some(({ points }) => points === null)
-    ? '/auth/coupons'
+    ? '/vouchers'
     : '/auth/points/transactions';

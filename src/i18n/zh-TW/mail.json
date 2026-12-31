@@ -342,7 +342,7 @@
     "subject": "{organizationName}：訂單 {orderNumber} 已取消",
     "title": "訂單已取消",
     "intro": "{organizationName} 已取消您的訂單 {orderNumber}，店家不會製作這張訂單，請不用前往取餐。",
-    "intro_prepaid": "{organizationName} 已取消您購買預購券的訂單 {orderNumber}，不會發行預購券。",
+    "intro_prepaid": "{organizationName} 已取消您購買寄杯與餐券的訂單 {orderNumber}，不會發行寄杯與餐券。",
     "payment_hint": "這張訂單取消時還沒有付款。如果您剛好完成了線上付款，款項會全額退回，並另外寄信通知您。",
     "reorder_hint": "如需餐點，請重新下單。",
     "reorder_hint_prepaid": "如仍需要，請重新購買。",
@@ -365,7 +365,7 @@
     },
     "prepaid": {
       "scopes": {
-        "full": "這筆購買的預購券已全部退回，訂單已結束。",
+        "full": "這筆購買的寄杯與餐券已全部退回，訂單已結束。",
         "partial": "這次申請退的付費券已退回，其他的券不受影響。"
       },
       "gift_hint": "同一組還沒使用的贈送券也同時失效。",

@@ -3,6 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { eq } from 'drizzle-orm';
 
+import { PRODUCT_NAME } from '../common/constants/product.js';
 import { order } from '../db/schema/orders.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
 import {
@@ -71,11 +72,12 @@ export class OrderCancelNotificationsService {
     if (cancelReason === 'storeClosed' && email) return;
 
     const isPrepaidPurchase = !!found.prepaidPlanId;
-    const organizationName = seller.name;
+    const organizationName = isPrepaidPurchase ? PRODUCT_NAME : seller.name;
     const path = orderCompletePath({
       mode,
       orderId,
       organizationSlug: seller.slug,
+      prepaidPlanId: found.prepaidPlanId,
     });
 
     await this.notifications.notify(

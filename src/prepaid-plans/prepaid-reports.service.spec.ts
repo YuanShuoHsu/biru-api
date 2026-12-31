@@ -103,10 +103,8 @@ describe('預購券的報表與會員查詢', () => {
     );
   };
 
-  const rowOf = async (month: string, organizationId = 'a') =>
-    (await reports.getReport(month)).rows.find(
-      (row) => row.organizationId === organizationId,
-    );
+  const totalOf = async (month: string) =>
+    (await reports.getReport(month)).total;
 
   beforeAll(async () => {
     client = createPGlite();
@@ -148,7 +146,7 @@ describe('預購券的報表與會員查詢', () => {
       await redeem('buy-1', 'a', '2026-11-03');
       await refund('buy', ['buy-2'], '2026-12-01');
 
-      expect(await rowOf('2026-10')).toMatchObject({
+      expect(await totalOf('2026-10')).toMatchObject({
         soldQuantity: 3,
         soldAmount: 300,
         redeemedAmount: 0,
@@ -156,13 +154,13 @@ describe('預購券的報表與會員查詢', () => {
         outstandingQuantity: 3,
         outstandingAmount: 300,
       });
-      expect(await rowOf('2026-11')).toMatchObject({
+      expect(await totalOf('2026-11')).toMatchObject({
         soldAmount: 0,
         redeemedQuantity: 1,
         redeemedAmount: 100,
         outstandingAmount: 200,
       });
-      expect(await rowOf('2026-12')).toMatchObject({
+      expect(await totalOf('2026-12')).toMatchObject({
         redeemedAmount: 0,
         refundedQuantity: 1,
         refundedAmount: 100,
@@ -174,39 +172,32 @@ describe('預購券的報表與會員查詢', () => {
     it('月份以台灣時間為界', async () => {
       await buy('buy', { paidAt: '2026-10-31 16:00:00' });
 
-      expect((await rowOf('2026-10'))?.soldAmount).toBe(0);
-      expect((await rowOf('2026-11'))?.soldAmount).toBe(300);
+      expect((await totalOf('2026-10')).soldAmount).toBe(0);
+      expect((await totalOf('2026-11')).soldAmount).toBe(300);
     });
 
-    it('A 店賣、B 店兌換時，兩店的跨店金額互為正負', async () => {
+    it('各門市只列在該店兌換的券，銷售與退券只算在合計', async () => {
       await buy('buy');
       await redeem('buy-1', 'b', '2026-10-06');
       await redeem('buy-gift', 'b', '2026-10-06');
 
       const { rows, total } = await reports.getReport('2026-10');
 
+      const none = {
+        giftRedeemedQuantity: 0,
+        redeemedAmount: 0,
+        redeemedQuantity: 0,
+      };
       expect(rows).toEqual([
-        expect.objectContaining({
-          organizationId: 'a',
-          redeemedAmount: 100,
-          redeemedAtOtherStoresAmount: 100,
-          otherStoresRedeemedHereAmount: 0,
-          crossStoreNetAmount: 100,
-          giftRedeemedQuantity: 0,
-        }),
-        expect.objectContaining({
+        { organizationId: 'a', organizationName: 'A 店', ...none },
+        {
           organizationId: 'b',
-          redeemedAmount: 0,
-          redeemedAtOtherStoresAmount: 0,
-          otherStoresRedeemedHereAmount: 100,
-          crossStoreNetAmount: -100,
+          organizationName: 'B 店',
           giftRedeemedQuantity: 1,
-          outstandingAmount: 0,
-        }),
-        expect.objectContaining({
-          organizationId: 'c',
-          crossStoreNetAmount: 0,
-        }),
+          redeemedAmount: 100,
+          redeemedQuantity: 1,
+        },
+        { organizationId: 'c', organizationName: 'C 店', ...none },
       ]);
       expect(total).toEqual({
         soldQuantity: 3,
@@ -226,18 +217,18 @@ describe('預購券的報表與會員查詢', () => {
       await redeem('buy-1', 'a', '2026-10-31 10:00:00');
       await replace('buy-1', '2026-11-01 02:00:00');
 
-      expect(await rowOf('2026-10')).toMatchObject({
+      expect(await totalOf('2026-10')).toMatchObject({
         redeemedAmount: 100,
         outstandingAmount: 200,
       });
-      expect(await rowOf('2026-11')).toMatchObject({
+      expect(await totalOf('2026-11')).toMatchObject({
         redeemedAmount: -100,
         outstandingAmount: 300,
       });
 
       await redeem('buy-1-new', 'a', '2026-12-02');
 
-      expect(await rowOf('2026-12')).toMatchObject({
+      expect(await totalOf('2026-12')).toMatchObject({
         redeemedAmount: 100,
         outstandingAmount: 200,
       });
@@ -252,7 +243,7 @@ describe('預購券的報表與會員查詢', () => {
         `update "order" set payment_date = null, order_status = 'OrderPaymentDue' where id = 'unpaid'`,
       );
 
-      expect(await rowOf('2026-10')).toMatchObject({
+      expect(await totalOf('2026-10')).toMatchObject({
         soldAmount: 300,
         outstandingAmount: 300,
       });
@@ -267,23 +258,22 @@ describe('預購券的報表與會員查詢', () => {
 
   describe('會員查詢', () => {
     const idsOf = async (
-      slug: string,
+      slug: string | null,
       query?: Parameters<PrepaidPurchasesService['findAll']>[1],
     ) =>
       (await purchases.findAll(slug, query)).data.map(({ orderId }) => orderId);
 
-    it('列出張數，賣出的門市才能退', async () => {
+    it('列出張數，只有平台管理員能退，門市只看得到在該店用過的', async () => {
       await buy('buy');
       await redeem('buy-1', 'a', '2026-10-06');
       await redeem('buy-2', 'b', null);
 
-      const { data, total } = await purchases.findAll('a');
+      const { data, total } = await purchases.findAll(null);
 
       expect(total).toBe(1);
       expect(data[0]).toMatchObject({
         orderId: 'buy',
         confirmationNumber: 'NO-buy',
-        organizationName: 'A 店',
         userName: 'Ann',
         userEmail: 'ann@example.com',
         planName: { 'zh-TW': '拿鐵寄杯' },
@@ -299,7 +289,7 @@ describe('預購券的報表與會員查詢', () => {
       ]);
     });
 
-    it('沒有往來的門市看不到，也查不到明細', async () => {
+    it('沒用過券的門市看不到，也查不到明細', async () => {
       await buy('buy');
 
       expect(await idsOf('c')).toEqual([]);
@@ -313,7 +303,7 @@ describe('預購券的報表與會員查詢', () => {
       await redeem('used-1', 'a', '2026-10-06');
       await buy('stuck', { issued: false, paidAt: '2026-10-07' });
 
-      expect((await purchases.findAll('a')).data).toMatchObject([
+      expect((await purchases.findAll(null)).data).toMatchObject([
         {
           orderId: 'stuck',
           issueError: '綠界忙碌中',
@@ -344,7 +334,7 @@ describe('預購券的報表與會員查詢', () => {
         `update prepaid_purchase set refund_id = 'refund-' || order_id where order_id in ('refunding', 'refunded')`,
       );
 
-      const { data } = await purchases.findAll('a');
+      const { data } = await purchases.findAll(null);
 
       expect(
         Object.fromEntries(
@@ -362,14 +352,14 @@ describe('預購券的報表與會員查詢', () => {
         requested: ['issuing', false],
       });
       expect(
-        await idsOf('a', {
+        await idsOf(null, {
           filterField: 'issueStatus',
           filterOperator: 'is',
           filterValue: 'issuing',
         }),
       ).toEqual(['requested', 'issuing']);
       expect(
-        await idsOf('a', { quickFilterEnums: ['issueStatus:refunded'] }),
+        await idsOf(null, { quickFilterEnums: ['issueStatus:refunded'] }),
       ).toEqual(['refunded']);
     });
 
@@ -380,9 +370,9 @@ describe('預購券的報表與會員查詢', () => {
         ['寄杯', ['buy']],
         ['餐券', []],
       ] as const) {
-        expect(await idsOf('a', { quickFilterValue: name })).toEqual(ids);
+        expect(await idsOf(null, { quickFilterValue: name })).toEqual(ids);
         expect(
-          await idsOf('a', {
+          await idsOf(null, {
             filterField: 'planName',
             filterOperator: 'contains',
             filterValue: name,
@@ -397,18 +387,20 @@ describe('預購券的報表與會員查詢', () => {
       await buy('gone', { paidAt: '2026-10-07', userId: null });
       await redeem('one-1', 'a', '2026-10-08');
 
-      expect(await idsOf('a')).toEqual(['gone', 'two', 'one']);
-      expect(await idsOf('a', { quickFilterValue: 'bob@' })).toEqual(['two']);
-      expect(await idsOf('a', { quickFilterValue: 'NO-one' })).toEqual(['one']);
+      expect(await idsOf(null)).toEqual(['gone', 'two', 'one']);
+      expect(await idsOf(null, { quickFilterValue: 'bob@' })).toEqual(['two']);
+      expect(await idsOf(null, { quickFilterValue: 'NO-one' })).toEqual([
+        'one',
+      ]);
       expect(
-        await idsOf('a', {
+        await idsOf(null, {
           filterField: 'usableQuantity',
           filterOperator: '<',
           filterValue: '4',
         }),
       ).toEqual(['one']);
       expect(
-        await idsOf('a', { sortBy: 'userName', sortDirection: 'asc' }),
+        await idsOf(null, { sortBy: 'userName', sortDirection: 'asc' }),
       ).toEqual(['one', 'two', 'gone']);
     });
 

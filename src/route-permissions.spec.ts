@@ -47,7 +47,6 @@ const PUBLIC = [
   'GET /organizations/:organizationSlug/orders/prep-estimate',
   'POST /organizations/:organizationSlug/orders/quote',
   'GET /organizations/:organizationSlug/orders/trial-access',
-  'GET /organizations/:organizationSlug/prepaid-plans',
   'GET /organizations/:organizationSlug/reservations/availability',
   'GET /organizations/:organizationSlug/reservations/dates',
   'GET /organizations/:organizationSlug/reservations/table',
@@ -83,6 +82,8 @@ const PUBLIC = [
   'POST /partner-codes/:code/clicks',
   'GET /partner-results/:token',
   'GET /point-settings/public',
+  'GET /points/redeemable-coupons',
+  'GET /prepaid-plans/public',
   'POST /printers/server-direct-print',
   'DELETE /push/subscriptions',
   'POST /push/subscriptions',
@@ -96,13 +97,13 @@ const PUBLIC = [
 const SIGNED_IN = [
   'DELETE /organizations',
   'GET /organizations/:organizationSlug/coupons/mine',
-  'POST /organizations/:organizationSlug/prepaid-plans/:prepaidPlanId/orders',
   'POST /organizations/:organizationSlug/reservations',
   'GET /organizations/:organizationSlug/reservations/:reservationId',
   'PATCH /organizations/:organizationSlug/reservations/:reservationId',
   'POST /organizations/:organizationSlug/reservations/:reservationId/cancel',
   'POST /organizations/:organizationSlug/reservations/:reservationId/keep',
   'POST /partner-codes/:code/claim',
+  'POST /prepaid-plans/:prepaidPlanId/orders',
   'GET /users/me/checkout-defaults',
   'GET /users/me/coupons',
   'POST /users/me/coupons/:couponId/claim',
@@ -257,10 +258,6 @@ const LOWEST_ROLE: Record<string, 'member' | 'admin' | 'owner'> = {
   'POST /organizations/:organizationSlug/orders/:orderId/invoice/void':
     'member',
   'GET /organizations/:organizationSlug/orders/:orderId/invoice/voided':
-    'member',
-  'POST /organizations/:organizationSlug/orders/:orderId/prepaid-refunds':
-    'member',
-  'GET /organizations/:organizationSlug/orders/:orderId/prepaid-refunds/preview':
     'member',
   'GET /organizations/:organizationSlug/orders/:orderId/refunds': 'member',
   'POST /organizations/:organizationSlug/orders/:orderId/refunds': 'member',

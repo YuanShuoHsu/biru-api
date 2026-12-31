@@ -865,7 +865,7 @@ export class OrdersService {
       : null;
     const { discount } = orderTotalsOf(
       items,
-      await assignPrepaidTickets(this.db, userId, items),
+      await assignPrepaidTickets(this.db, org.id, userId, items),
       applied,
     );
 
@@ -1123,7 +1123,7 @@ export class OrdersService {
     const { discount, itemDiscounts, ownCupDiscount, tickets, total } =
       orderTotalsOf(
         orderItemsData,
-        await assignPrepaidTickets(this.db, memberId, orderItemsData),
+        await assignPrepaidTickets(this.db, org.id, memberId, orderItemsData),
         applied ?? staffDiscount,
       );
 
@@ -2970,9 +2970,10 @@ export class OrdersService {
       .where(eq(order.id, orderId));
     if (!found || found.closedAt) return false;
 
+    if (found.prepaidPlanId) return true;
+
     const now = new Date();
     if (isComingSoon(found, now) && !found.isTrial) return false;
-    if (found.prepaidPlanId) return true;
 
     if (found.mode === 'pickup') {
       if (!found.pickupTime || found.pickupTime <= now) return false;

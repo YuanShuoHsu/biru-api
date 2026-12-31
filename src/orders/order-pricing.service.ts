@@ -669,6 +669,7 @@ export class OrderPricingService {
     const priced = usesPrepaidTickets ? await resolveLines(items) : regular;
     const assigned = await assignPrepaidTickets(
       this.db,
+      organizationId,
       userId,
       priced.flatMap((lines) => (lines instanceof HttpException ? [] : lines)),
     ).catch((error: unknown) => {

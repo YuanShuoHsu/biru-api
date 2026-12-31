@@ -20,8 +20,8 @@ import {
 
 import { TICKET_CRON_ENABLED } from '../common/constants/cron.js';
 import { DAY_MS, platformDateString } from '../common/constants/timezone.js';
-import { getOrganizationIdBySlug } from '../common/utils/organizations.js';
 import { order, orderItem } from '../db/schema/orders.js';
+import { organization } from '../db/schema/organizations.js';
 import {
   prepaidPurchase,
   prepaidTicket,
@@ -95,12 +95,11 @@ export class PrepaidTicketRefundService {
   ) {}
 
   async preview(
-    organizationSlug: string,
     orderId: string,
     setNumbers?: number[],
   ): Promise<PrepaidRefundPreviewDto> {
     const { escrowExpiresOn, isIssueStopped, issuedAt } =
-      await this.findPurchase(organizationSlug, orderId);
+      await this.findPurchase(orderId);
     if (!issuedAt && !isIssueStopped)
       throw conflictError('prepaidTicketsIssuing');
 
@@ -171,12 +170,11 @@ export class PrepaidTicketRefundService {
   }
 
   async refund(
-    organizationSlug: string,
     orderId: string,
     dto: CreatePrepaidRefundDto,
     operatorId?: string,
   ): Promise<OrderRefundDto[]> {
-    const { issuedAt } = await this.findPurchase(organizationSlug, orderId);
+    const { issuedAt, organizationSlug } = await this.findPurchase(orderId);
     if (!issuedAt)
       return [
         await this.ecpayOrderRefundService.refundOrder(
@@ -184,6 +182,8 @@ export class PrepaidTicketRefundService {
           orderId,
           { reason: dto.reason, reasonCode: dto.reasonCode },
           operatorId,
+          undefined,
+          true,
         ),
       ];
 
@@ -220,20 +220,18 @@ export class PrepaidTicketRefundService {
     );
   }
 
-  private async findPurchase(organizationSlug: string, orderId: string) {
-    const organizationId = await getOrganizationIdBySlug(
-      this.db,
-      organizationSlug,
-    );
+  private async findPurchase(orderId: string) {
     const [found] = await this.db
       .select({
         escrowExpiresOn: prepaidPurchase.escrowExpiresOn,
         isIssueStopped: sql<boolean>`${ISSUE_STOPPED}`,
         issuedAt: prepaidPurchase.issuedAt,
+        organizationSlug: organization.slug,
       })
       .from(prepaidPurchase)
       .innerJoin(order, eq(order.id, prepaidPurchase.orderId))
-      .where(and(eq(order.id, orderId), eq(order.sellerId, organizationId)));
+      .innerJoin(organization, eq(organization.id, order.sellerId))
+      .where(eq(order.id, orderId));
     if (!found) throw notFoundError('orderNotFound');
 
     return found;

@@ -189,7 +189,7 @@
     "catalogItemDiscontinued": "品牌已停止供应这个商品，无法上架",
     "catalogItemExcludedModifierOwnerMismatch": "品牌商品只能停用品牌选项；门店独家商品也可停用同一门店的独家群组的选项",
     "catalogItemFixedSpiceLevelAdjustable": "固定辣度的商品不能关联有辣度选项的群组；请移除辣度群组或改用推荐辣度",
-    "catalogItemHasPrepaidPlan": "这个商品有预购券方案，不能删除，请改为停止供应",
+    "catalogItemHasPrepaidPlan": "这个商品有寄杯与餐券方案，不能删除，请改为停止供应",
     "catalogItemListed": "以下门店仍在销售此商品：{names}，请先在这些门店下架再删除",
     "catalogItemModifierGroupOwnerMismatch": "品牌商品只能关联品牌选项群组；门店独家商品也可关联同一门店的独家群组",
     "catalogItemNotFound": "找不到商品，可能已被删除",
@@ -255,7 +255,7 @@
     "grantExpired": "此优惠券已过期，无法发放",
     "grantInactive": "此优惠券已停用，无法发放",
     "grantNotNewCustomer": "这位会员已完成首次消费或已使用新客优惠，无法发放",
-    "grantVerificationRequired": "这位会员还没用 LINE 验证，请会员先到“我的优惠券”验证后再发放",
+    "grantVerificationRequired": "这位会员还没用 LINE 验证，请会员先到“我的券”验证后再发放",
     "heldByOrder": "这张优惠券要等您的预约订单开始制作后才能使用",
     "identityUsed": "这个 LINE 账号已在其他会员账号使用过新客优惠",
     "inUse": "已有顾客领取或使用此优惠券，无法删除，请改为停用。",
@@ -283,7 +283,7 @@
     "systemReserved": "此优惠券由系统发放，不能自行创建、修改或发放",
     "usedAsReward": "这张优惠券是排行榜或里程碑奖励，请先从奖励设置移除",
     "usedUp": "此优惠码已达使用上限",
-    "verificationRequired": "此优惠需先用 LINE 验证，请到“我的优惠券”验证后再使用",
+    "verificationRequired": "此优惠需先用 LINE 验证，请到“我的券”验证后再使用",
     "walletOnly": "此优惠券只能从“我的优惠券”使用"
   },
   "deletedRecords": {
@@ -624,7 +624,7 @@
     "notInvoice": "非统一发票，不能兑奖",
     "orderNumber": "订单 {orderNumber}",
     "ownCupDiscount": "自带杯优惠",
-    "prepaid": "已用预购券",
+    "prepaid": "已用寄杯与餐券",
     "refunded": "已退款",
     "refundedQuantity": "已退 {quantity} 份",
     "servingTemperatureLevels": {
@@ -720,6 +720,7 @@
     "pickupTooSoon": "这个取餐时间已来不及准备，请重新选择",
     "prepaidQuantityInvalid": "用券的份数不能超过这个商品的数量",
     "prepaidTicketMembersOnly": "请先登录会员，才能使用寄杯或餐券",
+    "prepaidTicketStoreUnavailable": "这家门店不能使用寄杯或餐券",
     "prepaidTicketsInsufficient": "“{name}”可用的券不够，请减少用券的份数",
     "qrCardPdfTooLong": "门店名称太长，二维码放不进卡片，请缩短门店名称后重试",
     "qrCardPdfUnsupportedCharacter": "二维码卡片无法印出这些字符：{text}，请修改后重试",
@@ -775,13 +776,14 @@
     "settingNotFound": "猫罐头规则尚未设置"
   },
   "prepaidPlans": {
-    "catalogItemDiscontinued": "品牌已停止供应这个商品，不能创建预购券方案",
-    "catalogItemNotFound": "找不到这个品牌商品；单店独家的商品不能创建预购券方案",
+    "catalogItemDiscontinued": "品牌已停止供应这个商品，不能创建寄杯与餐券方案",
+    "catalogItemNotFound": "找不到这个品牌商品；单店独家的商品不能创建寄杯与餐券方案",
     "inUse": "已有人购买过该方案，不能删除，请改为停止销售",
-    "notFound": "找不到该预购券方案",
+    "invoiceOrganizationInvalid": "请选择以品牌特店收款、营业中的直营门店",
+    "notFound": "找不到该寄杯与餐券方案",
     "planChanged": "该方案刚刚有变动：现在是付费 {paidQuantity} 张、赠送 {giftQuantity} 张，每张 {unitPrice}，请确认后再购买",
     "setQuantityExceeded": "这个方案一次最多买 {max} 组，请减少组数",
-    "unavailable": "该门店目前不能购买此预购券方案"
+    "unavailable": "该寄杯与餐券方案目前不能购买"
   },
   "promotions": {
     "applicableOrganizationNotFound": "找不到部分所选门店，可能已被删除",
@@ -831,7 +833,7 @@
     "paymentNotAwaitingRefund": "这笔付款没有在等待人工退款，可能已经有人结案",
     "paymentResultUnknown": "还查不到付款结果，订单先保留。请稍后再试。",
     "prepaidRefundRejected": "绿界没有接受退券：{reason}",
-    "prepaidTicketsIssuing": "绿界还在发行这笔预购券，发行完成后才能退",
+    "prepaidTicketsIssuing": "绿界还在发行这笔寄杯与餐券，发行完成后才能退",
     "quantityExceeded": "“{name}”只剩 {remaining} 份可退",
     "resultUnknown": "退款已送出但绿界尚未回复结果，请勿重复操作。系统会自动核对，确认后这笔退款会更新状态。"
   },

@@ -132,6 +132,25 @@ describe('PointsService.getAllMine', () => {
     });
   });
 
+  it('公開的可兌換優惠券不看會員的兌換次數，不列停用與不用點數換的', async () => {
+    await client.exec(
+      `insert into coupon (id, code, discount_type, discount_value, is_active, points_cost, per_user_limit) values
+         ('once', 'ONCE', 'fixed', 50, true, 10, 1),
+         ('off', 'OFF', 'fixed', 50, false, 10, null),
+         ('free', 'FREE', 'fixed', 50, true, null, null);
+       insert into user_coupon (id, user_id, coupon_id, source) values ('used', '${USER}', 'once', 'redeemed');`,
+    );
+
+    try {
+      expect((await service.getAllMine(USER)).redeemableCoupons).toEqual([]);
+      expect(await service.findPublicRedeemables()).toMatchObject({
+        redeemableCoupons: [{ id: 'once', pointsCost: 10 }],
+      });
+    } finally {
+      await client.exec('truncate coupon cascade');
+    }
+  });
+
   describe('expiringSoon', () => {
     const inPlatformDays = (days: number, hours: number) =>
       new Date(platformMidnight(Date.now()) + days * DAY_MS + hours * 3600_000);
@@ -824,6 +843,36 @@ describe('PointsService.findAllForOrganization', () => {
           })
           .from(pointTransaction),
       ).toEqual([{ orderId: 'o1', points: 10 }]);
+    });
+
+    it('買預購券的點數由品牌發放，不算開發票門市的，買家也不算它的客人', async () => {
+      await addPaidOrder('voucher', ORG, 'amy');
+      await client.exec(`
+        insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}') on conflict do nothing;
+        insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, unit_price) values ('plan', '{"zh-TW":"寄杯"}', 'latte', 5, 100) on conflict do nothing;
+        update "order" set prepaid_plan_id = 'plan' where id = 'voucher';
+      `);
+
+      await db.transaction((tx) =>
+        service.earnForOrder(tx as unknown as DrizzleDB, 'voucher'),
+      );
+
+      expect(
+        await db
+          .select({
+            organizationId: pointTransaction.organizationId,
+            points: pointTransaction.points,
+          })
+          .from(pointTransaction),
+      ).toEqual([{ organizationId: null, points: 10 }]);
+      expect(await service['isCustomerOf'](ORG, 'amy')).toBe(false);
+
+      await client.exec(
+        `update "order" set order_status = 'OrderReturned' where id = 'voucher'`,
+      );
+      await syncOrganization();
+
+      expect((await service.getAllMine('amy')).balance).toBe(0);
     });
 
     it('訪客、未付款、已取消、不滿 1 點與啟用前付款的訂單不入點', async () => {
