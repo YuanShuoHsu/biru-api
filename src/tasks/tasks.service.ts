@@ -755,6 +755,15 @@ export class TasksService {
     }
   }
 
+  @Cron(CronExpression.EVERY_10_MINUTES, { disabled: !CRON_ENABLED })
+  async handleSharedCartAwaitingPaymentCron() {
+    try {
+      await this.sharedCartsService.keepAwaitingPayment();
+    } catch (error) {
+      this.logger.error('延長付款中的共享點餐單失敗', error);
+    }
+  }
+
   @Cron(CronExpression.EVERY_DAY_AT_3AM, {
     disabled: !CRON_ENABLED,
     timeZone: PLATFORM_TIMEZONE,
