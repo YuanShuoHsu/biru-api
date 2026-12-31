@@ -782,6 +782,7 @@
     "invoiceOrganizationInvalid": "請選擇以品牌特店收款、營業中的直營門市",
     "notFound": "找不到這個寄杯與餐券方案",
     "planChanged": "這個方案剛剛改了：現在是付費 {paidQuantity} 張、贈送 {giftQuantity} 張，每張 {unitPrice}，請確認後再購買",
+    "purchasePaused": "您在 30 天內退款 {max} 次，{date} 之後才能再買。已經買的券照常可以用或退",
     "setQuantityExceeded": "這個方案一次最多買 {max} 組，請減少組數",
     "unavailable": "這個寄杯與餐券方案目前不能購買"
   },
@@ -832,6 +833,9 @@
     "nothingToRefund": "沒有可退款的品項",
     "paymentNotAwaitingRefund": "這筆付款沒有在等待人工退款，可能已經有人結案",
     "paymentResultUnknown": "還查不到付款結果，訂單先保留。請稍後再試。",
+    "prepaidRefundFailed": "退款沒有成功，券還可以用。請稍後再試，或寄信到 contact@birucoffee.com",
+    "prepaidRefundLimitReached": "一天最多退款 {max} 次，請明天再退",
+    "prepaidRefundManual": "這些券的錢要由我們另外匯給您，請寄信到 contact@birucoffee.com，附上訂單編號",
     "prepaidRefundRejected": "綠界沒有接受退券：{reason}",
     "prepaidTicketsIssuing": "綠界還在發行這筆寄杯與餐券，發行完成後才能退",
     "quantityExceeded": "「{name}」只剩 {remaining} 份可退",

@@ -2402,6 +2402,68 @@ export class MailsService {
     });
   }
 
+  public async sendPrepaidSelfRefundAlert({
+    recipient: { email, lang },
+    currency,
+    members,
+    total,
+  }: {
+    recipient: { email: string; lang: Language };
+    currency: string;
+    members: {
+      amount: number;
+      email: string;
+      name: string;
+      refunds: number;
+    }[];
+    total: number;
+  }): Promise<void> {
+    const productName = PRODUCT_NAME;
+    const url = `${this.configService.get<string>('NEXT_ADMIN_URL')}/${lang}/prepaid/purchases`;
+    const options = { lang };
+    const translate = { args: { productName, total }, lang };
+
+    await this.sendOrThrow({
+      to: email,
+      subject: this.i18n.t('mail.prepaid_self_refund_alert.subject', translate),
+      template: 'digest',
+      context: {
+        action: this.i18n.t('mail.prepaid_self_refund_alert.action', options),
+        groups: [
+          {
+            heading: this.i18n.t(
+              'mail.prepaid_self_refund_alert.members',
+              options,
+            ),
+            items: members.map(({ amount, ...member }) =>
+              this.i18n.t('mail.prepaid_self_refund_alert.item', {
+                args: {
+                  ...member,
+                  amount: currencyFormat(lang, currency).format(amount),
+                },
+                lang,
+              }),
+            ),
+          },
+        ],
+        home_url: url,
+        i18nLang: lang,
+        intro: this.i18n.t('mail.prepaid_self_refund_alert.intro', translate),
+        productName,
+        salutation: this.i18n.t(
+          'mail.prepaid_self_refund_alert.salutation',
+          translate,
+        ),
+        title: this.i18n.t('mail.prepaid_self_refund_alert.title', options),
+        trouble_hint: this.i18n.t(
+          'mail.prepaid_self_refund_alert.trouble_hint',
+          options,
+        ),
+        url,
+      },
+    });
+  }
+
   public async sendInvoiceFilingReminder({
     closedInSystem,
     recipient: { email, lang },

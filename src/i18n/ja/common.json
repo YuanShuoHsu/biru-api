@@ -782,6 +782,7 @@
     "invoiceOrganizationInvalid": "ブランドの加盟店アカウントで決済している営業中の直営店を選択してください",
     "notFound": "この前売り券プランが見つかりません",
     "planChanged": "このプランは変更されました。現在は有料 {paidQuantity} 枚・プレゼント {giftQuantity} 枚、1枚 {unitPrice} です。確認してからもう一度購入してください",
+    "purchasePaused": "過去30日間に {max} 回返金されたため、次のご購入は {date} 以降になります。お持ちの券は引き続きご利用・返金いただけます",
     "setQuantityExceeded": "このプランは一度に{max}セットまで購入できます。セット数を減らしてください",
     "unavailable": "現在この前売り券プランを購入できません"
   },
@@ -832,6 +833,9 @@
     "nothingToRefund": "返金できる商品がありません",
     "paymentNotAwaitingRefund": "この入金は手動返金待ちではありません。すでに誰かが完了済みにした可能性があります",
     "paymentResultUnknown": "お支払いの結果をまだ確認できないため、注文はそのまま残しています。しばらくしてからもう一度お試しください。",
+    "prepaidRefundFailed": "返金できませんでした。券は引き続きご利用いただけます。しばらくしてからもう一度お試しいただくか、contact@birucoffee.com までご連絡ください",
+    "prepaidRefundLimitReached": "返金は1日 {max} 回までです。明日もう一度お試しください",
+    "prepaidRefundManual": "この券の代金は当店から別途お振込みします。注文番号を添えて contact@birucoffee.com までご連絡ください",
     "prepaidRefundRejected": "ECPay がチケットの返金を受け付けませんでした：{reason}",
     "prepaidTicketsIssuing": "ECPay がこの前売り券を発行中です。発行が完了してから返金できます",
     "quantityExceeded": "「{name}」は残り {remaining} 点のみ返金できます",

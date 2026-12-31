@@ -1420,6 +1420,21 @@ describe('MailsService 語系', () => {
     expect(sent[0].html).toContain('查看合作成效');
   });
 
+  it('自行退款次數通知列出每位會員的次數與金額', async () => {
+    await service.sendPrepaidSelfRefundAlert({
+      recipient: { email: 'ann@example.com', lang: 'zh-TW' },
+      currency: 'TWD',
+      members: [
+        { amount: 1500, email: 'amy@example.com', name: '小美', refunds: 3 },
+      ],
+      total: 10,
+    });
+
+    expect(sent[0].subject).toBe('今天已有 10 次客人自行退寄杯與餐券');
+    expect(sent[0].html).toContain('小美（amy@example.com）：3 次，共 $1,500');
+    expect(sent[0].html).toContain('/zh-TW/prepaid/purchases');
+  });
+
   it('發票申報提醒列出上一期的摘要與最多 10 筆異常（沒有訂單編號時印取餐號碼），主旨帶期別與台灣時間的申報期限', async () => {
     await service.sendInvoiceFilingReminder({
       closedInSystem: false,

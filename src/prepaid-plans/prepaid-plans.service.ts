@@ -14,6 +14,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
+import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { isForeignKeyViolation } from '../common/utils/pg-errors.js';
 import { catalogItem } from '../db/schema/catalog.js';
 import type { Language } from '../db/schema/enums.js';
@@ -37,6 +38,7 @@ import type {
   MyPrepaidPurchaseResponseDto,
   PrepaidPlanListResponseDto,
   PrepaidPlanResponseDto,
+  PrepaidPurchasePauseDto,
   PublicPrepaidPlanListResponseDto,
 } from './dto/prepaid-plan-response.dto.js';
 import {
@@ -44,6 +46,7 @@ import {
   conflictError,
   notFoundError,
 } from './prepaid-plan-errors.js';
+import { IS_REFUNDABLE } from './prepaid-purchases.service.js';
 import {
   maxPrepaidSetQuantity,
   TICKET_CURRENCY,
@@ -51,6 +54,10 @@ import {
 import { PrepaidSettingsService } from './prepaid-settings.service.js';
 import { isIssueOverdue } from './prepaid-ticket-issue.service.js';
 import { findRedemptionStores } from './redemption-stores.js';
+import {
+  findPurchasePausedUntil,
+  PAUSE_AFTER_REFUNDS,
+} from './self-refunds.js';
 
 @Injectable()
 export class PrepaidPlansService {
@@ -194,6 +201,17 @@ export class PrepaidPlansService {
     ]);
     if (!seller || !plan) throw badRequestError('unavailable');
 
+    const pausedUntil = await findPurchasePausedUntil(this.db, userId);
+    if (pausedUntil)
+      throw badRequestError('purchasePaused', {
+        date: new Intl.DateTimeFormat(locale, {
+          dateStyle: 'medium',
+          timeZone: PLATFORM_TIMEZONE,
+          timeStyle: 'short',
+        }).format(pausedUntil),
+        max: PAUSE_AFTER_REFUNDS,
+      });
+
     const created = await this.ordersService.createPrepaidPurchase(
       seller.id,
       plan,
@@ -204,6 +222,10 @@ export class PrepaidPlansService {
     );
 
     return { ...created, accessToken: orderAccessToken(created.id) };
+  }
+
+  async findPause(userId: string): Promise<PrepaidPurchasePauseDto> {
+    return { pausedUntil: await findPurchasePausedUntil(this.db, userId) };
   }
 
   async findMine(userId: string): Promise<MyPrepaidPurchaseResponseDto[]> {
@@ -217,6 +239,7 @@ export class PrepaidPlansService {
         confirmationNumber: order.confirmationNumber,
         issuedAt: prepaidPurchase.issuedAt,
         isIssueOverdue: sql<boolean>`${isIssueOverdue(Date.now())}`,
+        isRefundable: IS_REFUNDABLE,
         escrowExpiresOn: prepaidPurchase.escrowExpiresOn,
       })
       .from(prepaidPurchase)

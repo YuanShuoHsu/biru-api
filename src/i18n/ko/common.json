@@ -782,6 +782,7 @@
     "invoiceOrganizationInvalid": "브랜드 가맹점 계정으로 결제하는 영업 중인 직영 매장을 선택해 주세요",
     "notFound": "이 선불권 플랜을 찾을 수 없습니다",
     "planChanged": "이 플랜이 방금 변경되었습니다. 현재 유료 {paidQuantity}장, 증정 {giftQuantity}장, 1장당 {unitPrice}입니다. 확인한 후 다시 구매해 주세요",
+    "purchasePaused": "최근 30일 동안 {max}회 환불하여 {date} 이후에 다시 구매할 수 있습니다. 이미 구매한 선불권은 그대로 사용하거나 환불할 수 있습니다",
     "setQuantityExceeded": "이 상품은 한 번에 {max}세트까지 구매할 수 있습니다. 세트 수를 줄여 주세요",
     "unavailable": "현재 이 선불권 플랜을 구매할 수 없습니다"
   },
@@ -832,6 +833,9 @@
     "nothingToRefund": "환불할 품목이 없습니다",
     "paymentNotAwaitingRefund": "이 결제는 수동 환불 대기 상태가 아닙니다. 이미 다른 사람이 완료 처리했을 수 있습니다",
     "paymentResultUnknown": "결제 결과를 아직 확인할 수 없어 주문을 그대로 두었습니다. 잠시 후 다시 시도해 주세요.",
+    "prepaidRefundFailed": "환불이 완료되지 않았으며 선불권은 계속 사용할 수 있습니다. 잠시 후 다시 시도하거나 contact@birucoffee.com으로 문의해 주세요",
+    "prepaidRefundLimitReached": "환불은 하루 {max}회까지 가능합니다. 내일 다시 시도해 주세요",
+    "prepaidRefundManual": "이 선불권의 금액은 별도로 송금해 드려야 합니다. 주문 번호를 적어 contact@birucoffee.com으로 보내 주세요",
     "prepaidRefundRejected": "ECPay가 선불권 환불을 받아들이지 않았습니다: {reason}",
     "prepaidTicketsIssuing": "ECPay에서 아직 이 선불권을 발행하는 중입니다. 발행이 끝난 뒤 환불할 수 있습니다",
     "quantityExceeded": "'{name}'은(는) {remaining}개만 환불할 수 있습니다",

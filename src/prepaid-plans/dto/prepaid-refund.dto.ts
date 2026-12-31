@@ -31,6 +31,10 @@ export class CreatePrepaidRefundDto extends OmitType(CreateOrderRefundDto, [
   setNumbers?: number[];
 }
 
+export class CreateMyPrepaidRefundDto extends PickType(CreatePrepaidRefundDto, [
+  'setNumbers',
+] as const) {}
+
 export class PrepaidRefundPreviewQueryDto extends PickType(
   CreatePrepaidRefundDto,
   ['setNumbers'] as const,
@@ -83,4 +87,16 @@ export class PrepaidRefundPreviewDto {
 
   @ApiProperty({ description: '會跟著失效的贈送券數' })
   voidedGiftQuantity: number;
+}
+
+export class MyPrepaidRefundDto {
+  @ApiProperty({
+    description: '這次退款的金額；綠界沒有回應、還不知道金額時為 null',
+    nullable: true,
+    type: Number,
+  })
+  amount: number | null;
+
+  @ApiProperty({ description: '綠界還沒確認退款結果，系統會自動核對' })
+  isPending: boolean;
 }

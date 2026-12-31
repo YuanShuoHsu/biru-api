@@ -367,6 +367,24 @@ describe('預購券的方案、購買與發行', () => {
       await expect(purchase(33)).resolves.toMatchObject({ total: '9900.00' });
     });
 
+    it('30 天內自行退款 3 次後不能再買', async () => {
+      const id = await buyAndPay();
+      await client.query(
+        `insert into refund (id, order_id, amount, scope, channel, status, reason_code) select 'self-' || n, $1, 0, 'partial', 'ecpay', 'settled', 'customerSelfCancelled' from generate_series(1, 3) n`,
+        [id],
+      );
+
+      expect(await errorCode(buy())).toBe('purchasePaused');
+      expect(await plans.findPause('ann')).toEqual({
+        pausedUntil: expect.any(Date),
+      });
+      await client.exec(
+        `update refund set created_at = now() - interval '31 days' where id = 'self-1'`,
+      );
+      expect(await errorCode(buy())).toBeUndefined();
+      expect(await plans.findPause('ann')).toEqual({ pausedUntil: null });
+    });
+
     it('同一把鍵重送回傳同一張訂單', async () => {
       const { id: planId } = await plans.create(plan);
       const purchase = () => plans.purchase(planId, dto, 'ann', 'zh-TW', 'key');
@@ -511,7 +529,7 @@ describe('預購券的方案、購買與發行', () => {
         [{ count: 3, name: '拿鐵', price: 100 }],
       );
       expect(await plans.findMine('ann')).toMatchObject([
-        { orderId: id, issuedAt: null, tickets: [] },
+        { orderId: id, isRefundable: false, issuedAt: null, tickets: [] },
       ]);
 
       ecpay.findOrder.mockResolvedValueOnce({
@@ -528,6 +546,7 @@ describe('預購券的方案、購買與發行', () => {
       const [mine] = await plans.findMine('ann');
       expect(mine).toMatchObject({
         escrowExpiresOn: '2028-01-31',
+        isRefundable: true,
         issuedAt: expect.any(Date),
       });
       expect(

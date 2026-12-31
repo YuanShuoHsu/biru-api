@@ -13,6 +13,7 @@ export const prepaidPlanErrorCodes = [
   'invoiceOrganizationInvalid',
   'notFound',
   'planChanged',
+  'purchasePaused',
   'setQuantityExceeded',
   'unavailable',
 ] as const;

@@ -659,6 +659,16 @@
     "salutation": "よろしくお願いいたします。<br>{productName} チーム",
     "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
   },
+  "prepaid_self_refund_alert": {
+    "subject": "本日、お客様による前売り券の返金が {total} 回ありました",
+    "title": "お客様による返金が多くなっています",
+    "intro": "本日、お客様ご自身による前売り券の返金が {total} 回になりました。偶然の可能性もありますが、購入と返金を繰り返している方がいるかもしれません。特定の方に集中していないかご確認ください。",
+    "members": "本日返金した会員",
+    "item": "{name}（{email}）：{refunds} 回、合計 {amount}",
+    "action": "購入履歴を見る",
+    "salutation": "よろしくお願いいたします。<br>{productName} チーム",
+    "trouble_hint": "上のボタンがクリックできない場合は、以下の URL をコピーしてブラウザに貼り付けてください。"
+  },
   "checklist_reminder": {
     "subject": "{organizationName}：チェックリストの記入が終わっていません",
     "title": "チェックリストの記入が終わっていません",

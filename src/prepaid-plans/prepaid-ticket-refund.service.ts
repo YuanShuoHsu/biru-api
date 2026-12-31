@@ -27,6 +27,7 @@ import {
   prepaidTicket,
   type PrepaidTicket,
   type PrepaidTicketStatus,
+  type PrepaidTicketType,
 } from '../db/schema/prepaid-plans.js';
 import {
   refund,
@@ -82,6 +83,11 @@ const refundChannelOf = (escrowExpiresOn: string | null): RefundChannel =>
   escrowExpiresOn && escrowExpiresOn < platformDateString(new Date())
     ? 'manual'
     : 'ecpay';
+
+type AssertRefundAllowed = (
+  tx: Pick<DrizzleDB, 'execute' | 'select'>,
+  channels: RefundChannel[],
+) => Promise<void>;
 
 @Injectable()
 export class PrepaidTicketRefundService {
@@ -173,6 +179,7 @@ export class PrepaidTicketRefundService {
     orderId: string,
     dto: CreatePrepaidRefundDto,
     operatorId?: string,
+    assertAllowed?: AssertRefundAllowed,
   ): Promise<OrderRefundDto[]> {
     const { issuedAt, organizationSlug } = await this.findPurchase(orderId);
     if (!issuedAt)
@@ -191,6 +198,7 @@ export class PrepaidTicketRefundService {
       orderId,
       and(NOT_GIFT, REDEEMABLE_TICKET, inSets(dto.setNumbers))!,
       { operatorId, reason: dto.reason, reasonCode: dto.reasonCode },
+      assertAllowed,
     );
     if (!ids.length) throw badRequestError('nothingToRefund');
 
@@ -286,6 +294,7 @@ export class PrepaidTicketRefundService {
     orderId: string,
     where: SQL,
     details: Pick<Partial<Refund>, 'operatorId' | 'reason' | 'reasonCode'>,
+    assertAllowed?: AssertRefundAllowed,
   ): Promise<string[]> {
     return this.db.transaction(async (tx) => {
       const [locked] = await tx
@@ -310,6 +319,16 @@ export class PrepaidTicketRefundService {
         .orderBy(asc(prepaidTicket.id))
         .for('update');
 
+      const channelOf = (type: PrepaidTicketType) =>
+        type === 'replacement'
+          ? 'manual'
+          : refundChannelOf(locked.escrowExpiresOn);
+      if (tickets.length)
+        await assertAllowed?.(
+          tx,
+          tickets.map(({ type }) => channelOf(type)),
+        );
+
       const created: string[] = [];
       for (const type of ['paid', 'replacement'] as const) {
         const ids = tickets
@@ -323,10 +342,7 @@ export class PrepaidTicketRefundService {
           orderId,
           ...details,
           ...(await this.planRefund(tx, orderId, ids.length)),
-          channel:
-            type === 'replacement'
-              ? 'manual'
-              : refundChannelOf(locked.escrowExpiresOn),
+          channel: channelOf(type),
         });
         await tx
           .update(prepaidTicket)

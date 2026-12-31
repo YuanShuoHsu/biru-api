@@ -782,6 +782,7 @@
     "invoiceOrganizationInvalid": "Choose an open, company-owned store that takes payments through the brand merchant account",
     "notFound": "This prepaid plan was not found",
     "planChanged": "This plan has just changed. It is now {paidQuantity} paid and {giftQuantity} free vouchers at {unitPrice} each. Please check it and buy again.",
+    "purchasePaused": "You've requested {max} refunds in the last 30 days, so you can buy again after {date}. Vouchers you already have can still be used or refunded",
     "setQuantityExceeded": "You can buy up to {max} sets of this plan at a time. Please lower the number of sets.",
     "unavailable": "This prepaid plan cannot be bought right now"
   },
@@ -832,6 +833,9 @@
     "nothingToRefund": "There is nothing left to refund",
     "paymentNotAwaitingRefund": "This payment isn't waiting for a manual refund. Someone may have closed it already.",
     "paymentResultUnknown": "We couldn't confirm the payment result yet, so the order was kept. Please try again later.",
+    "prepaidRefundFailed": "The refund didn't go through, and your vouchers can still be used. Please try again later or email contact@birucoffee.com",
+    "prepaidRefundLimitReached": "You can request up to {max} refunds a day. Please try again tomorrow",
+    "prepaidRefundManual": "We need to transfer the money for these vouchers separately. Please email contact@birucoffee.com with your order number",
     "prepaidRefundRejected": "ECPay did not accept the ticket refund: {reason}",
     "prepaidTicketsIssuing": "ECPay is still issuing these prepaid tickets. They can be refunded once issuing finishes.",
     "quantityExceeded": "Only {remaining} of \"{name}\" can still be refunded",

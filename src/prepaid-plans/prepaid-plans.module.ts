@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { EcpayModule } from '../ecpay/ecpay.module.js';
+import { MailsModule } from '../mails/mails.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 
 import { AdminPrepaidPlansController } from './admin-prepaid-plans.controller.js';
@@ -14,6 +15,7 @@ import { PrepaidPlansController } from './prepaid-plans.controller.js';
 import { PrepaidPlansService } from './prepaid-plans.service.js';
 import { PrepaidPurchasesService } from './prepaid-purchases.service.js';
 import { PrepaidReportsService } from './prepaid-reports.service.js';
+import { PrepaidSelfRefundService } from './prepaid-self-refund.service.js';
 import { PrepaidSettingsService } from './prepaid-settings.service.js';
 import { PrepaidTicketIssueService } from './prepaid-ticket-issue.service.js';
 import { PrepaidTicketRefundService } from './prepaid-ticket-refund.service.js';
@@ -21,7 +23,7 @@ import { PrepaidTicketRedemptionService } from './prepaid-ticket-redemption.serv
 import { PrepaidTicketNotificationsController } from './prepaid-ticket-notifications.controller.js';
 
 @Module({
-  imports: [EcpayModule, OrdersModule],
+  imports: [EcpayModule, MailsModule, OrdersModule],
   controllers: [
     // public 要先於 :prepaidPlanId 比對
     PrepaidPlansController,
@@ -38,6 +40,7 @@ import { PrepaidTicketNotificationsController } from './prepaid-ticket-notificat
     PrepaidPlansService,
     PrepaidPurchasesService,
     PrepaidReportsService,
+    PrepaidSelfRefundService,
     PrepaidSettingsService,
     PrepaidTicketIssueService,
     PrepaidTicketRedemptionService,

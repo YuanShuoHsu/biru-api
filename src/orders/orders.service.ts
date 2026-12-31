@@ -739,12 +739,14 @@ export class OrdersService {
       .select({
         cancellationPending: sql<boolean>`coalesce(bool_or(${and(
           eq(refund.reasonCode, 'customerSelfCancelled'),
+          isNull(order.prepaidPlanId),
           ne(refund.status, 'settled'),
         )}), false)`,
         orderId: refund.orderId,
         refundedAmount: sql<string>`coalesce(sum(${refund.amount}) filter (where ${isConfirmedRefund}), 0.00)`,
       })
       .from(refund)
+      .innerJoin(order, eq(order.id, refund.orderId))
       .where(inArray(refund.orderId, orderIds))
       .groupBy(refund.orderId);
 

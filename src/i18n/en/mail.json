@@ -659,6 +659,16 @@
     "salutation": "Thanks,<br>The {productName} Team",
     "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
   },
+  "prepaid_self_refund_alert": {
+    "subject": "{total} self-service prepaid voucher refunds today",
+    "title": "More self-service refunds than usual",
+    "intro": "Customers have refunded prepaid vouchers themselves {total} times today. It may be a coincidence, or someone may be buying and refunding repeatedly. Check whether they come from just a few people.",
+    "members": "Members who refunded today",
+    "item": "{name} ({email}): {refunds} times, {amount} in total",
+    "action": "View purchases",
+    "salutation": "Thanks,<br>The {productName} Team",
+    "trouble_hint": "If you're having trouble with the button above, copy and paste the URL below into your web browser."
+  },
   "checklist_reminder": {
     "subject": "{organizationName}: checklists not finished",
     "title": "Checklists not finished",

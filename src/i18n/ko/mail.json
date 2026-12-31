@@ -659,6 +659,16 @@
     "salutation": "감사합니다.<br>{productName} 팀",
     "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
   },
+  "prepaid_self_refund_alert": {
+    "subject": "오늘 고객이 직접 환불한 선불권이 {total}회입니다",
+    "title": "고객 직접 환불이 평소보다 많습니다",
+    "intro": "오늘 고객이 직접 선불권을 환불한 횟수가 {total}회가 되었습니다. 우연일 수도 있지만 구매와 환불을 반복하는 사람이 있을 수도 있습니다. 일부 회원에게 집중되어 있는지 확인해 주세요.",
+    "members": "오늘 환불한 회원",
+    "item": "{name} ({email}): {refunds}회, 총 {amount}",
+    "action": "구매 내역 보기",
+    "salutation": "감사합니다.<br>{productName} 팀",
+    "trouble_hint": "위 버튼을 클릭할 수 없는 경우 아래 URL을 복사하여 브라우저에 붙여 넣으세요."
+  },
   "checklist_reminder": {
     "subject": "{organizationName}: 체크리스트 작성이 끝나지 않았습니다",
     "title": "체크리스트 작성이 끝나지 않았습니다",

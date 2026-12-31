@@ -898,6 +898,7 @@ export type I18nTranslations = {
             "invoiceOrganizationInvalid": string;
             "notFound": string;
             "planChanged": string;
+            "purchasePaused": string;
             "setQuantityExceeded": string;
             "unavailable": string;
         };
@@ -948,6 +949,9 @@ export type I18nTranslations = {
             "nothingToRefund": string;
             "paymentNotAwaitingRefund": string;
             "paymentResultUnknown": string;
+            "prepaidRefundFailed": string;
+            "prepaidRefundLimitReached": string;
+            "prepaidRefundManual": string;
             "prepaidRefundRejected": string;
             "prepaidTicketsIssuing": string;
             "quantityExceeded": string;
@@ -2086,6 +2090,16 @@ export type I18nTranslations = {
             "title": string;
             "intro": string;
             "codes": string;
+            "item": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
+        "prepaid_self_refund_alert": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "members": string;
             "item": string;
             "action": string;
             "salutation": string;
