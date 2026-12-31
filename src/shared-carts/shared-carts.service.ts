@@ -27,6 +27,7 @@ import {
   getOrganizationIdBySlug,
   organizationNotFoundError,
 } from '../common/utils/organizations.js';
+import { languagesEnum, type Language } from '../db/schema/enums.js';
 import { order, type OrderMode } from '../db/schema/orders.js';
 import { organization, type Organization } from '../db/schema/organizations.js';
 import {
@@ -36,6 +37,7 @@ import {
   sharedCartParticipant,
   type SharedCartAnimalAvatar,
   type SharedCartAvatar,
+  type SharedCartParticipant,
   type SharedCartParticipantStatus,
 } from '../db/schema/shared-carts.js';
 import { session, user, type ModerationStatus } from '../db/schema/users.js';
@@ -137,15 +139,50 @@ export type SharedCartAddItemsResult = {
 export const sharedCartCode = () =>
   randomInt(0, 10_000).toString().padStart(4, '0');
 
-const randomAnimal = () =>
-  SHARED_CART_ANIMAL_AVATARS[randomInt(SHARED_CART_ANIMAL_AVATARS.length)];
+type SharedCartPerson = Pick<SharedCartParticipant, 'avatar' | 'nickname'>;
 
-const anonymousNickname = (animal: SharedCartAnimalAvatar) => {
+const anonymousNickname = (animal: SharedCartAnimalAvatar, lang?: Language) => {
   const i18n = I18nContext.current<I18nTranslations>();
   if (!i18n) return animal;
+  const options = lang && { lang };
   return i18n.t('common.sharedCarts.anonymousNickname', {
-    args: { animal: i18n.t(`common.sharedCarts.avatars.${animal}`) },
+    ...options,
+    args: { animal: i18n.t(`common.sharedCarts.avatars.${animal}`, options) },
   });
+};
+
+const isAnonymousNickname = (nickname: string) => {
+  const unnumbered = nickname.replace(/ \d+$/, '');
+  return SHARED_CART_ANIMAL_AVATARS.some((animal) =>
+    languagesEnum.enumValues.some(
+      (lang) => anonymousNickname(animal, lang) === unnumbered,
+    ),
+  );
+};
+
+const randomAnimal = (others: SharedCartPerson[]) => {
+  const unused = SHARED_CART_ANIMAL_AVATARS.filter((animal) =>
+    others.every(
+      ({ avatar, nickname }) =>
+        avatar !== animal && nickname !== anonymousNickname(animal),
+    ),
+  );
+  const animals = unused.length ? unused : SHARED_CART_ANIMAL_AVATARS;
+  return animals[randomInt(animals.length)];
+};
+
+const uniqueAnonymousNickname = (
+  avatar: SharedCartAvatar,
+  others: SharedCartPerson[],
+) => {
+  const name = anonymousNickname(
+    avatar === 'member' ? randomAnimal(others) : avatar,
+  );
+  const taken = new Set(others.map(({ nickname }) => nickname));
+  let unique = name;
+  for (let number = 2; taken.has(unique); number++)
+    unique = `${name} ${number}`;
+  return unique;
 };
 
 const anonymousAvatar = sql<SharedCartAnimalAvatar>`case when ${sharedCartParticipant.avatar} = 'member' then (${sql.raw(
@@ -312,6 +349,16 @@ const countActive = async (tx: Tx, sharedCartId: string) => {
     );
   return active;
 };
+
+const peopleOf = (tx: Tx, sharedCartId: string) =>
+  tx
+    .select({
+      avatar: sharedCartParticipant.avatar,
+      id: sharedCartParticipant.id,
+      nickname: sharedCartParticipant.nickname,
+    })
+    .from(sharedCartParticipant)
+    .where(eq(sharedCartParticipant.sharedCartId, sharedCartId));
 
 const shownProfile = (person: {
   anonymousAvatar: SharedCartAnimalAvatar;
@@ -524,11 +571,12 @@ export class SharedCartsService {
   private profile(
     member: SharedCartUser | null,
     { avatar, nickname }: SharedCartProfileDto,
+    others: SharedCartPerson[],
   ) {
     if (avatar === 'member' && !member)
       throw badRequestError('sharedCartMemberAvatarSignInRequired');
 
-    const chosen = avatar ?? (member ? 'member' : randomAnimal());
+    const chosen = avatar ?? (member ? 'member' : randomAnimal(others));
     const memberName = Array.from(
       member?.nameModerationStatus === 'passed'
         ? member.name.replace(UNPRINTABLE_CHARACTERS, '').trim()
@@ -544,8 +592,8 @@ export class SharedCartsService {
       avatar: chosen,
       nickname:
         nickname ??
-        (memberName ||
-          anonymousNickname(chosen === 'member' ? randomAnimal() : chosen)),
+        ((nickname === undefined && memberName) ||
+          uniqueAnonymousNickname(chosen, others)),
       memberProfile: !!linked,
       sessionId: linked?.sessionId ?? null,
       userId: linked?.id ?? null,
@@ -872,6 +920,7 @@ export class SharedCartsService {
         }),
         me: {
           ...profileOf(me),
+          anonymous: isAnonymousNickname(shownProfile(me).nickname),
           carriedOverAt: me.carriedOverAt,
           status: me.status,
         },
@@ -920,7 +969,7 @@ export class SharedCartsService {
     const org = await this.getOrg(organizationSlug);
     await assertCanOrder(this.db, org, { userId: member?.id ?? null });
     const tableNumber = await this.qrTableNumber(org, qrSessionValue, dto.mode);
-    const profile = this.profile(member, dto);
+    const profile = this.profile(member, dto, []);
     const deviceKey =
       this.deviceKeyOf(org, cookies) ?? newSharedCartDeviceKey();
 
@@ -975,7 +1024,6 @@ export class SharedCartsService {
     const org = await this.getOrg(organizationSlug);
     await assertCanOrder(this.db, org, { userId: member?.id ?? null });
     await this.qrTableNumber(org, qrSessionValue, dto.mode);
-    const profile = this.profile(member, dto);
     const deviceKey =
       this.deviceKeyOf(org, cookies) ?? newSharedCartDeviceKey();
 
@@ -1034,7 +1082,7 @@ export class SharedCartsService {
       if (device.pending)
         await deleteParticipant(tx, device.pending.participantId);
       await tx.insert(sharedCartParticipant).values({
-        ...profile,
+        ...this.profile(member, dto, await peopleOf(tx, cart.id)),
         deviceKey,
         id: randomUUID(),
         sharedCartId: cart.id,
@@ -1072,7 +1120,7 @@ export class SharedCartsService {
       organizationSlug,
       member,
       cookies,
-      async (tx, { participantId }) => {
+      async (tx, { participantId, sharedCartId }) => {
         if (avatar === 'member' && !member)
           throw badRequestError('sharedCartMemberAvatarSignInRequired');
 
@@ -1082,11 +1130,24 @@ export class SharedCartsService {
           tx,
         );
         if (avatar === undefined && nickname === undefined) return false;
+
+        let newNickname = nickname ?? undefined;
+        if (nickname === null) {
+          const people = await peopleOf(tx, sharedCartId);
+          const me = people.find(({ id }) => id === participantId)!;
+          const animalChanged =
+            avatar !== undefined && avatar !== 'member' && avatar !== me.avatar;
+          if (animalChanged || !isAnonymousNickname(me.nickname))
+            newNickname = uniqueAnonymousNickname(
+              avatar ?? me.avatar,
+              people.filter(({ id }) => id !== participantId),
+            );
+        }
         await tx
           .update(sharedCartParticipant)
           .set({
             avatar,
-            nickname,
+            nickname: newNickname,
             ...(avatar === 'member' &&
               member && {
                 memberProfile: true,
