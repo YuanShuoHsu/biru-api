@@ -87,6 +87,7 @@ describe('從下單、付款到取消與退款的食材庫存', () => {
       menuStock,
       {} as never,
       testInvoiceMerchants,
+      {} as never,
     );
   }, 60_000);
 

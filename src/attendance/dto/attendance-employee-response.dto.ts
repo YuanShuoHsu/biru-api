@@ -93,6 +93,8 @@ class AttendanceEmployeeSummaryResponseDto extends PickType(
     'regularLeaveWeekday',
     'employmentInsuranceEligible',
     'pensionApplicable',
+    'hiredAt',
+    'terminatedAt',
     'status',
   ] as const,
 ) {

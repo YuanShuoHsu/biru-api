@@ -346,6 +346,8 @@ export class AttendanceEmployeesService {
           employmentType: sql<AttendanceEmploymentType>`${employmentTypeSql}`,
           legalStatus: attendanceEmployee.legalStatus,
           regularLeaveWeekday: attendanceEmployee.regularLeaveWeekday,
+          hiredAt: attendanceEmployee.hiredAt,
+          terminatedAt: attendanceEmployee.terminatedAt,
           status: employeeStatusSql,
           healthCheckStatus: healthCheckStatusSql,
           healthCheckExpiresOn: healthCheckExpiresOnSql,

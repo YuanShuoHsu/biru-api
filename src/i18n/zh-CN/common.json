@@ -824,6 +824,7 @@
     "cancelFailed": "退款没有成功，订单没有取消。请稍后再试，或联系门店。",
     "cardRefundUnavailable": "绿界信用卡退刷没有测试环境，只能在正式环境退款",
     "invalidAmount": "退款金额计算异常，请确认订单金额",
+    "invoiceRetryUnavailable": "这笔退款的发票没有需要重新处理，或系统正在处理，请刷新后再看",
     "itemNotInOrder": "退款品项不属于此订单",
     "noEcpayTransaction": "此订单没有可退刷的绿界交易",
     "notCancellable": "这笔订单无法自行取消，请联系门店。",

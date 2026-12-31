@@ -146,6 +146,7 @@ describe('同時操作（PostgreSQL）', () => {
       menuStock,
       {} as never,
       testInvoiceMerchants,
+      {} as never,
     );
     redemptions = new PrepaidTicketRedemptionService(db, {
       redeem: redeemAtEcpay,

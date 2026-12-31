@@ -18,6 +18,7 @@ import { EcpayCheckBarcodeService } from './services/ecpay-check-barcode.service
 import { EcpayDoActionService } from './services/ecpay-do-action.service.js';
 import { EcpayEmbeddedService } from './services/ecpay-embedded.service.js';
 import { EcpayMerchantsService } from './services/ecpay-merchants.service.js';
+import { EcpayGetAllowanceListService } from './services/ecpay-get-allowance-list.service.js';
 import { EcpayGetGovInvoiceWordSettingService } from './services/ecpay-get-gov-invoice-word-setting.service.js';
 import { EcpayGetInvoiceWordSettingService } from './services/ecpay-get-invoice-word-setting.service.js';
 import { EcpayGetIssueInvoiceService } from './services/ecpay-get-issue-invoice.service.js';
@@ -100,6 +101,7 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpayQueryTradeInfoService,
     EcpayTicketService,
     EcpayUnpaidOrderReconcileService,
+    EcpayGetAllowanceListService,
     EcpayGetGovInvoiceWordSettingService,
     EcpayGetIssueInvoiceService,
     EcpayGetIssueListService,

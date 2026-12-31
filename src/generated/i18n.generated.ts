@@ -940,6 +940,7 @@ export type I18nTranslations = {
             "cancelFailed": string;
             "cardRefundUnavailable": string;
             "invalidAmount": string;
+            "invoiceRetryUnavailable": string;
             "itemNotInOrder": string;
             "noEcpayTransaction": string;
             "notCancellable": string;

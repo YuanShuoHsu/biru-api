@@ -824,6 +824,7 @@
     "cancelFailed": "退款沒有成功，訂單沒有取消。請稍後再試，或聯絡門市。",
     "cardRefundUnavailable": "綠界信用卡退刷沒有測試環境，只能在正式環境退款",
     "invalidAmount": "退款金額計算異常，請確認訂單金額",
+    "invoiceRetryUnavailable": "這筆退款的發票沒有需要重新處理，或系統正在處理，請重新整理後再看",
     "itemNotInOrder": "退款品項不屬於此訂單",
     "noEcpayTransaction": "此訂單沒有可退刷的綠界交易",
     "notCancellable": "這筆訂單無法自行取消，請聯絡門市。",

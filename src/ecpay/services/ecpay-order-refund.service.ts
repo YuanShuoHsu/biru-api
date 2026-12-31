@@ -6,6 +6,8 @@ import {
   asc,
   desc,
   eq,
+  isNotNull,
+  isNull,
   lt,
   lte,
   ne,
@@ -54,6 +56,7 @@ import {
   EcpayDoActionService,
   EcpayResultUnknownError,
 } from './ecpay-do-action.service.js';
+import { EcpayGetAllowanceListService } from './ecpay-get-allowance-list.service.js';
 import { EcpayGetIssueInvoiceService } from './ecpay-get-issue-invoice.service.js';
 import { EcpayInvoiceMerchantService } from './ecpay-invoice-merchant.service.js';
 import { EcpayInvalidInvoiceService } from './ecpay-invalid-invoice.service.js';
@@ -212,6 +215,7 @@ export class EcpayOrderRefundService {
     private readonly menuStockService: MenuStockService,
     private readonly ecpayPaymentMerchantService: EcpayPaymentMerchantService,
     private readonly ecpayInvoiceMerchantService: EcpayInvoiceMerchantService,
+    private readonly ecpayGetAllowanceListService: EcpayGetAllowanceListService,
   ) {}
 
   async previewRefund(
@@ -731,7 +735,10 @@ export class EcpayOrderRefundService {
         .update(refund)
         .set({
           invoiceAttempts: attempts,
-          invoiceRetryAt: nextInvoiceRetryAt(attempts),
+          // 處理完才會改成 null；先清掉的話，店員此時按重試會同時開出兩張折讓
+          invoiceRetryAt:
+            nextInvoiceRetryAt(attempts) ??
+            new Date(Date.now() + INVOICE_RETRY_MAX_MS),
         })
         .where(
           and(
@@ -758,16 +765,71 @@ export class EcpayOrderRefundService {
     }
   }
 
+  async retryInvoiceSettlement(
+    organizationSlug: string,
+    orderId: string,
+    refundId: string,
+  ): Promise<OrderRefundDto> {
+    const organizationId = await getOrganizationIdBySlug(
+      this.db,
+      organizationSlug,
+    );
+
+    const [found] = await this.db
+      .select({ id: refund.id })
+      .from(refund)
+      .innerJoin(order, eq(order.id, refund.orderId))
+      .where(
+        and(
+          eq(refund.id, refundId),
+          eq(order.id, orderId),
+          eq(order.sellerId, organizationId),
+        ),
+      );
+    if (!found) throw notFoundError('orderNotFound');
+
+    const [claimed] = await this.db
+      .update(refund)
+      .set({
+        invoiceAction: 'failed',
+        invoiceAttempts: 1,
+        invoiceRetryAt: nextInvoiceRetryAt(1),
+      })
+      .where(
+        and(
+          eq(refund.id, refundId),
+          isNotNull(refund.invoiceError),
+          isNull(refund.invoiceRetryAt),
+        ),
+      )
+      .returning();
+    if (!claimed) throw conflictError('invoiceRetryUnavailable');
+
+    await this.settleInvoiceForRefund(claimed);
+
+    this.eventEmitter.emit(ORDER_UPDATED_EVENT, {
+      orderId,
+      organizationId,
+    } satisfies OrderUpdatedEvent);
+
+    const [final] = await this.selectRefunds(eq(refund.id, refundId));
+
+    return final;
+  }
+
   private async reconcileInvoice(
     data: Invoice | null,
-    latest: { remainingAmount: string } | undefined,
     amount: number,
+    refundId: string,
   ): Promise<ReconciledInvoice> {
     const query = data?.status === 'issued' ? toGetIssueQuery(data) : null;
     if (!data || !query) return { allowance: undefined, data, settled: null };
 
+    const credentials = await this.ecpayInvoiceMerchantService.get(
+      data.merchantId,
+    );
     const result = await this.ecpayGetIssueInvoiceService.getIssue(
-      await this.ecpayInvoiceMerchantService.get(data.merchantId),
+      credentials,
       query,
     );
 
@@ -800,28 +862,64 @@ export class EcpayOrderRefundService {
       return { allowance: undefined, data, settled: null };
     }
 
+    const recorded = await this.db
+      .select({
+        allowanceNo: invoiceAllowance.allowanceNo,
+        amount: invoiceAllowance.amount,
+      })
+      .from(invoiceAllowance)
+      .where(eq(invoiceAllowance.invoiceId, data.id));
     const missing =
-      (latest ? Number(latest.remainingAmount) : salesAmount) - remaining;
+      salesAmount -
+      recorded.reduce((sum, row) => sum + Number(row.amount), 0) -
+      remaining;
 
-    if (missing > 0 && missing === amount) {
-      this.logger.error(
-        `折讓已於綠界開立但本機未記錄（發票 ${data.invoiceNumber}，${amount} 元），需人工補折讓單號`,
+    if (missing > 0 && data.invoiceDate && data.invoiceNumber) {
+      const recordedNos = new Set(recorded.map((row) => row.allowanceNo));
+      const unrecorded = (
+        await this.ecpayGetAllowanceListService.listByInvoice(credentials, {
+          invoiceDate: toInvoiceDateText(data.invoiceDate),
+          invoiceNumber: data.invoiceNumber,
+        })
+      ).filter(
+        (row) =>
+          row.IA_Invalid_Status !== '1' && !recordedNos.has(row.IA_Allow_No),
+      );
+      const match = unrecorded.find(
+        (row) => Number(row.IA_Total_Tax_Amount) === amount,
       );
 
-      return {
-        allowance: undefined,
-        data,
-        settled: {
-          action: 'allowance',
-          allowanceNo: null,
-          error: `折讓已開立但本機未寫入，需人工補紀錄（發票 ${data.invoiceNumber}）`,
-        },
-      };
-    }
+      if (match) {
+        await this.db.insert(invoiceAllowance).values({
+          id: randomUUID(),
+          allowanceNo: match.IA_Allow_No,
+          amount: String(amount),
+          invoiceId: data.id,
+          issuedAt: fromEcpayDateTime(match.IA_Date),
+          refundId,
+          remainingAmount: String(remaining),
+        });
 
-    if (missing > 0) {
+        this.logger.warn(
+          `折讓 ${match.IA_Allow_No} 已於綠界開立但本機未記錄，重試時已補上（發票 ${data.invoiceNumber}，${amount} 元）`,
+        );
+
+        return {
+          allowance: undefined,
+          data,
+          settled: {
+            action: 'allowance',
+            allowanceNo: match.IA_Allow_No,
+            error: null,
+          },
+        };
+      }
+
+      const found = unrecorded
+        .map((row) => `${row.IA_Allow_No}（${row.IA_Total_Tax_Amount} 元）`)
+        .join('、');
       this.logger.error(
-        `發票 ${data.invoiceNumber} 在綠界少了 ${missing} 元折讓額度但本機無對應紀錄，需人工核對`,
+        `發票 ${data.invoiceNumber} 在綠界少了 ${missing} 元折讓額度但本機無對應紀錄，需人工核對：${found}`,
       );
 
       return {
@@ -830,7 +928,7 @@ export class EcpayOrderRefundService {
         settled: {
           action: 'failed',
           allowanceNo: null,
-          error: `綠界折讓額度短少 ${missing} 元但本機無對應紀錄，需人工核對（發票 ${data.invoiceNumber}）`,
+          error: `綠界有還沒對到退款的折讓：${found || `共 ${missing} 元`}，和這筆退款的 ${amount} 元不同。若屬於另一筆退款，請先重試那一筆；都不是就到綠界後台作廢後再重試`,
           retryable: false,
         },
       };
@@ -904,7 +1002,7 @@ export class EcpayOrderRefundService {
 
     try {
       reconciled = reconcile
-        ? await this.reconcileInvoice(found.invoice, latest, plan.amount)
+        ? await this.reconcileInvoice(found.invoice, plan.amount, refundId)
         : { allowance: undefined, data: found.invoice, settled: null };
     } catch (error) {
       return {
@@ -1261,6 +1359,7 @@ export class EcpayOrderRefundService {
         createdAt: refund.createdAt,
         invoiceAction: refund.invoiceAction,
         invoiceError: refund.invoiceError,
+        invoiceRetryAt: refund.invoiceRetryAt,
         items: refund.items,
         operatorName: user.name,
         operatorEmail: user.email,

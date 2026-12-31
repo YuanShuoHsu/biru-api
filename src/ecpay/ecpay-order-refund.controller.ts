@@ -7,8 +7,9 @@ import {
 
 import { EcpayOrderRefundService } from './services/ecpay-order-refund.service.js';
 
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import {
+  ApiConflictResponse,
   ApiCreatedResponse,
   ApiOkResponse,
   ApiOperation,
@@ -80,6 +81,37 @@ export class EcpayOrderRefundController {
       orderId,
       dto,
       session?.user.id,
+    );
+  }
+
+  @Post(':refundId/invoice/retry')
+  @HttpCode(200)
+  @Roles({ refund: ['create'] }, 'organizationSlug')
+  @Audit(
+    {
+      resource: 'order',
+      idSource: { column: 'orderId', param: 'orderId' },
+      via: { table: 'refund', ownerColumn: 'orderId' },
+    },
+    { resource: 'invoice', idSource: { column: 'orderId', param: 'orderId' } },
+  )
+  @ApiOkResponse({ type: OrderRefundDto })
+  @ApiConflictResponse({
+    description: '這筆退款的發票已處理完，或系統會自動重試',
+  })
+  @ApiOperation({
+    summary:
+      '重新處理退款的發票：綠界已有相同金額的折讓就補記單號，沒有就開立折讓（只限系統已停止自動重試的退款）',
+  })
+  retryInvoice(
+    @Param('organizationSlug') organizationSlug: string,
+    @Param('orderId') orderId: string,
+    @Param('refundId') refundId: string,
+  ): Promise<OrderRefundDto> {
+    return this.ecpayOrderRefundService.retryInvoiceSettlement(
+      organizationSlug,
+      orderId,
+      refundId,
     );
   }
 }

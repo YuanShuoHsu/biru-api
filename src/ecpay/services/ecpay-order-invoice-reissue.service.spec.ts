@@ -108,6 +108,27 @@ describe('EcpayOrderInvoiceService 已開立的發票（PGlite）', () => {
     ]);
   });
 
+  // 沒開成的折讓：綠界拒絕（failed），或已開立但本機沒寫入（allowance 帶錯誤）；發票能作廢代表綠界上已沒有折讓
+  it.each(['failed', 'allowance'])(
+    '部分退款的折讓沒有開成功時作廢重開，折讓排回來補開在新發票上（%s）',
+    async (action) => {
+      await client.exec(`
+        insert into refund (id, order_id, amount, channel, scope, status, reason_code, invoice_action, invoice_error, invoice_attempts)
+        values ('refund', 'order', 40, 'manual', 'partial', 'settled', 'wrongItem', '${action}', '額度不足', 8);
+      `);
+
+      await service.voidForOrder('biru', 'order', { reason: '印壞了' });
+
+      expect(
+        (
+          await client.query(
+            `select invoice_action, invoice_attempts, invoice_retry_at <= now() as due from refund`,
+          )
+        ).rows,
+      ).toEqual([{ due: true, invoice_action: 'failed', invoice_attempts: 0 }]);
+    },
+  );
+
   it('重設為未列印後記下次數與原因，並重新排入正本', async () => {
     await service.resetPrintForOrder('biru', 'order', '卡紙沒印出來');
 

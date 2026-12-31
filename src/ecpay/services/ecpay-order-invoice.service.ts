@@ -5,6 +5,7 @@ import {
   asc,
   desc,
   eq,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -757,6 +758,22 @@ export class EcpayOrderInvoiceService {
 
           return voided;
         }
+
+        // 發票作廢得了代表綠界上已沒有折讓；新發票照訂單全額開立，退掉的部分要由退款補正排程重新開折讓
+        await tx
+          .update(refund)
+          .set({
+            allowanceNo: null,
+            invoiceAction: 'failed',
+            invoiceAttempts: 0,
+            invoiceRetryAt: new Date(),
+          })
+          .where(
+            and(
+              eq(refund.orderId, orderId),
+              inArray(refund.invoiceAction, ['allowance', 'failed']),
+            ),
+          );
 
         const [created] = await tx
           .insert(invoice)
