@@ -141,9 +141,14 @@ describe.each(['database', 'cookie'] as const)(
     const signUpWithGoogle = async (
       pageLanguage: string,
       browserLanguage: string,
+      additionalData?: Record<string, unknown>,
     ) => {
       const signIn = await request('/sign-in/social', pageLanguage, {
-        body: { provider: 'google', callbackURL: `${BASE_URL}/` },
+        body: {
+          provider: 'google',
+          callbackURL: `${BASE_URL}/`,
+          additionalData,
+        },
       });
       const { url } = (await signIn.json()) as { url: string };
       const state = new URL(url).searchParams.get('state')!;
@@ -224,6 +229,28 @@ describe.each(['database', 'cookie'] as const)(
 
       expect(await emailSubscribedOf('amy@example.com')).toBe(false);
     });
+
+    it('Google 註冊前勾選訂閱時記住勾選', async () => {
+      googleEmail = 'fay@example.com';
+      await signUpWithGoogle('zh-TW', 'zh-TW', { emailSubscribed: true });
+
+      expect(await emailSubscribedOf('fay@example.com')).toBe(true);
+    });
+
+    it.each([true, false])(
+      '已註冊且訂閱為 %s 的使用者從註冊頁用 Google 登入時不改動訂閱',
+      async (subscribed) => {
+        googleEmail = `gus-${subscribed}@example.com`;
+        await signUpWithGoogle('zh-TW', 'zh-TW', {
+          emailSubscribed: subscribed,
+        });
+        await signUpWithGoogle('zh-TW', 'zh-TW', {
+          emailSubscribed: !subscribed,
+        });
+
+        expect(await emailSubscribedOf(googleEmail)).toBe(subscribed);
+      },
+    );
 
     it('Email 註冊沒送 emailSubscribed 時預設不訂閱', async () => {
       const response = await signUpWithEmail('cy@example.com', {});
