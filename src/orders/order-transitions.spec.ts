@@ -625,14 +625,15 @@ describe('OrdersService.recordPaymentResult', () => {
       paymentBody({ RtnCode: '10100058', card4no: '4242', gwsr: '123' }),
     );
 
-    expect(sets[0]).toMatchObject({
+    expect(sets[0]).toMatchObject({ failedAt: expect.any(Date) });
+    expect(sets[1]).toMatchObject({
       merchantTradeNo: 'mtn1',
       orderStatus: 'OrderProblem',
       tradeNo: 'tn1',
     });
-    expect(sets[0]).not.toHaveProperty('paymentDate');
-    expect(sets[0]).not.toHaveProperty('authorizationNo');
-    expect(sets[0]).not.toHaveProperty('paymentMethodId');
+    expect(sets[1]).not.toHaveProperty('paymentDate');
+    expect(sets[1]).not.toHaveProperty('authorizationNo');
+    expect(sets[1]).not.toHaveProperty('paymentMethodId');
   });
 
   it('異常訂單補付款重新扣庫存，跌破門檻的食材在交易後推播', async () => {

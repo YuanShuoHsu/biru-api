@@ -913,6 +913,7 @@ describe('SharedCartsService', () => {
         mode: 'pickup',
         outgoingRequest: null,
         participants: [],
+        pendingPayment: null,
         priceCurrency: 'TWD',
         requests: [],
         socketToken: expect.any(String),
