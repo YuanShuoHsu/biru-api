@@ -183,7 +183,7 @@ describe('OrderDetailPrintService（PGlite）', () => {
 
     expect(linesOf(entry.receipt).slice(6)).toEqual([
       '拿鐵',
-      '  已用預購券',
+      '  已用寄杯與餐券',
       '  10 x 1|10',
       '大蛋糕',
       '  1,000 x 1|1,000',

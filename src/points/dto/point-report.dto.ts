@@ -19,7 +19,7 @@ class PointReportAmountsDto {
 
 export class PointReportRowDto {
   @ApiProperty({
-    description: '發點門市；null 為沒有門市的舊點數',
+    description: '發點門市；null 為品牌發放、不屬於門市的點數',
     nullable: true,
     type: String,
   })
@@ -48,7 +48,7 @@ export class PointReportRowDto {
   usedAtOtherStoresPoints: number;
 
   @ApiProperty({
-    description: '其他門市（含舊點數）的點數兌換出的券，本月用在本店的點數',
+    description: '其他門市（含品牌發放）的點數兌換出的券，本月用在本店的點數',
   })
   otherStoresUsedHerePoints: number;
 
@@ -108,7 +108,7 @@ export class PointReportResponseDto {
 
 export class PointReportCounterpartDto {
   @ApiProperty({
-    description: '對方門市；null 為沒有門市的舊點數',
+    description: '對方門市；null 為品牌發放、不屬於門市的點數',
     nullable: true,
     type: String,
   })
