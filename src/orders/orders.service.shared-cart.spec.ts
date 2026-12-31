@@ -19,6 +19,7 @@ import type { ImageStorageService } from '../images/image-storage.service.js';
 import type { IssuedSharedCartParticipant } from '../shared-carts/shared-cart-participant-token.js';
 import {
   SHARED_CART_CHECKOUT_LOCK_MS,
+  SHARED_CART_TTL_MS,
   SharedCartsService,
   type SharedCartResult,
 } from '../shared-carts/shared-carts.service.js';
@@ -541,6 +542,44 @@ describe('OrdersService.createOrder from a shared cart', () => {
       expect(await itemsSeenBy(guest)).toEqual(['latte', 'latte']);
       await expect(result('first', '1')).resolves.toBe('refundPending');
       expect(await itemsSeenBy(guest)).toEqual(['latte', 'latte']);
+    });
+
+    it('keeps the cart alive until the payment has a result', async () => {
+      const { host, id } = await startOrder();
+      const idle = await startCart();
+      const almostExpired = new Date(
+        Date.now() - SHARED_CART_TTL_MS + 5 * 60_000,
+      );
+      await db.update(sharedCart).set({ lastActivityAt: almostExpired });
+
+      await carts.keepAwaitingPayment();
+
+      const idleFor = async ({ cart }: SharedCartResult) => {
+        const [row] = await db
+          .select()
+          .from(sharedCart)
+          .where(eq(sharedCart.code, cart.code!));
+        return Date.now() - row.lastActivityAt.getTime();
+      };
+      expect(await idleFor(host)).toBeLessThan(60_000);
+      expect(await idleFor(idle)).toBeGreaterThan(60 * 60_000);
+
+      await orders.cancelOrders([id]);
+      await db.update(sharedCart).set({ lastActivityAt: almostExpired });
+      await carts.keepAwaitingPayment();
+      expect(await idleFor(host)).toBeGreaterThan(60 * 60_000);
+      expect(await itemsSeenBy(host)).toEqual(['latte']);
+    });
+
+    it('does not revive a cart that has already ended', async () => {
+      const { host } = await startOrder();
+      await db.update(sharedCart).set({
+        lastActivityAt: new Date(Date.now() - SHARED_CART_TTL_MS),
+      });
+
+      await carts.keepAwaitingPayment();
+
+      await expect(viewOf(host)).rejects.toThrow('sharedCartNotFound');
     });
 
     it('keeps two unpaid orders of one cart apart', async () => {

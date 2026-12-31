@@ -399,6 +399,15 @@ const isInCart = (db: DrizzleDB | Tx) =>
     ),
   );
 
+const isAwaitingPayment = (
+  sharedCartId: string | typeof sharedCart.id,
+): SQL | undefined =>
+  and(
+    eq(order.sharedCartId, sharedCartId),
+    eq(order.orderStatus, 'OrderPaymentDue'),
+    ne(order.paymentMethod, 'Cash'),
+  );
+
 const orderItemsOf = (db: DrizzleDB | Tx, sharedCartId: string) =>
   db
     .select({
@@ -935,13 +944,7 @@ export class SharedCartsService {
       ? await this.db
           .select({ participantId: order.sharedCartParticipantId })
           .from(order)
-          .where(
-            and(
-              eq(order.sharedCartId, cart.id),
-              eq(order.orderStatus, 'OrderPaymentDue'),
-              ne(order.paymentMethod, 'Cash'),
-            ),
-          )
+          .where(isAwaitingPayment(cart.id))
           .orderBy(desc(order.createdAt))
           .limit(1)
       : [];
@@ -1629,6 +1632,29 @@ export class SharedCartsService {
         ),
       );
     return new Set(rows.map(({ id }) => id));
+  }
+
+  // 付款還沒結果就失效的話，沒付成功時放回的品項會跟著消失
+  async keepAwaitingPayment() {
+    const awaiting = this.db
+      .select({ id: sharedCart.id })
+      .from(sharedCart)
+      .where(
+        and(
+          gt(sharedCart.lastActivityAt, activeSince()),
+          exists(
+            this.db
+              .select({ id: order.id })
+              .from(order)
+              .where(isAwaitingPayment(sharedCart.id)),
+          ),
+        ),
+      )
+      .for('update', { skipLocked: true });
+    await this.db
+      .update(sharedCart)
+      .set({ lastActivityAt: new Date() })
+      .where(inArray(sharedCart.id, awaiting));
   }
 
   async purgeExpired() {
