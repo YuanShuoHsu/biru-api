@@ -189,7 +189,7 @@
     "catalogItemDiscontinued": "品牌已停止供应这个商品，无法上架",
     "catalogItemExcludedModifierOwnerMismatch": "品牌商品只能停用品牌选项；门店独家商品也可停用同一门店的独家群组的选项",
     "catalogItemFixedSpiceLevelAdjustable": "固定辣度的商品不能关联有辣度选项的群组；请移除辣度群组或改用推荐辣度",
-    "catalogItemHasPrepaidPlan": "这个商品有预购券方案，不能删除，请改为停止供应",
+    "catalogItemHasPrepaidPlan": "这个商品有寄杯与餐券方案，不能删除，请改为停止供应",
     "catalogItemListed": "以下门店仍在销售此商品：{names}，请先在这些门店下架再删除",
     "catalogItemModifierGroupOwnerMismatch": "品牌商品只能关联品牌选项群组；门店独家商品也可关联同一门店的独家群组",
     "catalogItemNotFound": "找不到商品，可能已被删除",
@@ -776,8 +776,8 @@
     "settingNotFound": "猫罐头规则尚未设置"
   },
   "prepaidPlans": {
-    "catalogItemDiscontinued": "品牌已停止供应这个商品，不能创建预购券方案",
-    "catalogItemNotFound": "找不到这个品牌商品；单店独家的商品不能创建预购券方案",
+    "catalogItemDiscontinued": "品牌已停止供应这个商品，不能创建寄杯与餐券方案",
+    "catalogItemNotFound": "找不到这个品牌商品；单店独家的商品不能创建寄杯与餐券方案",
     "inUse": "已有人购买过该方案，不能删除，请改为停止销售",
     "invoiceOrganizationInvalid": "请选择以品牌特店收款、营业中的直营门店",
     "notFound": "找不到该寄杯与餐券方案",
@@ -833,7 +833,7 @@
     "paymentNotAwaitingRefund": "这笔付款没有在等待人工退款，可能已经有人结案",
     "paymentResultUnknown": "还查不到付款结果，订单先保留。请稍后再试。",
     "prepaidRefundRejected": "绿界没有接受退券：{reason}",
-    "prepaidTicketsIssuing": "绿界还在发行这笔预购券，发行完成后才能退",
+    "prepaidTicketsIssuing": "绿界还在发行这笔寄杯与餐券，发行完成后才能退",
     "quantityExceeded": "“{name}”只剩 {remaining} 份可退",
     "resultUnknown": "退款已送出但绿界尚未回复结果，请勿重复操作。系统会自动核对，确认后这笔退款会更新状态。"
   },
