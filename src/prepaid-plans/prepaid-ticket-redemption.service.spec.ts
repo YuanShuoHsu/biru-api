@@ -21,6 +21,7 @@ import { OrderPricingService } from '../orders/order-pricing.service.js';
 import { issueOrderQrSession } from '../orders/order-qr-token.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
 import { OrdersService } from '../orders/orders.service.js';
+import { findSelfCancellableOrders } from '../orders/self-cancellable-orders.js';
 import { PointsService } from '../points/points.service.js';
 
 import { PrepaidPlansService } from './prepaid-plans.service.js';
@@ -585,6 +586,19 @@ describe('預購券的兌換與取消', () => {
 
       await refundOne();
       expect([await balance(), await spending()]).toEqual([0, 0]);
+    });
+
+    it('全用付費券的預約單還能自行取消時，給的貓罐頭先不能用', async () => {
+      await giveTickets('ann');
+      const { id } = await place([line('latte', { prepaidQuantity: 1 })]);
+      await client.query(
+        `update "order" set mode = 'pickup', order_status = 'OrderProcessing', fired_at = null, fire_at = now() + interval '1 day', pickup_time = now() + interval '1 day' where id = $1`,
+        [id],
+      );
+
+      expect(await findSelfCancellableOrders(db, 'ann')).toMatchObject([
+        { id },
+      ]);
     });
 
     it('隔天才取消而補發的券，用掉時才再算一次', async () => {
