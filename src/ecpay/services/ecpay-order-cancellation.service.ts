@@ -63,6 +63,7 @@ export class EcpayOrderCancellationService {
     orderId: string,
     viewer: OrderViewer | null,
     accessToken: string | null,
+    unpaidOnly = false,
   ): Promise<OrderReceiptResponseDto> {
     const [found] = await this.db
       .select({
@@ -82,8 +83,8 @@ export class EcpayOrderCancellationService {
     if (!isOrderCustomer(found, viewer, accessToken))
       throw accessForbiddenError();
 
-    if (unpaidDeadlineOf(found)) await this.cancelUnpaid(orderId);
-    else await this.refund(organizationSlug, orderId, viewer);
+    if (unpaidDeadlineOf(found)) await this.cancelUnpaid(orderId, unpaidOnly);
+    else if (!unpaidOnly) await this.refund(organizationSlug, orderId, viewer);
 
     return this.ordersService.getOrder(
       organizationSlug,
@@ -93,9 +94,18 @@ export class EcpayOrderCancellationService {
     );
   }
 
-  private async cancelUnpaid(orderId: string): Promise<void> {
-    if (await this.ecpayPreviousPaymentService.recoverPreviousPayment(orderId))
-      return;
+  private async cancelUnpaid(
+    orderId: string,
+    unpaidOnly: boolean,
+  ): Promise<void> {
+    const isPaid = await this.ecpayPreviousPaymentService
+      .recoverPreviousPayment(orderId, { rethrow: unpaidOnly })
+      .catch((error: unknown) => {
+        this.logger.warn(`訂單 ${orderId} 查不到付款結果，先不取消`, error);
+
+        throw serviceUnavailableError('paymentResultUnknown');
+      });
+    if (isPaid) return;
 
     await this.ordersService.cancelUnpaidOrder(orderId);
   }

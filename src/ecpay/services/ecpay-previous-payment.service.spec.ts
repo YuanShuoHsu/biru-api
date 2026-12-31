@@ -137,6 +137,17 @@ describe('EcpayPreviousPaymentService', () => {
     expect(callbackLog.markHandled).toHaveBeenCalledTimes(2);
   });
 
+  it('取消前要求確定結果時，查詢失敗就往外丟，不當成沒付款', async () => {
+    const { queryTradeInfo, service } = setup([
+      { integration: 'aio', merchantTradeNo: 'a1' },
+    ]);
+    queryTradeInfo.mockRejectedValueOnce(new Error('timeout'));
+
+    await expect(
+      service.recoverPreviousPayment('o1', { rethrow: true }),
+    ).rejects.toThrow('timeout');
+  });
+
   it('查詢限速或失敗時照常讓顧客付款', async () => {
     const { ordersService, queryTradeInfo, service } = setup([
       { integration: 'aio', merchantTradeNo: 'a' },

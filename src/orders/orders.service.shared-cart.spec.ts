@@ -529,6 +529,37 @@ describe('OrdersService.createOrder from a shared cart', () => {
       await expect(result('first', '1')).resolves.toBe('refundPending');
     });
 
+    it('merges the items added during the payment with the ones that come back', async () => {
+      const { host, id } = await startOrder();
+      const guest = await joinApproved(host);
+      await attempt(id, 'first', 5);
+      await addItems(guest, [item('latte')]);
+      expect(await itemsSeenBy(host)).toEqual(['latte']);
+
+      await orders.cancelUnpaidOrder(id);
+
+      expect(await itemsSeenBy(guest)).toEqual(['latte', 'latte']);
+      await expect(result('first', '1')).resolves.toBe('refundPending');
+      expect(await itemsSeenBy(guest)).toEqual(['latte', 'latte']);
+    });
+
+    it('keeps two unpaid orders of one cart apart', async () => {
+      const { host, id } = await startOrder();
+      const guest = await joinApproved(host);
+      await attempt(id, 'first', 5);
+      await addItems(guest, [item('latte')]);
+      const second = await placeOrder(guest);
+      await attempt(second.id, 'second', 1);
+
+      await orders.cancelUnpaidOrder(id);
+      expect(await itemsSeenBy(host)).toEqual(['latte']);
+      await expect(result('second', '1')).resolves.toBe('handled');
+      expect(await viewOf(host)).toMatchObject({
+        items: [{ menuItemId: 'latte' }],
+        pendingPayment: null,
+      });
+    });
+
     it('refuses to send a payment once the items are back', async () => {
       const { id } = await startOrder();
       await attempt(id, 'typing', 5, false);

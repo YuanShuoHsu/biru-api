@@ -368,6 +368,85 @@ describe('同時操作（PostgreSQL）', () => {
       });
   });
 
+  it('付款到帳時同時回到點餐頁取消，不是照單製作就是退款並放回餐點', async () => {
+    const qrSession = issueOrderQrSession(
+      ORG,
+      QR_SECRET,
+      'counter',
+      null,
+    ).value;
+
+    const results = await times(CONCURRENCY, async (index) => {
+      const { issued } = await sharedCarts.create(
+        SLUG,
+        { avatar: 'cat', mode: 'counter', nickname: '小明' },
+        null,
+        qrSession,
+        undefined,
+      );
+      const cookies = { [issued.name]: issued.value };
+      const submit = async () => {
+        await sharedCarts.acquireCheckout(SLUG, null, cookies);
+        return orders.createOrder(
+          SLUG,
+          {
+            customer: { email: 'amy@example.com', name: 'Amy' },
+            invoice: { type: 'personal' },
+            mode: 'counter',
+            payment: 'Credit',
+            sharedCart: true,
+          } as CreateOrderDto,
+          null,
+          'zh-TW',
+          null,
+          qrSession,
+          cookies,
+        );
+      };
+      await sharedCarts.addItems(
+        SLUG,
+        {
+          items: [
+            { addOns: [], menuItemId: 'latte', modifiers: {}, quantity: 1 },
+          ],
+        },
+        null,
+        cookies,
+      );
+      const { id } = await submit();
+      await pool.query(
+        `insert into ecpay_payment_attempt (merchant_trade_no, order_id, integration) values ($1, $1, 'aio')`,
+        [id],
+      );
+
+      const [paid, ...cancelled] = await Promise.all([
+        new Promise((resolve) => setTimeout(resolve, index * 2)).then(() =>
+          orders.recordPaymentResult({
+            MerchantTradeNo: id,
+            PaymentDate: '',
+            RtnCode: '1',
+            RtnMsg: '交易成功',
+            TradeAmt: '100',
+            TradeNo: `t-${id}`,
+          }),
+        ),
+        orders.cancelUnpaidOrder(id),
+        orders.cancelUnpaidOrder(id),
+      ]);
+      const { cart } = await sharedCarts.findCurrent(SLUG, null, cookies);
+
+      return { cancelled, items: cart.items.length, paid };
+    });
+
+    expect(rejectedCodes(results)).toEqual([]);
+    for (const { cancelled, items, paid } of fulfilled(results)) {
+      const isCancelled = paid === 'refundPending';
+      expect(paid).toBe(isCancelled ? 'refundPending' : 'handled');
+      expect(cancelled.filter(Boolean)).toHaveLength(isCancelled ? 1 : 0);
+      expect(items).toBe(isCancelled ? 1 : 0);
+    }
+  });
+
   it('共享點餐付款失敗時同時送出另一筆付款，不會又放回餐點又扣款', async () => {
     const qrSession = issueOrderQrSession(
       ORG,

@@ -23,7 +23,10 @@ export class EcpayPreviousPaymentService {
     private readonly ecpayPaymentMerchantService: EcpayPaymentMerchantService,
   ) {}
 
-  async recoverPreviousPayment(orderId: string): Promise<boolean> {
+  async recoverPreviousPayment(
+    orderId: string,
+    { rethrow = false }: { rethrow?: boolean } = {},
+  ): Promise<boolean> {
     const attempts =
       await this.ordersService.findPaymentAttemptsToRecheck(orderId);
 
@@ -72,6 +75,8 @@ export class EcpayPreviousPaymentService {
 
         return true;
       } catch (error) {
+        if (rethrow) throw error;
+
         const message = error instanceof Error ? error.message : String(error);
 
         this.logger.warn(
