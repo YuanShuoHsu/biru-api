@@ -318,7 +318,7 @@ async function main() {
       // 發券要經過綠界，測試用的券直接寫進資料庫；放在一年前，不影響當期報表
       const prepaidOrderId = randomUUID();
       const purchasedAt = new Date(now);
-      purchasedAt.setFullYear(year - 1);
+      purchasedAt.setFullYear(now.getFullYear() - 1);
       await tx.insert(schema.order).values({
         id: prepaidOrderId,
         sellerId: organizationId,
