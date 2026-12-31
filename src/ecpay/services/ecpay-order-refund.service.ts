@@ -125,6 +125,7 @@ import {
   isRefundable,
 } from '../../orders/order-transitions.js';
 import { releasePrepaidTickets } from '../../prepaid-plans/prepaid-redemptions.js';
+import { heldPrepaidValue } from '../../prepaid-plans/redeemed-value.js';
 import { PointsService } from '../../points/points.service.js';
 import { syncReferralRewards } from '../../referrals/referral-rewards.js';
 
@@ -539,9 +540,10 @@ export class EcpayOrderRefundService {
     let milestoneNotices: CustomerMilestoneNotice[] = [];
     let referralRewardsChanged = false;
     const settled = await this.db.transaction(async (tx) => {
-      const [{ orderStatus, sellerId, total, userId }] = await tx
+      const [{ orderStatus, prepaidValue, sellerId, total, userId }] = await tx
         .select({
           orderStatus: order.orderStatus,
+          prepaidValue: order.prepaidValue,
           sellerId: order.sellerId,
           total: order.total,
           userId: order.userId,
@@ -570,22 +572,6 @@ export class EcpayOrderRefundService {
             eq(refund.status, 'settled'),
           ),
         );
-      const salesAmount = Math.round(Number(total));
-
-      await this.pointsService.revokeForOrder(tx, {
-        orderBecomesTerminal: plan.isFull || orderStatus === 'OrderReturned',
-        orderId: claimed.orderId,
-        refundedRatio: salesAmount
-          ? Math.min((refunded + plan.amount) / salesAmount, 1)
-          : 0,
-      });
-
-      if (plan.isFull && found.discountCode)
-        await this.couponsService.restore(tx, {
-          code: found.discountCode,
-          orderId: claimed.orderId,
-        });
-
       await releasePrepaidTickets(
         tx,
         claimed.orderId,
@@ -598,6 +584,30 @@ export class EcpayOrderRefundService {
               ]),
             ),
       );
+
+      const [{ held }] = await tx
+        .select({
+          held: sql<number>`${heldPrepaidValue()}`.mapWith(Number),
+        })
+        .from(order)
+        .where(eq(order.id, claimed.orderId));
+      const salesAmount = Math.round(Number(total)) + Number(prepaidValue);
+      const refundedAmount =
+        refunded + plan.amount + Number(prepaidValue) - held;
+
+      await this.pointsService.revokeForOrder(tx, {
+        orderBecomesTerminal: plan.isFull || orderStatus === 'OrderReturned',
+        orderId: claimed.orderId,
+        refundedRatio: salesAmount
+          ? Math.min(refundedAmount / salesAmount, 1)
+          : 0,
+      });
+
+      if (plan.isFull && found.discountCode)
+        await this.couponsService.restore(tx, {
+          code: found.discountCode,
+          orderId: claimed.orderId,
+        });
 
       if (plan.isFull)
         await tx

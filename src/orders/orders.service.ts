@@ -863,7 +863,7 @@ export class OrdersService {
             throw error;
           })
       : null;
-    const { discount } = orderTotalsOf(
+    const { discount, prepaidValue } = orderTotalsOf(
       items,
       await assignPrepaidTickets(this.db, org.id, userId, items),
       applied,
@@ -871,7 +871,7 @@ export class OrdersService {
 
     return {
       expectedPoints: this.pointsService.estimatePoints(
-        sumOrderItems(items),
+        sumOrderItems(items) + prepaidValue,
         discount,
         org.currency,
       ),
@@ -1120,12 +1120,18 @@ export class OrdersService {
     const subtotal = Math.round(sumOrderItems(orderItemsData));
     if (subtotal > MAX_ORDER_AMOUNT)
       throw badRequestError('orderTotalTooLarge');
-    const { discount, itemDiscounts, ownCupDiscount, tickets, total } =
-      orderTotalsOf(
-        orderItemsData,
-        await assignPrepaidTickets(this.db, org.id, memberId, orderItemsData),
-        applied ?? staffDiscount,
-      );
+    const {
+      discount,
+      itemDiscounts,
+      ownCupDiscount,
+      prepaidValue,
+      tickets,
+      total,
+    } = orderTotalsOf(
+      orderItemsData,
+      await assignPrepaidTickets(this.db, org.id, memberId, orderItemsData),
+      applied ?? staffDiscount,
+    );
 
     const buyerId =
       memberId ??
@@ -1185,6 +1191,7 @@ export class OrdersService {
             paymentMethod: dto.payment,
             orderStatus: 'OrderPaymentDue',
             confirmationNumber,
+            prepaidValue: prepaidValue.toFixed(2),
             subtotal: subtotal.toFixed(2),
             userId: buyerId,
             partySize: isDineIn ? dto.partySize : null,
@@ -1262,6 +1269,9 @@ export class OrdersService {
           .returning();
 
         await reservePrepaidTickets(tx, tickets, orderItemsData);
+        // 沒有要付的錢就不會有付款事件
+        if (total <= 0 && prepaidValue > 0)
+          await this.pointsService.earnForOrder(tx, orderId);
 
         if (staffDiscount?.mealClaim)
           await recordStaffMeals(tx, {

@@ -180,6 +180,10 @@ export const order = pgTable(
     total: numeric('total', { precision: 10, scale: 2 })
       .notNull()
       .generatedAlwaysAs(sql`"subtotal" - coalesce("discount", 0)`),
+    // 付費券照售價計的金額，不在 total 內；退款歸還券後不改
+    prepaidValue: numeric('prepaid_value', { precision: 10, scale: 2 })
+      .notNull()
+      .default('0'),
     amountPerPoint: numeric('amount_per_point', { precision: 10, scale: 2 }),
     idempotencyKey: text('idempotency_key'),
     idempotencyFingerprint: text('idempotency_fingerprint'),

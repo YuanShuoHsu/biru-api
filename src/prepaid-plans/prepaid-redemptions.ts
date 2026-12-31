@@ -32,6 +32,8 @@ export interface AssignedPrepaidTicket {
   orderItemId: string;
   // 每杯自備杯至少減 5 元是客人付了錢才有，贈送的券不算
   ownCupCount: number;
+  // 付費券的售價，贈送的券是 0
+  value: number;
 }
 
 export interface ReservedPrepaidTicket {
@@ -78,9 +80,11 @@ export const assignPrepaidTickets = async (
       id: prepaidTicket.id,
       catalogItemId: prepaidPlan.catalogItemId,
       type: prepaidTicket.type,
+      unitPrice: orderItem.unitPrice,
     })
     .from(prepaidTicket)
     .innerJoin(order, eq(order.id, prepaidTicket.orderId))
+    .innerJoin(orderItem, eq(orderItem.orderId, order.id))
     .innerJoin(prepaidPlan, eq(prepaidPlan.id, order.prepaidPlanId))
     .where(
       and(
@@ -108,12 +112,13 @@ export const assignPrepaidTickets = async (
         name: item.menuItemName,
       });
 
-    const [{ id, type }] = available.splice(index, 1);
+    const [{ id, type, unitPrice }] = available.splice(index, 1);
 
     return {
       id,
       orderItemId: item.id,
       ownCupCount: type === 'gift' ? 0 : item.prepaidOwnCupCount,
+      value: type === 'gift' ? 0 : Number(unitPrice),
     };
   });
 };

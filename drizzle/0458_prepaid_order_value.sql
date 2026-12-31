@@ -1,0 +1,1 @@
+ALTER TABLE "order" ADD COLUMN "prepaid_value" numeric(10, 2) DEFAULT '0' NOT NULL;

@@ -11,6 +11,8 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { EcpayOrderRefundService } from '../ecpay/services/ecpay-order-refund.service.js';
 import type { TicketOrder } from '../ecpay/services/ecpay-ticket.service.js';
 import { EcpayRejectedError } from '../ecpay/utils/ecpay.js';
+import { LeaderboardsService } from '../leaderboards/leaderboards.service.js';
+import { MemberTiersService } from '../member-tiers/member-tiers.service.js';
 import type {
   CreateOrderDto,
   CreateOrderItemDto,
@@ -19,6 +21,7 @@ import { OrderPricingService } from '../orders/order-pricing.service.js';
 import { issueOrderQrSession } from '../orders/order-qr-token.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
 import { OrdersService } from '../orders/orders.service.js';
+import { PointsService } from '../points/points.service.js';
 
 import { PrepaidPlansService } from './prepaid-plans.service.js';
 import { PrepaidSettingsService } from './prepaid-settings.service.js';
@@ -49,8 +52,10 @@ const errorOf = (promise: Promise<unknown>) =>
 describe('預購券的兌換與取消', () => {
   let client: PGlite;
   let coupons: CouponsService;
+  let db: DrizzleDB;
   let orders: OrdersService;
   let plans: PrepaidPlansService;
+  let points: PointsService;
   let redemptions: PrepaidTicketRedemptionService;
   let refunds: EcpayOrderRefundService;
 
@@ -86,6 +91,7 @@ describe('預購券的兌換與取消', () => {
       `insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, gift_quantity, unit_price) values ('plan-${prefix}', '{"zh-TW":"方案"}', '${catalogItemId}', 5, 1, 100);
        insert into "order" (id, seller_id, customer, mode, order_number, order_status, payment_method, payment_date, subtotal, user_id, prepaid_plan_id, merchant_trade_no)
          values ('buy-${prefix}', 'org', '{"name":"客人"}', 'counter', 'P1', 'OrderDelivered', 'Credit', now(), 500, '${userId}', 'plan-${prefix}', 'MTN-${prefix}');
+       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price) values ('item-${prefix}', 'buy-${prefix}', '${catalogItemId}', '方案', 5, 100);
        insert into prepaid_purchase (order_id, gift_quantity, issued_at) values ('buy-${prefix}', 1, now());`,
     );
     for (let index = 1; index <= paid; index += 1)
@@ -172,7 +178,7 @@ describe('預購券的兌換與取消', () => {
     client = createPGlite();
     const pglite = drizzle(client, { schema });
     await migrate(pglite, { migrationsFolder: './drizzle' });
-    const db = pglite as unknown as DrizzleDB;
+    db = pglite as unknown as DrizzleDB;
 
     const events = new EventEmitter2();
     const pricing = new OrderPricingService(db);
@@ -185,11 +191,7 @@ describe('預購券的兌換與取消', () => {
       refresh: () => Promise.resolve(),
       resetDailyLimits: () => Promise.resolve(0),
     };
-    const points = {
-      expectedPoints: () => Promise.resolve(new Map()),
-      revokeForCancelledOrder: () => Promise.resolve(),
-      revokeForOrder: () => Promise.resolve(),
-    };
+    points = new PointsService(db, {} as never, new MemberTiersService(db));
     coupons = new CouponsService(db, pricing);
     orders = new OrdersService(
       db,
@@ -200,7 +202,7 @@ describe('預購券的兌換與取消', () => {
       events,
       menuStock as never,
       {} as never,
-      points as never,
+      points,
       { schedule: (_tx: unknown, placed: unknown[]) => placed } as never,
     );
     plans = new PrepaidPlansService(
@@ -218,7 +220,7 @@ describe('預購券的兌換與取消', () => {
       {} as never,
       coupons,
       inventory as never,
-      points as never,
+      points,
       events,
       { t: (key: string) => key } as never,
       menuStock as never,
@@ -256,7 +258,7 @@ describe('預購券的兌換與取消', () => {
   afterEach(async () => {
     vi.useRealTimers();
     await client.exec(
-      `delete from user_coupon; update prepaid_ticket set replaces_ticket_id = null; delete from prepaid_ticket; delete from prepaid_purchase; delete from refund; delete from invoice; delete from "order"; delete from prepaid_plan; delete from coupon where id <> 'half'; update coupon set used_count = 0;`,
+      `delete from point_transaction; delete from member_tier_history; delete from member_tier_status; delete from user_coupon; update prepaid_ticket set replaces_ticket_id = null; delete from prepaid_ticket; delete from prepaid_purchase; delete from refund; delete from invoice; delete from "order"; delete from prepaid_plan; delete from coupon where id <> 'half'; update coupon set used_count = 0;`,
     );
   });
 
@@ -512,6 +514,113 @@ describe('預購券的兌換與取消', () => {
       expect(
         await rows(`select code from coupon where id = 'own-cup'`),
       ).toEqual([{ code: expect.stringMatching(/^OWNCUP5-[0-9A-F]{6}$/) }]);
+    });
+  });
+
+  describe('會員消費', () => {
+    const balance = async () => (await points.getAllMine('ann')).balance;
+
+    const spending = async () => {
+      const query = { period: 'all', scope: 'brand' as const };
+      const ranks = await new LeaderboardsService(db, {} as never).listMine(
+        'ann',
+        query,
+      );
+      return ranks.find(({ board }) => board === 'spending')?.value;
+    };
+
+    const itemsOf = (orderId: string) =>
+      rows<{ id: string; type: string }>(
+        `select order_item.id, prepaid_ticket.type from order_item join prepaid_ticket on redemption_item_id = order_item.id where order_item.order_id = $1`,
+        [orderId],
+      );
+
+    it('買券不給點數也不算消費，用付費券才照售價算，贈送的券不算', async () => {
+      await giveTickets('ann', { gift: 1, paid: 1 });
+      await db.transaction((tx) => points.earnForOrder(tx, 'buy-ann'));
+      expect([await balance(), await spending()]).toEqual([0, 0]);
+      expect(await points.expectedPoints(['buy-ann'])).toEqual(new Map());
+
+      const paid = await place([line('latte', { prepaidQuantity: 1 })]);
+      expect([await balance(), await spending()]).toEqual([2, 100]);
+      expect(paid.expectedPoints).toBe(2);
+
+      const gift = await place([line('latte', { prepaidQuantity: 1 })]);
+      expect([await balance(), await spending()]).toEqual([2, 100]);
+      expect(gift.expectedPoints).toBe(0);
+    });
+
+    it('加價與付費券合計後才換算，結帳前的預估相同', async () => {
+      await giveTickets('ann');
+      const items = [
+        line('latte', {
+          modifiers: { extra: ['pearl'] },
+          prepaidQuantity: 1,
+          quantity: 2,
+        }),
+      ];
+
+      await expect(
+        orders.estimatePoints('org', { items, mode: 'counter' }, 'ann'),
+      ).resolves.toEqual({ expectedPoints: 4 });
+      expect((await place(items)).expectedPoints).toBe(4);
+    });
+
+    it('部分退款只收回歸還的付費券，先還贈送的券時不收回', async () => {
+      await giveTickets('ann', { gift: 1, paid: 2 });
+      const { id } = await place([
+        line('latte', { prepaidQuantity: 3, quantity: 3 }),
+      ]);
+      expect([await balance(), await spending()]).toEqual([4, 200]);
+      const [item] = await itemsOf(id);
+      const refundOne = () =>
+        refundOrder(id, [{ orderItemId: item.id, quantity: 1 }]);
+
+      await refundOne();
+      expect([await balance(), await spending()]).toEqual([4, 200]);
+
+      await refundOne();
+      expect([await balance(), await spending()]).toEqual([2, 100]);
+      expect(await points.expectedPoints([id])).toEqual(new Map([[id, 2]]));
+
+      await refundOne();
+      expect([await balance(), await spending()]).toEqual([0, 0]);
+    });
+
+    it('隔天才取消而補發的券，用掉時才再算一次', async () => {
+      await giveTickets('ann');
+      const { id } = await place([line('latte', { prepaidQuantity: 1 })]);
+      await serve(id);
+      await refundOrder(id);
+      statusAtEcpay('T-ann-1', 'redeemed');
+      vi.useFakeTimers({ now: Date.now() + DAY_MS, toFake: ['Date'] });
+      await redemptions.settleUnsettled();
+      vi.useRealTimers();
+      expect([await balance(), await spending()]).toEqual([0, 0]);
+
+      await place([line('latte', { prepaidQuantity: 1 })]);
+      expect([await balance(), await spending()]).toEqual([2, 100]);
+    });
+
+    it('滿額券同樣看用掉的付費券，不看買券', async () => {
+      await client.exec(
+        `insert into coupon (id, code, discount_type, discount_value, issue_trigger, issue_min_spend, created_at) values ('spend', 'SPEND', 'fixed', 30, 'spend', 200, now() - interval '1 day')`,
+      );
+      const spendCoupons = async () =>
+        (await coupons.getAllMine('ann')).filter(
+          ({ source }) => source === 'spend',
+        ).length;
+      await giveTickets('ann', { paid: 2 });
+      expect(await spendCoupons()).toBe(0);
+
+      const { id } = await place([
+        line('latte', { prepaidQuantity: 2, quantity: 2 }),
+      ]);
+      expect(await spendCoupons()).toBe(1);
+
+      const [item] = await itemsOf(id);
+      await refundOrder(id, [{ orderItemId: item.id, quantity: 1 }]);
+      expect(await spendCoupons()).toBe(0);
     });
   });
 

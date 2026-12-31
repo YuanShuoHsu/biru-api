@@ -136,12 +136,11 @@ const EARN_AMOUNT_PER_POINT = earnedFromSnapshotOr<string | null>(
   pointSetting.amountPerPoint,
 );
 
+// 買預購券不給，用券時才照付費券的售價給，否則買了再退就能白拿點數
+const earnsPoints = and(isMemberSpending, isNull(order.prepaidPlanId));
+
 const IS_REWARD = sql<boolean>`${pointTransaction.type} = 'adjust' AND ${pointTransaction.adjustedBy} IS NULL`;
-// 預購券由品牌販售，買券送的點數不算開發票的門市發放
-const ISSUING_ORGANIZATION_ID = sql<
-  string | null
->`CASE WHEN ${order.prepaidPlanId} IS NULL THEN ${order.sellerId} END`;
-const EARN_SUBTOTAL = sql<string>`COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0)`;
+const EARN_SUBTOTAL = sql<string>`COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0) + ${order.prepaidValue}`;
 
 const expiringByPlatformDay = (
   lots: { expiresAt: Date; remainingPoints: number }[],
@@ -301,10 +300,10 @@ export class PointsService {
         amountPerPoint: EARN_AMOUNT_PER_POINT,
         discount: order.discount,
         orderId: order.id,
-        organizationId: ISSUING_ORGANIZATION_ID,
+        organizationId: order.sellerId,
         paymentDate: order.paymentDate,
         recorded: sql<boolean>`bool_or(${pointTransaction.id} IS NOT NULL)`,
-        isMemberSpending: sql<boolean>`${isMemberSpending}`,
+        earnsPoints: sql<boolean>`${earnsPoints}`,
         subtotal: EARN_SUBTOTAL,
         userId: order.userId,
       })
@@ -337,7 +336,7 @@ export class PointsService {
         row.discount,
         row.amountPerPoint,
       );
-      if (row.recorded || !row.isMemberSpending || points <= 0) return [];
+      if (row.recorded || !row.earnsPoints || points <= 0) return [];
 
       return [
         {
@@ -854,9 +853,9 @@ export class PointsService {
       .select({
         amountPerPoint: EARN_AMOUNT_PER_POINT,
         discount: order.discount,
-        organizationId: ISSUING_ORGANIZATION_ID,
+        organizationId: order.sellerId,
         paymentDate: order.paymentDate,
-        isMemberSpending: sql<boolean>`${isMemberSpending}`,
+        earnsPoints: sql<boolean>`${earnsPoints}`,
         subtotal: EARN_SUBTOTAL,
         userId: order.userId,
       })
@@ -866,7 +865,7 @@ export class PointsService {
       .where(eq(order.id, orderId))
       .groupBy(order.id, pointSetting.id);
 
-    if (!found?.userId || !found.isMemberSpending) return null;
+    if (!found?.userId || !found.earnsPoints) return null;
 
     if (!Number(found.amountPerPoint)) return null;
 
@@ -902,7 +901,7 @@ export class PointsService {
         and(
           inArray(order.id, orderIds),
           isNotNull(order.userId),
-          isMemberSpending,
+          earnsPoints,
           notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
         ),
       )

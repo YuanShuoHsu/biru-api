@@ -428,7 +428,7 @@ describe('LeaderboardsService', () => {
     );
   });
 
-  it('買預購券只算全品牌的消費金額，到店兌換那天才算來店', async () => {
+  it('買預購券不算消費，到店用券那天才算來店', async () => {
     const period = '2026-09';
     await client.exec(
       `insert into catalog_section (id, name) values ('coffee', '{"zh-TW":"咖啡"}');
@@ -443,8 +443,7 @@ describe('LeaderboardsService', () => {
 
     try {
       await expect(ranks({ scope: 'brand', period })).resolves.toEqual([
-        [1, 500],
-        [1, 500],
+        [1, 0],
       ]);
       await expect(ranks({ period })).resolves.toEqual([[1, 0]]);
       await expect(ranks({ board: 'visits', period })).resolves.toEqual([
@@ -456,7 +455,7 @@ describe('LeaderboardsService', () => {
           period,
         }),
       ).resolves.toEqual([
-        { board: 'spending', currency: 'TWD', rank: 1, value: 500, total: 2 },
+        { board: 'spending', currency: 'TWD', rank: null, value: 0, total: 1 },
         { board: 'visits', currency: null, rank: null, value: 0, total: 1 },
         { board: 'game', currency: null, rank: null, value: 0, total: 0 },
       ]);
