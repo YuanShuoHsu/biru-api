@@ -105,8 +105,9 @@ async function main() {
         .insert(schema.attendanceLeaveType)
         .values(statutoryLeaveTypeSeeds(organizationId));
       const year = Number(platformDateString(now).slice(0, 4));
+      // 一月的測試會排去年十二月的班
       await tx.insert(schema.statutoryHoliday).values(
-        [year, year + 1].map((holidayYear) => ({
+        [year - 1, year, year + 1].map((holidayYear) => ({
           date: `${holidayYear}-01-01`,
           name: '開國紀念日',
         })),
@@ -311,7 +312,8 @@ async function main() {
       // 發券要經過綠界，測試用的券直接寫進資料庫；放在一年前，不影響當期報表
       const prepaidOrderId = randomUUID();
       const purchasedAt = new Date(now);
-      purchasedAt.setFullYear(year - 1);
+      // 台北已經跨年時，機器的 UTC 還在前一年，要從機器的年份減
+      purchasedAt.setFullYear(purchasedAt.getFullYear() - 1);
       await tx.insert(schema.order).values({
         id: prepaidOrderId,
         sellerId: organizationId,
