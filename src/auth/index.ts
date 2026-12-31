@@ -44,6 +44,7 @@ import { assertKeepsOwner } from './owner-guards.js';
 import { passkeyRelyingParty } from './passkey-relying-party.js';
 import { ac, admin, member, owner } from './permissions.js';
 import { signUpLanguage } from './sign-up-language.js';
+import { signedUpWithSubscription } from './sign-up-subscription.js';
 import { twoFactorChallenge } from './two-factor-challenge.js';
 import { normalizeUserFields, truncateNames } from './user-fields.js';
 
@@ -357,11 +358,16 @@ export const createAuth = (
             const named = nameModerationStatus
               ? { ...input, nameModerationStatus }
               : input;
-            const user =
-              isAccountLinkPath(context) &&
-              !(typeof input.firstName === 'string' && input.firstName.trim())
-                ? { ...named, firstName: input.name }
-                : named;
+            const user = {
+              ...named,
+              ...(isAccountLinkPath(context) &&
+                !(
+                  typeof input.firstName === 'string' && input.firstName.trim()
+                ) && { firstName: input.name }),
+              ...((await signedUpWithSubscription(context)) && {
+                emailSubscribed: true,
+              }),
+            };
 
             return {
               data: await withStoredImage(
