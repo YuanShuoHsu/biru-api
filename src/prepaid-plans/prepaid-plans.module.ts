@@ -14,6 +14,7 @@ import { PrepaidPlansController } from './prepaid-plans.controller.js';
 import { PrepaidPlansService } from './prepaid-plans.service.js';
 import { PrepaidPurchasesService } from './prepaid-purchases.service.js';
 import { PrepaidReportsService } from './prepaid-reports.service.js';
+import { PrepaidSelfRefundService } from './prepaid-self-refund.service.js';
 import { PrepaidSettingsService } from './prepaid-settings.service.js';
 import { PrepaidTicketIssueService } from './prepaid-ticket-issue.service.js';
 import { PrepaidTicketRefundService } from './prepaid-ticket-refund.service.js';
@@ -38,6 +39,7 @@ import { PrepaidTicketNotificationsController } from './prepaid-ticket-notificat
     PrepaidPlansService,
     PrepaidPurchasesService,
     PrepaidReportsService,
+    PrepaidSelfRefundService,
     PrepaidSettingsService,
     PrepaidTicketIssueService,
     PrepaidTicketRedemptionService,

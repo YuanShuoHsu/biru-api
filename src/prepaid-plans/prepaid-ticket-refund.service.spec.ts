@@ -9,6 +9,7 @@ import {
   testInvoiceMerchants,
 } from '../../test/ecpay-merchants.js';
 import { createPGlite } from '../../test/pglite.js';
+import { platformMidnight } from '../common/constants/timezone.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { EcpayOrderRefundService } from '../ecpay/services/ecpay-order-refund.service.js';
@@ -18,6 +19,7 @@ import { REFUND_SETTLED_EVENT } from '../events/refund-settled.event.js';
 
 import { releasePrepaidTickets } from './prepaid-redemptions.js';
 import { PrepaidPlansService } from './prepaid-plans.service.js';
+import { PrepaidSelfRefundService } from './prepaid-self-refund.service.js';
 import { PrepaidTicketIssueService } from './prepaid-ticket-issue.service.js';
 import { PrepaidTicketRefundService } from './prepaid-ticket-refund.service.js';
 
@@ -35,6 +37,7 @@ describe('預購券退券', () => {
   let db: DrizzleDB;
   let orderRefunds: EcpayOrderRefundService;
   let refunds: PrepaidTicketRefundService;
+  let selfRefunds: PrepaidSelfRefundService;
   let tickets: PrepaidTicketIssueService;
   let plans: PrepaidPlansService;
 
@@ -170,6 +173,7 @@ describe('預購券退券', () => {
       testInvoiceMerchants,
     );
     refunds = new PrepaidTicketRefundService(db, ecpay as never, orderRefunds);
+    selfRefunds = new PrepaidSelfRefundService(db, refunds);
     tickets = new PrepaidTicketIssueService(db, ecpay as never);
     plans = new PrepaidPlansService(db, {} as never, {} as never);
     events.on(REFUND_SETTLED_EVENT, onSettled);
@@ -576,6 +580,124 @@ describe('預購券退券', () => {
         orderRefunds.refundOrder('biru', 'buy', { reasonCode: 'other' }),
       ),
     ).toBe('notRefundable');
+  });
+
+  describe('會員自己退', () => {
+    const selfRefund = (setNumbers?: number[], userId = 'ann') =>
+      selfRefunds.refund('buy', userId, { setNumbers });
+
+    const addEarlierRefunds = async (quantity: number, createdAt: string) => {
+      for (let index = 1; index <= quantity; index += 1)
+        await client.query(
+          `insert into refund (id, order_id, amount, scope, channel, status, reason_code, created_at) values ($1, 'buy', 0, 'partial', 'ecpay', 'settled', 'customerSelfCancelled', $2)`,
+          [`earlier-${index}`, createdAt],
+        );
+    };
+
+    it('只退選的那一組，記成客人自行退，款項退回信用卡', async () => {
+      await buyTwoSets();
+
+      expect(await selfRefund([2])).toEqual({ amount: 300, isPending: false });
+
+      expect(
+        await rows(
+          `select amount, channel, operator_id, reason_code from refund`,
+        ),
+      ).toEqual([
+        {
+          amount: '300.00',
+          channel: 'ecpay',
+          operator_id: 'ann',
+          reason_code: 'customerSelfCancelled',
+        },
+      ]);
+      expect(await statusOf()).toMatchObject({
+        'gift-1': 'unused',
+        'gift-2': 'invalid',
+        'paid-1': 'unused',
+        'paid-4': 'refunded',
+      });
+      expect(allowanceInvoice).toHaveBeenCalledTimes(1);
+    });
+
+    it('別人買的券查不到也退不掉', async () => {
+      await buy();
+
+      expect(await errorOf(selfRefunds.preview('buy', 'bob'))).toBe(
+        'orderNotFound',
+      );
+      expect(await errorOf(selfRefund(undefined, 'bob'))).toBe('orderNotFound');
+      expect(ecpay.refund).not.toHaveBeenCalled();
+    });
+
+    it('同時按兩次只退一次', async () => {
+      await buy();
+
+      const results = await Promise.all([
+        errorOf(selfRefund()),
+        errorOf(selfRefund()),
+      ]);
+
+      expect(results.filter(Boolean)).toEqual(['nothingToRefund']);
+      expect(ecpay.refund).toHaveBeenCalledTimes(3);
+    });
+
+    it('當天已退 3 次時擋下，隔天又能退；客服代退的不計', async () => {
+      await buy();
+      await addEarlierRefunds(3, new Date().toISOString());
+
+      expect(await errorOf(selfRefund())).toBe('prepaidRefundLimitReached');
+      expect(ecpay.refund).not.toHaveBeenCalled();
+      expect(await statusOf()).toMatchObject({ 'paid-1': 'unused' });
+
+      await client.exec(
+        `update refund set reason_code = 'customerCancelled' where id = 'earlier-1'`,
+      );
+      expect(await selfRefund()).toMatchObject({ amount: 300 });
+    });
+
+    it('前一天退的不計入當天次數', async () => {
+      await buy();
+      await addEarlierRefunds(
+        3,
+        new Date(platformMidnight(Date.now()) - 1).toISOString(),
+      );
+
+      expect(await selfRefund()).toMatchObject({ amount: 300 });
+    });
+
+    it('款項已撥給店家的券不能自己退', async () => {
+      await buy({ escrowExpiresOn: '2020-01-01' });
+
+      expect(await errorOf(selfRefund())).toBe('prepaidRefundManual');
+      expect(await refundRows()).toEqual([]);
+      expect(await statusOf()).toMatchObject({ 'paid-1': 'unused' });
+    });
+
+    it('綠界全部拒絕時請客人稍後再試，不露出綠界的原因', async () => {
+      await buy();
+      ecpay.refund.mockRejectedValue(new EcpayRejectedError('不可退'));
+      statusAtEcpay({ T1: 'unused', T2: 'unused', T3: 'unused' });
+
+      expect(await errorOf(selfRefund())).toBe('prepaidRefundFailed');
+      expect(await refundRows()).toEqual([]);
+    });
+
+    it('綠界沒回應時回報還在確認', async () => {
+      await buy();
+      ecpay.refund.mockRejectedValue(new Error('timeout'));
+
+      expect(await selfRefund()).toMatchObject({ isPending: true });
+    });
+
+    it('綠界發不出券時可以退整筆，不計入當天次數', async () => {
+      await buy({ issued: false });
+      await addEarlierRefunds(3, new Date().toISOString());
+      await client.exec(`update prepaid_purchase set issue_error = '失敗'`);
+      doAction.execute.mockResolvedValue({ RtnCode: '1', RtnMsg: '' });
+
+      expect(await selfRefund()).toEqual({ amount: 300, isPending: false });
+    });
   });
 
   describe('綠界發行不出券', () => {

@@ -948,6 +948,9 @@ export type I18nTranslations = {
             "nothingToRefund": string;
             "paymentNotAwaitingRefund": string;
             "paymentResultUnknown": string;
+            "prepaidRefundFailed": string;
+            "prepaidRefundLimitReached": string;
+            "prepaidRefundManual": string;
             "prepaidRefundRejected": string;
             "prepaidTicketsIssuing": string;
             "quantityExceeded": string;
