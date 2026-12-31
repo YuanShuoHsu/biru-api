@@ -75,6 +75,8 @@ export class PrepaidSelfRefundService {
   ): Promise<MyPrepaidRefundDto> {
     await this.assertBuyer(orderId, userId);
 
+    let reachesAlert = false;
+
     try {
       const refunds = await this.prepaidTicketRefundService.refund(
         orderId,
@@ -84,12 +86,9 @@ export class PrepaidSelfRefundService {
           if (channels.includes('manual'))
             throw conflictError('prepaidRefundManual');
           await this.assertWithinDailyLimit(tx, userId);
+          reachesAlert = await this.isAlertRefund(tx);
         },
       );
-      void this.alertManyRefunds().catch((error: unknown) =>
-        this.logger.error('寄送自行退款次數通知失敗', error),
-      );
-
       return {
         amount: refunds.reduce((sum, { amount }) => sum + Number(amount), 0),
         isPending: refunds.some(({ status }) => status === 'pending'),
@@ -104,6 +103,11 @@ export class PrepaidSelfRefundService {
       this.logger.error(`會員自行退掉購買 ${orderId} 的預購券失敗`, error);
 
       throw serviceUnavailableError('prepaidRefundFailed');
+    } finally {
+      if (reachesAlert)
+        void this.alertManyRefunds().catch((error: unknown) =>
+          this.logger.error('寄送自行退款次數通知失敗', error),
+        );
     }
   }
 
@@ -142,6 +146,22 @@ export class PrepaidSelfRefundService {
       });
   }
 
+  // 在建立退款的 transaction 裡算次數，同時退款才不會跳過通知的那一次
+  private async isAlertRefund(
+    tx: Pick<DrizzleDB, 'execute' | 'select'>,
+  ): Promise<boolean> {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended('prepaid_self_refund', 0))`,
+    );
+    const [{ today }] = await tx
+      .select({ today: count() })
+      .from(refund)
+      .innerJoin(prepaidPurchase, eq(prepaidPurchase.orderId, refund.orderId))
+      .where(and(IS_SELF_REFUND, gte(refund.createdAt, startOfToday())));
+
+    return today === ALERT_SELF_REFUNDS_PER_DAY - 1;
+  }
+
   private async alertManyRefunds(): Promise<void> {
     const refunds = await this.db
       .select({
@@ -158,7 +178,6 @@ export class PrepaidSelfRefundService {
       .groupBy(user.id)
       .orderBy(desc(count()), asc(user.email));
     const total = refunds.reduce((sum, member) => sum + member.refunds, 0);
-    if (total !== ALERT_SELF_REFUNDS_PER_DAY) return;
 
     const admins = await this.db
       .select({ email: user.email, lang: user.lang })

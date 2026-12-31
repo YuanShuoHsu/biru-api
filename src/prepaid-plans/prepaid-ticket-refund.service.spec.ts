@@ -690,7 +690,7 @@ describe('預購券退券', () => {
       expect(await selfRefund()).toMatchObject({ amount: 300 });
     });
 
-    it('全品牌當天第 10 次自行退款時通知平台管理員一次', async () => {
+    it('全品牌當天第 10 次自行退款時通知平台管理員一次，同時退款也不會漏', async () => {
       await buyTwoSets();
       await client.exec(
         `insert into "user" (id, name, first_name, email, role) values ('boss', 'Boss', 'Boss', 'boss@example.com', 'admin');
@@ -700,7 +700,7 @@ describe('預購券退券', () => {
       await addEarlierRefunds(9, new Date().toISOString());
       await client.exec(`update refund set order_id = 'boss-buy'`);
 
-      await selfRefund([1]);
+      await Promise.all([selfRefund([1]), selfRefund([2])]);
       await vi.waitFor(() =>
         expect(sendPrepaidSelfRefundAlert).toHaveBeenCalledTimes(1),
       );
@@ -708,15 +708,12 @@ describe('預購券退券', () => {
         expect.objectContaining({
           members: [
             { amount: 0, email: 'boss@example.com', name: 'Boss', refunds: 9 },
-            { amount: 300, email: 'ann@example.com', name: 'Ann', refunds: 1 },
+            { amount: 600, email: 'ann@example.com', name: 'Ann', refunds: 2 },
           ],
           recipient: { email: 'boss@example.com', lang: 'zh-TW' },
-          total: 10,
+          total: 11,
         }),
       );
-
-      await selfRefund([2]);
-      expect(sendPrepaidSelfRefundAlert).toHaveBeenCalledTimes(1);
     });
 
     it('款項已撥給店家的券不能自己退', async () => {

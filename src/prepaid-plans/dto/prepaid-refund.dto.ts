@@ -91,7 +91,7 @@ export class PrepaidRefundPreviewDto {
 
 export class MyPrepaidRefundDto {
   @ApiProperty({
-    description: '這次退款的金額；綠界還沒回覆結果時為 null',
+    description: '這次退款的金額；綠界沒有回應、還不知道金額時為 null',
     nullable: true,
     type: Number,
   })
