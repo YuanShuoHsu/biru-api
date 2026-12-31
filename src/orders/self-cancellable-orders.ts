@@ -1,4 +1,4 @@
-import { and, eq, gt, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, or } from 'drizzle-orm';
 
 import { order, type Order } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -21,7 +21,7 @@ export const findSelfCancellableOrders = async (
         isNotNull(order.paymentDate),
         isNull(order.firedAt),
         gt(order.fireAt, now),
-        gt(order.total, '0'),
+        or(gt(order.total, '0'), gt(order.prepaidValue, '0')),
       ),
     );
 

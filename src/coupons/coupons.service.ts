@@ -117,6 +117,7 @@ import { orderTotalsOf } from '../orders/order-totals.js';
 import { staffDiscountOf } from '../orders/staff-discount.js';
 import { deemedSaleOf, findStoreTaxId } from '../orders/staff-meals.js';
 import { assignPrepaidTickets } from '../prepaid-plans/prepaid-redemptions.js';
+import { heldPrepaidValue } from '../prepaid-plans/redeemed-value.js';
 import {
   OrderPricingService,
   sectionAncestry,
@@ -192,11 +193,13 @@ import { managedRefusal } from './reward-coupons.js';
 const ORDER_AMOUNT = sql`(
   (SELECT COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0) FROM ${orderItem} WHERE ${eq(orderItem.orderId, order.id)})
   - COALESCE(${order.discount}, 0)
+  + ${order.prepaidValue}
 )`;
 
 const ORDER_NET_AMOUNT = sql`(
   ${ORDER_AMOUNT}
   - (SELECT COALESCE(SUM(${refund.amount}), 0) FROM ${refund} WHERE ${and(eq(refund.orderId, order.id), isConfirmedRefund)})
+  - (${order.prepaidValue} - ${heldPrepaidValue()})
 )`;
 
 const AUDIT_CLOCK_SKEW_MS = 60_000;
@@ -1531,6 +1534,7 @@ export class CouponsService {
             : undefined,
           eq(order.userId, userId),
           eq(order.isTrial, false),
+          isNull(order.prepaidPlanId),
           gte(order.paymentDate, c.validFrom ?? c.createdAt),
           notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
           gte(ORDER_NET_AMOUNT, Number(c.issueMinSpend)),

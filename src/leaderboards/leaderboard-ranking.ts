@@ -35,6 +35,8 @@ import {
   isNotFullyRefunded,
 } from '../orders/counted-orders.js';
 
+import { heldPrepaidValue } from '../prepaid-plans/redeemed-value.js';
+
 import { ALL_TIME_PERIOD } from './dto/leaderboard-query.dto.js';
 
 export const currentPeriod = () =>
@@ -56,7 +58,7 @@ const periodRange = (period: string) => {
   };
 };
 
-const netAmount = sql`${order.total} - COALESCE((
+const netAmount = sql`${order.total} + ${heldPrepaidValue()} - COALESCE((
   SELECT SUM(${refund.amount}) FROM ${refund}
   WHERE ${and(eq(refund.orderId, order.id), isConfirmedRefund)}
 ), 0)`;
@@ -67,7 +69,7 @@ const isBrandCurrencyOrder = sql`EXISTS (
   WHERE ${and(eq(organization.id, order.sellerId), eq(organization.currency, BRAND_CURRENCY))}
 )`;
 
-const visits = sql`COUNT(DISTINCT (${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::date) FILTER (WHERE ${isNull(order.prepaidPlanId)})`;
+const visits = sql`COUNT(DISTINCT (${COUNTED_AT} AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIMEZONE})::date)`;
 
 export const valuesOf = (sellerId: string | null) =>
   ({
@@ -85,10 +87,9 @@ export const rankedOrders = (sellerId: string | null, period: string) => {
     isNotFullyRefunded,
     isMemberSpending,
     notBanned(new Date()),
-    // 預購券由品牌販售，不算任何一間門市的消費
-    sellerId === null
-      ? undefined
-      : and(eq(order.sellerId, sellerId), isNull(order.prepaidPlanId)),
+    // 預購券在用掉時才算消費，否則買了再退也能拿到排行榜獎勵
+    isNull(order.prepaidPlanId),
+    sellerId === null ? undefined : eq(order.sellerId, sellerId),
     from && gte(COUNTED_AT, utcTimestampParam(from)),
     to && lt(COUNTED_AT, utcTimestampParam(to)),
   );

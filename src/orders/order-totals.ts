@@ -15,6 +15,7 @@ interface OrderTotals {
   itemDiscounts: number[];
   ownCupCouponQuantity: number;
   ownCupDiscount: number;
+  prepaidValue: number;
   subtotal: number;
   tickets: ReservedPrepaidTicket[];
   total: number;
@@ -61,6 +62,7 @@ export const orderTotalsOf = (
     ),
     ownCupCouponQuantity,
     ownCupDiscount,
+    prepaidValue: assigned.reduce((sum, { value }) => sum + value, 0),
     subtotal,
     tickets,
     total: subtotal - discount,

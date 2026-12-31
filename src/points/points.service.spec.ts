@@ -845,7 +845,7 @@ describe('PointsService.findAllForOrganization', () => {
       ).toEqual([{ orderId: 'o1', points: 10 }]);
     });
 
-    it('買預購券的點數由品牌發放，不算開發票門市的，買家也不算它的客人', async () => {
+    it('買預購券不入點，買家也不算開發票門市的客人', async () => {
       await addPaidOrder('voucher', ORG, 'amy');
       await client.exec(`
         insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}') on conflict do nothing;
@@ -856,23 +856,10 @@ describe('PointsService.findAllForOrganization', () => {
       await db.transaction((tx) =>
         service.earnForOrder(tx as unknown as DrizzleDB, 'voucher'),
       );
-
-      expect(
-        await db
-          .select({
-            organizationId: pointTransaction.organizationId,
-            points: pointTransaction.points,
-          })
-          .from(pointTransaction),
-      ).toEqual([{ organizationId: null, points: 10 }]);
-      expect(await service['isCustomerOf'](ORG, 'amy')).toBe(false);
-
-      await client.exec(
-        `update "order" set order_status = 'OrderReturned' where id = 'voucher'`,
-      );
       await syncOrganization();
 
-      expect((await service.getAllMine('amy')).balance).toBe(0);
+      expect(await db.select().from(pointTransaction)).toEqual([]);
+      expect(await service['isCustomerOf'](ORG, 'amy')).toBe(false);
     });
 
     it('訪客、未付款、已取消、不滿 1 點與啟用前付款的訂單不入點', async () => {
