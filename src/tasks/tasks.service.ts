@@ -5,7 +5,10 @@ import { and, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import { AttendanceNotificationsService } from '../attendance/attendance-notifications.service.js';
 import { anniversary } from '../attendance/leave-rules.js';
 import { ChecklistRemindersService } from '../checklists/checklist-reminders.service.js';
-import { CRON_ENABLED } from '../common/constants/cron.js';
+import {
+  CRON_ENABLED,
+  INVOICE_RECONCILIATION_CRON_ENABLED,
+} from '../common/constants/cron.js';
 import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { CustomerRewardsService } from '../customer-rewards/customer-rewards.service.js';
@@ -524,7 +527,7 @@ export class TasksService {
   }
 
   @Cron('35 5 * * *', {
-    disabled: !CRON_ENABLED,
+    disabled: !INVOICE_RECONCILIATION_CRON_ENABLED,
     timeZone: PLATFORM_TIMEZONE,
   })
   async handleInvoiceReconciliationCron() {
