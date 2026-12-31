@@ -48,7 +48,7 @@ import type {
   PrepaidRefundPreviewDto,
 } from './dto/prepaid-refund.dto.js';
 import { findTicketStatus } from './find-ticket-status.js';
-import { REDEEMABLE_TICKET } from './prepaid-redemptions.js';
+import { REDEEMABLE_TICKET, TICKET_CURRENCY } from './prepaid-redemptions.js';
 import { ISSUE_STOPPED } from './prepaid-ticket-issue.service.js';
 
 const RETRY_INTERVAL_MS = 5 * 60 * 1000;
@@ -108,6 +108,7 @@ export class PrepaidTicketRefundService {
     if (!issuedAt)
       return {
         amount: Math.round(Number(total)),
+        currency: TICKET_CURRENCY,
         manualAmount: 0,
         quantity: 0,
         reservedQuantity: 0,
@@ -157,6 +158,7 @@ export class PrepaidTicketRefundService {
 
     return {
       amount: quantity * Number(unitPrice),
+      currency: TICKET_CURRENCY,
       manualAmount: manualQuantity * Number(unitPrice),
       quantity,
       reservedQuantity,

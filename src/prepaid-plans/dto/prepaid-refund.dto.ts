@@ -58,6 +58,9 @@ export class PrepaidRefundPreviewDto {
   })
   sets: PrepaidRefundableSetDto[];
 
+  @ApiProperty({ description: 'ISO 4217 幣別，例如 TWD' })
+  currency: string;
+
   @ApiProperty({ description: '會退給客人的總金額，不收手續費' })
   amount: number;
 

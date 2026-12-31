@@ -217,6 +217,7 @@ describe('預購券退券', () => {
 
     expect(await refunds.preview('biru', 'buy')).toEqual({
       amount: 300,
+      currency: 'TWD',
       manualAmount: 0,
       quantity: 3,
       reservedQuantity: 0,
@@ -284,6 +285,7 @@ describe('預購券退券', () => {
 
       expect(await refunds.preview('biru', 'buy', [2])).toEqual({
         amount: 300,
+        currency: 'TWD',
         manualAmount: 0,
         quantity: 3,
         reservedQuantity: 0,
@@ -416,6 +418,7 @@ describe('預購券退券', () => {
 
     expect(await refunds.preview('biru', 'buy')).toMatchObject({
       amount: 300,
+      currency: 'TWD',
       manualAmount: 100,
     });
     await refund();
