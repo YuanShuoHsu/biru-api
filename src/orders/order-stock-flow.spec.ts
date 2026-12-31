@@ -286,6 +286,181 @@ describe('從下單、付款到取消與退款的食材庫存', () => {
     });
   });
 
+  describe('還沒付款的限量自取訂單', () => {
+    const MINUTE_MS = 60 * 1000;
+    const windowOf = ({
+      createdAt,
+      paymentDeadline,
+    }: Awaited<ReturnType<typeof orders.createOrder>>) =>
+      (paymentDeadline!.getTime() - createdAt.getTime()) / MINUTE_MS;
+
+    const placePickup = ({
+      items = [latte(1)],
+      userId = null,
+      ...customer
+    }: {
+      email?: string;
+      items?: object[];
+      telephone?: string;
+      userId?: string | null;
+    } = {}) =>
+      orders.createOrder(
+        SLUG,
+        {
+          customer: { name: '客人', telephone: '+886912345678', ...customer },
+          invoice: { type: 'personal' },
+          items,
+          mode: 'pickup',
+          payment: 'Credit',
+          pickupTime: new Date(
+            Math.ceil(Date.now() / (15 * MINUTE_MS)) * 15 * MINUTE_MS +
+              6 * 60 * MINUTE_MS,
+          ).toISOString(),
+        } as CreateOrderDto,
+        userId,
+        'zh-TW',
+        null,
+      );
+
+    const refusedFor = (orderId: string) => ({
+      response: { code: 'unpaidLimitedOrder', orderId },
+    });
+
+    const remaining = async () =>
+      (
+        await client.query<{ remaining: number }>(
+          `select (inventory_level ->> 'value')::int as remaining from offer where id = 'latte-offer'`,
+        )
+      ).rows[0].remaining;
+
+    beforeEach(async () => {
+      await client.exec(
+        `update offer set inventory_level = '{"value":3}' where id = 'latte-offer';
+         insert into "user" (id, name, first_name, last_name, email) values ('member', '會員', '會', '員', 'member@example.com') on conflict do nothing;`,
+      );
+    });
+
+    it('只保留 15 分鐘，沒有限量餐點的訂單維持 1 小時', async () => {
+      const limited = await placePickup();
+      const plain = await placePickup({
+        items: [
+          { addOns: [], menuItemId: 'cookie', modifiers: {}, quantity: 1 },
+        ],
+      });
+
+      expect(limited).not.toHaveProperty('heldOfferStock');
+      expect([limited, plain].map(windowOf)).toEqual([15, 60]);
+      expect(limited.cancellableUntil).toEqual(limited.paymentDeadline);
+    });
+
+    it.each([
+      ['同一支電話', {}, {}],
+      [
+        '同一個電子郵件，大小寫不同',
+        { email: 'a@example.com', telephone: '+886911111111' },
+        { email: 'A@Example.com', telephone: '+886922222222' },
+      ],
+      [
+        '同一位會員，電話不同',
+        { telephone: '+886911111111', userId: 'member' },
+        { telephone: '+886922222222', userId: 'member' },
+      ],
+    ])('%s不能再下一張，也不多扣份數', async (_, first, second) => {
+      const { id } = await placePickup(first);
+
+      await expect(placePickup(second)).rejects.toMatchObject(refusedFor(id));
+      expect(await remaining()).toBe(2);
+    });
+
+    it('自己的訂單佔住而不夠時，說的是還沒付款，別人才是份數不足', async () => {
+      const { id } = await placePickup({ items: [latte(2)] });
+
+      await expect(placePickup({ items: [latte(2)] })).rejects.toMatchObject(
+        refusedFor(id),
+      );
+      await expect(
+        placePickup({ items: [latte(2)], telephone: '+886922222222' }),
+      ).rejects.toMatchObject({
+        response: { code: 'menuItemInsufficientStock' },
+      });
+    });
+
+    it('不夠的不是自己佔住的餐點時，照樣說份數不足', async () => {
+      await client.exec(
+        `update offer set inventory_level = '{"value":1}' where id = 'cookie-offer'`,
+      );
+      await placePickup();
+
+      await expect(
+        placePickup({
+          items: [
+            { addOns: [], menuItemId: 'cookie', modifiers: {}, quantity: 2 },
+          ],
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'menuItemInsufficientStock' },
+      });
+    });
+
+    it.each([
+      [
+        '取消後',
+        (id: string): Promise<unknown> => orders.cancelUnpaidOrder(id),
+      ],
+      [
+        '付款後',
+        (id: string) =>
+          client.query(
+            `update "order" set order_status = 'OrderProcessing', payment_date = now() where id = $1`,
+            [id],
+          ),
+      ],
+      [
+        '過了付款期限',
+        (id: string) =>
+          client.query(
+            `update "order" set created_at = created_at - interval '16 minutes' where id = $1`,
+            [id],
+          ),
+      ],
+    ])('%s可以再下一張', async (_, settle) => {
+      const { id } = await placePickup();
+      await settle(id);
+
+      await expect(placePickup()).resolves.toMatchObject({
+        orderStatus: 'OrderPaymentDue',
+      });
+    });
+
+    it('不同客人、沒有限量餐點的訂單不受影響', async () => {
+      await placePickup();
+
+      await placePickup({ telephone: '+886922222222' });
+      await placePickup({
+        items: [
+          { addOns: [], menuItemId: 'cookie', modifiers: {}, quantity: 1 },
+        ],
+      });
+      expect(await remaining()).toBe(1);
+    });
+
+    it('過了 15 分鐘才列入對帳取消', async () => {
+      const { id } = await placePickup();
+      const candidates = async () =>
+        (await orders.findOrdersToReconcile(10)).map((found) => found.id);
+      const age = (minutes: number) =>
+        client.query(
+          `update "order" set created_at = now() - make_interval(mins => $2) where id = $1`,
+          [id, minutes],
+        );
+
+      await age(14);
+      expect(await candidates()).toEqual([]);
+      await age(16);
+      expect(await candidates()).toEqual([id]);
+    });
+  });
+
   describe('改食譜', () => {
     it('改用量後的訂單照新用量扣，先前的訂單取消時加回原本扣的量', async () => {
       const before = await placeOrder([latte(1)]);

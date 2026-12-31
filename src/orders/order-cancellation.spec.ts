@@ -6,6 +6,8 @@ const reservation = {
   createdAt: new Date('2026-12-24T00:30:00Z'),
   fireAt: new Date('2026-12-24T06:30:00Z'),
   firedAt: null,
+  heldModifierStock: null,
+  heldOfferStock: null,
   mode: 'pickup',
   orderStatus: 'OrderProcessing',
   paymentDate: new Date('2026-12-24T00:30:00Z'),

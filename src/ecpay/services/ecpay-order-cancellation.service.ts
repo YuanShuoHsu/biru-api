@@ -68,6 +68,8 @@ export class EcpayOrderCancellationService {
     const [found] = await this.db
       .select({
         createdAt: order.createdAt,
+        heldModifierStock: order.heldModifierStock,
+        heldOfferStock: order.heldOfferStock,
         id: order.id,
         orderStatus: order.orderStatus,
         paymentMethod: order.paymentMethod,

@@ -136,7 +136,7 @@ export class EcpayUnpaidOrderReconcileService {
       );
       const unqueriedCheck: TradeCheck = {
         hasPayment: false,
-        tradeStatus: ECPAY_TRADE_STATUS.Unpaid,
+        tradeStatus: ECPAY_TRADE_STATUS.NotFound,
         unpaidSettlesAt: 0,
       };
       const unqueriedChecks =

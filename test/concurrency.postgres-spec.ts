@@ -43,6 +43,7 @@ import { testInvoiceMerchants } from './ecpay-merchants.js';
 const ORG = 'org';
 const SLUG = 'biru';
 const QR_SECRET = 'qr-secret';
+const HOUR_MS = 60 * 60 * 1000;
 const CONCURRENCY = 10;
 
 const times = <T>(count: number, run: (index: number) => Promise<T>) =>
@@ -200,10 +201,12 @@ describe('同時操作（PostgreSQL）', () => {
   const placeOrder = ({
     discountCode,
     idempotencyKey = null,
+    pickup = false,
     userId = null,
   }: {
     discountCode?: string;
     idempotencyKey?: string | null;
+    pickup?: boolean;
     userId?: string | null;
   } = {}) =>
     orders.createOrder(
@@ -215,8 +218,15 @@ describe('同時操作（PostgreSQL）', () => {
         items: [
           { addOns: [], menuItemId: 'latte', modifiers: {}, quantity: 1 },
         ],
-        mode: 'counter',
-        payment: 'Cash',
+        ...(pickup
+          ? {
+              mode: 'pickup',
+              payment: 'Credit',
+              pickupTime: new Date(
+                Math.ceil(Date.now() / HOUR_MS) * HOUR_MS + 6 * HOUR_MS,
+              ).toISOString(),
+            }
+          : { mode: 'counter', payment: 'Cash' }),
       } as CreateOrderDto,
       userId,
       'zh-TW',
@@ -523,6 +533,26 @@ describe('同時操作（PostgreSQL）', () => {
         status: 'fulfilled',
         value: sent.status === 'fulfilled' ? 'held' : 'handled',
       });
+  });
+
+  it('同一位客人同時下多張限量自取訂單，只有一張佔住份數', async () => {
+    await pool.query(
+      `update offer set inventory_level = '{"value":100}' where menu_item_id = 'latte'`,
+    );
+
+    const results = await times(CONCURRENCY, () =>
+      placeOrder({ pickup: true }),
+    );
+
+    expect(fulfilled(results)).toHaveLength(1);
+    expect(rejectedCodes(results)).toEqual(
+      repeat('unpaidLimitedOrder', CONCURRENCY - 1),
+    );
+    expect(
+      await rows(
+        `select (inventory_level ->> 'value')::int as remaining from offer where menu_item_id = 'latte'`,
+      ),
+    ).toEqual([{ remaining: 99 }]);
   });
 
   it('限量 3 張的優惠券同時領取，只發出 3 張', async () => {
