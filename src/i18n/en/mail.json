@@ -735,7 +735,7 @@
     "error": "ECPay message: {error}",
     "keep_hint": "Refund this payment only. Don't refund the payment the order already uses.",
     "reasons": {
-      "duplicate": "The order was already paid, so this is a duplicate payment",
+      "duplicate": "The items were already paid for or ordered again, so this is a duplicate payment",
       "cancelled": "The order had been cancelled when this payment arrived and couldn't be restored",
       "amountMismatch": "The amount paid doesn't match the order total"
     },
@@ -763,7 +763,7 @@
       "hint": "When it shows on your account depends on your card issuer or payment provider."
     },
     "reasons": {
-      "duplicate": "Reason: this order had already been paid, so this was a second payment. Your original order is not affected.",
+      "duplicate": "Reason: the items in this order had already been paid for, or were ordered again in the group order, so this was a second payment. Your other orders are not affected.",
       "cancelled": "Reason: the order had already been cancelled when the payment went through, so the store will not prepare it. If you would still like to order, please place a new one.",
       "amountMismatch": "Reason: the amount paid did not match the order total."
     },

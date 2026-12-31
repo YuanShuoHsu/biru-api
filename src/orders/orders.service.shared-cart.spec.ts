@@ -7,6 +7,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { diningTablesSql } from '../../test/dining-tables.js';
 import { createPGlite } from '../../test/pglite.js';
 import * as schema from '../db/schema/index.js';
+import { ecpayPaymentAttempt } from '../db/schema/ecpay-payment-attempts.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import {
   sharedCart,
@@ -161,12 +162,15 @@ describe('OrdersService.createOrder from a shared cart', () => {
       {} as never,
       {
         expectedPoints: () => Promise.resolve(new Map()),
+        earnForOrder: () => Promise.resolve(),
         revokeForCancelledOrder: () => Promise.resolve(),
       } as never,
-      {} as never,
+      {
+        schedule: (_tx: unknown, rows: unknown[]) => Promise.resolve(rows),
+      } as never,
     );
     await client.exec(
-      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, opening_hours) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段', '24/7');
        insert into organization_operating_type (organization_id, operating_type) values ('org', 'direct');
        ${diningTablesSql('org', 10)}
        insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;
@@ -328,6 +332,77 @@ describe('OrdersService.createOrder from a shared cart', () => {
     });
     expect(await itemsSeenBy(host)).toEqual(['latte']);
   });
+
+  const failPayment = (id: string) =>
+    db
+      .update(order)
+      .set({ orderStatus: 'OrderProblem' })
+      .where(eq(order.id, id));
+
+  const payLate = async (id: string) => {
+    await db
+      .insert(ecpayPaymentAttempt)
+      .values({ integration: 'aio', merchantTradeNo: id, orderId: id });
+    const outcome = await orders.recordPaymentResult({
+      MerchantTradeNo: id,
+      PaymentDate: '',
+      PaymentTypeChargeFee: '3',
+      RtnCode: '1',
+      RtnMsg: '交易成功',
+      TradeAmt: '100',
+      TradeNo: `t-${id}`,
+    });
+    const [state] = await db
+      .select({
+        orderStatus: order.orderStatus,
+        refundReason: ecpayPaymentAttempt.refundReason,
+        refundStatus: ecpayPaymentAttempt.refundStatus,
+      })
+      .from(ecpayPaymentAttempt)
+      .innerJoin(order, eq(order.id, ecpayPaymentAttempt.orderId))
+      .where(eq(order.id, id));
+    return { outcome, ...state };
+  };
+
+  describe.each([
+    ['fails', failPayment, 'OrderProblem'],
+    ['expires', (id: string) => orders.cancelOrders([id]), 'OrderCancelled'],
+  ] as const)(
+    'when the first payment %s but arrives late',
+    (_, end, status) => {
+      it('refunds it once the items were ordered again', async () => {
+        const host = await startCart();
+        await addItems(host, [item('latte')]);
+        const { id } = await placeOrder(host);
+        await end(id);
+        await placeOrder(host);
+
+        await expect(payLate(id)).resolves.toEqual({
+          orderStatus: status,
+          outcome: 'refundPending',
+          refundReason: 'duplicate',
+          refundStatus: 'pending',
+        });
+      });
+
+      it('makes the order when nobody ordered the items again', async () => {
+        const host = await startCart();
+        await addItems(host, [item('latte')]);
+        const { id } = await placeOrder(host);
+        await addItems(host, [item('cake')]);
+        await placeOrder(host);
+        await end(id);
+
+        await expect(payLate(id)).resolves.toEqual({
+          orderStatus: 'OrderProcessing',
+          outcome: 'handled',
+          refundReason: null,
+          refundStatus: null,
+        });
+        expect(await itemsSeenBy(host)).toEqual([]);
+      });
+    },
+  );
 
   it('keeps the items out when staff cancel the order', async () => {
     const host = await startCart();

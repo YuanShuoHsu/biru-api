@@ -186,6 +186,7 @@ import {
 import { PointsService } from '../points/points.service.js';
 import {
   claimSharedCartOrder,
+  isReorderedFromSharedCart,
   sharedCartOrderOf,
   type SharedCartCookies,
 } from '../shared-carts/shared-carts.service.js';
@@ -1342,7 +1343,7 @@ export class OrdersService {
       .select({ id: organization.id })
       .from(organization)
       .where(eq(organization.id, organizationId))
-      .for('update');
+      .for('no key update');
   }
 
   // 要在鎖住門市列的 transaction 內呼叫，兩張訂單才不會拿到同一號
@@ -2727,7 +2728,9 @@ export class OrdersService {
           merchantTradeNo: order.merchantTradeNo,
           orderStatus: order.orderStatus,
           paymentDate: order.paymentDate,
+          paymentExpiredAt: order.paymentExpiredAt,
           prepaidPlanId: order.prepaidPlanId,
+          sharedCartId: order.sharedCartId,
           total: order.total,
           tradeNo: order.tradeNo,
           userId: order.userId,
@@ -2747,8 +2750,16 @@ export class OrdersService {
           current.orderStatus,
           succeeded ? paidStatus : 'OrderProblem',
         );
+      const isReordered =
+        succeeded &&
+        !!current &&
+        (current.orderStatus === 'OrderProblem' ||
+          (current.orderStatus === 'OrderCancelled' &&
+            !!current.paymentExpiredAt)) &&
+        (await isReorderedFromSharedCart(tx, current));
       if (
         rule &&
+        !isReordered &&
         (!rule.enforcesStock ||
           (await this.isRevivable(
             tx,
@@ -2788,9 +2799,11 @@ export class OrdersService {
           };
       }
 
-      const refundReason = succeeded
-        ? unrecognizedPaymentReason(current, body)
-        : undefined;
+      const refundReason = isReordered
+        ? 'duplicate'
+        : succeeded
+          ? unrecognizedPaymentReason(current, body)
+          : undefined;
       if (!refundReason) return undefined;
 
       await tx

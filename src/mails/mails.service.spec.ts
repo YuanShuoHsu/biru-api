@@ -1876,7 +1876,7 @@ describe('MailsService 語系', () => {
     expect(sent[0].html).toContain('街口支付商家後台');
     expect(sent[0].html).toContain('綠界交易編號：2512220000001');
     expect(sent[0].html).toContain('退款金額：$120');
-    expect(sent[0].html).toContain('同一張訂單已有付款，這筆是重複付款');
+    expect(sent[0].html).toContain('餐點先前已付款或重新下單，這筆是重複付款');
     expect(sent[0].html).not.toContain('綠界訊息');
     expect(sent[1].subject).toBe(
       'Biru: a payment for order A-001 needs to be refunded',
