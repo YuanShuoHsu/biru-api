@@ -182,6 +182,8 @@ export class PrepaidTicketRefundService {
           orderId,
           { reason: dto.reason, reasonCode: dto.reasonCode },
           operatorId,
+          undefined,
+          true,
         ),
       ];
 

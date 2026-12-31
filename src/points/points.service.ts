@@ -137,6 +137,10 @@ const EARN_AMOUNT_PER_POINT = earnedFromSnapshotOr<string | null>(
 );
 
 const IS_REWARD = sql<boolean>`${pointTransaction.type} = 'adjust' AND ${pointTransaction.adjustedBy} IS NULL`;
+// 預購券由品牌販售，買券送的點數不算開發票的門市發放
+const ISSUING_ORGANIZATION_ID = sql<
+  string | null
+>`CASE WHEN ${order.prepaidPlanId} IS NULL THEN ${order.sellerId} END`;
 const EARN_SUBTOTAL = sql<string>`COALESCE(SUM(${orderItem.unitPrice} * ${orderItem.orderQuantity}), 0)`;
 
 const expiringByPlatformDay = (
@@ -297,7 +301,7 @@ export class PointsService {
         amountPerPoint: EARN_AMOUNT_PER_POINT,
         discount: order.discount,
         orderId: order.id,
-        organizationId: order.sellerId,
+        organizationId: ISSUING_ORGANIZATION_ID,
         paymentDate: order.paymentDate,
         recorded: sql<boolean>`bool_or(${pointTransaction.id} IS NOT NULL)`,
         isMemberSpending: sql<boolean>`${isMemberSpending}`,
@@ -407,7 +411,7 @@ export class PointsService {
       )
       .where(
         and(
-          eq(pointTransaction.organizationId, scope.organizationId),
+          eq(order.sellerId, scope.organizationId),
           eq(pointTransaction.type, 'earn'),
           gte(pointTransaction.remainingPoints, 0),
           isNull(revoked.id),
@@ -842,7 +846,7 @@ export class PointsService {
     orderId: string,
   ): Promise<{
     expiresAt: Date | null;
-    organizationId: string;
+    organizationId: string | null;
     points: number;
     userId: string;
   } | null> {
@@ -850,7 +854,7 @@ export class PointsService {
       .select({
         amountPerPoint: EARN_AMOUNT_PER_POINT,
         discount: order.discount,
-        organizationId: order.sellerId,
+        organizationId: ISSUING_ORGANIZATION_ID,
         paymentDate: order.paymentDate,
         isMemberSpending: sql<boolean>`${isMemberSpending}`,
         subtotal: EARN_SUBTOTAL,
@@ -1119,6 +1123,7 @@ export class PointsService {
           eq(order.sellerId, organizationId),
           eq(order.userId, userId),
           isNotNull(order.paymentDate),
+          isNull(order.prepaidPlanId),
         ),
       )
       .limit(1);

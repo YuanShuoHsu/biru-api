@@ -845,6 +845,36 @@ describe('PointsService.findAllForOrganization', () => {
       ).toEqual([{ orderId: 'o1', points: 10 }]);
     });
 
+    it('買預購券的點數由品牌發放，不算開發票門市的，買家也不算它的客人', async () => {
+      await addPaidOrder('voucher', ORG, 'amy');
+      await client.exec(`
+        insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}') on conflict do nothing;
+        insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, unit_price) values ('plan', '{"zh-TW":"寄杯"}', 'latte', 5, 100) on conflict do nothing;
+        update "order" set prepaid_plan_id = 'plan' where id = 'voucher';
+      `);
+
+      await db.transaction((tx) =>
+        service.earnForOrder(tx as unknown as DrizzleDB, 'voucher'),
+      );
+
+      expect(
+        await db
+          .select({
+            organizationId: pointTransaction.organizationId,
+            points: pointTransaction.points,
+          })
+          .from(pointTransaction),
+      ).toEqual([{ organizationId: null, points: 10 }]);
+      expect(await service['isCustomerOf'](ORG, 'amy')).toBe(false);
+
+      await client.exec(
+        `update "order" set order_status = 'OrderReturned' where id = 'voucher'`,
+      );
+      await syncOrganization();
+
+      expect((await service.getAllMine('amy')).balance).toBe(0);
+    });
+
     it('訪客、未付款、已取消、不滿 1 點與啟用前付款的訂單不入點', async () => {
       await addPaidOrder('guest', ORG, null);
       await addPaidOrder('unpaid', ORG, 'amy', {

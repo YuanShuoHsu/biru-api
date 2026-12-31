@@ -95,6 +95,7 @@ export class OrderRefundNotificationsService {
         mode,
         orderId: id,
         organizationSlug: slug,
+        prepaidPlanId,
       });
 
       await this.notifications.notify(

@@ -77,6 +77,7 @@ export class OrderCancelNotificationsService {
       mode,
       orderId,
       organizationSlug: seller.slug,
+      prepaidPlanId: found.prepaidPlanId,
     });
 
     await this.notifications.notify(

@@ -604,6 +604,18 @@ describe('預購券退券', () => {
       expect(await plans.findMine('ann')).toEqual([]);
     });
 
+    it('門市不能從一般退款退掉', async () => {
+      await buy({ issued: false });
+      await client.exec(`update prepaid_purchase set issue_error = '失敗'`);
+
+      expect(
+        await errorOf(
+          orderRefunds.refundOrder('biru', 'buy', { reasonCode: 'other' }),
+        ),
+      ).toBe('notRefundable');
+      expect(await refundRows()).toEqual([]);
+    });
+
     it('退刷失敗時恢復發行', async () => {
       await buy({ issued: false });
       await client.exec(`update prepaid_purchase set issue_error = '失敗'`);

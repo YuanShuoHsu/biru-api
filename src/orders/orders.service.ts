@@ -2970,9 +2970,10 @@ export class OrdersService {
       .where(eq(order.id, orderId));
     if (!found || found.closedAt) return false;
 
+    if (found.prepaidPlanId) return true;
+
     const now = new Date();
     if (isComingSoon(found, now) && !found.isTrial) return false;
-    if (found.prepaidPlanId) return true;
 
     if (found.mode === 'pickup') {
       if (!found.pickupTime || found.pickupTime <= now) return false;

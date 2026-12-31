@@ -446,8 +446,9 @@ describe('預購券的方案、購買與發行', () => {
       ).toEqual([]);
     });
 
-    it('逾時取消後才付款成功時補回訂單', async () => {
+    it('逾時取消後才付款成功時補回訂單，開發票的門市還沒開幕也一樣', async () => {
       const { id } = await buy();
+      await client.exec(`update organization set coming_soon = true`);
       await client.query(
         `update "order" set order_status = 'OrderCancelled', payment_expired_at = now() where id = $1`,
         [id],
@@ -457,6 +458,7 @@ describe('預購券的方案、購買與發行', () => {
       expect(
         await row(`select order_status from "order" where id = $1`, [id]),
       ).toEqual({ order_status: 'OrderDelivered' });
+      await client.exec(`update organization set coming_soon = false`);
     });
 
     it.each(['OrderPaymentDue', 'OrderProblem', 'OrderCancelled'])(

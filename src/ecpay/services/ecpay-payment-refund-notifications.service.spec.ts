@@ -104,6 +104,26 @@ describe('EcpayPaymentRefundNotificationsService', () => {
     });
   });
 
+  it('買預購券的訂單以品牌名義通知，連到預購券的完成頁', async () => {
+    await insertAttempt('voucher', 'pending');
+    await client.exec(`
+      insert into catalog_item (id, name) values ('latte', '{"zh-TW":"拿鐵"}');
+      insert into prepaid_plan (id, name, catalog_item_id, paid_quantity, unit_price) values ('plan', '{"zh-TW":"寄杯"}', 'latte', 5, 100);
+      update "order" set prepaid_plan_id = 'plan' where id = 'voucher';
+    `);
+
+    await service().notifyCustomers();
+
+    expect(sendOrderPaymentRefund).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        organizationName: 'Biru Coffee',
+        path: expect.stringMatching(
+          /^\/prepaid\/complete\?orderId=voucher&accessToken=.+&seller=biru$/,
+        ),
+      }),
+    );
+  });
+
   it.each(['manual', 'failed'])(
     '轉給店長處理（%s）時不重寄，也不告訴顧客失敗',
     async (status) => {

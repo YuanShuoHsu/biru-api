@@ -5,6 +5,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 
 import { CRON_ENABLED } from '../../common/constants/cron.js';
+import { PRODUCT_NAME } from '../../common/constants/product.js';
 import { ecpayPaymentAttempt } from '../../db/schema/ecpay-payment-attempts.js';
 import { order } from '../../db/schema/orders.js';
 import { organization } from '../../db/schema/organizations.js';
@@ -99,6 +100,7 @@ export class EcpayPaymentRefundNotificationsService {
         organizationName: organization.name,
         organizationSlug: organization.slug,
         paymentMethod: order.paymentMethod,
+        prepaidPlanId: order.prepaidPlanId,
         reason: ecpayPaymentAttempt.refundReason,
         userLang: user.lang,
       })
@@ -120,7 +122,9 @@ export class EcpayPaymentRefundNotificationsService {
       mode,
       orderId,
       organizationId,
+      organizationName,
       organizationSlug,
+      prepaidPlanId,
       reason,
       userLang,
       ...notice
@@ -139,7 +143,13 @@ export class EcpayPaymentRefundNotificationsService {
           email: customer.email,
           kind,
           lang: userLang ?? locale,
-          path: orderCompletePath({ mode, orderId, organizationSlug }),
+          organizationName: prepaidPlanId ? PRODUCT_NAME : organizationName,
+          path: orderCompletePath({
+            mode,
+            orderId,
+            organizationSlug,
+            prepaidPlanId,
+          }),
           reason,
         });
       } catch (error) {
