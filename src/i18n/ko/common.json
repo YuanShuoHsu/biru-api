@@ -1106,10 +1106,10 @@
     },
     "orderStatuses": {
       "OrderCancelled": "취소됨",
-      "OrderDelivered": "전달 완료",
+      "OrderDelivered": "완료",
       "OrderPaymentDue": "결제 대기",
       "OrderPickupAvailable": "픽업 가능",
-      "OrderProblem": "주문 오류",
+      "OrderProblem": "주문 문제",
       "OrderProcessing": "준비 중",
       "OrderReturned": "환불 완료"
     },

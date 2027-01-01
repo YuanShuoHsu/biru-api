@@ -1106,11 +1106,11 @@
     },
     "orderStatuses": {
       "OrderCancelled": "Cancelled",
-      "OrderDelivered": "Delivered",
+      "OrderDelivered": "Completed",
       "OrderPaymentDue": "Payment due",
       "OrderPickupAvailable": "Ready for pickup",
-      "OrderProblem": "Problem",
-      "OrderProcessing": "Processing",
+      "OrderProblem": "Order problem",
+      "OrderProcessing": "Preparing",
       "OrderReturned": "Refunded"
     },
     "parentalReturnStatuses": {
