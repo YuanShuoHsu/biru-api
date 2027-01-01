@@ -12,7 +12,12 @@ import {
 } from '../common/constants/timezone.js';
 import type { PayrollTerms } from '../db/schema/payroll.js';
 
-import { recurringAllowanceCents, roundRatio } from './payroll-calculation.js';
+import {
+  ratio,
+  type Ratio,
+  recurringAllowanceCents,
+  roundRatio,
+} from './payroll-calculation.js';
 
 export const intervalSeconds = (
   interval: TimeInterval,
@@ -107,18 +112,21 @@ export function employmentPeriod(
 export function calendarLeaveDailyFloor(
   terms: PayrollTerms,
   monthDays: number,
-  wholeMonth: boolean,
+  wholeMonthUnpaidSeconds: number | null,
 ) {
-  const applies =
-    monthDays < 30 &&
-    terms.salaryType === 'monthly' &&
-    (wholeMonth || terms.monthlyProration === 'calendarDays');
-  return {
-    monthlyCents: applies
+  const monthlyCents =
+    terms.salaryType === 'monthly'
       ? BigInt(terms.salaryCents) + recurringAllowanceCents(terms)
-      : 0n,
-    monthDays: BigInt(monthDays),
-  };
+      : 0n;
+  if (monthDays >= 30) return ratio(0n);
+  if (terms.monthlyProration === 'calendarDays')
+    return ratio(monthlyCents, BigInt(monthDays));
+  if (wholeMonthUnpaidSeconds === null) return ratio(0n);
+  const unpaid = BigInt(Math.round(wholeMonthUnpaidSeconds));
+  const paid = BigInt(monthDays) * 86400n - unpaid;
+  return paid > 0n
+    ? ratio(monthlyCents * (30n * 86400n - unpaid), 30n * paid)
+    : ratio(0n);
 }
 
 export function calendarLeavePay(
@@ -131,7 +139,7 @@ export function calendarLeavePay(
   cases: { id: string; dailyPayCents: string | null }[],
   coveredStart: number,
   coveredEnd: number,
-  floor: ReturnType<typeof calendarLeaveDailyFloor>,
+  floor: Ratio,
 ) {
   let numerator = 0n,
     missingPay = false;
@@ -146,14 +154,14 @@ export function calendarLeavePay(
       coveredStart,
       coveredEnd,
     );
-    const dailyPay = BigInt(leaveCase.dailyPayCents) * floor.monthDays;
+    const dailyPay = BigInt(leaveCase.dailyPayCents) * floor.denominator;
     numerator +=
-      (dailyPay > floor.monthlyCents ? dailyPay : floor.monthlyCents) *
+      (dailyPay > floor.numerator ? dailyPay : floor.numerator) *
       BigInt(Math.round(leaveSeconds)) *
       BigInt(leave.paidPercent ?? 0);
   }
   return {
-    payCents: roundRatio(numerator, 86400n * 100n * floor.monthDays),
+    payCents: roundRatio(numerator, 86400n * 100n * floor.denominator),
     missingPay,
   };
 }
