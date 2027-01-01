@@ -33,6 +33,7 @@ import type { CreatePrepaidPurchaseDto } from '../orders/dto/create-prepaid-purc
 import type { CreateOrderResponseDto } from '../orders/dto/order-response.dto.js';
 import { orderAccessToken } from '../orders/order-access-token.js';
 import { OrdersService } from '../orders/orders.service.js';
+import { findVouchersViewedAt } from '../vouchers/vouchers-viewed-at.js';
 
 import type {
   CreatePrepaidPlanDto,
@@ -45,6 +46,7 @@ import type {
   PrepaidPurchasePauseDto,
   PublicPrepaidPlanListResponseDto,
 } from './dto/prepaid-plan-response.dto.js';
+import { isNewPurchase } from './new-purchases.js';
 import {
   badRequestError,
   conflictError,
@@ -235,6 +237,7 @@ export class PrepaidPlansService {
   }
 
   async findMine(userId: string): Promise<MyPrepaidPurchaseResponseDto[]> {
+    const viewedAt = await findVouchersViewedAt(this.db, userId);
     const purchases = await this.db
       .select({
         orderId: prepaidPurchase.orderId,
@@ -244,6 +247,7 @@ export class PrepaidPlansService {
         orderDate: order.orderDate,
         confirmationNumber: order.confirmationNumber,
         issuedAt: prepaidPurchase.issuedAt,
+        isNew: sql<boolean>`coalesce(${isNewPurchase(viewedAt)}, false)`,
         isIssueOverdue: sql<boolean>`${isIssueOverdue(Date.now())}`,
         isRefundable: IS_REFUNDABLE,
         escrowExpiresOn: prepaidPurchase.escrowExpiresOn,

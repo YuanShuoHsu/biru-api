@@ -118,6 +118,10 @@ export class MyPrepaidPurchaseResponseDto {
   })
   issuedAt: Date | null;
   @ApiProperty({
+    description: '還有能用的券，且是上次查看「我的券」之後才發好的',
+  })
+  isNew: boolean;
+  @ApiProperty({
     description:
       '綠界拒絕發行，或付款超過 1 小時還沒發行完成；仍會自動重試，開立發票的門市已收到提醒',
   })
