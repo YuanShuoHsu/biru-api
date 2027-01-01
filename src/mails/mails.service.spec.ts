@@ -2087,7 +2087,7 @@ describe('MailsService 語系', () => {
     expect(sent[1].html).toContain('已全部退款');
     expect(sent[1].html).toContain('以現金退還');
     expect(sent[2].html).toContain(
-      'refunds this amount through Mobile Payment',
+      'refunds this amount through TWQR Mobile Payment',
     );
   });
 
