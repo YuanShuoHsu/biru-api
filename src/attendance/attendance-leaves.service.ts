@@ -141,17 +141,20 @@ import {
   eventLeaveEntitlement,
   fixedCalendarLeaveDays,
   isCalendarLeave,
+  isChildLeave,
   isEventLeave,
   isOpenEndedCalendarLeave,
   MARRIAGE_LEAVE_EXTENDED_FROM,
   marriageLeaveDays,
+  PARENTHOOD_LEAVE_EXTENDED_FROM,
+  parenthoodLeaveDays,
   requiresMedicalCertificate,
   statutoryLeavePeriod,
   statutoryPaidPercent,
 } from './leave-rules.js';
 import { isMedicalLeave, loadMedicalLedgers } from './medical-leave.js';
-import { parentalLeaveErrors } from './parental-leave.js';
-import { matchParentalChild } from './parental-ledger.js';
+import { parentalAgeLimit, parentalLeaveErrors } from './parental-leave.js';
+import { loadChildLeaves, matchParentalChild } from './parental-ledger.js';
 import { assertIndependentReview } from './review-separation.js';
 import { parseInterval } from './shift-intervals.js';
 import { shiftStartDate } from './shift-queries.js';
@@ -427,10 +430,29 @@ export class AttendanceLeavesService {
     if (!employee || !policy || !isEventLeave(policy.statutoryKind))
       throw badRequestError('invalidLeaveCase');
     await assertIndependentReview(tx, actor, 'leaveCase', [employee.userId]);
-    const fixedDays = fixedCalendarLeaveDays(policy.statutoryKind);
+    const child = isChildLeave(policy.statutoryKind)
+      ? await matchParentalChild(
+          tx,
+          actor.organizationId,
+          employee.id,
+          dto.childId,
+        )
+      : null;
+    if (!child && dto.childId) throw badRequestError('parentalChildMismatch');
+    const eventDate = child?.birthDate ?? new Date(dto.eventDate ?? NaN);
+    const eventDays =
+      policy.statutoryKind === 'marriage'
+        ? undefined
+        : parenthoodLeaveDays(policy.statutoryKind, {
+            eventDate,
+            startsAt: new Date(dto.startsAt),
+          });
     const fixedEndsAt =
-      fixedDays &&
-      new Date(new Date(dto.startsAt).getTime() + fixedDays * DAY_MS);
+      policy.statutoryKind === 'childcare'
+        ? anniversary(eventDate, 108)
+        : fixedCalendarLeaveDays(policy.statutoryKind) !== null && eventDays
+          ? new Date(new Date(dto.startsAt).getTime() + eventDays * DAY_MS)
+          : null;
     if (
       fixedEndsAt &&
       dto.endsAt &&
@@ -442,46 +464,32 @@ export class AttendanceLeavesService {
       : dto.endsAt;
     if (!requestedEndsAt) throw badRequestError('invalidLeaveCase');
     const { startsAt, endsAt } = parseInterval(dto.startsAt, requestedEndsAt);
-    const child =
-      policy.statutoryKind === 'parental'
-        ? await matchParentalChild(
-            tx,
-            actor.organizationId,
-            employee.id,
-            dto.childId,
-          )
-        : null;
-    if (!child && dto.childId) throw badRequestError('parentalChildMismatch');
-    const eventDate = child?.birthDate ?? new Date(dto.eventDate ?? NaN);
-    const reference =
-      policy.statutoryKind === 'parental'
-        ? null
-        : (dto.reference?.trim() ?? '');
+    const reference = child ? null : (dto.reference?.trim() ?? '');
     if (
       reference === '' ||
       !dto.reason.trim() ||
       startsAt < employee.hiredAt ||
-      endsAt.getTime() - startsAt.getTime() >
-        (policy.statutoryKind === 'parental' ? 3 : 2) * 366 * DAY_MS ||
+      endsAt.getTime() - startsAt.getTime() > (child ? 9 : 2) * 366 * DAY_MS ||
       !Number.isFinite(eventDate.getTime())
     )
       throw badRequestError('invalidLeaveCase');
     const dailyPayCents =
-      policy.statutoryKind !== 'parental' &&
-      isCalendarLeave(policy.statutoryKind)
+      !child && isCalendarLeave(policy.statutoryKind)
         ? await statutoryDailyPayCents(tx, employee.id, startsAt)
         : null;
     if (
-      policy.statutoryKind !== 'parental' &&
+      !child &&
       isCalendarLeave(policy.statutoryKind) &&
       dailyPayCents === null
     )
       throw badRequestError('payrollTermsRequired');
     if (
-      policy.statutoryKind === 'parental' &&
+      child &&
       (eventDate > new Date() ||
         startsAt < eventDate ||
-        endsAt > anniversary(eventDate, 36) ||
+        endsAt > parentalAgeLimit(eventDate, endsAt) ||
+        (policy.statutoryKind === 'childcare' &&
+          startsAt < PARENTHOOD_LEAVE_EXTENDED_FROM) ||
         (!dto.earlyParentalAgreed &&
           startsAt < anniversary(employee.hiredAt, 6)))
     )
@@ -491,9 +499,7 @@ export class AttendanceLeavesService {
       employee.hiredAt,
       startsAt,
       weeklyMinutesAt(await loadOneEmployeeHours(tx, employee), startsAt),
-      policy.statutoryKind === 'marriage'
-        ? marriageLeaveDays(endsAt)
-        : undefined,
+      eventDays ?? marriageLeaveDays(endsAt),
     );
     const caseMinutes = calendarLeaveMinutes(startsAt, endsAt);
     const openEnded = isOpenEndedCalendarLeave(policy.statutoryKind);
@@ -510,14 +516,14 @@ export class AttendanceLeavesService {
     )
       throw badRequestError('calendarLeaveInterval');
     if (
-      policy.statutoryKind !== 'parental' &&
+      !child &&
       isCalendarLeave(policy.statutoryKind) &&
       entitlement.paidPercent > 0 &&
       BigInt(dailyPayCents ?? '0') <= 0n
     )
       throw badRequestError('calendarLeavePayRequired');
     if (
-      policy.statutoryKind !== 'parental' &&
+      !child &&
       isCalendarLeave(policy.statutoryKind) &&
       caseMinutes !== entitlement.grantedMinutes
     )
@@ -663,17 +669,20 @@ export class AttendanceLeavesService {
         (total, request) => total + (request.leaveMinutes ?? 0),
         0,
       );
+      const extendedFrom =
+        policy.statutoryKind === 'marriage'
+          ? MARRIAGE_LEAVE_EXTENDED_FROM
+          : policy.statutoryKind === 'paternity'
+            ? PARENTHOOD_LEAVE_EXTENDED_FROM
+            : null;
       const usedBeforeExtension = requests.reduce(
         (total, request) =>
-          request.endsAt <= MARRIAGE_LEAVE_EXTENDED_FROM
+          extendedFrom && request.endsAt <= extendedFrom
             ? total + (request.leaveMinutes ?? 0)
             : total,
         0,
       );
-      if (
-        policy.statutoryKind === 'marriage' &&
-        usedBeforeExtension >= current.grantedMinutes
-      )
+      if (extendedFrom && usedBeforeExtension >= current.grantedMinutes)
         values.grantedMinutes = Math.min(
           values.grantedMinutes,
           current.grantedMinutes,
@@ -687,22 +696,30 @@ export class AttendanceLeavesService {
         )
       )
         throw conflictError('leaveCaseIntervalConflict');
-      // 婚假的薪資讀已核准的申請，不讀案件；鎖住的話，已發薪的月份會讓補到 14 日的額度存不進去
-      const changesPay =
-        policy.statutoryKind !== 'marriage' ||
-        values.paidPercent !== current.paidPercent;
-      if (changesPay)
-        for (const [from, to] of [
-          [current.startsAt, current.endsAt],
-          [values.startsAt, values.endsAt],
-        ])
-          await assertPayrollUnlocked(
-            tx,
-            actor.organizationId,
-            current.employeeId,
-            from,
-            to,
-          );
+      // 只有曆日假的薪資讀案件，其他事件假讀已核准的申請。全鎖的話，已發薪的月份會讓法規延長的天數存不進去
+      const keepsPay =
+        values.paidPercent === current.paidPercent &&
+        (!isCalendarLeave(policy.statutoryKind) ||
+          (values.startsAt.getTime() === current.startsAt.getTime() &&
+            values.dailyPayCents === current.dailyPayCents));
+      const [earlierEnd, laterEnd] = [current.endsAt, values.endsAt].sort(
+        (a, b) => a.getTime() - b.getTime(),
+      );
+      for (const [from, to] of keepsPay
+        ? isCalendarLeave(policy.statutoryKind) && earlierEnd < laterEnd
+          ? [[earlierEnd, laterEnd]]
+          : []
+        : [
+            [current.startsAt, current.endsAt],
+            [values.startsAt, values.endsAt],
+          ])
+        await assertPayrollUnlocked(
+          tx,
+          actor.organizationId,
+          current.employeeId,
+          from,
+          to,
+        );
       const [row] = await tx
         .update(attendanceLeaveCase)
         .set(values)
@@ -718,32 +735,13 @@ export class AttendanceLeavesService {
               requests.map((request) => request.id),
             ),
           );
-      if (policy.statutoryKind === 'parental') {
-        const cases = await tx
-          .select()
-          .from(attendanceLeaveCase)
-          .where(
-            and(
-              eq(attendanceLeaveCase.organizationId, actor.organizationId),
-              eq(attendanceLeaveCase.employeeId, current.employeeId),
-              eq(attendanceLeaveCase.leaveTypeId, current.leaveTypeId),
-            ),
-          );
-        const records = await tx
-          .select()
-          .from(attendanceRequest)
-          .where(
-            and(
-              eq(attendanceRequest.organizationId, actor.organizationId),
-              eq(attendanceRequest.employeeId, current.employeeId),
-              eq(attendanceRequest.leaveTypeId, current.leaveTypeId),
-              inArray(attendanceRequest.status, countedRequestStatuses),
-            ),
-          );
-        const errors = parentalLeaveErrors(
-          records.map((item) => ({ ...item, leaveCaseId: item.leaveCaseId! })),
-          cases,
+      if (isChildLeave(policy.statutoryKind)) {
+        const { cases, records } = await loadChildLeaves(
+          tx,
+          actor.organizationId,
+          current.employeeId,
         );
+        const errors = parentalLeaveErrors(records, cases);
         if (errors.length) throw conflictError(errors[0]);
       }
       await writeAudit(

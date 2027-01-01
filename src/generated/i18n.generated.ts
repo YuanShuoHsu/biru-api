@@ -170,6 +170,9 @@ export type I18nTranslations = {
             "implausibleMinimumWage": string;
             "inconsistentDayKind": string;
             "indigenousHolidayInUse": string;
+            "childcareLeaveInterval": string;
+            "childcareLeaveLimit": string;
+            "childcareLeaveUnderThreeLimit": string;
             "childcareReductionInvalid": string;
             "indigenousHolidayInvalid": string;
             "insufficientLeaveBalance": string;
@@ -197,6 +200,8 @@ export type I18nTranslations = {
             "leaveTypeInUse": string;
             "locationNotAllowed": string;
             "maternalNightWork": string;
+            "maternityReturnTooEarly": string;
+            "maternityLeaveEnded": string;
             "medicalCertificateRequired": string;
             "medicalLeaveInterval": string;
             "memberNotFound": string;
@@ -225,6 +230,7 @@ export type I18nTranslations = {
             "parentalChildUnassigned": string;
             "parentalDailyLimit": string;
             "parentalLeaveActive": string;
+            "parentalPeriodTooShort": string;
             "parentalReturnInvalid": string;
             "parentalReturnPending": string;
             "parentalReturnStale": string;
@@ -1286,6 +1292,7 @@ export type I18nTranslations = {
             "staffMealRosterPdfUnsupportedCharacter": string;
             "statutoryLeaveKinds": {
                 "annual": string;
+                "childcare": string;
                 "familyCare": string;
                 "funeral3": string;
                 "funeral6": string;
