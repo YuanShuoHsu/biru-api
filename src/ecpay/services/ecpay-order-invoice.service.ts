@@ -41,6 +41,7 @@ import {
 } from '../../common/utils/invoices.js';
 
 import {
+  EcpayRejectedError,
   fromEcpayDateTime,
   ITEM_WORD,
   QUERY_INTERVAL_MS,
@@ -187,6 +188,13 @@ const isRejected = (
 const isMerchantMissing = (error: unknown) =>
   error instanceof BadRequestException;
 
+const INVOICE_NOT_FOUND_CODE = 2;
+
+const RELATE_NUMBER_USED_CODE = 5070357;
+
+const isNotFound = (error: unknown) =>
+  error instanceof EcpayRejectedError && error.code === INVOICE_NOT_FOUND_CODE;
+
 const RETRY_DELAY_MS = 10 * 60 * 1000;
 
 const RETRY_BATCH_SIZE = 20;
@@ -282,6 +290,7 @@ export class EcpayOrderInvoiceService {
   private async reconcileIssuingInvoices(staleBefore: Date): Promise<void> {
     const stuck = await this.db
       .select({
+        deemedSaleAmount: invoice.deemedSaleAmount,
         id: invoice.id,
         merchantId: invoice.merchantId,
         orderId: invoice.orderId,
@@ -303,7 +312,15 @@ export class EcpayOrderInvoiceService {
 
     for (const [
       index,
-      { id, merchantId, orderId, organizationId, relateNumber, updatedAt },
+      {
+        deemedSaleAmount,
+        id,
+        merchantId,
+        orderId,
+        organizationId,
+        relateNumber,
+        updatedAt,
+      },
     ] of stuck.entries()) {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
@@ -321,6 +338,10 @@ export class EcpayOrderInvoiceService {
             paymentStatus: 'PaymentComplete',
             randomNumber: result.IIS_Random_Number,
             status: 'issued',
+            // 補開前又退了一部分時，綠界上的金額才是實際開出的金額
+            ...(deemedSaleAmount !== null && {
+              deemedSaleAmount: String(result.IIS_Sales_Amount),
+            }),
           })
           .where(eq(invoice.id, id))
           .returning();
@@ -333,8 +354,27 @@ export class EcpayOrderInvoiceService {
           `發票 ${id} 在綠界已開立但本機未記錄，已補上 ${result.IIS_Number}`,
         );
       } catch (error) {
+        if (isNotFound(error)) {
+          // 不動 updatedAt，同一輪接著補開
+          await this.db
+            .update(invoice)
+            .set({ status: 'pending', updatedAt })
+            .where(
+              and(
+                eq(invoice.id, id),
+                eq(invoice.status, 'issuing'),
+                eq(invoice.updatedAt, updatedAt),
+              ),
+            );
+
+          this.logger.warn(
+            `發票 ${id} 在綠界查無資料，以同一組 RelateNumber 重新開立`,
+          );
+          continue;
+        }
+
         this.logger.error(
-          `發票 ${id} 查證失敗，維持開立中待人工確認`,
+          `發票 ${id} 查證失敗，維持開立中，下一輪再查`,
           error instanceof Error ? error.stack : String(error),
         );
 
@@ -532,6 +572,9 @@ export class EcpayOrderInvoiceService {
         },
       );
 
+      // 先前那次其實已經開立，維持開立中讓查證補上發票號碼
+      if (result.RtnCode === RELATE_NUMBER_USED_CODE)
+        throw new Error(`${result.RtnCode} ${result.RtnMsg}`);
       if (result.RtnCode !== 1)
         throw new BadGatewayException(`${result.RtnCode} ${result.RtnMsg}`);
 

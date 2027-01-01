@@ -1536,7 +1536,7 @@ export class MailsService {
               ? [text('check_merchant')]
               : alert.rejection
                 ? [text('check_words'), text('check_buyer'), text('keep_hint')]
-                : [text('check_ecpay')],
+                : [text('keep_hint')],
           },
         ],
         home_url: url,

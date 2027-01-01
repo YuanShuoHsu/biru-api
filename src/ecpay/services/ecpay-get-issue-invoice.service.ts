@@ -76,7 +76,8 @@ export class EcpayGetIssueInvoiceService {
       ),
     ) as GetIssueInvoiceEcpayDecryptedResponseDto;
 
-    if (parsed.RtnCode !== 1) throw new EcpayRejectedError(parsed.RtnMsg);
+    if (parsed.RtnCode !== 1)
+      throw new EcpayRejectedError(parsed.RtnMsg, parsed.RtnCode);
 
     return parsed;
   }

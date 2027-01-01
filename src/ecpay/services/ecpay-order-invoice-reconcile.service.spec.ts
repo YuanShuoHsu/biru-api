@@ -1,3 +1,5 @@
+import type { MockInstance } from 'vitest';
+
 import { PGlite } from '@electric-sql/pglite';
 import type { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -29,6 +31,8 @@ describe('EcpayOrderInvoiceService 開立中發票對帳（PGlite）', () => {
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: EcpayOrderInvoiceService;
   let getIssue: ReturnType<typeof vi.fn>;
+  let issueQuietly: MockInstance;
+  const issueInvoice = vi.fn();
 
   beforeAll(async () => {
     client = createPGlite();
@@ -37,7 +41,7 @@ describe('EcpayOrderInvoiceService 開立中發票對帳（PGlite）', () => {
     getIssue = vi.fn();
     service = new EcpayOrderInvoiceService(
       db as unknown as DrizzleDB,
-      {} as never,
+      { issueInvoice } as never,
       {} as never,
       { getIssue } as never,
       {} as never,
@@ -58,10 +62,13 @@ describe('EcpayOrderInvoiceService 開立中發票對帳（PGlite）', () => {
       [ORG],
     );
     getIssue.mockReset();
-    vi.spyOn(
-      service as unknown as { issueQuietly: () => unknown },
-      'issueQuietly',
-    ).mockResolvedValue(undefined);
+    issueInvoice.mockReset();
+    issueQuietly = vi
+      .spyOn(
+        service as unknown as { issueQuietly: () => unknown },
+        'issueQuietly',
+      )
+      .mockResolvedValue(undefined);
   });
 
   const addIssuing = async (
@@ -151,6 +158,42 @@ describe('EcpayOrderInvoiceService 開立中發票對帳（PGlite）', () => {
         )
       ).rows,
     ).toEqual([{ count: 20 }]);
+  });
+
+  it('綠界查無資料時放回待開立，同一輪以原本的 RelateNumber 補開', async () => {
+    getIssue.mockRejectedValue(
+      new EcpayRejectedError('查無發票資料，請重新確認', 2),
+    );
+    await addIssuing('missing', 30);
+
+    await service.retryPendingInvoices();
+
+    expect(
+      (await client.query('select status, relate_number from invoice')).rows,
+    ).toEqual([{ status: 'pending', relate_number: 'missing' }]);
+    expect(issueQuietly).toHaveBeenCalledExactlyOnceWith('missing', {
+      isDeemedSale: false,
+      previousAttemptAt: expect.any(Date),
+    });
+  });
+
+  it('重開時綠界說 RelateNumber 用過，維持開立中，下一輪查證就補上號碼', async () => {
+    issueQuietly.mockRestore();
+    await addIssuing('used', 30);
+    await client.exec(
+      `update "order" set customer = '{"name":"客人","telephone":"+886912345678"}';
+       insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price) values ('latte', 'used', 'latte', '拿鐵', 1, 100);
+       update invoice set status = 'pending'`,
+    );
+    issueInvoice.mockResolvedValue({
+      RtnCode: 5070357,
+      RtnMsg: '自訂編號重覆',
+    });
+
+    await service.retryPendingInvoices();
+
+    expect(issueInvoice).toHaveBeenCalledOnce();
+    expect(await statuses()).toEqual([{ id: 'used', status: 'issuing' }]);
   });
 
   it('綠界已開立就補上發票號碼', async () => {

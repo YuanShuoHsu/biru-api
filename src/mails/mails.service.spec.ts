@@ -1917,7 +1917,7 @@ describe('MailsService 語系', () => {
     expect(sent[1].html).toContain('ECPay message: &lt;b&gt;已關帳&lt;/b&gt;');
   });
 
-  it('發票未開立的店長通知附上綠界訊息與張數，沒有回覆時改請店長到綠界查詢', async () => {
+  it('發票未開立的店長通知附上綠界訊息與張數，沒有回覆時說明系統會自動補開', async () => {
     const alert = {
       merchantMissing: false,
       orderNumber: 'A-001',
@@ -1947,7 +1947,7 @@ describe('MailsService 語系', () => {
     expect(sent[0].html).toContain('綠界訊息：5070350 &lt;b&gt;字軌&lt;/b&gt;');
     expect(sent[0].html).toContain('請先不要到綠界後台另外開立');
     expect(sent[1].html).not.toContain('ECPay message');
-    expect(sent[1].html).toContain('search by payment time and amount');
+    expect(sent[1].html).toContain('if not, it is issued automatically');
     expect(sent[2].html).toContain('還沒有設定綠界發票特店');
     expect(sent[2].html).toContain('到後台的「綠界特店」頁');
     expect(sent[2].html).not.toContain('字軌與配號設定');
