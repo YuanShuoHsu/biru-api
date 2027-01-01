@@ -816,7 +816,7 @@
     "couponUnavailable": "추천 혜택이 소진되었거나 일시 중단되었습니다. 나중에 다시 시도해 주세요",
     "disabled": "현재 친구 추천을 진행하고 있지 않습니다",
     "ownCode": "본인의 추천 코드는 사용할 수 없습니다",
-    "referredCouponShared": "첫 구매 쿠폰은 공개, 수령 가능, 포인트 교환, 자동 발급으로 설정할 수 없습니다. 추천 코드 없이도 받을 수 있기 때문입니다",
+    "referredCouponShared": "첫 구매 쿠폰은 공개, 수령 가능, 고양이 캔 교환, 자동 발급으로 설정할 수 없습니다. 추천 코드 없이도 받을 수 있기 때문입니다",
     "referredCouponNotNewCustomerOnly": "첫 구매 쿠폰은 \"첫 구매 전용\"으로 설정해야 합니다"
   },
   "refunds": {
