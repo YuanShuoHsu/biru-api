@@ -973,8 +973,13 @@ describe('庫存扣除、還原與自動售完', () => {
   });
 
   describe('每日限量', () => {
-    const today = defaultBusinessDay.of(Date.now());
-    const yesterday = defaultBusinessDay.of(Date.now() - DAY_MS);
+    let today: string;
+    let yesterday: string;
+
+    beforeEach(() => {
+      today = defaultBusinessDay.of(Date.now());
+      yesterday = defaultBusinessDay.of(Date.now() - DAY_MS);
+    });
 
     const setDailyLimit = (
       menuItemId: string,
