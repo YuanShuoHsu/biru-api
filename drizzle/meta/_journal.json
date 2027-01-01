@@ -3221,6 +3221,13 @@
       "when": 1798774441432,
       "tag": "0459_drive_thru_enabled",
       "breakpoints": true
+    },
+    {
+      "idx": 460,
+      "version": "7",
+      "when": 1798780952707,
+      "tag": "0460_payroll_insurance_2027",
+      "breakpoints": true
     }
   ]
 }
