@@ -816,7 +816,7 @@
     "couponUnavailable": "The referral offer has run out or is paused. Please try again later.",
     "disabled": "The referral program isn't available right now.",
     "ownCode": "You can't use your own referral code.",
-    "referredCouponShared": "The friend's coupon can't be public, claimable, redeemable with points, or issued automatically, because members could then get it without a referral code.",
+    "referredCouponShared": "The friend's coupon can't be public, claimable, redeemable with Cat Treats, or issued automatically, because members could then get it without a referral code.",
     "referredCouponNotNewCustomerOnly": "The friend's coupon must be limited to the first purchase."
   },
   "refunds": {

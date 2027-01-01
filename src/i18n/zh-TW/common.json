@@ -816,7 +816,7 @@
     "couponUnavailable": "推薦優惠目前發完或暫停了，請稍後再試",
     "disabled": "目前沒有推薦好友活動",
     "ownCode": "不能使用自己的推薦碼",
-    "referredCouponShared": "首單券不能公開、開放領取、用點數兌換或自動發放，否則不用推薦碼也拿得到",
+    "referredCouponShared": "首單券不能公開、開放領取、用貓罐頭兌換或自動發放，否則不用推薦碼也拿得到",
     "referredCouponNotNewCustomerOnly": "首單券要設定成「限首次消費」"
   },
   "refunds": {

@@ -816,7 +816,7 @@
     "couponUnavailable": "推荐优惠目前发完或暂停了，请稍后再试",
     "disabled": "目前没有推荐好友活动",
     "ownCode": "不能使用自己的推荐码",
-    "referredCouponShared": "首单券不能公开、开放领取、用积分兑换或自动发放，否则不用推荐码也拿得到",
+    "referredCouponShared": "首单券不能公开、开放领取、用猫罐头兑换或自动发放，否则不用推荐码也拿得到",
     "referredCouponNotNewCustomerOnly": "首单券要设置成“限首次消费”"
   },
   "refunds": {
