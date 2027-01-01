@@ -16,6 +16,19 @@ const MINIMUM_INSURABLE_AGE = 15;
 
 const MAXIMUM_INSURABLE_AGE = 65;
 
+// 就保法 §5 自 116 年 1 月 1 日起取消 65 歲上限，之前的月份仍適用；勞保條例 §6 的上限不變
+// https://law.moj.gov.tw/LawClass/LawAll.aspx?PCode=N0050021
+const EMPLOYMENT_INSURANCE_AGE_CAP_REMOVED_FROM = '2027-01';
+
+const laborInsurableAge = (age: number | null) =>
+  age === null ||
+  (age >= MINIMUM_INSURABLE_AGE && age <= MAXIMUM_INSURABLE_AGE);
+
+const employmentInsurableAge = (age: number | null, month: string) =>
+  month >= EMPLOYMENT_INSURANCE_AGE_CAP_REMOVED_FROM
+    ? age === null || age >= MINIMUM_INSURABLE_AGE
+    : laborInsurableAge(age);
+
 const employmentInsuranceEligible = (legalStatus: AttendanceLegalStatus) =>
   legalStatus === 'national' || legalStatus === 'spouse';
 
@@ -39,12 +52,14 @@ export const insuranceViolations = (
     age,
     laborInsuranceMandatory,
     legalStatus,
+    month,
     weeklyMinutes,
     worksEveryBusinessDay = false,
   }: {
     age: number | null;
     laborInsuranceMandatory: boolean;
     legalStatus: AttendanceLegalStatus;
+    month: string;
     weeklyMinutes: number;
     worksEveryBusinessDay?: boolean;
   },
@@ -61,15 +76,12 @@ export const insuranceViolations = (
     | 'pensionIneligible'
     | 'pensionRequired'
   )[] = [];
-  const insurableAge =
-    age === null ||
-    (age >= MINIMUM_INSURABLE_AGE && age <= MAXIMUM_INSURABLE_AGE);
   const laborCovered = ['both', 'labor'].includes(insurance.laborCoverage);
   if (insurance.laborInsuranceExemption && laborCovered)
     violations.push('laborInsuranceExemptionInvalid');
   if (
     laborInsuranceMandatory &&
-    insurableAge &&
+    laborInsurableAge(age) &&
     !laborCovered &&
     !insurance.laborInsuranceExemption
   )
@@ -86,7 +98,9 @@ export const insuranceViolations = (
     !insurance.healthInsuranceExemption
   )
     violations.push('healthInsuranceRequired');
-  const eligible = employmentInsuranceEligible(legalStatus) && insurableAge;
+  const eligible =
+    employmentInsuranceEligible(legalStatus) &&
+    employmentInsurableAge(age, month);
   const covered = ['both', 'employment'].includes(insurance.laborCoverage);
   if (insurance.employmentInsuranceExemption && (covered || !eligible))
     violations.push('employmentInsuranceExemptionInvalid');
@@ -162,6 +176,7 @@ export const deriveInsurance = (
     fullTime,
     laborInsuranceMandatory,
     legalStatus,
+    month,
     referenceWage,
     weeklyMinutes,
     worksEveryBusinessDay,
@@ -170,23 +185,24 @@ export const deriveInsurance = (
     fullTime: boolean;
     laborInsuranceMandatory: boolean;
     legalStatus: AttendanceLegalStatus;
+    month: string;
     referenceWage: number;
     weeklyMinutes: number;
     worksEveryBusinessDay: boolean;
   },
 ): TaiwanInsurance => {
-  const insurableAge =
-    age === null ||
-    (age >= MINIMUM_INSURABLE_AGE && age <= MAXIMUM_INSURABLE_AGE);
   const labor =
-    insurableAge && !input.laborInsuranceExemption && laborInsuranceMandatory;
+    laborInsurableAge(age) &&
+    !input.laborInsuranceExemption &&
+    laborInsuranceMandatory;
   const health =
     !input.healthInsuranceExemption &&
     (weeklyMinutes >= HEALTH_INSURANCE_WEEKLY_MINUTES ||
       worksEveryBusinessDay ||
       input.voluntaryHealthInsurance);
   const employmentEligible =
-    insurableAge && employmentInsuranceEligible(legalStatus);
+    employmentInsurableAge(age, month) &&
+    employmentInsuranceEligible(legalStatus);
   // 勞保條例 §58 VI 已領勞保老年給付不得再加勞保，就保法 §5 II 同樣排除
   const employmentInsuranceExemption = employmentEligible
     ? (input.employmentInsuranceExemption ??

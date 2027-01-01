@@ -193,6 +193,32 @@ describe('投保級距的推導與試算檢查', () => {
     );
   });
 
+  it('滿 66 歲的員工，2027 年 1 月起要重存薪資條件並投保就保', async () => {
+    await db.update(schema.attendanceEmployee).set({ birthDate: '1960-06-01' });
+    try {
+      expect(await save('2026-12', 30000)).toMatchObject({
+        laborCoverage: 'none',
+      });
+      expect(await blockersOf('2026-12')).not.toContain(
+        'employmentInsuranceRequired',
+      );
+      expect(await blockersOf('2027-01')).toContain(
+        'employmentInsuranceRequired',
+      );
+
+      expect(await save('2027-01', 30900)).toMatchObject({
+        laborCoverage: 'employment',
+      });
+      expect(await blockersOf('2027-01')).not.toContain(
+        'employmentInsuranceRequired',
+      );
+    } finally {
+      await db
+        .update(schema.attendanceEmployee)
+        .set({ birthDate: '1990-01-01' });
+    }
+  });
+
   it('時薪改為月薪時，不用時薪期間的平均', async () => {
     await save('2026-01', 200, 'hourly');
     await publish({ '2026-06': 45000, '2026-07': 45000, '2026-08': 45000 });

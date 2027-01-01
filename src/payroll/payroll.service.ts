@@ -477,6 +477,7 @@ export class PayrollService {
           month,
         ),
         legalStatus: employee.legalStatus,
+        month,
         weeklyMinutes: weeklyMinutesAt(hours, date),
         worksEveryBusinessDay: worksEveryBusinessDay(
           employee,
@@ -1606,6 +1607,7 @@ export class PayrollService {
             : null,
           laborInsuranceMandatory: laborMandatory,
           legalStatus: employee.legalStatus,
+          month,
           weeklyMinutes: weeklyMinutesAt(hours, end),
           worksEveryBusinessDay: worksEveryBusinessDay(
             employee,
