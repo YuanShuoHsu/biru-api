@@ -376,6 +376,27 @@ describe('OrdersService.createOrder', () => {
       },
     );
 
+    it.each([undefined, '', '無'])(
+      '付現也要留電子郵件或電話，否則綠界開不出發票（電話：%s）',
+      async (telephone) => {
+        const { db, service } = createService();
+
+        await expect(
+          service.createOrder(
+            'slug',
+            dtoOf({
+              customer: { name: '王小明', telephone },
+              payment: 'Cash',
+            }),
+            null,
+            'zh-TW',
+            null,
+          ),
+        ).rejects.toMatchObject({ response: { code: 'contactRequired' } });
+        expect(db.query.organization.findFirst).not.toHaveBeenCalled();
+      },
+    );
+
     it.each(['ApplePay', 'Credit'] as const)(
       '店內平板送出 %s 會被擋',
       async (payment) => {

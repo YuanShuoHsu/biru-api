@@ -78,7 +78,7 @@ describe('EcpayOrderInvoiceService 開立中發票對帳（PGlite）', () => {
   ) => {
     await client.query(
       `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, payment_date, order_status)
-       values ($1, '{"name":"客人"}', 'dineIn', $1, 'Cash', $2, 100, now(), 'OrderDelivered')`,
+       values ($1, '{"name":"客人","telephone":"+886912345678"}', 'dineIn', $1, 'Cash', $2, 100, now(), 'OrderDelivered')`,
       [id, ORG],
     );
     await db.insert(invoice).values({

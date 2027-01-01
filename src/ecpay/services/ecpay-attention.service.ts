@@ -41,12 +41,16 @@ import { isProblemAwaitingRecheck } from '../../orders/problem-recheck.js';
 import { isDeemedSaleOutdated } from '../../orders/staff-meals.js';
 import { isIssueOverdue } from '../../prepaid-plans/prepaid-ticket-issue.service.js';
 
+import { isInvoiceContactMissing } from '../utils/invoice-contact.js';
+
 const SETTLE_GRACE_MS = 30 * 60 * 1000;
 // 約一天都沒補正成功，系統仍會每天重試
 const INVOICE_ATTENTION_ATTEMPTS = 8;
 const ISSUE_GRACE_MS = 60 * 60 * 1000;
 const CALLBACK_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 const LIMIT_PER_TYPE = 50;
+const CONTACT_MISSING_DETAIL =
+  '訂單沒有電子郵件和電話，補上其中一項後會自動開立';
 
 const INVOICE_ATTENTION_TYPES = {
   issued: 'invoiceNotVoided',
@@ -135,11 +139,13 @@ export class EcpayAttentionService {
           occurredAt: invoice.createdAt,
           orderId: order.id,
           orderNumber: order.orderNumber,
+          contactMissing: sql<boolean>`${isInvoiceContactMissing()}`,
           deemedSaleAmount: invoice.deemedSaleAmount,
           status: sql<keyof typeof INVOICE_ATTENTION_TYPES>`${invoice.status}`,
         })
         .from(invoice)
         .innerJoin(order, eq(order.id, invoice.orderId))
+        .innerJoin(organization, eq(organization.id, order.sellerId))
         .where(
           and(
             eq(order.sellerId, organizationId),
@@ -327,14 +333,19 @@ export class EcpayAttentionService {
           ? ('invoiceSettlementFailed' as const)
           : ('refundUnconfirmed' as const),
       })),
-      ...invoices.map(({ deemedSaleAmount, status, ...rest }) => ({
-        ...rest,
-        detail: null,
-        type:
-          deemedSaleAmount !== null && status === 'issued'
-            ? ('staffMealInvoiceNotCorrected' as const)
-            : INVOICE_ATTENTION_TYPES[status],
-      })),
+      ...invoices.map(
+        ({ contactMissing, deemedSaleAmount, status, ...rest }) => ({
+          ...rest,
+          detail:
+            status === 'pending' && contactMissing
+              ? CONTACT_MISSING_DETAIL
+              : null,
+          type:
+            deemedSaleAmount !== null && status === 'issued'
+              ? ('staffMealInvoiceNotCorrected' as const)
+              : INVOICE_ATTENTION_TYPES[status],
+        }),
+      ),
       ...unknownPrints.map((row) => ({
         ...row,
         detail: null,

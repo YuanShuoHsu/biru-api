@@ -144,6 +144,7 @@ import {
 } from '../ecpay/ecpay-payment-routes.js';
 import { hasConsumerContact } from '../ecpay/services/ecpay-embedded.service.js';
 import { findPaymentResolution } from '../ecpay/utils/find-payment-resolution.js';
+import { hasInvoiceContact } from '../ecpay/utils/invoice-contact.js';
 import {
   LOW_STOCK_REACHED_EVENT,
   type LowStockReachedEvent,
@@ -1039,6 +1040,8 @@ export class OrdersService {
       !hasConsumerContact(dto.customer)
     )
       throw badRequestError('paymentContactRequired');
+    if (!hasInvoiceContact(dto.customer))
+      throw badRequestError('contactRequired');
 
     const isDineIn = dto.mode === 'dineIn';
     const isPickup = dto.mode === 'pickup';

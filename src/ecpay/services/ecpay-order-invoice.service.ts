@@ -10,9 +10,9 @@ import {
   isNull,
   lt,
   ne,
+  not,
   sql,
 } from 'drizzle-orm';
-import { parsePhoneNumberFromString } from 'libphonenumber-js';
 
 import type { IssueInvoiceEcpayDecryptedRequestDto } from '../dto/issue-invoice-ecpay.dto.js';
 import {
@@ -49,6 +49,10 @@ import {
   toGetIssueQuery,
   toInvoiceDateText,
 } from '../utils/ecpay.js';
+import {
+  isInvoiceContactMissing,
+  toLocalPhoneNumber,
+} from '../utils/invoice-contact.js';
 import {
   earliestVoidableInvoiceDate,
   lineAmountCents,
@@ -94,6 +98,7 @@ import {
   type OrderItem,
   type PaymentMethod,
 } from '../../db/schema/orders.js';
+import { organization } from '../../db/schema/organizations.js';
 import { refund } from '../../db/schema/refunds.js';
 import { user } from '../../db/schema/users.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
@@ -131,16 +136,6 @@ const CARRIER_TYPE: Record<
   certificate: IssueInvoiceEcpayCarrierType.Citizen,
   individual: IssueInvoiceEcpayCarrierType.EcpayCarrier,
   mobile: IssueInvoiceEcpayCarrierType.MobileBarcode,
-};
-
-const toLocalPhoneNumber = (telephone?: string | null): string | undefined => {
-  if (!telephone) return undefined;
-
-  const parsed = parsePhoneNumberFromString(telephone);
-
-  return (
-    (parsed?.formatNational() ?? telephone).replace(/\D/g, '') || undefined
-  );
 };
 
 // 外送平台給的是轉接號碼或不給電話，綠界又必填信箱或電話，改填門市電話
@@ -262,9 +257,11 @@ export class EcpayOrderInvoiceService {
       })
       .from(invoice)
       .innerJoin(order, eq(order.id, invoice.orderId))
+      .innerJoin(organization, eq(organization.id, order.sellerId))
       .where(
         and(
           eq(invoice.status, 'pending'),
+          not(isInvoiceContactMissing()),
           lt(invoice.updatedAt, staleBefore),
           isNotNull(order.paymentDate),
           isCountedOrder,

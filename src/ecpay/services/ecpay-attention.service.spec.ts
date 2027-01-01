@@ -73,6 +73,24 @@ describe('EcpayAttentionService 逾時未開的發票', () => {
     ]);
   });
 
+  it('缺電子郵件和電話而停止重試的發票，列出時說明要補資料', async () => {
+    await client.exec(
+      `update invoice set email = null where id in ('paid', 'problem-issuing')`,
+    );
+
+    const items = await service.findByOrganization('biru');
+
+    expect(
+      items
+        .filter(({ orderId }) => ['paid', 'problem-issuing'].includes(orderId!))
+        .map(({ detail, orderId }) => [orderId, detail])
+        .sort(),
+    ).toEqual([
+      ['paid', '訂單沒有電子郵件和電話，補上其中一項後會自動開立'],
+      ['problem-issuing', null],
+    ]);
+  });
+
   it('現金單退回待付款再取消後付款時間已清空，已開立與開立中的發票仍列出', async () => {
     await client.exec(
       `update "order" set payment_date = null where order_status = 'OrderCancelled'`,

@@ -64,14 +64,33 @@ describe('EcpayOrderInvoiceService.retryPendingInvoices（PGlite）', () => {
     id: string,
     minutesAgo: number,
     orderStatus = 'OrderDelivered',
+    {
+      customer = { telephone: '+886912345678' },
+      deemedSaleAmount = null,
+      email = null,
+      paymentMethod = 'Cash',
+    }: {
+      customer?: { email?: string; telephone?: string };
+      deemedSaleAmount?: string | null;
+      email?: string | null;
+      paymentMethod?: string;
+    } = {},
   ) => {
     await client.query(
       `insert into "order" (id, customer, mode, order_number, payment_method, seller_id, subtotal, payment_date, order_status)
-       values ($1, '{"name":"客人"}', 'dineIn', $1, 'Cash', $2, 100, now(), $3)`,
-      [id, ORG, orderStatus],
+       values ($1, $4, 'dineIn', $1, $5, $2, 100, now(), $3)`,
+      [
+        id,
+        ORG,
+        orderStatus,
+        JSON.stringify({ name: '客人', ...customer }),
+        paymentMethod,
+      ],
     );
     await db.insert(invoice).values({
       id,
+      deemedSaleAmount,
+      email,
       orderId: id,
       type: 'personal',
       updatedAt: new Date(Date.now() - minutesAgo * 60_000),
@@ -97,5 +116,48 @@ describe('EcpayOrderInvoiceService.retryPendingInvoices（PGlite）', () => {
     expect(issued).toEqual(
       Array.from({ length: 20 }, (_, index) => `paid-${20 - index}`),
     );
+  });
+
+  it('電子郵件和電話都沒有的訂單不再重試、也不佔名額，補上任一項後恢復', async () => {
+    for (let index = 0; index < 20; index++)
+      await addPending(`blank-${index}`, 120 + index, undefined, {
+        customer: index % 2 ? {} : { email: '', telephone: '無' },
+      });
+    await addPending('by-email', 30, undefined, {
+      customer: { email: 'a@example.com' },
+    });
+    await addPending('by-invoice-email', 29, undefined, {
+      customer: {},
+      email: 'a@example.com',
+    });
+
+    await service.retryPendingInvoices();
+    expect(issued).toEqual(['by-email', 'by-invoice-email']);
+
+    issued = [];
+    await client.query(
+      `update "order" set customer = '{"name":"客人","telephone":"+886912345678"}' where id = 'blank-0'`,
+    );
+    await service.retryPendingInvoices();
+    expect(issued).toContain('blank-0');
+  });
+
+  it('外送與員工餐的發票用門市電話開立，顧客沒留聯絡方式仍會重試', async () => {
+    await addPending('delivery', 32, undefined, {
+      customer: {},
+      paymentMethod: 'UberEats',
+    });
+    await addPending('staff-meal', 31, undefined, {
+      customer: {},
+      deemedSaleAmount: '100',
+    });
+    await addPending('guest', 30, undefined, { customer: {} });
+
+    await service.retryPendingInvoices();
+    expect(issued).toEqual([]);
+
+    await client.exec(`update organization set telephone = '03-1234567'`);
+    await service.retryPendingInvoices();
+    expect(issued).toEqual(['delivery', 'staff-meal']);
   });
 });
