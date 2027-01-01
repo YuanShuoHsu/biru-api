@@ -13,6 +13,7 @@ import { paymentUnavailableReasons } from './payment-availability.js';
 
 export const orderErrorCodes = [
   ...paymentUnavailableReasons,
+  'contactRequired',
   'driveThruUnavailable',
   'eligibleQuantityExceeded',
   'embeddedPaymentAlreadyRequested',

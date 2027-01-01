@@ -12,7 +12,6 @@ import {
   ne,
   sql,
 } from 'drizzle-orm';
-import { parsePhoneNumberFromString } from 'libphonenumber-js';
 
 import type { IssueInvoiceEcpayDecryptedRequestDto } from '../dto/issue-invoice-ecpay.dto.js';
 import {
@@ -49,6 +48,10 @@ import {
   toGetIssueQuery,
   toInvoiceDateText,
 } from '../utils/ecpay.js';
+import {
+  invoiceContactProblem,
+  toLocalPhoneNumber,
+} from '../utils/invoice-contact.js';
 import {
   earliestVoidableInvoiceDate,
   lineAmountCents,
@@ -94,6 +97,7 @@ import {
   type OrderItem,
   type PaymentMethod,
 } from '../../db/schema/orders.js';
+import { organization } from '../../db/schema/organizations.js';
 import { refund } from '../../db/schema/refunds.js';
 import { user } from '../../db/schema/users.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
@@ -131,16 +135,6 @@ const CARRIER_TYPE: Record<
   certificate: IssueInvoiceEcpayCarrierType.Citizen,
   individual: IssueInvoiceEcpayCarrierType.EcpayCarrier,
   mobile: IssueInvoiceEcpayCarrierType.MobileBarcode,
-};
-
-const toLocalPhoneNumber = (telephone?: string | null): string | undefined => {
-  if (!telephone) return undefined;
-
-  const parsed = parsePhoneNumberFromString(telephone);
-
-  return (
-    (parsed?.formatNational() ?? telephone).replace(/\D/g, '') || undefined
-  );
 };
 
 // 外送平台給的是轉接號碼或不給電話，綠界又必填信箱或電話，改填門市電話
@@ -255,13 +249,16 @@ export class EcpayOrderInvoiceService {
 
     const candidates = await this.db
       .select({
+        contactProblem: invoiceContactProblem,
         deemedSaleAmount: invoice.deemedSaleAmount,
+        id: invoice.id,
         orderId: invoice.orderId,
         relateNumber: invoice.relateNumber,
         updatedAt: invoice.updatedAt,
       })
       .from(invoice)
       .innerJoin(order, eq(order.id, invoice.orderId))
+      .innerJoin(organization, eq(organization.id, order.sellerId))
       .where(
         and(
           eq(invoice.status, 'pending'),
@@ -274,10 +271,25 @@ export class EcpayOrderInvoiceService {
       .orderBy(asc(invoice.updatedAt))
       .limit(RETRY_BATCH_SIZE);
 
+    const blocked = candidates.filter(({ contactProblem }) => contactProblem);
+    for (const { contactProblem, id, orderId, updatedAt } of blocked) {
+      await this.db
+        .update(invoice)
+        .set({ updatedAt: new Date() })
+        .where(and(eq(invoice.id, id), eq(invoice.status, 'pending')));
+
+      this.emitIssueFailed(
+        orderId,
+        updatedAt,
+        new BadGatewayException(contactProblem),
+      );
+    }
+
+    const issuable = candidates.filter(({ contactProblem }) => !contactProblem);
     for (const [
       index,
       { deemedSaleAmount, orderId, relateNumber, updatedAt },
-    ] of candidates.entries()) {
+    ] of issuable.entries()) {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
       await this.issueQuietly(orderId, {

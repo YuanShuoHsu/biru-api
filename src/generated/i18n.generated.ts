@@ -786,6 +786,7 @@ export type I18nTranslations = {
             "cardUnavailableOnTablet": string;
             "cashUnavailableForMode": string;
             "cashUnavailableForStore": string;
+            "contactRequired": string;
             "driveThruUnavailable": string;
             "eligibleQuantityExceeded": string;
             "embeddedPaymentAlreadyRequested": string;

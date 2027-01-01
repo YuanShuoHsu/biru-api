@@ -41,6 +41,8 @@ import { isProblemAwaitingRecheck } from '../../orders/problem-recheck.js';
 import { isDeemedSaleOutdated } from '../../orders/staff-meals.js';
 import { isIssueOverdue } from '../../prepaid-plans/prepaid-ticket-issue.service.js';
 
+import { invoiceContactProblem } from '../utils/invoice-contact.js';
+
 const SETTLE_GRACE_MS = 30 * 60 * 1000;
 // 約一天都沒補正成功，系統仍會每天重試
 const INVOICE_ATTENTION_ATTEMPTS = 8;
@@ -135,11 +137,13 @@ export class EcpayAttentionService {
           occurredAt: invoice.createdAt,
           orderId: order.id,
           orderNumber: order.orderNumber,
+          contactProblem: invoiceContactProblem,
           deemedSaleAmount: invoice.deemedSaleAmount,
           status: sql<keyof typeof INVOICE_ATTENTION_TYPES>`${invoice.status}`,
         })
         .from(invoice)
         .innerJoin(order, eq(order.id, invoice.orderId))
+        .innerJoin(organization, eq(organization.id, order.sellerId))
         .where(
           and(
             eq(order.sellerId, organizationId),
@@ -327,14 +331,16 @@ export class EcpayAttentionService {
           ? ('invoiceSettlementFailed' as const)
           : ('refundUnconfirmed' as const),
       })),
-      ...invoices.map(({ deemedSaleAmount, status, ...rest }) => ({
-        ...rest,
-        detail: null,
-        type:
-          deemedSaleAmount !== null && status === 'issued'
-            ? ('staffMealInvoiceNotCorrected' as const)
-            : INVOICE_ATTENTION_TYPES[status],
-      })),
+      ...invoices.map(
+        ({ contactProblem, deemedSaleAmount, status, ...rest }) => ({
+          ...rest,
+          detail: status === 'pending' ? contactProblem : null,
+          type:
+            deemedSaleAmount !== null && status === 'issued'
+              ? ('staffMealInvoiceNotCorrected' as const)
+              : INVOICE_ATTENTION_TYPES[status],
+        }),
+      ),
       ...unknownPrints.map((row) => ({
         ...row,
         detail: null,

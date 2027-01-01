@@ -137,7 +137,7 @@ describe('平板以會員身分下單（PGlite）', () => {
       SLUG,
       {
         ...cart(),
-        customer: { name: '客人' },
+        customer: { name: '客人', telephone: '+886912345678' },
         invoice: {
           type: 'personal',
           carrierType: 'mobile',
