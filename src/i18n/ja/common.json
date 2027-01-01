@@ -726,7 +726,8 @@
     "qrCardPdfUnsupportedCharacter": "QRカードに印刷できない文字があります：{text}。文字を修正してからもう一度お試しください",
     "staffBenefitUsed": "本日の無料まかないまたはドリンクは、別の注文で使用されました。再読み込みしてからもう一度送信してください",
     "statusChanged": "注文のステータスが変更されました。ページを更新してもう一度お試しください",
-    "tableNumberOutOfRange": "この番号の店内テーブルは店舗にありません"
+    "tableNumberOutOfRange": "この番号の店内テーブルは店舗にありません",
+    "unpaidLimitedOrder": "前のご注文で数量限定の商品を確保しています。先にお支払いいただくかキャンセルするか、支払期限の {time} を過ぎてから注文してください"
   },
   "organizations": {
     "memberNotFound": "該当する店舗メンバーが見つかりません。",

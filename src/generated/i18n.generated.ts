@@ -843,6 +843,7 @@ export type I18nTranslations = {
             "staffBenefitUsed": string;
             "statusChanged": string;
             "tableNumberOutOfRange": string;
+            "unpaidLimitedOrder": string;
         };
         "organizations": {
             "memberNotFound": string;

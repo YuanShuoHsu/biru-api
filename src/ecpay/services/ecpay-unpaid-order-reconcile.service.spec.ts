@@ -284,7 +284,7 @@ describe('EcpayUnpaidOrderReconcileService', () => {
     expect(cancelled(1)).toEqual(['b', 'a']);
   });
 
-  it('沒送出建立交易的站內付嘗試不查詢，視為未付款，過了付款期限的寬限才取消', async () => {
+  it('沒送出建立交易的站內付嘗試不查詢，過了付款期限就取消', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const unrequested = (id: string, paymentDeadline: Date) => ({
       ...candidateOf(id, 0, paymentDeadline),
@@ -313,7 +313,7 @@ describe('EcpayUnpaidOrderReconcileService', () => {
 
     expect(queryTrade).not.toHaveBeenCalled();
     expect(queryTradeInfo).not.toHaveBeenCalled();
-    expect(cancelled(0)).toEqual(['a']);
+    expect(cancelled(0)).toEqual(['a', 'b']);
     expect(ordersService.markReconciled.mock.calls[0][0]).toEqual(['c']);
   });
 

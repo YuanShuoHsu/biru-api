@@ -726,7 +726,8 @@
     "qrCardPdfUnsupportedCharacter": "二维码卡片无法印出这些字符：{text}，请修改后重试",
     "staffBenefitUsed": "今天的免费员工餐或饮料刚用在另一张订单，请刷新后再提交",
     "statusChanged": "订单状态已变更，请刷新后再试",
-    "tableNumberOutOfRange": "门店没有这个桌号的堂食桌"
+    "tableNumberOutOfRange": "门店没有这个桌号的堂食桌",
+    "unpaidLimitedOrder": "您前一张订单保留着限量餐点，请先付款或取消那张订单，或等 {time} 付款期限过后再下单"
   },
   "organizations": {
     "memberNotFound": "找不到这位门店成员。",

@@ -4,7 +4,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
+import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
+import type { Language } from '../db/schema/enums.js';
 
 import { paymentUnavailableReasons } from './payment-availability.js';
 
@@ -69,6 +71,7 @@ export const orderErrorCodes = [
   'staffBenefitUsed',
   'statusChanged',
   'tableNumberOutOfRange',
+  'unpaidLimitedOrder',
 ] as const;
 
 export type OrderErrorCode = (typeof orderErrorCodes)[number];
@@ -91,3 +94,19 @@ export const conflictError = (
 
 export const notFoundError = (code: OrderErrorCode) =>
   new NotFoundException({ error: 'Not Found', ...errorBody(code) });
+
+export const unpaidLimitedOrderError = (
+  { id, paymentDeadline }: { id: string; paymentDeadline: Date },
+  lang: Language,
+) =>
+  new ConflictException({
+    error: 'Conflict',
+    ...errorBody('unpaidLimitedOrder', {
+      time: new Intl.DateTimeFormat(lang, {
+        hourCycle: 'h23',
+        timeStyle: 'short',
+        timeZone: PLATFORM_TIMEZONE,
+      }).format(paymentDeadline),
+    }),
+    orderId: id,
+  });

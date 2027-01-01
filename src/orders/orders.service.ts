@@ -258,6 +258,7 @@ import {
 } from './order-access-token.js';
 import { cancellableUntilOf } from './order-cancellation.js';
 import {
+  LIMITED_STOCK_PAYMENT_WINDOW_MS,
   MIN_PAYMENT_WINDOW_MS,
   PAYMENT_WINDOW_MS,
   paymentDeadlineOf,
@@ -284,6 +285,10 @@ import {
   assertOpenForInStoreOrder,
   canPlaceTrialOrder,
 } from './trial-orders.js';
+import {
+  findUnpaidLimitedOrder,
+  isHeldByOrder,
+} from './unpaid-limited-order.js';
 import {
   CANCEL_UNPAID_ORDER,
   findTransition,
@@ -312,6 +317,7 @@ import {
   badRequestError,
   conflictError,
   notFoundError,
+  unpaidLimitedOrderError,
 } from './order-errors.js';
 
 const requestLang = () => toLanguage(I18nContext.current()?.lang);
@@ -354,7 +360,14 @@ const MAX_ORDER_AMOUNT = 99_999_999.99;
 const PAYMENT_DEADLINE = sql`GREATEST(
   ${order.createdAt} + make_interval(secs => ${MIN_PAYMENT_WINDOW_MS / 1000}),
   LEAST(
-    ${order.createdAt} + make_interval(secs => ${PAYMENT_WINDOW_MS / 1000}),
+    ${order.createdAt} + CASE
+      WHEN ${and(
+        ne(order.paymentMethod, 'Cash'),
+        or(isNotNull(order.heldOfferStock), isNotNull(order.heldModifierStock)),
+      )}
+      THEN make_interval(secs => ${LIMITED_STOCK_PAYMENT_WINDOW_MS / 1000})
+      ELSE make_interval(secs => ${PAYMENT_WINDOW_MS / 1000})
+    END,
     ${order.pickupTime} - make_interval(mins => ${PICKUP_MIN_LEAD_MINUTES})
   )
 )`.mapWith(order.createdAt);
@@ -675,6 +688,8 @@ export class OrdersService {
       where: and(eq(order.id, orderId), eq(order.sellerId, sellerId)),
       columns: {
         ...ORDER_RECEIPT_COLUMNS,
+        heldModifierStock: true,
+        heldOfferStock: true,
         sharedCartId: true,
         tabletDeviceId: true,
         userId: true,
@@ -686,7 +701,14 @@ export class OrdersService {
     });
     if (!row) throw notFoundError('orderNotFound');
 
-    const { sharedCartId, tabletDeviceId, userId, ...rest } = row;
+    const {
+      heldModifierStock: _heldModifierStock,
+      heldOfferStock: _heldOfferStock,
+      sharedCartId,
+      tabletDeviceId,
+      userId,
+      ...rest
+    } = row;
     const isBuyer = !!memberId && userId === memberId;
     const found =
       tabletDeviceId && isBuyer
@@ -711,7 +733,7 @@ export class OrdersService {
 
     return {
       ...toActiveInvoice(found),
-      cancellableUntil: refunds ? null : cancellableUntilOf(found),
+      cancellableUntil: refunds ? null : cancellableUntilOf(row),
       cancellationPending: refunds?.cancellationPending ?? false,
       cashCollector,
       customerProvidedCup: ownCupOrderIds.has(found.id),
@@ -721,7 +743,7 @@ export class OrdersService {
           ? null
           : (expectedPoints.get(found.id) ?? null),
       isSharedCart: !!sharedCartId,
-      paymentDeadline: unpaidDeadlineOf(found),
+      paymentDeadline: unpaidDeadlineOf(row),
       paymentIntegration: paymentIntegrationOf(found.paymentMethod),
       refundedAmount: refunds?.refundedAmount ?? '0.00',
       returnedPayments: returnedPayments.get(found.id) ?? [],
@@ -1294,10 +1316,27 @@ export class OrdersService {
             orderId,
           });
 
+        const unpaidLimitedOrder =
+          isPickup && total > 0
+            ? await findUnpaidLimitedOrder(tx, created)
+            : null;
         ({ lowStock, offerStockChanged } =
-          await this.inventoryTransactionsService.consume(orderId, tx, {
-            enforceStock: true,
-          }));
+          await this.inventoryTransactionsService
+            .consume(orderId, tx, { enforceStock: true })
+            .catch(async (error: unknown) => {
+              if (
+                unpaidLimitedOrder &&
+                error instanceof InsufficientStockError &&
+                (await isHeldByOrder(tx, unpaidLimitedOrder.id, error.source))
+              )
+                throw unpaidLimitedOrderError(
+                  unpaidLimitedOrder,
+                  requestLang(),
+                );
+              throw error;
+            }));
+        if (unpaidLimitedOrder && offerStockChanged)
+          throw unpaidLimitedOrderError(unpaidLimitedOrder, requestLang());
 
         const [createdInvoice] =
           total > 0
@@ -1725,6 +1764,8 @@ export class OrdersService {
         offset,
         columns: {
           ...ORDER_RECEIPT_COLUMNS,
+          heldModifierStock: true,
+          heldOfferStock: true,
           sharedCartId: true,
           tabletDeviceId: true,
         },
@@ -1768,29 +1809,40 @@ export class OrdersService {
     ]);
 
     return {
-      data: data.map(({ sharedCartId, tabletDeviceId, ...found }) => ({
-        ...toActiveInvoice(
-          tabletDeviceId
-            ? { ...found, invoices: found.invoices.map(withoutInvoiceBuyer) }
-            : found,
-        ),
-        cancellableUntil: refundSummaries.has(found.id)
-          ? null
-          : cancellableUntilOf(found),
-        cancellationPending:
-          refundSummaries.get(found.id)?.cancellationPending ?? false,
-        cashCollector:
-          found.paymentMethod === 'Cash'
-            ? (cashCollectors.get(found.seller.id) ?? null)
-            : null,
-        customerProvidedCup: ownCupOrderIds.has(found.id),
-        expectedPoints: expectedPoints.get(found.id) ?? null,
-        isSharedCart: !!sharedCartId,
-        paymentDeadline: unpaidDeadlineOf(found),
-        paymentIntegration: paymentIntegrationOf(found.paymentMethod),
-        refundedAmount: refundSummaries.get(found.id)?.refundedAmount ?? '0.00',
-        returnedPayments: returnedPayments.get(found.id) ?? [],
-      })),
+      data: data.map((row) => {
+        const {
+          heldModifierStock: _heldModifierStock,
+          heldOfferStock: _heldOfferStock,
+          sharedCartId,
+          tabletDeviceId,
+          ...found
+        } = row;
+
+        return {
+          ...toActiveInvoice(
+            tabletDeviceId
+              ? { ...found, invoices: found.invoices.map(withoutInvoiceBuyer) }
+              : found,
+          ),
+          cancellableUntil: refundSummaries.has(found.id)
+            ? null
+            : cancellableUntilOf(row),
+          cancellationPending:
+            refundSummaries.get(found.id)?.cancellationPending ?? false,
+          cashCollector:
+            found.paymentMethod === 'Cash'
+              ? (cashCollectors.get(found.seller.id) ?? null)
+              : null,
+          customerProvidedCup: ownCupOrderIds.has(found.id),
+          expectedPoints: expectedPoints.get(found.id) ?? null,
+          isSharedCart: !!sharedCartId,
+          paymentDeadline: unpaidDeadlineOf(row),
+          paymentIntegration: paymentIntegrationOf(found.paymentMethod),
+          refundedAmount:
+            refundSummaries.get(found.id)?.refundedAmount ?? '0.00',
+          returnedPayments: returnedPayments.get(found.id) ?? [],
+        };
+      }),
       total,
     };
   }
@@ -2592,7 +2644,7 @@ export class OrdersService {
     if (integration === 'embedded' && !hasConsumerContact(found.customer))
       throw badRequestError('paymentContactRequired');
 
-    const deadline = paymentDeadlineOf(found.createdAt, found.pickupTime);
+    const deadline = paymentDeadlineOf(found);
 
     const merchantTradeNo = generateMerchantTradeNo();
 
@@ -2640,8 +2692,11 @@ export class OrdersService {
     const [found] = await this.db
       .select({
         createdAt: order.createdAt,
+        heldModifierStock: order.heldModifierStock,
+        heldOfferStock: order.heldOfferStock,
         orderId: order.id,
         orderStatus: order.orderStatus,
+        paymentMethod: order.paymentMethod,
         pickupTime: order.pickupTime,
       })
       .from(ecpayPaymentAttempt)
@@ -2660,8 +2715,7 @@ export class OrdersService {
 
     if (
       found.orderStatus !== 'OrderPaymentDue' ||
-      Date.now() >
-        paymentDeadlineOf(found.createdAt, found.pickupTime).getTime()
+      Date.now() > paymentDeadlineOf(found).getTime()
     )
       throw badRequestError('notAwaitingPayment');
 

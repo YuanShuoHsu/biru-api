@@ -726,7 +726,8 @@
     "qrCardPdfUnsupportedCharacter": "QR 卡片無法印出這些字元：{text}，請修改後再試",
     "staffBenefitUsed": "今天的免費員工餐或飲料剛用在另一張訂單，請重新整理後再送出",
     "statusChanged": "訂單狀態已變更，請重新整理後再試",
-    "tableNumberOutOfRange": "門市沒有這個桌號的內用桌"
+    "tableNumberOutOfRange": "門市沒有這個桌號的內用桌",
+    "unpaidLimitedOrder": "您前一張訂單保留著限量餐點，請先付款或取消那張訂單，或等 {time} 付款期限過後再下單"
   },
   "organizations": {
     "memberNotFound": "找不到這位門市成員。",

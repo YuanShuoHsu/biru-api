@@ -11,6 +11,8 @@ type CancellableOrder = Pick<
   | 'createdAt'
   | 'fireAt'
   | 'firedAt'
+  | 'heldModifierStock'
+  | 'heldOfferStock'
   | 'mode'
   | 'orderStatus'
   | 'paymentDate'
