@@ -528,6 +528,69 @@ describe('MenusService', () => {
       });
     });
 
+    it('剩餘 0 的改回供應中時先要求補數量，一起補數量就通過', async () => {
+      const soldOut = {
+        autoSoldOut: true,
+        availability: 'SoldOut' as const,
+        inventoryLevel: { value: 0 },
+      };
+      await db
+        .update(offer)
+        .set(soldOut)
+        .where(eq(offer.id, 'americano-offer'));
+      await db.update(modifier).set(soldOut).where(eq(modifier.id, 'jelly'));
+      const rejected = { response: { code: 'inStockInventoryRequired' } };
+      const updateWholeOffer = (data: UpdateOfferDto) =>
+        service.updateOffer({
+          where: { id: 'americano-offer' },
+          organizationId: ORG,
+          data,
+        });
+      const offerRow = async () =>
+        (
+          await db.select().from(offer).where(eq(offer.id, 'americano-offer'))
+        )[0];
+
+      await expect(updateOffer('InStock', false)).rejects.toMatchObject(
+        rejected,
+      );
+      await expect(updateModifier('InStock', false)).rejects.toMatchObject(
+        rejected,
+      );
+      await expect(
+        updateWholeOffer({ availability: 'InStock' }),
+      ).rejects.toMatchObject(rejected);
+      expect(await offerRow()).toMatchObject(soldOut);
+
+      await expect(
+        updateWholeOffer({
+          availability: 'InStock',
+          inventoryLevel: { value: 3 },
+        }),
+      ).resolves.toMatchObject({
+        autoSoldOut: false,
+        availability: 'InStock',
+        inventoryLevel: { value: 3 },
+      });
+      await expect(
+        service.updateCatalogModifierAvailability({
+          catalogModifierId: 'jelly',
+          organizationId: ORG,
+          data: { availability: 'InStock', inventoryLevel: { value: null } },
+          canUpdateMenu: false,
+        }),
+      ).resolves.toMatchObject({ availability: 'InStock' });
+
+      await db
+        .update(offer)
+        .set({ inventoryLevel: null })
+        .where(eq(offer.id, 'americano-offer'));
+      await db
+        .update(modifier)
+        .set({ inventoryLevel: null })
+        .where(eq(modifier.id, 'jelly'));
+    });
+
     it('品項或選項不存在時回 404', async () => {
       await expect(
         service.updateOfferAvailability({

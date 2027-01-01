@@ -24,7 +24,7 @@ export class OrganizationOpeningController {
   @Roles({ organization: ['update'] }, 'organizationSlug')
   @Audit('organization', { column: 'id', organization: true })
   @ApiOperation({
-    summary: '設定門市尚未開幕與開幕日；開幕日前還有訂位時回 409',
+    summary: '設定門市尚未開幕與開幕日；開幕日前還有自取訂單或訂位時回 409',
   })
   @ApiOkResponse({ type: OrganizationResponseDto })
   update(

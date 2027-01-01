@@ -112,6 +112,27 @@ describe('依食譜登記成品報廢', () => {
       ).rows.map(({ id, inventory_level }) => [id, Number(inventory_level)]),
     );
 
+  it('沒收到回應再送一次同一份成品報廢，只扣一次庫存，重送也不回傳沒權限看的成本', async () => {
+    const dto = {
+      menuItemId: LATTE,
+      servings: 1,
+      wasteReason: 'madeWrong' as const,
+    };
+    const first = await service.wasteProduct(ORG, dto, true, 'staff', 'key-1');
+    const after = await levels();
+    const replayed = await service.wasteProduct(
+      ORG,
+      dto,
+      false,
+      'staff',
+      'key-1',
+    );
+
+    expect(replayed.map(({ id }) => id)).toEqual(first.map(({ id }) => id));
+    expect(replayed.every((row) => !('unitCost' in row))).toBe(true);
+    expect(await levels()).toEqual(after);
+  });
+
   it('依品項與選項的食譜展開，每種食材記一筆同批次的報廢異動', async () => {
     const created = await service.wasteProduct(ORG, {
       menuItemId: LATTE,

@@ -12,6 +12,7 @@ export const menuErrorCodes = [
   'diningRulesPdfTooLong',
   'eligibleQuantityExceedsDailyLimit',
   'fixedSweetnessLevelRequired',
+  'inStockInventoryRequired',
   'kitchenStationNotFound',
   'menuItemListed',
   'menuItemNotFound',

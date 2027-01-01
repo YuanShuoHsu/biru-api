@@ -226,11 +226,13 @@ export class AttendanceShiftDraftsService {
           )
         : [];
       if (dryRun) return { shifts, openShifts: [] };
+      // 已經開始的時段沒有人能認領，只刪掉草稿，不開空班也不通知
+      const now = new Date();
       const openShifts = await createOpenShifts(
         tx,
         actor,
         drafts
-          .filter(({ employeeId }) => !employeeId)
+          .filter(({ employeeId, startsAt }) => !employeeId && startsAt > now)
           .map((draft) => openShiftFields({ ...draft, shiftId: null })),
       );
       await tx

@@ -33,6 +33,7 @@ import {
 import { i18nValidationMessage } from 'nestjs-i18n';
 import { DINE_IN_MAX_TABLE_COUNT } from '../../common/constants/dine-in.js';
 import { MAX_ORDER_ITEM_OPTIONS } from '../../common/constants/order-item.js';
+import { IDEMPOTENCY_KEY_MAX_LENGTH } from '../../common/decorators/idempotency-key.decorator.js';
 import { IsBusinessNumber } from '../../common/decorators/is-business-number.decorator.js';
 import {
   servingTemperatureLevelEnum,
@@ -332,6 +333,17 @@ export class CreateOrderDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsNumberString()
   expectedTotal?: string;
+
+  @ApiPropertyOptional({
+    description:
+      '上一次沒收到回應、之後改過購物車而換掉的 Idempotency-Key；那張訂單其實已成立就回 409 orderAlreadyPlaced，不再多下一張',
+    maxLength: IDEMPOTENCY_KEY_MAX_LENGTH,
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(IDEMPOTENCY_KEY_MAX_LENGTH)
+  unconfirmedIdempotencyKey?: string;
 
   @ApiProperty({ type: CreateOrderInvoiceDto })
   @IsDefined()

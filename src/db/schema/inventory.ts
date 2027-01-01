@@ -16,6 +16,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -560,6 +561,23 @@ export const inventoryTransaction = pgTable(
 ).enableRLS();
 
 export type InventoryTransaction = typeof inventoryTransaction.$inferSelect;
+
+/** 已處理的報廢與製作一批，擋住沒收到回應後的重複送出 */
+export const inventorySubmission = pgTable(
+  'inventory_submission',
+  {
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    idempotencyKey: text('idempotency_key').notNull(),
+    idempotencyFingerprint: text('idempotency_fingerprint').notNull(),
+    response: jsonb('response'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organizationId, table.idempotencyKey] }),
+  ],
+).enableRLS();
 
 export const inventoryLot = pgTable(
   'inventory_lot',

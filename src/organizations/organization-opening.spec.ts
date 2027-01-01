@@ -183,6 +183,35 @@ describe('門市開幕前後（PGlite）', () => {
     ).resolves.toMatchObject({ openingDate: '2026-12-26' });
   });
 
+  it('營業中改成尚未開幕時，開幕日前還有沒完成的自取單就擋下', async () => {
+    await client.exec(`
+      insert into "order" (id, customer, mode, order_number, payment_method, order_status, payment_date, seller_id, subtotal, pickup_time, is_trial) values
+        ('paid', '{"name":"客人"}', 'pickup', '1', 'Credit', 'OrderProcessing', now(), 'org', 100, '2026-12-21 10:00+00', false),
+        ('done', '{"name":"客人"}', 'pickup', '2', 'Credit', 'OrderDelivered', now(), 'org', 100, '2026-12-22 10:00+00', false),
+        ('trial', '{"name":"員工"}', 'pickup', '3', 'Cash', 'OrderPaymentDue', null, 'org', 100, '2026-12-23 10:00+00', true),
+        ('other', '{"name":"客人"}', 'pickup', '4', 'Credit', 'OrderProcessing', now(), 'other', 100, '2026-12-23 10:00+00', false);
+    `);
+    const close = (openingDate: string | null) =>
+      organizations.setOpening('org', { comingSoon: true, openingDate });
+
+    for (const openingDate of ['2026-12-22', null])
+      await expect(close(openingDate)).rejects.toMatchObject({
+        response: { code: 'openingHasPickupOrders' },
+        status: 409,
+      });
+    expect(await organizations.organizationBySlug('biru')).toMatchObject({
+      comingSoon: false,
+    });
+
+    await expect(close('2026-12-21')).resolves.toMatchObject({
+      openingDate: '2026-12-21',
+    });
+    await client.exec(
+      `update "order" set order_status = 'OrderDelivered' where id = 'paid'`,
+    );
+    await expect(close(null)).resolves.toMatchObject({ comingSoon: true });
+  });
+
   it('已在營業的門市不能有開幕日', async () => {
     await expect(
       organizations.setOpening('org', {

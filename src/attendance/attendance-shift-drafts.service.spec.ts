@@ -189,6 +189,38 @@ describe('AttendanceShiftDraftsService', () => {
     );
   });
 
+  it('週中發布時，已經開始的缺人時段只刪草稿，不開空班也不通知', async () => {
+    vi.useFakeTimers({
+      now: new Date('2026-03-11T12:00:00+08:00'),
+      toFake: ['Date'],
+    });
+    try {
+      await client.exec(`
+        insert into attendance_shift_draft (id, organization_id, team_id, starts_at, ends_at) values
+          ('past', 'org', 'bar', '2026-03-10T09:00+08', '2026-03-10T13:00+08'),
+          ('started', 'org', 'bar', '2026-03-11T09:00+08', '2026-03-11T17:00+08'),
+          ('next', 'org', 'bar', '2026-03-12T09:00+08', '2026-03-12T13:00+08');
+      `);
+
+      await service.publishDrafts(actor, { ids: ['past', 'started', 'next'] });
+
+      const startsAt = new Date('2026-03-12T09:00:00+08:00');
+      expect(await rows('select starts_at from attendance_open_shift')).toEqual(
+        [{ starts_at: startsAt }],
+      );
+      expect(emit).toHaveBeenCalledExactlyOnceWith(
+        'attendance.openShifts.added',
+        expect.objectContaining({
+          shifts: [expect.objectContaining({ startsAt })],
+        }),
+      );
+      expect(await service.drafts(actor, week)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      await client.exec('delete from attendance_open_shift');
+    }
+  });
+
   it('dryRun 只檢查，不建立班次也不刪草稿', async () => {
     const [{ id }] = await service.createDrafts(actor, [
       shiftOf('emp-amy', '2026-03-10T09:00', '2026-03-10T13:00'),

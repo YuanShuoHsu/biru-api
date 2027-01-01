@@ -601,11 +601,13 @@ export type I18nTranslations = {
             "sourceRecipeRequired": string;
             "sourceRecipeUnitIncompatible": string;
             "sourceRecipeYieldMissing": string;
+            "submissionIdempotencyConflict": string;
             "supplierBillDueOnMissing": string;
             "supplierBillFilingPeriodInvalid": string;
             "supplierBillInvoiceDuplicated": string;
             "supplierBillInvoiceIncomplete": string;
             "supplierBillInvoiceRequired": string;
+            "supplierBillModified": string;
             "supplierBillNotFound": string;
             "supplierBillReceiptUnavailable": string;
             "supplierBillTaxExceedsTotal": string;
@@ -675,6 +677,7 @@ export type I18nTranslations = {
             "diningRulesPdfTooLong": string;
             "eligibleQuantityExceedsDailyLimit": string;
             "fixedSweetnessLevelRequired": string;
+            "inStockInventoryRequired": string;
             "kitchenStationNotFound": string;
             "menuItemListed": string;
             "menuItemNotFound": string;
@@ -809,6 +812,7 @@ export type I18nTranslations = {
             "onlinePaymentNotRequired": string;
             "onlinePaymentUnavailableForStore": string;
             "orderAlreadyPaid": string;
+            "orderAlreadyPlaced": string;
             "orderDetailNotPrintable": string;
             "orderExportTooLarge": string;
             "orderItemNotFound": string;
@@ -850,6 +854,7 @@ export type I18nTranslations = {
             "memberNotFound": string;
             "notJoinedAsPlatformAdmin": string;
             "openingDateRequiresComingSoon": string;
+            "openingHasPickupOrders": string;
             "openingHasReservations": string;
             "showcaseJoinedAsPlatformAdmin": string;
             "showcaseOpenSelfOnly": string;

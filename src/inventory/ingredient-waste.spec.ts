@@ -87,6 +87,56 @@ describe('登記食材報廢', () => {
     return Number(row.inventoryLevel);
   };
 
+  it('沒收到回應再送一次同一筆報廢，只扣一次庫存；改過內容則拒絕', async () => {
+    const dto = { quantity: '250', wasteReason: 'expired' as const };
+    const submit = (body = dto, key = 'key-1') =>
+      service.waste('milk', body, true, 'staff', key);
+
+    const first = await submit();
+    const [replayed] = await Promise.all([submit(), submit()]);
+
+    expect(replayed.id).toBe(first.id);
+    expect(replayed.shortfalls).toEqual(first.shortfalls);
+    expect(await levelOf()).toBe(1750);
+    expect((await responseOf(submit({ ...dto, quantity: '300' }))).code).toBe(
+      'submissionIdempotencyConflict',
+    );
+    expect(await levelOf()).toBe(1750);
+
+    await submit(dto, 'key-2');
+    expect(await levelOf()).toBe(1500);
+  });
+
+  it('同一把鍵同時送出兩次，只扣一次庫存', async () => {
+    const dto = { quantity: '250', wasteReason: 'expired' as const };
+    const [a, b] = await Promise.all([
+      service.waste('milk', dto, true, 'staff', 'key-1'),
+      service.waste('milk', dto, true, 'staff', 'key-1'),
+    ]);
+
+    expect(b.id).toBe(a.id);
+    expect(await levelOf()).toBe(1750);
+  });
+
+  it('登記失敗不會占用鍵，修正後可以用同一把鍵送出', async () => {
+    await db.update(ingredient).set({ unlimitedStock: true });
+    const dto = { quantity: '250', wasteReason: 'expired' as const };
+    expect(
+      (await responseOf(service.waste('milk', dto, true, 'staff', 'key-1')))
+        .code,
+    ).toBe('unlimitedStockWaste');
+
+    await db.update(ingredient).set({ unlimitedStock: false });
+    await service.waste(
+      'milk',
+      { ...dto, quantity: '100' },
+      true,
+      'staff',
+      'key-1',
+    );
+    expect(await levelOf()).toBe(1900);
+  });
+
   it('扣掉報廢量並以目前進價記一筆負向異動，帳本原因為 waste', async () => {
     const created = await service.waste('milk', {
       note: '過期',

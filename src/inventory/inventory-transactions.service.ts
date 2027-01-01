@@ -47,6 +47,7 @@ import {
   inventoryLot,
   inventoryLotAllocation,
   inventoryReceipt,
+  inventorySubmission,
   inventoryTransaction,
   inventoryTransferItem,
   purchaseOrder,
@@ -150,6 +151,16 @@ import {
   transferredFrom,
 } from './transfer-sql.js';
 import { packagingKey, takeawayPackagingKey } from './takeaway-packaging.js';
+
+type Submitted<T> = {
+  lowStock: LowStockReachedEvent['ingredients'];
+  response: T;
+};
+
+const withoutUnitCost = <T extends { unitCost: string | null }>(
+  { unitCost, ...rest }: T,
+  canReadPurchasing: boolean,
+) => ({ ...rest, ...(canReadPurchasing && { unitCost }) });
 
 export type Tx = Pick<DrizzleDB, 'insert' | 'select' | 'update'>;
 
@@ -586,14 +597,64 @@ export class InventoryTransactionsService {
       } satisfies LowStockReachedEvent);
   }
 
+  /**
+   * 同一把鍵只動一次庫存；沒收到回應的重送回傳第一次的結果。
+   * 先寫入鍵再動庫存，同時送出的第二個要求會在唯一索引上等到第一個結束。
+   */
+  private async submitOnce<T>(
+    organizationId: string,
+    idempotencyKey: string | null,
+    request: object,
+    submit: (tx: Tx) => Promise<Submitted<T>>,
+  ): Promise<Submitted<T>> {
+    return this.db.transaction(async (tx) => {
+      if (!idempotencyKey) return submit(tx);
+
+      const idempotencyFingerprint = createHash('sha256')
+        .update(JSON.stringify(request))
+        .digest('hex');
+      const ofKey = and(
+        eq(inventorySubmission.organizationId, organizationId),
+        eq(inventorySubmission.idempotencyKey, idempotencyKey),
+      );
+      const [claimed] = await tx
+        .insert(inventorySubmission)
+        .values({ idempotencyFingerprint, idempotencyKey, organizationId })
+        .onConflictDoNothing()
+        .returning({ idempotencyKey: inventorySubmission.idempotencyKey });
+
+      if (!claimed) {
+        const [existing] = await tx
+          .select()
+          .from(inventorySubmission)
+          .where(ofKey);
+        if (existing.idempotencyFingerprint !== idempotencyFingerprint)
+          throw conflictError('submissionIdempotencyConflict');
+        return { lowStock: [], response: existing.response as T };
+      }
+
+      const submitted = await submit(tx);
+      await tx
+        .update(inventorySubmission)
+        .set({ response: submitted.response })
+        .where(ofKey);
+      return submitted;
+    });
+  }
+
   async produceBatch(
     organizationId: string,
     ingredientId: string,
-    { expiresOn, note, quantity }: CreateIngredientBatchDto,
+    dto: CreateIngredientBatchDto,
     canReadPurchasing = true,
     createdBy?: string,
+    idempotencyKey: string | null = null,
   ): Promise<InventoryTransactionWithShortfallsResponseDto> {
-    const { batch, balance, lowStock, shortfalls } = await this.db.transaction(
+    const { expiresOn, note, quantity } = dto;
+    const { lowStock, response } = await this.submitOnce(
+      organizationId,
+      idempotencyKey,
+      { action: 'batch', ingredientId, ...dto },
       async (tx) => {
         const [target] = await tx
           .select({
@@ -732,43 +793,49 @@ export class InventoryTransactionsService {
           .where(eq(ingredient.id, ingredientId));
 
         return {
-          batch: producedRecord.created[0],
-          balance,
           lowStock: [...consumed.lowStock, ...producedRecord.lowStock],
-          shortfalls,
+          response: {
+            ...producedRecord.created[0],
+            balance,
+            confirmationNumber: null,
+            orderNumber: null,
+            reason: 'batch' as const,
+            shortfalls,
+          },
         };
       },
     );
 
     this.notifyLowStock(organizationId, lowStock);
 
-    const { unitCost, ...rest } = batch;
-
-    return {
-      ...rest,
-      ...(canReadPurchasing && { unitCost }),
-      balance,
-      confirmationNumber: null,
-      orderNumber: null,
-      reason: 'batch',
-      shortfalls,
-    };
+    return withoutUnitCost(response, canReadPurchasing);
   }
 
   async waste(
     ingredientId: string,
-    { note, quantity, wasteReason }: CreateIngredientWasteDto,
+    dto: CreateIngredientWasteDto,
     canReadPurchasing = true,
     createdBy?: string,
+    idempotencyKey: string | null = null,
   ): Promise<InventoryTransactionWithShortfallsResponseDto> {
-    const { wasted, balance, lowStock, organizationId, shortfalls } =
-      await this.db.transaction(async (tx) => {
+    const { note, quantity, wasteReason } = dto;
+    const [target] = await this.db
+      .select({ organizationId: ingredient.organizationId })
+      .from(ingredient)
+      .where(eq(ingredient.id, ingredientId));
+    if (!target) throw notFoundError('ingredientNotFound');
+    const { organizationId } = target;
+
+    const { lowStock, response } = await this.submitOnce(
+      organizationId,
+      idempotencyKey,
+      { action: 'waste', ingredientId, ...dto },
+      async (tx) => {
         const [found] = await tx
           .select({
             id: ingredient.id,
             inventoryLevel: ingredient.inventoryLevel,
             name: ingredient.name,
-            organizationId: ingredient.organizationId,
             unitCode: ingredient.unitCode,
             unitPrice: unitPriceSql,
             unlimitedStock: ingredient.unlimitedStock,
@@ -795,7 +862,7 @@ export class InventoryTransactionsService {
           {
             createdBy,
             note,
-            organizationId: found.organizationId,
+            organizationId,
             wasteReason,
           },
           tx,
@@ -807,37 +874,32 @@ export class InventoryTransactionsService {
           .where(eq(ingredient.id, ingredientId));
 
         return {
-          wasted,
-          balance,
           lowStock,
-          organizationId: found.organizationId,
-          shortfalls:
-            shortfall > QUANTITY_TOLERANCE
-              ? [
-                  {
-                    id: found.id,
-                    name: found.name,
-                    unitCode: found.unitCode,
-                    shortfall: shortfall.toFixed(3),
-                  },
-                ]
-              : [],
+          response: {
+            ...wasted,
+            balance,
+            confirmationNumber: null,
+            orderNumber: null,
+            reason: 'waste' as const,
+            shortfalls:
+              shortfall > QUANTITY_TOLERANCE
+                ? [
+                    {
+                      id: found.id,
+                      name: found.name,
+                      unitCode: found.unitCode,
+                      shortfall: shortfall.toFixed(3),
+                    },
+                  ]
+                : [],
+          },
         };
-      });
+      },
+    );
 
     this.notifyLowStock(organizationId, lowStock);
 
-    const { unitCost, ...rest } = wasted;
-
-    return {
-      ...rest,
-      ...(canReadPurchasing && { unitCost }),
-      balance,
-      confirmationNumber: null,
-      orderNumber: null,
-      reason: 'waste',
-      shortfalls,
-    };
+    return withoutUnitCost(response, canReadPurchasing);
   }
 
   async findLots(
@@ -1338,17 +1400,16 @@ export class InventoryTransactionsService {
 
   async wasteProduct(
     organizationId: string,
-    {
-      menuItemId,
-      modifierIds = [],
-      note,
-      servings,
-      wasteReason,
-    }: CreateProductWasteDto,
+    dto: CreateProductWasteDto,
     canReadPurchasing = true,
     createdBy?: string,
+    idempotencyKey: string | null = null,
   ): Promise<InventoryTransactionWithShortfallsResponseDto[]> {
-    const { wasted, balances, lowStock, locked } = await this.db.transaction(
+    const { menuItemId, modifierIds = [], note, servings, wasteReason } = dto;
+    const { lowStock, response } = await this.submitOnce(
+      organizationId,
+      idempotencyKey,
+      { action: 'productWaste', ...dto },
       async (tx) => {
         const [item] = await tx
           .select({ id: menuItem.id })
@@ -1442,39 +1503,44 @@ export class InventoryTransactionsService {
           .from(ingredient)
           .where(inArray(ingredient.id, [...quantities.keys()]));
 
-        return { wasted: created, balances, lowStock, locked };
+        return {
+          lowStock,
+          response: created.map((wasted) => {
+            const material = locked.find(
+              ({ id }) => id === wasted.ingredientId,
+            )!;
+            const shortfall = shortfallOf(
+              -Number(wasted.quantity),
+              material.inventoryLevel,
+            );
+
+            return {
+              ...wasted,
+              balance: balances.find(({ id }) => id === wasted.ingredientId)!
+                .balance,
+              confirmationNumber: null,
+              orderNumber: null,
+              reason: 'waste' as const,
+              shortfalls:
+                shortfall > QUANTITY_TOLERANCE
+                  ? [
+                      {
+                        id: material.id,
+                        name: material.name,
+                        unitCode: material.unitCode,
+                        shortfall: shortfall.toFixed(3),
+                      },
+                    ]
+                  : [],
+            };
+          }),
+        };
       },
     );
 
     this.notifyLowStock(organizationId, lowStock);
 
-    return wasted.map(({ unitCost, ...rest }) => {
-      const material = locked.find(({ id }) => id === rest.ingredientId)!;
-      const shortfall = shortfallOf(
-        -Number(rest.quantity),
-        material.inventoryLevel,
-      );
-
-      return {
-        ...rest,
-        ...(canReadPurchasing && { unitCost }),
-        balance: balances.find(({ id }) => id === rest.ingredientId)!.balance,
-        confirmationNumber: null,
-        orderNumber: null,
-        reason: 'waste',
-        shortfalls:
-          shortfall > QUANTITY_TOLERANCE
-            ? [
-                {
-                  id: material.id,
-                  name: material.name,
-                  unitCode: material.unitCode,
-                  shortfall: shortfall.toFixed(3),
-                },
-              ]
-            : [],
-      };
-    });
+    return response.map((wasted) => withoutUnitCost(wasted, canReadPurchasing));
   }
 
   async receive(

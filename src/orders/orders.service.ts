@@ -55,6 +55,7 @@ import type {
 } from '../db/schema/orders.js';
 import {
   ORDER_FLOW_STATUSES,
+  ORDER_TERMINAL_STATUSES,
   order,
   orderItem,
   CHECKOUT_PAYMENT_METHODS,
@@ -317,6 +318,7 @@ import {
   badRequestError,
   conflictError,
   notFoundError,
+  orderAlreadyPlacedError,
   unpaidLimitedOrderError,
 } from './order-errors.js';
 import {
@@ -673,14 +675,47 @@ export class OrdersService {
         eq(order.sellerId, sellerId),
         eq(order.idempotencyKey, idempotencyKey),
       ),
-      columns: { id: true, orderStatus: true, idempotencyFingerprint: true },
+      columns: {
+        id: true,
+        idempotencyFingerprint: true,
+        orderStatus: true,
+        prepaidPlanId: true,
+      },
     });
     if (
       existing?.idempotencyFingerprint &&
       existing.idempotencyFingerprint !== fingerprint
-    )
-      throw conflictError('idempotencyConflict');
+    ) {
+      // 已取消的訂單與還沒付款的購券不會多收錢，直接再送出一次就好
+      if (
+        existing.prepaidPlanId ||
+        ORDER_TERMINAL_STATUSES.some(
+          (status) => status === existing.orderStatus,
+        )
+      )
+        throw conflictError('idempotencyConflict');
+      throw orderAlreadyPlacedError(existing.id);
+    }
     return existing;
+  }
+
+  // 改過購物車會換一把鍵，要另外確認上一次沒收到回應的那張有沒有成立
+  private async assertUnconfirmedNotPlaced(
+    db: Pick<DrizzleDB, 'query'>,
+    sellerId: string,
+    unconfirmedIdempotencyKey: string | undefined,
+  ): Promise<void> {
+    if (!unconfirmedIdempotencyKey) return;
+
+    const placed = await db.query.order.findFirst({
+      where: and(
+        eq(order.sellerId, sellerId),
+        eq(order.idempotencyKey, unconfirmedIdempotencyKey),
+        notInArray(order.orderStatus, [...ORDER_TERMINAL_STATUSES]),
+      ),
+      columns: { id: true },
+    });
+    if (placed) throw orderAlreadyPlacedError(placed.id);
   }
 
   private async findOrderReceipt(
@@ -1046,7 +1081,7 @@ export class OrdersService {
     )
       throw badRequestError('inStoreQrCodeRequired');
 
-    const { expectedTotal, ...requested } = dto;
+    const { expectedTotal, unconfirmedIdempotencyKey, ...requested } = dto;
     // 沒收到回應的訂單重送時，畫面上的金額可能已經更新，仍要認得是同一張
     const idempotencyFingerprint = idempotencyKey
       ? createHash('sha256').update(JSON.stringify(requested)).digest('hex')
@@ -1062,6 +1097,12 @@ export class OrdersService {
           )
         : null;
     if (replayed) return this.findOrderReceipt(org.id, replayed.id);
+
+    await this.assertUnconfirmedNotPlaced(
+      this.db,
+      org.id,
+      unconfirmedIdempotencyKey,
+    );
 
     assertDriveThruAvailable(org, dto.mode);
 
@@ -1189,6 +1230,12 @@ export class OrdersService {
               )
             : null;
         if (duplicate) return duplicate;
+
+        await this.assertUnconfirmedNotPlaced(
+          tx,
+          org.id,
+          unconfirmedIdempotencyKey,
+        );
 
         if (expectedTotal !== undefined && Number(expectedTotal) !== total)
           throw conflictError('orderTotalChanged', {
