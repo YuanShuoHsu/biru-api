@@ -601,6 +601,7 @@ export type I18nTranslations = {
             "sourceRecipeRequired": string;
             "sourceRecipeUnitIncompatible": string;
             "sourceRecipeYieldMissing": string;
+            "submissionIdempotencyConflict": string;
             "supplierBillDueOnMissing": string;
             "supplierBillFilingPeriodInvalid": string;
             "supplierBillInvoiceDuplicated": string;

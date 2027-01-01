@@ -122,11 +122,17 @@ export class OrganizationInventoryController {
   @Post('ingredients/:ingredientId/batches')
   @Roles({ inventoryTransaction: ['create'] }, 'organizationSlug')
   @Audit('ingredient', { param: 'ingredientId' })
+  @ApiHeader({
+    description: '同一次製作重試請帶同一把鍵，重送會回傳第一次的結果',
+    name: 'Idempotency-Key',
+    required: false,
+  })
   @ApiOperation({ summary: '依來源食譜製作一批食材' })
   createIngredientBatch(
     @OrganizationId() organizationId: string,
     @Param('ingredientId') ingredientId: string,
     @Body() dto: CreateIngredientBatchDto,
+    @IdempotencyKey() idempotencyKey: string | null,
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
     @Session() session: UserSession,
   ): Promise<InventoryTransactionWithShortfallsResponseDto> {
@@ -136,15 +142,22 @@ export class OrganizationInventoryController {
       dto,
       canReadPurchasing,
       session.user.id,
+      idempotencyKey,
     );
   }
 
   @Post('inventory/waste')
   @Roles({ inventoryTransaction: ['create'] }, 'organizationSlug')
+  @ApiHeader({
+    description: '同一次報廢重試請帶同一把鍵，重送會回傳第一次的結果',
+    name: 'Idempotency-Key',
+    required: false,
+  })
   @ApiOperation({ summary: '依食譜登記成品報廢' })
   createProductWaste(
     @OrganizationId() organizationId: string,
     @Body() dto: CreateProductWasteDto,
+    @IdempotencyKey() idempotencyKey: string | null,
     @HasPermission({ purchasing: ['read'] }) canReadPurchasing: boolean,
     @Session() session: UserSession,
   ): Promise<InventoryTransactionWithShortfallsResponseDto[]> {
@@ -153,6 +166,7 @@ export class OrganizationInventoryController {
       dto,
       canReadPurchasing,
       session.user.id,
+      idempotencyKey,
     );
   }
 

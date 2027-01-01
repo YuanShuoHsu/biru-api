@@ -163,6 +163,39 @@ describe('製作一批半成品', () => {
       .from(inventoryTransaction)
       .where(eq(inventoryTransaction.ingredientId, id));
 
+  it('沒收到回應再送一次同一批，只製作一次；別的門市可以用同一把鍵', async () => {
+    const dto = { quantity: '1000' };
+    const first = await service.produceBatch(
+      ORG,
+      'sauce',
+      dto,
+      true,
+      'staff',
+      'key-1',
+    );
+    const after = await db.select().from(inventoryTransaction);
+    const replayed = await service.produceBatch(
+      ORG,
+      'sauce',
+      dto,
+      true,
+      'staff',
+      'key-1',
+    );
+
+    expect(replayed.id).toBe(first.id);
+    expect(await db.select().from(inventoryTransaction)).toHaveLength(
+      after.length,
+    );
+    expect(
+      (
+        await responseOf(
+          service.produceBatch(OTHER_ORG, 'sauce', dto, true, 'staff', 'key-1'),
+        )
+      ).code,
+    ).toBe('ingredientNotFound');
+  });
+
   it('依實際產出 ÷ 換算成基準單位的食譜產量扣原料並增加半成品', async () => {
     const created = await service.produceBatch(ORG, 'sauce', {
       note: '午餐備料',

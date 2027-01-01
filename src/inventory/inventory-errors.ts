@@ -70,6 +70,7 @@ export const inventoryErrorCodes = [
   'sourceRecipeRequired',
   'sourceRecipeUnitIncompatible',
   'sourceRecipeYieldMissing',
+  'submissionIdempotencyConflict',
   'supplierBillDueOnMissing',
   'supplierBillFilingPeriodInvalid',
   'supplierBillInvoiceDuplicated',

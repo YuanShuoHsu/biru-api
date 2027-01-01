@@ -485,6 +485,7 @@
     "sourceRecipeRequired": "この食材には元レシピがないため、バッチで作れません",
     "sourceRecipeUnitIncompatible": "レシピの出来高の単位と食材の在庫単位に互換性がありません",
     "sourceRecipeYieldMissing": "食材の元レシピにするには、レシピの出来高と単位を設定してください",
+    "submissionIdempotencyConflict": "先ほどの登録はすでに完了しており、今回変更した内容は登録されていません。在庫の記録を確認し、修正が必要な場合だけ登録し直してください",
     "supplierBillDueOnMissing": "支払期限を入力してください。仕入先に支払条件がないか、計算に使う入荷伝票やインボイス日付がありません",
     "supplierBillFilingPeriodInvalid": "申告期間はインボイス日付の期間以降、かつ日付から 10 年以内にしてください",
     "supplierBillInvoiceDuplicated": "この仕入先の同じ年に、このインボイス番号はすでに登録されています",

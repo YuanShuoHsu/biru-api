@@ -485,6 +485,7 @@
     "sourceRecipeRequired": "這項食材沒有來源食譜，無法製作批次",
     "sourceRecipeUnitIncompatible": "食譜產量單位與食材庫存單位不相容",
     "sourceRecipeYieldMissing": "請先設定食譜的產量與單位，才能作為食材的來源食譜",
+    "submissionIdempotencyConflict": "剛才那次已經登記成功，這次改過的內容沒有登記；請先看庫存紀錄，需要更正再重新登記",
     "supplierBillDueOnMissing": "請填寫付款期限；這家供應商沒有設定付款條件，或沒有進貨單與發票日期可以推算",
     "supplierBillFilingPeriodInvalid": "申報期別不能早於發票日期所在的期別，且最晚為發票日期起十年內",
     "supplierBillInvoiceDuplicated": "這家供應商同一年已經登記過這個發票號碼",

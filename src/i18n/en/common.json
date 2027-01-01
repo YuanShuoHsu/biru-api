@@ -485,6 +485,7 @@
     "sourceRecipeRequired": "This ingredient has no source recipe, so it can't be made in batches",
     "sourceRecipeUnitIncompatible": "The recipe's yield unit isn't compatible with the ingredient's stock unit",
     "sourceRecipeYieldMissing": "Set the recipe's yield quantity and unit before using it as an ingredient's source recipe",
+    "submissionIdempotencyConflict": "The earlier attempt was already recorded, so the changes you just made were not. Check the stock records first, and record again only if something needs correcting",
     "supplierBillDueOnMissing": "Enter a due date. This supplier has no payment terms, or there is no receipt or invoice date to work it out from",
     "supplierBillFilingPeriodInvalid": "The filing period cannot be before the invoice date’s period and must be within ten years of the invoice date",
     "supplierBillInvoiceDuplicated": "This invoice number is already registered for this supplier in the same year",
