@@ -145,6 +145,13 @@ export class OrderRefundDto {
   @ApiProperty({ description: '發票處理失敗的原因', nullable: true })
   invoiceError: string | null;
 
+  @ApiProperty({
+    description:
+      '系統下次自動重新處理發票的時間；null 代表不會再自動處理，有 invoiceError 時要由店員按重試',
+    nullable: true,
+  })
+  invoiceRetryAt: Date | null;
+
   @ApiProperty({ description: '綠界折讓單號', nullable: true })
   allowanceNo: string | null;
 

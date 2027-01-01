@@ -70,6 +70,7 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
       { refresh: vi.fn() } as never,
       createPaymentMerchants(db as unknown as DrizzleDB),
       testInvoiceMerchants,
+      {} as never,
     );
   }, 60_000);
 
@@ -708,6 +709,7 @@ describe('EcpayOrderRefundService 綠界退款', () => {
       { refresh: vi.fn() } as never,
       createPaymentMerchants(db as unknown as DrizzleDB),
       testInvoiceMerchants,
+      {} as never,
     );
     await client.query(
       `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, 'biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,

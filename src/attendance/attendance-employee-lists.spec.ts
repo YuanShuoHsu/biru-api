@@ -94,6 +94,23 @@ describe('AttendanceEmployeesService employee and member lists', () => {
     });
   });
 
+  // 發薪頁靠這份名單列出當月還沒試算的人
+  it('keeps an employee who left and was removed from the members, with the employment dates', async () => {
+    const terminatedAt = new Date('2026-06-15T16:00:00Z');
+    await client.exec(`
+      insert into "user" (id, name, first_name, email) values ('eve', 'eve', 'eve', 'eve@example.com');
+      insert into attendance_employee (id, organization_id, user_id, job_title, hired_at, terminated_at)
+      values ('employee-eve', 'store', 'eve', '外場', '2026-02-01', '${terminatedAt.toISOString()}');
+    `);
+
+    const query = { quickFilterValue: '外場' };
+    expect(await service.employees(actor, query)).toMatchObject({
+      data: [{ hiredAt: expect.any(Date), id: 'employee-eve', terminatedAt }],
+      total: 1,
+    });
+    expect(await names('members', query)).toEqual({ names: [], total: 0 });
+  });
+
   it('lists every store member, employee or not, with the same filters', async () => {
     expect(
       await names('members', { sortBy: 'name', sortDirection: 'desc' }),

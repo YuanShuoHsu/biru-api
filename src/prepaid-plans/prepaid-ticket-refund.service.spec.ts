@@ -173,6 +173,7 @@ describe('預購券退券', () => {
       { refresh: () => Promise.resolve() } as never,
       createPaymentMerchants(db),
       testInvoiceMerchants,
+      {} as never,
     );
     refunds = new PrepaidTicketRefundService(db, ecpay as never, orderRefunds);
     selfRefunds = new PrepaidSelfRefundService(

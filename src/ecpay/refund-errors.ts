@@ -13,6 +13,7 @@ export const refundErrorCodes = [
   'cancelFailed',
   'cardRefundUnavailable',
   'invalidAmount',
+  'invoiceRetryUnavailable',
   'itemNotInOrder',
   'noEcpayTransaction',
   'notCancellable',

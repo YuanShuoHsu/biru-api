@@ -826,6 +826,7 @@
     "cancelFailed": "The refund didn't go through, so your order wasn't cancelled. Please try again later or contact the store.",
     "cardRefundUnavailable": "ECPay card refunds have no test environment and can only be issued in production",
     "invalidAmount": "The refund amount could not be calculated; please check the order total",
+    "invoiceRetryUnavailable": "This refund’s invoice does not need to be processed again, or is being processed now. Refresh and check again.",
     "itemNotInOrder": "The item to refund does not belong to this order",
     "noEcpayTransaction": "This order has no ECPay transaction to refund against",
     "notCancellable": "This order can't be cancelled online. Please contact the store.",
