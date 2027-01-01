@@ -551,8 +551,43 @@ describe('薪資單從試算到發布（PGlite）', () => {
     });
   });
 
+  // https://bola.gov.taipei/News_Content.aspx?n=FDEDF5DCB0A26A46&sms=87415A8B9CE81B16&s=4E87D99F601FEDA9
+  it.each(['事假', '缺勤'])(
+    '%s的日數計入平均工資，工資只算實際領到的',
+    async (kind) => {
+      await hire('amy', '2026-01-01', { monthlyProration: 'thirtyDays' });
+      for (const month of ['2026-01', '2026-02']) {
+        await work('amy', `${month}-02`);
+        await publish('amy', month);
+      }
+      const shiftId = await work('amy', '2026-03-12', {
+        clocked: kind === '事假' ? null : ['09:00', '13:00'],
+      });
+      if (kind === '事假')
+        await approve(
+          'amy',
+          shiftId,
+          'leave',
+          [at('2026-03-12', '09:00'), at('2026-03-12', '17:00')],
+          'personal',
+        );
+      await publish('amy', '2026-03');
+      await work('amy', '2026-04-01');
+      await client.query(
+        `update attendance_employee set terminated_at = $1, termination_noticed_at = $2, termination_reason = 'layoff'`,
+        [at('2026-04-16', '00:00'), at('2026-04-13', '00:00')],
+      );
+
+      // 105 天共領 168,000 元，再扣事假 1,600 元或缺勤 4 小時 800 元
+      expect(amountsOf(await draft('amy', '2026-04'))).toMatchObject({
+        severancePay: kind === '事假' ? 6919 : 6953,
+      });
+    },
+  );
+
   it.each([
     ['月薪，平日全薪', 'monthly', 'workday', 100, [['09:00', '17:00']]],
+    ['月薪，平日半薪', 'monthly', 'workday', 50, [['09:00', '17:00']]],
     ['月薪，休息日半薪', 'monthly', 'restDay', 50, [['09:00', '17:00']]],
     ['月薪，國定假日半薪', 'monthly', 'holiday', 50, [['09:00', '17:00']]],
     [
@@ -566,6 +601,7 @@ describe('薪資單從試算到發布（PGlite）', () => {
       ],
     ],
     ['時薪，平日全薪', 'hourly', 'workday', 100, [['09:00', '17:00']]],
+    ['時薪，平日半薪', 'hourly', 'workday', 50, [['09:00', '17:00']]],
     ['時薪，休息日半薪', 'hourly', 'restDay', 50, [['09:00', '17:00']]],
     ['時薪，國定假日十小時', 'hourly', 'holiday', 50, [['09:00', '19:00']]],
   ] as const)(

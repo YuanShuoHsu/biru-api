@@ -25,6 +25,8 @@ import {
 } from '../db/schema/attendance.js';
 import {
   payrollStatement,
+  type PayrollLineCode,
+  type PayrollSnapshot,
   type PayrollTerms,
   type WithholdingTable,
 } from '../db/schema/payroll.js';
@@ -171,6 +173,28 @@ const shiftDays = (
     .map(([date, day]) => ({ date, ...day }))
     .filter(({ leaveSeconds }) => leaveSeconds > 0);
 };
+
+const AVERAGE_WAGE_SUBTRACTED_LINES: readonly PayrollLineCode[] = [
+  'injuryCompensation',
+  'severancePay',
+  'noticePay',
+  'bonus',
+  'dayOffSickPay',
+  'leaveDeduction',
+  'absenceDeduction',
+  'childcareReductionDeduction',
+];
+
+export const averageWageBaseCents = ({
+  grossCents,
+  lines,
+}: Pick<PayrollSnapshot, 'grossCents' | 'lines'>) =>
+  lines
+    .filter(({ code }) => AVERAGE_WAGE_SUBTRACTED_LINES.includes(code))
+    .reduce(
+      (sum, { amountCents }) => sum - BigInt(amountCents),
+      BigInt(grossCents),
+    );
 
 interface AverageWageInput {
   employee: typeof attendanceEmployee.$inferSelect;
@@ -328,18 +352,7 @@ export async function averageDailyWage(
   const wageOf = (month: string) => {
     if (month === currentMonth) return input.currentWageCents;
     const snapshot = statements.find((row) => row.month === month)!.snapshot;
-    const line = (code: string) =>
-      snapshot.lines
-        .filter((item) => item.code === code)
-        .reduce((sum, item) => sum + BigInt(item.amountCents), 0n);
-    return (
-      BigInt(snapshot.grossCents) -
-      line('injuryCompensation') -
-      line('severancePay') -
-      line('noticePay') -
-      line('bonus') -
-      line('dayOffSickPay')
-    );
+    return averageWageBaseCents(snapshot);
   };
   let totalCents = 0n;
   let totalDays = 0;

@@ -141,6 +141,7 @@ import { lockSharedEmployees } from '../attendance/sibling-stores.js';
 import { annualLeaveSettlement } from './annual-leave.js';
 import {
   averageDailyWage,
+  averageWageBaseCents,
   NEW_PENSION_SYSTEM_START,
   owesNotice,
   owesSeverance,
@@ -1893,15 +1894,7 @@ export class PayrollService {
             terminatedAt,
             currentMonth: month,
             currentWageCents:
-              BigInt(wages.grossCents) -
-              terminationAnnualPay -
-              injuryCompensation -
-              wages.lines
-                .filter(({ code }) => ['bonus', 'dayOffSickPay'].includes(code))
-                .reduce(
-                  (sum, { amountCents }) => sum + BigInt(amountCents),
-                  0n,
-                ),
+              averageWageBaseCents(wages) - terminationAnnualPay,
             termsAt,
             hourly: profile.terms.salaryType === 'hourly',
           });
