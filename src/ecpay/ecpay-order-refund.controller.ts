@@ -101,7 +101,7 @@ export class EcpayOrderRefundController {
   })
   @ApiOperation({
     summary:
-      '重新處理退款的發票：綠界已有相同金額的折讓就補記單號，沒有就開立折讓（只限系統已停止自動重試的退款）',
+      '重新處理退款的發票：綠界已有相同金額的折讓就補記單號，沒有就開立折讓；錯誤訊息列出對不到任何退款的折讓時，先作廢那些再開立（只限系統不會自動重試的退款）',
   })
   retryInvoice(
     @Param('organizationSlug') organizationSlug: string,

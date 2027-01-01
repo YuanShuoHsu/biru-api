@@ -180,6 +180,7 @@ describe('預購券退券', () => {
       createPaymentMerchants(db),
       testInvoiceMerchants,
       {} as never,
+      {} as never,
     );
     refunds = new PrepaidTicketRefundService(db, ecpay as never, orderRefunds);
     selfRefunds = new PrepaidSelfRefundService(

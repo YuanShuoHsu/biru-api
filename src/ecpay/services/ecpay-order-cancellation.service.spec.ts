@@ -117,6 +117,7 @@ describe('EcpayOrderCancellationService', () => {
       createPaymentMerchants(db),
       testInvoiceMerchants,
       {} as never,
+      {} as never,
     );
     cancellations = new EcpayOrderCancellationService(
       db,

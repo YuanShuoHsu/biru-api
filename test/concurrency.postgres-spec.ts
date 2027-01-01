@@ -155,6 +155,7 @@ describe('同時操作（PostgreSQL）', () => {
       createPaymentMerchants(db),
       testInvoiceMerchants,
       {} as never,
+      {} as never,
     );
     cancellations = new EcpayOrderCancellationService(
       db,

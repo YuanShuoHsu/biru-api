@@ -71,6 +71,7 @@ describe('EcpayOrderRefundService.refundOrder 人工退款', () => {
       createPaymentMerchants(db as unknown as DrizzleDB),
       testInvoiceMerchants,
       {} as never,
+      {} as never,
     );
   }, 60_000);
 
@@ -709,6 +710,7 @@ describe('EcpayOrderRefundService 綠界退款', () => {
       { refresh: vi.fn() } as never,
       createPaymentMerchants(db as unknown as DrizzleDB),
       testInvoiceMerchants,
+      {} as never,
       {} as never,
     );
     await client.query(

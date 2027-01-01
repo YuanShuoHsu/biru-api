@@ -109,6 +109,26 @@ describe('EcpayAttentionService 逾時未開的發票', () => {
     ).toEqual(['paid', 'refunded-issuing']);
   });
 
+  it('還在自動重試的發票處理失敗，約一天沒補正成功才列出', async () => {
+    for (const [orderId, attempts] of [
+      ['paid', 7],
+      ['refunded-issuing', 8],
+    ])
+      await client.query(
+        `insert into refund (id, order_id, amount, scope, channel, status, reason_code, invoice_action, invoice_error, invoice_attempts, invoice_retry_at, created_at)
+         values ($1, $1, 100, 'full', 'manual', 'settled', 'other', 'failed', '綠界拒絕', $2, now() + interval '1 day', now() - interval '1 day')`,
+        [orderId, attempts],
+      );
+
+    const items = await service.findByOrganization('biru');
+
+    expect(
+      items
+        .filter(({ type }) => type === 'invoiceSettlementFailed')
+        .map(({ orderId }) => orderId),
+    ).toEqual(['refunded-issuing']);
+  });
+
   it('門市不存在時回 404 並帶 organizationNotFound', async () => {
     await expect(service.findByOrganization('missing')).rejects.toMatchObject({
       status: 404,

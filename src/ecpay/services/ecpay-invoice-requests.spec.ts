@@ -15,6 +15,7 @@ import { EcpayCheckBarcodeService } from './ecpay-check-barcode.service.js';
 import { EcpayGetGovInvoiceWordSettingService } from './ecpay-get-gov-invoice-word-setting.service.js';
 import { EcpayGetInvoiceWordSettingService } from './ecpay-get-invoice-word-setting.service.js';
 import { EcpayGetIssueInvoiceService } from './ecpay-get-issue-invoice.service.js';
+import { EcpayInvalidAllowanceService } from './ecpay-invalid-allowance.service.js';
 import { EcpayInvalidInvoiceService } from './ecpay-invalid-invoice.service.js';
 import { EcpayInvoicePrintService } from './ecpay-invoice-print.service.js';
 import {
@@ -92,6 +93,12 @@ const track = {
   InvType: '07',
 };
 
+const invalidAllowance = {
+  AllowanceNo: '2026080100000001',
+  InvoiceNo: 'AB12345678',
+  Reason: '與退款紀錄不符',
+};
+
 const REQUESTS = [
   {
     call: (config: ConfigService) =>
@@ -113,6 +120,17 @@ const REQUESTS = [
     name: '作廢發票',
     payload: invalid,
     path: 'Invalid',
+    rejects: true,
+  },
+  {
+    call: (config: ConfigService) =>
+      new EcpayInvalidAllowanceService(config, http).invalidAllowance(
+        TEST_INVOICE_CREDENTIALS,
+        invalidAllowance,
+      ),
+    name: '作廢折讓',
+    payload: invalidAllowance,
+    path: 'AllowanceInvalid',
     rejects: true,
   },
   {
@@ -241,9 +259,10 @@ it.each(REQUESTS.filter(({ rejects }) => rejects))(
   async ({ call }) => {
     respond({ RtnCode: 1600003, RtnMsg: '無發票號碼資料' });
 
-    await expect(call(configOf('Test'))).rejects.toEqual(
-      new EcpayRejectedError('無發票號碼資料'),
-    );
+    await expect(call(configOf('Test'))).rejects.toMatchObject({
+      message: '無發票號碼資料',
+      name: EcpayRejectedError.name,
+    });
   },
 );
 

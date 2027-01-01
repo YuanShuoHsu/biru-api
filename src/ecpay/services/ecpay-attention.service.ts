@@ -42,6 +42,8 @@ import { isDeemedSaleOutdated } from '../../orders/staff-meals.js';
 import { isIssueOverdue } from '../../prepaid-plans/prepaid-ticket-issue.service.js';
 
 const SETTLE_GRACE_MS = 30 * 60 * 1000;
+// 約一天都沒補正成功，系統仍會每天重試
+const INVOICE_ATTENTION_ATTEMPTS = 8;
 const ISSUE_GRACE_MS = 60 * 60 * 1000;
 const CALLBACK_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 const LIMIT_PER_TYPE = 50;
@@ -101,7 +103,10 @@ export class EcpayAttentionService {
             or(
               and(
                 isNotNull(refund.invoiceError),
-                isNull(refund.invoiceRetryAt),
+                or(
+                  isNull(refund.invoiceRetryAt),
+                  gte(refund.invoiceAttempts, INVOICE_ATTENTION_ATTEMPTS),
+                ),
                 or(
                   ne(order.orderStatus, 'OrderReturned'),
                   notExists(

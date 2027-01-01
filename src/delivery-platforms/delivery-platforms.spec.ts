@@ -189,6 +189,7 @@ describe('外送平台訂單', () => {
         {} as never,
         testInvoiceMerchants,
         {} as never,
+        {} as never,
       ),
       events,
       inventory,
