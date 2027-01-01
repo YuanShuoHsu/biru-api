@@ -5,6 +5,7 @@ import {
   deriveInsurance,
   employerCosts,
   insuranceGrade,
+  insuranceViolations,
   laborGradesFor,
   tableWithholding,
   taiwanDeductions,
@@ -196,6 +197,7 @@ describe('Deriving insurance terms', () => {
     fullTime: false,
     laborInsuranceMandatory: false,
     legalStatus: 'national' as const,
+    month: '2026-12',
     referenceWage: 20000,
     weeklyMinutes: 600,
     worksEveryBusinessDay: false,
@@ -233,5 +235,77 @@ describe('Deriving insurance terms', () => {
         laborInsuranceMandatory: true,
       }).laborCoverage,
     ).toBe('both');
+  });
+
+  describe('employment insurance age cap removed from 2027-01', () => {
+    const senior = { ...context, age: 66, laborInsuranceMandatory: true };
+    const violations = (
+      terms: Parameters<typeof insuranceViolations>[0],
+      month: string,
+    ) =>
+      insuranceViolations(terms, { ...senior, month }).filter((violation) =>
+        /^(employment|labor)Insurance/.test(violation),
+      );
+
+    it('insures a 66-year-old for employment but never for labor', () => {
+      const before = deriveInsurance(taiwan2026, input, senior);
+      const after = deriveInsurance(taiwan2026, input, {
+        ...senior,
+        month: '2027-01',
+      });
+
+      expect(before).toMatchObject({ laborBasis: 0, laborCoverage: 'none' });
+      expect(after.laborCoverage).toBe('employment');
+      expect(after.laborBasis).toBeGreaterThan(0);
+      expect(violations(before, '2026-12')).toEqual([]);
+      expect(violations(after, '2026-12')).toEqual([
+        'employmentInsuranceIneligible',
+      ]);
+      expect(violations(before, '2027-01')).toEqual([
+        'employmentInsuranceRequired',
+      ]);
+      expect(violations(after, '2027-01')).toEqual([]);
+    });
+    it('keeps both insurances through age 65', () => {
+      for (const month of ['2026-12', '2027-01'])
+        expect(
+          deriveInsurance(taiwan2026, input, { ...senior, age: 65, month })
+            .laborCoverage,
+        ).toBe('both');
+    });
+    it('still excludes an employee who has claimed old-age benefits', () => {
+      for (const exemption of [
+        { laborInsuranceExemption: 'oldAgeBenefit' as const },
+        { employmentInsuranceExemption: 'oldAgeBenefit' as const },
+      ]) {
+        const terms = deriveInsurance(
+          taiwan2026,
+          { ...input, ...exemption },
+          { ...senior, month: '2027-01' },
+        );
+
+        expect(terms).toMatchObject({
+          employmentInsuranceExemption: 'oldAgeBenefit',
+          laborCoverage: 'none',
+        });
+        expect(violations(terms, '2027-01')).toEqual([]);
+      }
+    });
+    it('still excludes other foreign workers and children under 15', () => {
+      expect(
+        deriveInsurance(taiwan2026, input, {
+          ...senior,
+          legalStatus: 'otherForeigner',
+          month: '2027-01',
+        }).laborCoverage,
+      ).toBe('none');
+      expect(
+        deriveInsurance(taiwan2026, input, {
+          ...senior,
+          age: 14,
+          month: '2027-01',
+        }).laborCoverage,
+      ).toBe('none');
+    });
   });
 });
