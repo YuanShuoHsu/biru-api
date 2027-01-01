@@ -7,8 +7,10 @@ import type { AttendanceActor } from '../attendance/attendance-actor.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
+import { calendarLeaveDailyFloor, calendarLeavePay } from './payroll-period.js';
 import { PayrollRulesService } from './payroll-rules.service.js';
 import { PayrollService } from './payroll.service.js';
+import { averageDailyWage } from './severance.js';
 
 const actor: AttendanceActor = {
   organizationId: 'org',
@@ -47,6 +49,7 @@ describe('產假期間的月薪', () => {
   }, 60_000);
 
   const clear = async () => {
+    await db.delete(schema.payrollStatement);
     await db.delete(schema.attendanceRequest);
     await db.delete(schema.attendanceLeaveCase);
     await db.delete(schema.payrollTerms);
@@ -64,9 +67,11 @@ describe('產假期間的月薪', () => {
     {
       monthlyProration,
       paidPercent = 100,
+      dailyPayCents = '160000',
     }: {
       monthlyProration?: 'calendarDays' | 'thirtyDays';
       paidPercent?: number;
+      dailyPayCents?: string;
     } = {},
   ) => {
     await service.saveTerms(actor, {
@@ -104,7 +109,7 @@ describe('產假期間的月薪', () => {
       reference: 'R1',
       eventDate: at(from),
       grantedMinutes: 1440 * 98,
-      dailyPayCents: '160000',
+      dailyPayCents,
       createdBy: 'owner',
     });
     await db.insert(schema.attendanceRequest).values({
@@ -136,6 +141,18 @@ describe('產假期間的月薪', () => {
       await pay('2027-02', ['2027-01-10', '2027-03-07'], { paidPercent: 50 }),
     ).toBe(24000);
   });
+
+  it.each([
+    ['170000', 48000],
+    ['200000', 56000],
+  ])(
+    '平均日工資 %s 分的二月整月產假只補到月薪，不另外加成',
+    async (dailyPayCents, expected) => {
+      expect(
+        await pay('2027-02', ['2027-01-10', '2027-03-07'], { dailyPayCents }),
+      ).toBe(expected);
+    },
+  );
 
   it.each(['thirtyDays', 'calendarDays'] as const)(
     '二月只請部分日數時，底薪比例為 %s 也領足月薪',
@@ -170,6 +187,74 @@ describe('產假期間的月薪', () => {
       }
     },
   );
+
+  it('二月的產假拆成多筆請假時不會多出進位', () => {
+    const leave = (from: string, to: string) => ({
+      startsAt: at(from),
+      endsAt: at(to),
+      leaveCaseId: 'case',
+      paidPercent: 100,
+    });
+    const terms = {
+      salaryCents: '4800000',
+      salaryType: 'monthly',
+      allowanceCents: '0',
+    } as schema.PayrollTerms;
+    expect(
+      calendarLeavePay(
+        [
+          leave('2027-02-01', '2027-02-02'),
+          leave('2027-02-02', '2027-02-03'),
+          leave('2027-02-03', '2027-03-01'),
+        ],
+        [{ id: 'case', dailyPayCents: '160000' }],
+        at('2027-02-01').getTime(),
+        at('2027-03-01').getTime(),
+        calendarLeaveDailyFloor(terms, 28, true),
+      ).payCents,
+    ).toBe(4800000n);
+  });
+
+  it('資遣費的平均工資剔除補足後的二月產假工資', async () => {
+    await pay('2027-02', ['2027-02-01', '2027-02-15'], {
+      monthlyProration: 'calendarDays',
+      paidPercent: 50,
+    });
+    await db.insert(schema.payrollStatement).values(
+      ['2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05'].map(
+        (month) => ({
+          id: month,
+          organizationId: 'org',
+          employeeId: 'amy',
+          employeeName: 'Amy',
+          month,
+          idempotencyKey: month,
+          status: 'published' as const,
+          paidOn: '2027-06-01',
+          reason: 'x',
+          createdBy: 'owner',
+          snapshot: {
+            grossCents: month === '2027-02' ? '3600000' : '4800000',
+            lines: [],
+          } as unknown as schema.PayrollSnapshot,
+        }),
+      ),
+    );
+    const [employee] = await db.select().from(schema.attendanceEmployee);
+    const [{ terms }] = await db.select().from(schema.payrollTerms);
+    expect(
+      await db.transaction((tx) =>
+        averageDailyWage(tx as never, {
+          employee,
+          terminatedAt: at('2027-06-01'),
+          currentMonth: '2027-06',
+          currentWageCents: 0n,
+          termsAt: () => terms,
+          hourly: false,
+        }),
+      ),
+    ).toBe(157142n);
+  });
 
   it('三十一日的月份仍以日薪乘以日數計算', async () => {
     expect(await pay('2027-01', ['2026-12-20', '2027-02-14'])).toBe(49600);

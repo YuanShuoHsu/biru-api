@@ -31,6 +31,7 @@ import {
 
 import { NORMAL_DAILY_SECONDS } from './leave-pay.js';
 import { hourlyRate, recurringAllowanceCents } from './payroll-calculation.js';
+import { calendarLeaveDailyFloor } from './payroll-period.js';
 
 export const NEW_PENSION_SYSTEM_START = new Date('2005-07-01T00:00:00+08:00');
 
@@ -288,11 +289,21 @@ export async function averageDailyWage(
     for (const date of dates) excludedDates.add(date);
     if (kind === 'occupationalInjury') continue;
     if (isCalendarLeave(kind))
-      for (const date of dates)
+      for (const date of dates) {
+        const { monthlyCents, monthDays } = calendarLeaveDailyFloor(
+          termsAt(request.startsAt),
+          new Date(
+            Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0),
+          ).getUTCDate(),
+          false,
+        );
+        const dailyPay = BigInt(dailyPayCents ?? '0') * monthDays;
         addPay(
           monthOf(date),
-          (BigInt(dailyPayCents ?? '0') * paidPercent) / 100n,
+          ((dailyPay > monthlyCents ? dailyPay : monthlyCents) * paidPercent) /
+            (monthDays * 100n),
         );
+      }
     else {
       const terms = termsAt(request.startsAt);
       const rate = hourlyRate(terms, 0);

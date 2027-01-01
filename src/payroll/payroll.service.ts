@@ -166,6 +166,7 @@ import {
   roundRatio,
 } from './payroll-calculation.js';
 import {
+  calendarLeaveDailyFloor,
   calendarLeavePay,
   clipToPeriod,
   employmentPeriod,
@@ -1115,20 +1116,17 @@ export class PayrollService {
       calendarSeconds > 0 &&
       calendarSeconds * 1000 >= coveredEnd - coveredStart;
     const monthDays = (end.getTime() - start.getTime()) / DAY_MS;
-    // 日薪是月薪除以 30，二月底薪卻以整月或 28 日扣除，不補足就會少於照給的月薪
-    // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=50
-    const calendarPayMonthDays =
-      profile.terms.salaryType === 'monthly' &&
-      ((wholeEmploymentOnLeave && !employment.partial) ||
-        profile.terms.monthlyProration === 'calendarDays')
-        ? Math.min(monthDays, 30)
-        : 30;
+    const calendarDailyFloor = calendarLeaveDailyFloor(
+      profile.terms,
+      monthDays,
+      wholeEmploymentOnLeave && !employment.partial,
+    );
     const { payCents: calendarPay, missingPay } = calendarLeavePay(
       calendarLeaves,
       calendarCases,
       coveredStart,
       coveredEnd,
-      calendarPayMonthDays,
+      calendarDailyFloor,
     );
     if (missingPay) blockers.push('calendarLeavePayRequired');
     const injuryCompensation = calendarLeavePay(
@@ -1142,7 +1140,7 @@ export class PayrollService {
       calendarCases,
       coveredStart,
       coveredEnd,
-      calendarPayMonthDays,
+      calendarDailyFloor,
     ).payCents;
     const medicalCalendarSeconds = (medical?.segments ?? [])
       .filter((segment) => segment.calendar)
