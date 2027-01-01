@@ -129,7 +129,7 @@ describe('ChecklistRunCsvService', () => {
 
     expect(runsService.exportRuns).toHaveBeenCalledWith('biru', query);
     expect(csv.replace('\uFEFF', '').split('\r\n')).toEqual([
-      '營業日,檢查表,時機,檢查項目,類型或合格範圍,檢查結果,單位,超出範圍,處置說明,填寫人,電子信箱,填寫時間',
+      '營業日,檢查表,時機,檢查項目,類型或合格範圍,檢查結果,單位,超出範圍,處置說明,填寫人,電子郵件,填寫時間',
       '2026-11-16,開店,開店,開燈,勾選,已勾選,,,,Amy,amy@example.com,2026-11-16 09:30:00',
       '2026-11-16,開店,開店,開門,勾選,取消勾選,,,,Amy,amy@example.com,2026-11-16 09:30:00',
       '2026-11-16,開店,開店,冷藏庫,合格範圍 0～7,9.5,°C,是,"移到備用冰箱,已報修",Amy,amy@example.com,2026-11-16 09:30:00',

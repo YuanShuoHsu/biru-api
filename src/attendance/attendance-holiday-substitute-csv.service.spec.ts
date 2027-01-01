@@ -81,7 +81,7 @@ describe('AttendanceHolidaySubstituteCsvService', () => {
       attendanceLeavesService.exportHolidaySubstitutes,
     ).toHaveBeenCalledWith(actor, query);
     expect(csv).toBe(
-      '﻿員工,電子信箱,國定假日,節日,補假日,狀態\r\n' +
+      '﻿員工,電子郵件,國定假日,節日,補假日,狀態\r\n' +
         'Amy,amy@example.com,2026-02-28,和平紀念日,2026-03-02,已指定\r\n' +
         '"Ben, Jr.",ben@example.com,2026-10-10,國慶日,,待指定\r\n' +
         'Cat,cat@example.com,2026-01-01,開國紀念日,2026-01-05,無須補假，請撤銷\r\n',
