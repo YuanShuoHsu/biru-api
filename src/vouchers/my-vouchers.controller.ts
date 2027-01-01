@@ -2,6 +2,8 @@ import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
+import type { Auth } from '../auth/index.js';
+
 import { UnseenVouchersDto, ViewVouchersDto } from './dto/my-vouchers.dto.js';
 import { MyVouchersService } from './my-vouchers.service.js';
 
@@ -19,10 +21,12 @@ export class MyVouchersController {
   @Post('viewed')
   @HttpCode(204)
   @ApiOperation({ summary: '記錄已查看「我的券」' })
-  markViewed(
+  async markViewed(
     @Body() { viewedAt }: ViewVouchersDto,
-    @Session() session: UserSession,
+    @Session() session: UserSession<Auth>,
   ): Promise<void> {
-    return this.myVouchersService.markViewed(session.user.id, viewedAt);
+    if (session.session.impersonatedBy) return;
+
+    await this.myVouchersService.markViewed(session.user.id, viewedAt);
   }
 }

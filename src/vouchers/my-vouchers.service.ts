@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, count, eq, isNull, lt, or } from 'drizzle-orm';
 
 import { walletCouponReminder } from '../coupons/coupon-reminders.js';
+import { CouponsService } from '../coupons/coupons.service.js';
 import { coupon, userCoupon } from '../db/schema/coupons.js';
 import { order } from '../db/schema/orders.js';
 import { prepaidPurchase } from '../db/schema/prepaid-plans.js';
@@ -15,9 +16,15 @@ import { findVouchersViewedAt } from './vouchers-viewed-at.js';
 
 @Injectable()
 export class MyVouchersService {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly couponsService: CouponsService,
+  ) {}
 
   async findUnseen(userId: string): Promise<UnseenVouchersDto> {
+    // 滿額券付款後不會馬上發，等會員打開券或結帳才發；先發才數得到
+    await this.couponsService.issueEarnedSpendCoupons(userId);
+
     const viewedAt = await findVouchersViewedAt(this.db, userId);
     const [coupons, [{ purchases }]] = await Promise.all([
       this.db

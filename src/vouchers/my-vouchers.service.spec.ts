@@ -54,7 +54,7 @@ describe('「我的券」還沒看過的券', () => {
       db as unknown as DrizzleDB,
       {} as OrderPricingService,
     );
-    vouchers = new MyVouchersService(db as unknown as DrizzleDB);
+    vouchers = new MyVouchersService(db as unknown as DrizzleDB, coupons);
     await client.query(
       `insert into "user" (id, name, email, first_name) values ('member', 'member', 'member@example.com', 'member'), ('other', 'other', 'other@example.com', 'other')`,
     );
@@ -170,6 +170,32 @@ describe('「我的券」還沒看過的券', () => {
     await expect(vouchers.findUnseen('member')).resolves.toMatchObject({
       newCount: 0,
     });
+  });
+
+  it('付款達標但還沒發的滿額券也會算，而且只發一次', async () => {
+    await client.exec(`
+      insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values
+        ('spend', 'Biru', 'spend', now(), 'TW', '桃園市', '大園區', '中正東路一段');
+      insert into "order" (id, seller_id, user_id, mode, order_number, order_status, customer, locale, order_date, payment_date, payment_method, subtotal)
+        values ('spend', 'spend', 'member', 'pickup', 'spend', 'OrderProcessing', '{}', 'zh-TW', now(), now(), 'Credit', 300);
+      insert into order_item (id, order_id, menu_item_id, menu_item_name, order_quantity, unit_price)
+        values ('spend', 'spend', 'latte', 'latte', 1, 300);
+    `);
+    await db.insert(coupon).values({
+      code: 'SPEND',
+      discountType: 'fixed',
+      discountValue: '50',
+      id: 'spend',
+      issueMinSpend: '300',
+      issueTrigger: 'spend',
+      validFrom: fromNow(-1),
+    });
+
+    for (const _ of [1, 2])
+      await expect(vouchers.findUnseen('member')).resolves.toEqual({
+        expiringSoonCount: 0,
+        newCount: 1,
+      });
   });
 
   it('錢包先列快到期的，沒有期限的排最後，並標示新券與快到期', async () => {

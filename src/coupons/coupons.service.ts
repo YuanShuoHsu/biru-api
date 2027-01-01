@@ -1307,6 +1307,20 @@ export class CouponsService {
     );
   }
 
+  async issueEarnedSpendCoupons(userId: string): Promise<void> {
+    const spendCoupons = await this.findAutoCoupons(
+      and(eq(coupon.issueTrigger, 'spend'), withinCapacity()),
+    );
+    const earned = await Promise.all(
+      spendCoupons.map((c) => this.unissuedSpendOrderIds(this.db, c, userId)),
+    );
+
+    await this.issueAutoCoupons(
+      userId,
+      spendCoupons.filter((_, index) => earned[index].length > 0),
+    );
+  }
+
   async issueBirthdayCoupons(now = new Date()): Promise<number> {
     const birthdayCoupons = await this.findAutoCoupons(
       and(eq(coupon.issueTrigger, 'birthday'), withinCapacity()),
