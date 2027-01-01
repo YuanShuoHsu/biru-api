@@ -87,7 +87,9 @@ export class HandoverNotesController {
   @Delete(':handoverNoteId')
   @HttpCode(204)
   @ApiNoContentResponse()
-  @ApiOperation({ summary: '刪除自己寫的交接事項；店長與店主可刪除別人寫的' })
+  @ApiOperation({
+    summary: '刪除自己寫的交接事項；管理員與擁有者可刪除別人寫的',
+  })
   remove(
     @OrganizationId() organizationId: string,
     @Param('handoverNoteId') handoverNoteId: string,

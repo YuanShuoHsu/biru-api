@@ -7,16 +7,16 @@ import {
 import { MEMBER_TIER_GIFTS, type MemberTierGift } from '../member-tiers.js';
 
 const MEMBER_TIER_GIFT_DESCRIPTION =
-  '等級禮：discount 折價券／freeDrink 免費飲品券';
+  '等級禮：discount 優惠券／freeDrink 免費飲品券';
 
 class MemberTierGiftDto {
   @ApiProperty({ enum: memberTierEnum.enumValues, enumName: 'MemberTier' })
   tier: MemberTier;
   name: string;
-  @ApiProperty({ description: '升到這一級要在 12 個月內賺到的點數' })
+  @ApiProperty({ description: '升到這一級要在 12 個月內賺到的貓罐頭' })
   requiredPoints: number;
   @ApiProperty({
-    description: '保住這一級要從取得等級的隔天到到期日賺到的點數',
+    description: '保住這一級要從取得等級的隔天到到期日賺到的貓罐頭',
   })
   retentionPoints: number;
   @ApiProperty({
@@ -81,6 +81,6 @@ export class MyMemberTierDto {
   gifts: MemberTierGiftDto[];
   @ApiProperty({ description: '等級禮從發放日起幾天內有效' })
   giftValidDays: number;
-  @ApiProperty({ description: '折價券折抵多少元' })
+  @ApiProperty({ description: '優惠券折抵多少元' })
   renewalDiscount: number;
 }

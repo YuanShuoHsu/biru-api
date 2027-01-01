@@ -49,7 +49,7 @@ export class ValidateCouponResponseDto {
   discount: string;
   @ApiProperty({
     description:
-      '用預購券的品項自備杯、套用優惠券後還能從其他應付金額折的 5 元',
+      '用寄杯與餐券的品項自備杯、套用優惠券後還能從其他應付金額折的 5 元',
   })
   ownCupDiscount: string;
   @ApiProperty() subtotal: string;

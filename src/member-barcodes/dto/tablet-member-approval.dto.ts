@@ -49,9 +49,9 @@ export class TabletApprovalResponseDto extends MemberGrantCartDto {
   lines: TabletApprovalLineDto[];
   @ApiProperty({ description: '不用優惠券時的應付金額' }) total: string;
   @ApiProperty() currency: string;
-  @ApiProperty({ description: '點數餘額' }) pointsBalance: number;
+  @ApiProperty({ description: '貓罐頭餘額' }) pointsBalance: number;
   @ApiProperty({
-    description: '能用點數兌換、在這間門市使用的優惠券',
+    description: '能用貓罐頭兌換、在這間門市使用的優惠券',
     type: [PointsCouponDto],
   })
   redeemableCoupons: PointsCouponDto[];

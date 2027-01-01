@@ -35,7 +35,7 @@ export class MyPrepaidPurchasesController {
   ) {}
 
   @Get()
-  @ApiOperation({ summary: '我買的預購券與每張券的狀態' })
+  @ApiOperation({ summary: '我買的寄杯與餐券與每張券的狀態' })
   findMine(
     @Session() session: UserSession,
   ): Promise<MyPrepaidPurchaseResponseDto[]> {
@@ -44,7 +44,7 @@ export class MyPrepaidPurchasesController {
 
   @Get('pause')
   @ApiOkResponse({ type: PrepaidPurchasePauseDto })
-  @ApiOperation({ summary: '我現在是不是暫停購買預購券' })
+  @ApiOperation({ summary: '我現在是不是暫停購買寄杯與餐券' })
   findPause(@Session() session: UserSession): Promise<PrepaidPurchasePauseDto> {
     return this.prepaidPlansService.findPause(session.user.id);
   }
@@ -72,7 +72,7 @@ export class MyPrepaidPurchasesController {
   @ApiCreatedResponse({ type: MyPrepaidRefundDto })
   @ApiOperation({
     summary:
-      '退掉自己還沒用的預購券，款項退回付款的信用卡；款項已撥給店家的（manualAmount）要由品牌處理，不能自行退',
+      '退掉自己還沒用的寄杯與餐券，款項退回付款的信用卡；款項已撥給品牌的（manualAmount）要由品牌處理，不能自行退',
   })
   refund(
     @Param('orderId') orderId: string,

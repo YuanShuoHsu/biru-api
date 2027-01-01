@@ -29,7 +29,7 @@ export class OrganizationPointsController {
 
   @Get()
   @Roles({ organization: ['update'] }, 'organizationSlug')
-  @ApiOperation({ summary: '查詢本店發出與收回的會員點數明細' })
+  @ApiOperation({ summary: '查詢本店發出與收回的貓罐頭明細' })
   @ApiOkResponse({ type: OrganizationPointTransactionListResponseDto })
   findAll(
     @Param('organizationSlug') organizationSlug: string,
@@ -41,7 +41,7 @@ export class OrganizationPointsController {
   @Get('adjustment-limit')
   @Roles({ organization: ['update'] }, 'organizationSlug')
   @ApiOperation({
-    summary: '查詢目前使用者在本店對同一會員每日可補點或扣點的合計上限',
+    summary: '查詢目前使用者在本店對同一會員每日可補發或扣除貓罐頭的合計上限',
   })
   @ApiParam({ name: 'organizationSlug', type: String })
   @ApiOkResponse({ type: PointAdjustmentLimitDto })
@@ -60,7 +60,7 @@ export class OrganizationPointsController {
   @Audit('pointTransaction', { response: true })
   @ApiOperation({
     summary:
-      '為本店顧客（在本店有已付款訂單或點數明細）手動補點或扣點，其他 email 與不存在的一樣回 404；扣點只扣本店發出且未過期的剩餘點數；同一會員在本店當日合計超過 adjustment-limit 的點數只有 owner 能做',
+      '為本店顧客（在本店有已付款訂單或貓罐頭明細）手動補發或扣除貓罐頭，其他 email 與不存在的一樣回 404；扣除只扣本店發出且未過期的剩餘貓罐頭；同一會員在本店當日合計超過 adjustment-limit 的貓罐頭只有 owner 能做',
   })
   @ApiCreatedResponse({ type: OrganizationPointTransactionDto })
   adjust(

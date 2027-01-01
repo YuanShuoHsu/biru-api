@@ -69,7 +69,7 @@ export class AdminReservationDto extends OmitType(ReservationResponseDto, [
   @ApiProperty({ enum: STAFF_RESERVATION_STATUSES, isArray: true })
   availableTransitions: StaffReservationStatus[];
 
-  @ApiProperty({ description: '客人已入座，可以標記已離席' })
+  @ApiProperty({ description: '顧客已入座，可以標記已離席' })
   canDepart: boolean;
 
   @ApiProperty({
@@ -86,7 +86,7 @@ export class AdminReservationDto extends OmitType(ReservationResponseDto, [
 
   @ApiProperty({
     description:
-      '這個時間不營業的原因（openingHours 每週營業時間、specialHours 特殊營業日），還沒取消並通知客人；有營業時為 null',
+      '這個時間不營業的原因（openingHours 每週營業時間、specialHours 特殊營業日），還沒取消並通知顧客；有營業時為 null',
     enum: STORE_CLOSED_BY,
     enumName: 'StoreClosedBy',
     nullable: true,
@@ -95,7 +95,7 @@ export class AdminReservationDto extends OmitType(ReservationResponseDto, [
 
   @ApiProperty({
     description:
-      '快到開始時間，桌上還有其他客人；沒有空位可換時，這組客人排第一順位，等最先空出來的桌',
+      '快到開始時間，桌上還有其他顧客；沒有空位可換時，這組顧客排第一順位，等最先空出來的桌',
   })
   tableInUse: boolean;
 
@@ -163,7 +163,7 @@ export class ReservedTableDto {
 
   @ApiProperty({
     description:
-      '現在能安排哪些現場客人：any 今天沒有訂位；group 下一筆訂位前還夠團體用餐；unavailable 不要安排',
+      '現在能安排哪些現場顧客：any 今天沒有訂位；group 下一筆訂位前還夠團體用餐；unavailable 不要安排',
     enum: TABLE_WALK_INS,
   })
   walkIn: TableWalkIn;

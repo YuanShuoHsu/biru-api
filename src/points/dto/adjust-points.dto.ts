@@ -16,7 +16,7 @@ export class AdjustPointsDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ description: '正數為補點、負數為扣點' })
+  @ApiProperty({ description: '正數為補發、負數為扣除' })
   @IsInt()
   @NotEquals(0)
   @Min(-100000)

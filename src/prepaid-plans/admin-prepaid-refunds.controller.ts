@@ -36,7 +36,7 @@ export class AdminPrepaidRefundsController {
 
   @Get('preview')
   @ApiOkResponse({ type: PrepaidRefundPreviewDto })
-  @ApiOperation({ summary: '試算這筆預購券購買還能退多少，不會真的退券' })
+  @ApiOperation({ summary: '試算這筆寄杯與餐券購買還能退多少，不會真的退券' })
   preview(
     @Param('orderId') orderId: string,
     @Query() { setNumbers }: PrepaidRefundPreviewQueryDto,
@@ -57,7 +57,7 @@ export class AdminPrepaidRefundsController {
   @ApiCreatedResponse({ type: [OrderRefundDto] })
   @ApiOperation({
     summary:
-      '退掉這筆購買還沒用的預購券，可以只退其中幾組：付費的券依售價全退，同一組沒用的贈送券失效。款項已撥給店家的部分另列一筆 manual，由品牌自行退給客人',
+      '退掉這筆購買還沒用的寄杯與餐券，可以只退其中幾組：付費的券依售價全退，同一組沒用的贈送券失效。款項已撥給品牌的部分另列一筆 manual，由品牌自行退給顧客',
   })
   refund(
     @Param('orderId') orderId: string,

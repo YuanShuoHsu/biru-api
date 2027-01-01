@@ -154,12 +154,12 @@ export class SharedCartResponseDto {
 
   @ApiProperty({
     description:
-      '可計價品項的 amount 合計，四捨五入到整數；不含優惠券與點數折抵。待允許或沒有品項時為 0.00',
+      '可計價品項的 amount 合計，四捨五入到整數；不含優惠券與貓罐頭折抵。待允許或沒有品項時為 0.00',
   })
   subtotal: string;
 
   @ApiProperty({
-    description: 'unitPrice、amount 與 subtotal 的幣別；來自店家設定',
+    description: 'unitPrice、amount 與 subtotal 的幣別；來自門市設定',
   })
   priceCurrency: string;
 

@@ -21,7 +21,7 @@ export class PrinterDto {
   })
   purpose: PrinterPurpose;
   @ApiProperty({
-    description: '店家自訂的名稱；發票印表機為 null',
+    description: '門市自訂的名稱；發票印表機為 null',
     nullable: true,
     type: String,
   })

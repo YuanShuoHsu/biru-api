@@ -12,7 +12,7 @@ export class PointSettingsController {
 
   @Get('public')
   @AllowAnonymous()
-  @ApiOperation({ summary: '前台顯示集點規則用的全品牌點數設定（公開）' })
+  @ApiOperation({ summary: '前台顯示貓罐頭規則用的全品牌設定（公開）' })
   @ApiOkResponse({ type: PublicPointSettingResponseDto })
   getPublic(): PublicPointSettingResponseDto {
     return this.pointSettingsService.getPublic();

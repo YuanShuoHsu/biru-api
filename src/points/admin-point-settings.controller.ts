@@ -16,7 +16,7 @@ export class AdminPointSettingsController {
   constructor(private readonly pointSettingsService: PointSettingsService) {}
 
   @Get()
-  @ApiOperation({ summary: '全品牌的點數規則' })
+  @ApiOperation({ summary: '全品牌的貓罐頭規則' })
   @ApiOkResponse({ type: PointSettingResponseDto })
   get(): Promise<PointSettingResponseDto> {
     return this.pointSettingsService.getResponse();

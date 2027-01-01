@@ -9,12 +9,12 @@ import { CustomerCouponDto } from '../../coupons/dto/coupon-response.dto.js';
 
 export class PointsCouponDto extends CustomerCouponDto {
   @ApiPropertyOptional({
-    description: '限定店家的店名清單；null = 全部店家通用',
+    description: '限定門市的店名清單；null = 全部門市通用',
     nullable: true,
     type: [String],
   })
   applicableOrganizationNames?: string[] | null;
-  @ApiProperty({ description: '兌換所需點數' }) pointsCost: number;
+  @ApiProperty({ description: '兌換所需貓罐頭數量' }) pointsCost: number;
 }
 
 class PointTransactionDto {
@@ -29,7 +29,7 @@ class PointTransactionDto {
     description: 'earn 來源訂單的取餐號碼，每天從 1 重編',
   })
   orderNumber?: string | null;
-  @ApiPropertyOptional({ description: '交易發生店家；redeem 屬品牌層為 null' })
+  @ApiPropertyOptional({ description: '交易發生門市；redeem 屬品牌層為 null' })
   organizationName?: string | null;
   @ApiProperty({
     description: 'earn 為正；redeem、revoke 為負；adjust 正負皆可',
@@ -64,20 +64,20 @@ export class OrganizationPointTransactionDto {
   note: string | null;
   @ApiProperty({ description: 'earn 為正、revoke 為負，adjust 正負皆可' })
   points: number;
-  @ApiProperty({ description: '尚未被兌換、收回或扣除的點數' })
+  @ApiProperty({ description: '尚未被兌換、收回或扣除的貓罐頭' })
   remainingPoints: number;
   @ApiProperty({ enum: pointTransactionTypeEnum.enumValues })
   type: PointTransactionType;
   @ApiProperty() userEmail: string;
   @ApiProperty() userName: string;
   @ApiProperty({
-    description: '補扣點的操作者姓名；非 adjust 或帳號已刪除時為 null',
+    description: '補發或扣除的操作者姓名；非 adjust 或帳號已刪除時為 null',
     nullable: true,
     type: String,
   })
   adjustedByName: string | null;
   @ApiProperty({
-    description: '補扣點的操作者 email；與 adjustedByName 同時為 null',
+    description: '補發或扣除的操作者 email；與 adjustedByName 同時為 null',
     nullable: true,
     type: String,
   })
@@ -95,16 +95,16 @@ export class ExpiringPointsDto {
   expiresAt: Date;
   @ApiProperty({
     description:
-      '當天（台灣時間）到期的剩餘點數，已扣除同日收回的點數，合計不超過餘額',
+      '當天（台灣時間）到期的剩餘貓罐頭，已扣除同日收回的貓罐頭，合計不超過餘額',
   })
   points: number;
 }
 
 export class MyPointsDto {
-  @ApiProperty({ description: '全店家合併餘額' }) balance: number;
+  @ApiProperty({ description: '全部門市合併餘額' }) balance: number;
   @ApiProperty({
     description:
-      '今天起 30 天內（台灣日期）到期的剩餘點數，依到期日分組，由近到遠',
+      '今天起 30 天內（台灣日期）到期的剩餘貓罐頭，依到期日分組，由近到遠',
     type: [ExpiringPointsDto],
   })
   expiringSoon: ExpiringPointsDto[];
@@ -125,7 +125,7 @@ export class PublicRedeemableCouponsDto extends PickType(MyPointsDto, [
 export class PointAdjustmentLimitDto {
   @ApiProperty({
     description:
-      '非 owner 在本店對同一會員每個台灣日可補扣的合計點數上限（依門市幣別的點數比例換算，新臺幣為 NT$3,000、60 點，補點與扣點都以絕對值累計）；超過只有 owner 能做；呼叫者是 owner（含平台管理員）時為 null，不受上限限制',
+      '非 owner 在本店對同一會員每個台灣日可補發或扣除的貓罐頭合計上限（依門市幣別的貓罐頭比例換算，新臺幣為 NT$3,000、60 個，補發與扣除都以絕對值累計）；超過只有 owner 能做；呼叫者是 owner（含平台管理員）時為 null，不受上限限制',
     nullable: true,
     type: Number,
   })

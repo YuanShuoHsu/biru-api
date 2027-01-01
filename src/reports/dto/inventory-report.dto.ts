@@ -170,7 +170,7 @@ class InventoryWasteReasonDto {
 export class InventoryReportResponseDto {
   @ApiProperty({
     description:
-      '本頁的列，套用篩選、排序與分頁後；涵蓋店家目前所有食材，未指定排序時依食材排序；數量為小數點後三位的字串，與食材庫存相同',
+      '本頁的列，套用篩選、排序與分頁後；涵蓋門市目前所有食材，未指定排序時依食材排序；數量為小數點後三位的字串，與食材庫存相同',
     type: [InventoryReportRowDto],
   })
   rows: InventoryReportRowDto[];

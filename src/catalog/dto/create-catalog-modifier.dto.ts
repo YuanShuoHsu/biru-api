@@ -85,7 +85,7 @@ export class CreateCatalogModifierDto {
   priceAdjustment?: string | null;
 
   @ApiPropertyOptional({
-    description: '客人自備杯：每杯扣自備杯折扣（最低 0）；省略代表否',
+    description: '顧客自備杯：每杯扣自備杯折扣（最低 0）；省略代表否',
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()

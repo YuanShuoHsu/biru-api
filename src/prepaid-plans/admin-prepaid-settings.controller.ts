@@ -20,7 +20,7 @@ export class AdminPrepaidSettingsController {
   ) {}
 
   @Get()
-  @ApiOperation({ summary: '預購券的販售設定' })
+  @ApiOperation({ summary: '寄杯與餐券的販售設定' })
   @ApiOkResponse({ type: PrepaidSettingResponseDto })
   get(): Promise<PrepaidSettingResponseDto> {
     return this.prepaidSettingsService.get();
@@ -28,7 +28,7 @@ export class AdminPrepaidSettingsController {
 
   @Patch()
   @Audit('prepaidSetting', { id: PREPAID_SETTING_ID })
-  @ApiOperation({ summary: '設定預購券由哪間門市開立發票' })
+  @ApiOperation({ summary: '設定寄杯與餐券由哪間門市開立發票' })
   @ApiOkResponse({ type: PrepaidSettingResponseDto })
   update(
     @Body() dto: UpdatePrepaidSettingDto,

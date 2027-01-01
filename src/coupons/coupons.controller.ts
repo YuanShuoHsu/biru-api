@@ -101,7 +101,7 @@ export class CouponsController {
 
   @Get('claimable')
   @AllowAnonymous()
-  @ApiOperation({ summary: '店家頁可領券' })
+  @ApiOperation({ summary: '門市頁可領券' })
   getClaimable(
     @Param('organizationSlug') organizationSlug: string,
     @Session() session: UserSession | null,

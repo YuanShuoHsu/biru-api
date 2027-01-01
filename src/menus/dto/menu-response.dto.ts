@@ -32,7 +32,7 @@ export class MenuResponseDto {
   @ApiProperty({ type: String, nullable: true })
   imageUrl: string | null;
 
-  @ApiProperty({ description: '這間門市現在顯示給客人看的用餐須知' })
+  @ApiProperty({ description: '這間門市現在顯示給顧客看的用餐須知' })
   diningRules: StoreDiningRulesDto;
 
   @ApiProperty()

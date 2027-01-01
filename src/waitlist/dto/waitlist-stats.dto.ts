@@ -40,7 +40,7 @@ export class WaitlistStatsResponseDto {
   })
   medianWaitMinutes: number | null;
   @ApiProperty({
-    description: '依店家時區各小時（0–23）的取號組數',
+    description: '依門市時區各小時（0–23）的取號組數',
     type: [Number],
   })
   hourlyTickets: number[];

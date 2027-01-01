@@ -13,7 +13,7 @@ import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
 import { trim } from '../../common/utils/trim.js';
 
 export class CreateHandoverNoteDto {
-  @ApiProperty({ description: '交接內容，不要填客人的姓名與電話' })
+  @ApiProperty({ description: '交接內容，不要填顧客的姓名與電話' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(500)

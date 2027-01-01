@@ -177,7 +177,7 @@ export class CatalogItemResponseDto {
 export class CatalogItemListRowDto extends CatalogItemResponseDto {
   @ApiProperty({
     description:
-      '是飲品（有供應溫度），且有客人能選的杯型還沒填滿咖啡因、糖量與熱量',
+      '是飲品（有供應溫度），且有顧客能選的杯型還沒填滿咖啡因、糖量與熱量',
   })
   drinkFactsMissing: boolean;
 }
