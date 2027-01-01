@@ -59,6 +59,7 @@ import {
 import { EcpayGetAllowanceListService } from './ecpay-get-allowance-list.service.js';
 import { EcpayGetIssueInvoiceService } from './ecpay-get-issue-invoice.service.js';
 import { EcpayInvoiceMerchantService } from './ecpay-invoice-merchant.service.js';
+import { EcpayInvalidAllowanceService } from './ecpay-invalid-allowance.service.js';
 import { EcpayInvalidInvoiceService } from './ecpay-invalid-invoice.service.js';
 import {
   type EcpayCredentials,
@@ -142,30 +143,32 @@ const RATE_LIMIT_COOLDOWN_MS = 30 * 60 * 1000;
 const CLOSED_TRADE_STATUSES = ['已關帳', '已取消'];
 
 const DEFAULT_INVOICE_REASON = '訂單退款';
+const UNMATCHED_ALLOWANCE_ERROR = '綠界有對不到任何退款的折讓';
+const UNMATCHED_ALLOWANCE_REASON = '與退款紀錄不符';
 const INVALID_REASON_MAX_LENGTH = 20;
 const INVOICE_RETRY_BATCH_SIZE = 20;
 const SETTLE_BATCH_SIZE = 20;
 
 const INVOICE_RETRY_BASE_MS = 10 * 60 * 1000;
 const INVOICE_RETRY_MAX_MS = 24 * 60 * 60 * 1000;
-const INVOICE_RETRY_MAX_ATTEMPTS = 8;
 
-const nextInvoiceRetryAt = (attempts: number): Date | null =>
-  attempts >= INVOICE_RETRY_MAX_ATTEMPTS
-    ? null
-    : new Date(
-        Date.now() +
-          Math.min(
-            INVOICE_RETRY_BASE_MS * 2 ** (attempts - 1),
-            INVOICE_RETRY_MAX_MS,
-          ),
-      );
+// https://developers.ecpay.com.tw/7901/
+const INVALID_NOTIFY_MAIL_CODE = 2007007;
+
+const nextInvoiceRetryAt = (attempts: number): Date =>
+  new Date(
+    Date.now() +
+      Math.min(
+        INVOICE_RETRY_BASE_MS * 2 ** (attempts - 1),
+        INVOICE_RETRY_MAX_MS,
+      ),
+  );
 
 interface InvoiceSettlement {
   action: RefundInvoiceAction;
   allowanceNo: string | null;
   error: string | null;
-  retryable?: boolean;
+  needsStaff?: boolean;
 }
 
 interface AllowanceState {
@@ -217,6 +220,7 @@ export class EcpayOrderRefundService {
     private readonly ecpayPaymentMerchantService: EcpayPaymentMerchantService,
     private readonly ecpayInvoiceMerchantService: EcpayInvoiceMerchantService,
     private readonly ecpayGetAllowanceListService: EcpayGetAllowanceListService,
+    private readonly ecpayInvalidAllowanceService: EcpayInvalidAllowanceService,
   ) {}
 
   async previewRefund(
@@ -745,10 +749,8 @@ export class EcpayOrderRefundService {
         .update(refund)
         .set({
           invoiceAttempts: attempts,
-          // 處理完才會改成 null；先清掉的話，店員此時按重試會同時開出兩張折讓
-          invoiceRetryAt:
-            nextInvoiceRetryAt(attempts) ??
-            new Date(Date.now() + INVOICE_RETRY_MAX_MS),
+          // 不能先清成 null，否則店員此時按重試會同時開出兩張折讓
+          invoiceRetryAt: nextInvoiceRetryAt(attempts),
         })
         .where(
           and(
@@ -815,7 +817,7 @@ export class EcpayOrderRefundService {
       .returning();
     if (!claimed) throw conflictError('invoiceRetryUnavailable');
 
-    await this.settleInvoiceForRefund(claimed);
+    await this.settleInvoiceForRefund(claimed, claimed.invoiceError);
 
     this.eventEmitter.emit(ORDER_UPDATED_EVENT, {
       orderId,
@@ -831,6 +833,7 @@ export class EcpayOrderRefundService {
     data: Invoice | null,
     amount: number,
     refundId: string,
+    confirmedError: string | null,
   ): Promise<ReconciledInvoice> {
     const query = data?.status === 'issued' ? toGetIssueQuery(data) : null;
     if (!data || !query) return { allowance: undefined, data, settled: null };
@@ -925,22 +928,81 @@ export class EcpayOrderRefundService {
         };
       }
 
+      const awaiting = await this.db
+        .select({ amount: refund.amount })
+        .from(refund)
+        .where(
+          and(
+            eq(refund.orderId, data.orderId),
+            ne(refund.id, refundId),
+            or(
+              isNull(refund.invoiceAction),
+              eq(refund.invoiceAction, 'failed'),
+              isNotNull(refund.invoiceError),
+            ),
+          ),
+        );
+      const isAwaited = unrecorded.some((row) =>
+        awaiting.some(
+          (other) => Number(other.amount) === row.IA_Total_Tax_Amount,
+        ),
+      );
+
       const found = unrecorded
         .map((row) => `${row.IA_Allow_No}（${row.IA_Total_Tax_Amount} 元）`)
         .join('、');
-      this.logger.error(
-        `發票 ${data.invoiceNumber} 在綠界少了 ${missing} 元折讓額度但本機無對應紀錄，需人工核對：${found}`,
-      );
+
+      if (!unrecorded.length || isAwaited)
+        return {
+          allowance: undefined,
+          data,
+          settled: {
+            action: 'failed',
+            allowanceNo: null,
+            error: `綠界有還沒對到退款的折讓：${found || `共 ${missing} 元`}，系統會先核對同一張訂單的其他退款`,
+          },
+        };
+
+      if (
+        !confirmedError?.startsWith(UNMATCHED_ALLOWANCE_ERROR) ||
+        !unrecorded.every((row) => confirmedError.includes(row.IA_Allow_No))
+      ) {
+        this.logger.error(
+          `發票 ${data.invoiceNumber} 在綠界有 ${missing} 元折讓對不到任何退款，待店員確認：${found}`,
+        );
+
+        return {
+          allowance: undefined,
+          data,
+          settled: {
+            action: 'failed',
+            allowanceNo: null,
+            error: `${UNMATCHED_ALLOWANCE_ERROR}：${found}，和這筆退款的 ${amount} 元不同。按「重新處理發票」會作廢這些折讓，再照這筆退款重新開立`,
+            needsStaff: true,
+          },
+        };
+      }
+
+      for (const row of unrecorded) {
+        await this.ecpayInvalidAllowanceService.invalidAllowance(credentials, {
+          AllowanceNo: row.IA_Allow_No,
+          InvoiceNo: data.invoiceNumber,
+          Reason: UNMATCHED_ALLOWANCE_REASON,
+        });
+
+        this.logger.warn(
+          `折讓 ${row.IA_Allow_No} 對不到任何退款，店員確認後已作廢（發票 ${data.invoiceNumber}，${row.IA_Total_Tax_Amount} 元）`,
+        );
+      }
+
+      const restored =
+        remaining +
+        unrecorded.reduce((sum, row) => sum + row.IA_Total_Tax_Amount, 0);
 
       return {
-        allowance: undefined,
+        allowance: { issued: restored < salesAmount, remaining: restored },
         data,
-        settled: {
-          action: 'failed',
-          allowanceNo: null,
-          error: `綠界有還沒對到退款的折讓：${found || `共 ${missing} 元`}，和這筆退款的 ${amount} 元不同。若屬於另一筆退款，請先重試那一筆；都不是就到綠界後台作廢後再重試`,
-          retryable: false,
-        },
+        settled: null,
       };
     }
 
@@ -953,6 +1015,7 @@ export class EcpayOrderRefundService {
 
   private async settleInvoiceForRefund(
     claimed: Refund,
+    confirmedError: string | null = null,
   ): Promise<RefundInvoiceAction | null> {
     const row = await this.db.query.order.findFirst({
       where: eq(order.id, claimed.orderId),
@@ -966,6 +1029,7 @@ export class EcpayOrderRefundService {
       found,
       this.toSettlement(claimed),
       {
+        confirmedError,
         operatorId: claimed.operatorId ?? undefined,
         reason: claimed.reason ?? undefined,
         reconcile: true,
@@ -976,7 +1040,14 @@ export class EcpayOrderRefundService {
     await this.db
       .update(refund)
       .set(this.toInvoiceFields(result, claimed.invoiceAttempts))
-      .where(eq(refund.id, claimed.id));
+      // 處理期間店員作廢重開發票時會重設次數，舊結果不能蓋掉，否則新發票不會再開折讓
+      .where(
+        and(
+          eq(refund.id, claimed.id),
+          eq(refund.invoiceAction, 'failed'),
+          eq(refund.invoiceAttempts, claimed.invoiceAttempts),
+        ),
+      );
 
     return result.action;
   }
@@ -985,11 +1056,13 @@ export class EcpayOrderRefundService {
     found: SettlementOrder,
     plan: RefundSettlement,
     {
+      confirmedError = null,
       operatorId,
       reason,
       reconcile,
       refundId,
     }: {
+      confirmedError?: string | null;
       operatorId?: string;
       reason?: string;
       reconcile: boolean;
@@ -1012,14 +1085,18 @@ export class EcpayOrderRefundService {
 
     try {
       reconciled = reconcile
-        ? await this.reconcileInvoice(found.invoice, plan.amount, refundId)
+        ? await this.reconcileInvoice(
+            found.invoice,
+            plan.amount,
+            refundId,
+            confirmedError,
+          )
         : { allowance: undefined, data: found.invoice, settled: null };
     } catch (error) {
       return {
         action: 'failed',
         allowanceNo: null,
         error: `發票現況查證失敗：${error instanceof Error ? error.message : String(error)}`,
-        retryable: true,
       };
     }
 
@@ -1047,7 +1124,6 @@ export class EcpayOrderRefundService {
         action: 'failed',
         allowanceNo: null,
         error: error instanceof Error ? error.message : String(error),
-        retryable: !(error instanceof EcpayRejectedError),
       };
     }
   }
@@ -1068,7 +1144,7 @@ export class EcpayOrderRefundService {
       invoiceAttempts: attempts,
       invoiceError: result.error,
       invoiceRetryAt:
-        result.action === 'failed' && result.retryable
+        result.action === 'failed' && !result.needsStaff
           ? nextInvoiceRetryAt(attempts)
           : null,
     };
@@ -1423,7 +1499,6 @@ export class EcpayOrderRefundService {
         action: 'failed',
         allowanceNo: null,
         error: `退款時發票尚未開立（${data.status}），待開立後補處理`,
-        retryable: true,
       };
 
     if (data.status !== 'issued' || !data.invoiceNumber || !data.invoiceDate)
@@ -1467,13 +1542,13 @@ export class EcpayOrderRefundService {
               .where(eq(invoice.id, data.id));
           } catch (writeError) {
             this.logger.error(
-              `發票 ${data.invoiceNumber} 已於綠界作廢但寫入失敗，需人工補狀態：${writeError instanceof Error ? writeError.message : String(writeError)}`,
+              `發票 ${data.invoiceNumber} 已於綠界作廢但寫入失敗，待補正：${writeError instanceof Error ? writeError.message : String(writeError)}`,
             );
 
             return {
-              action: 'voided',
+              action: 'failed',
               allowanceNo: null,
-              error: `發票已作廢但本機未寫入，需人工補狀態（${data.invoiceNumber}）`,
+              error: `發票已作廢但本機未寫入（${data.invoiceNumber}）`,
             };
           }
 
@@ -1492,18 +1567,31 @@ export class EcpayOrderRefundService {
 
       this.assertAllowanceHeadroom(allowance, latest, plan.amount);
 
-      const result = await this.ecpayAllowanceInvoiceService.allowanceInvoice(
-        credentials,
-        {
-          AllowanceAmount: plan.amount,
+      const allowanceRequest = {
+        AllowanceAmount: plan.amount,
+        InvoiceDate: invoiceDateText,
+        InvoiceNo: data.invoiceNumber,
+        Items: this.buildAllowanceItems(plan),
+        Reason: reason || DEFAULT_INVOICE_REASON,
+      };
+      const result = await this.ecpayAllowanceInvoiceService
+        .allowanceInvoice(credentials, {
+          ...allowanceRequest,
           AllowanceNotify: notifyEmail ? 'E' : 'N',
-          InvoiceDate: invoiceDateText,
-          InvoiceNo: data.invoiceNumber,
-          Items: this.buildAllowanceItems(plan),
           NotifyMail: notifyEmail,
-          Reason: reason || DEFAULT_INVOICE_REASON,
-        },
-      );
+        })
+        .catch((error: unknown) => {
+          if (
+            !(error instanceof EcpayRejectedError) ||
+            error.code !== INVALID_NOTIFY_MAIL_CODE
+          )
+            throw error;
+
+          return this.ecpayAllowanceInvoiceService.allowanceInvoice(
+            credentials,
+            { ...allowanceRequest, AllowanceNotify: 'N' },
+          );
+        });
 
       try {
         await this.db.insert(invoiceAllowance).values({
@@ -1517,13 +1605,13 @@ export class EcpayOrderRefundService {
         });
       } catch (writeError) {
         this.logger.error(
-          `折讓 ${result.IA_Allow_No} 已開立但寫入失敗，需人工補紀錄：${writeError instanceof Error ? writeError.message : String(writeError)}`,
+          `折讓 ${result.IA_Allow_No} 已開立但寫入失敗，待補正：${writeError instanceof Error ? writeError.message : String(writeError)}`,
         );
 
         return {
-          action: 'allowance',
-          allowanceNo: result.IA_Allow_No,
-          error: `折讓已開立但本機未寫入，需人工補紀錄（${result.IA_Allow_No}）`,
+          action: 'failed',
+          allowanceNo: null,
+          error: `折讓已開立但本機未寫入（${result.IA_Allow_No}）`,
         };
       }
 
@@ -1543,7 +1631,6 @@ export class EcpayOrderRefundService {
         action: 'failed',
         allowanceNo: null,
         error: message,
-        retryable: !(error instanceof EcpayRejectedError),
       };
     }
   }
