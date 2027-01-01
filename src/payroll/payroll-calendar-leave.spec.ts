@@ -46,11 +46,13 @@ describe('產假期間的月薪', () => {
     );
   }, 60_000);
 
-  afterEach(async () => {
+  const clear = async () => {
     await db.delete(schema.attendanceRequest);
     await db.delete(schema.attendanceLeaveCase);
     await db.delete(schema.payrollTerms);
-  });
+  };
+
+  afterEach(clear);
 
   afterAll(async () => {
     await client.close();
@@ -143,6 +145,29 @@ describe('產假期間的月薪', () => {
           monthlyProration,
         }),
       ).toBe(48000);
+    },
+  );
+
+  it.each(['thirtyDays', 'calendarDays'] as const)(
+    '底薪比例為 %s 時，多請一天產假不會讓當月薪資變少，也不低於月薪',
+    async (monthlyProration) => {
+      for (const [month, next, days] of [
+        ['2027-02', '2027-03', 28],
+        ['2027-03', '2027-04', 31],
+        ['2027-04', '2027-05', 30],
+      ] as const) {
+        const totals: number[] = [];
+        for (const leaveDays of [1, days - 2, days - 1, days]) {
+          const from = `${month}-${String(days - leaveDays + 1).padStart(2, '0')}`;
+          totals.push(
+            await pay(month, [from, `${next}-20`], { monthlyProration }),
+          );
+          await clear();
+        }
+        expect(totals[0]).toBeGreaterThanOrEqual(48000);
+        expect(totals).toEqual([...totals].sort((a, b) => a - b));
+        expect(totals.at(-1)).toBe(days === 31 ? 49600 : 48000);
+      }
     },
   );
 
