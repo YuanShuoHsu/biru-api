@@ -249,6 +249,7 @@ describe('產假期間的月薪', () => {
     expect(
       await db.transaction((tx) =>
         averageDailyWage(tx as never, {
+          medicalSegments: [],
           employee,
           terminatedAt: at('2027-06-01'),
           currentMonth: '2027-06',
