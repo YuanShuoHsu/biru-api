@@ -24,6 +24,7 @@ export const UNTRACKED_TABLES = [
   'tablet_pairing',
   'donate_code',
   'service_call',
+  'inventory_submission',
 ] as const;
 
 // 出勤與薪資資料不直接寫回，交給各自的建立流程重跑檢查、薪資鎖定與連動效果
