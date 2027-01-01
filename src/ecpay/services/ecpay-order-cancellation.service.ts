@@ -15,6 +15,7 @@ import {
   isSelfCancellable,
 } from '../../orders/order-cancellation.js';
 import { notFoundError } from '../../orders/order-errors.js';
+import { isSameCustomer } from '../../orders/same-customer.js';
 import { unpaidDeadlineOf } from '../../orders/payment-deadline.js';
 import {
   type OrderViewer,
@@ -26,15 +27,21 @@ import {
   type RefundErrorCode,
   serviceUnavailableError,
 } from '../refund-errors.js';
+import {
+  findSelfRefundPausedUntil,
+  PAUSE_AFTER_REFUNDS,
+} from '../self-refunds.js';
 
 import { EcpayOrderRefundService } from './ecpay-order-refund.service.js';
 import { EcpayPreviousPaymentService } from './ecpay-previous-payment.service.js';
+import { SelfRefundAlertService } from './self-refund-alert.service.js';
 
 const CUSTOMER_ERROR_CODES: readonly unknown[] = [
   'autoCaptureInProgress',
   'cancelDeadlinePassed',
   'cardRefundUnavailable',
   'notCancellable',
+  'selfCancelLimitReached',
 ] satisfies RefundErrorCode[];
 
 class AlreadyCancelledError extends Error {}
@@ -56,6 +63,7 @@ export class EcpayOrderCancellationService {
     private readonly ecpayOrderRefundService: EcpayOrderRefundService,
     private readonly ecpayPreviousPaymentService: EcpayPreviousPaymentService,
     private readonly ordersService: OrdersService,
+    private readonly selfRefundAlertService: SelfRefundAlertService,
   ) {}
 
   async cancel(
@@ -117,23 +125,29 @@ export class EcpayOrderCancellationService {
     orderId: string,
     viewer: OrderViewer | null,
   ): Promise<void> {
+    let reachesAlert = false;
+
     try {
       await this.ecpayOrderRefundService.refundOrder(
         organizationSlug,
         orderId,
         { reasonCode: 'customerSelfCancelled' },
         viewer?.id,
-        (tx) => this.assertCancellable(tx, orderId),
+        async (tx) => {
+          reachesAlert = await this.assertCancellable(tx, orderId);
+        },
       );
     } catch (error) {
       this.rethrowUnlessCancelled(orderId, error);
     }
+
+    if (reachesAlert) void this.selfRefundAlertService.alert('order');
   }
 
   private async assertCancellable(
-    tx: Pick<DrizzleDB, 'select'>,
+    tx: Pick<DrizzleDB, 'execute' | 'select'>,
     orderId: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const refunds = await tx
       .select({ reasonCode: refund.reasonCode })
       .from(refund)
@@ -147,6 +161,18 @@ export class EcpayOrderCancellationService {
     if (refunds.length || !isSelfCancellable(found))
       throw conflictError('notCancellable');
     if (!cancellableUntilOf(found)) throw conflictError('cancelDeadlinePassed');
+    if (Number(found.total) === 0) return false;
+
+    const isAlertRefund = await this.selfRefundAlertService.isAlertRefund(
+      tx,
+      'order',
+    );
+    if (await findSelfRefundPausedUntil(tx, 'order', isSameCustomer(found)))
+      throw conflictError('selfCancelLimitReached', {
+        max: PAUSE_AFTER_REFUNDS,
+      });
+
+    return isAlertRefund;
   }
 
   private rethrowUnlessCancelled(orderId: string, error: unknown): void {

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type { PGlite } from '@electric-sql/pglite';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -32,6 +34,7 @@ import { isAutoCaptureWindow } from '../utils/full-card-refund.js';
 import { EcpayResultUnknownError } from './ecpay-do-action.service.js';
 import { EcpayOrderCancellationService } from './ecpay-order-cancellation.service.js';
 import { EcpayOrderRefundService } from './ecpay-order-refund.service.js';
+import { SelfRefundAlertService } from './self-refund-alert.service.js';
 
 vi.mock('../utils/ecpay.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/ecpay.js')>()),
@@ -62,6 +65,7 @@ describe('EcpayOrderCancellationService', () => {
   const execute = vi.fn();
   const queryCreditDetail = vi.fn();
   const recoverPreviousPayment = vi.fn();
+  const sendSelfRefundAlert = vi.fn();
 
   beforeAll(async () => {
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret');
@@ -119,6 +123,7 @@ describe('EcpayOrderCancellationService', () => {
       refunds,
       { recoverPreviousPayment } as never,
       orders,
+      new SelfRefundAlertService(db, { sendSelfRefundAlert } as never),
     );
   }, 60_000);
 
@@ -129,6 +134,7 @@ describe('EcpayOrderCancellationService', () => {
 
   beforeEach(async () => {
     vi.mocked(isAutoCaptureWindow).mockReturnValue(false);
+    sendSelfRefundAlert.mockReset().mockResolvedValue(undefined);
     execute.mockReset().mockResolvedValue({ RtnCode: '1', RtnMsg: '成功' });
     recoverPreviousPayment.mockReset().mockResolvedValue(false);
     queryCreditDetail.mockReset().mockResolvedValue(detail('已授權', '0'));
@@ -254,6 +260,129 @@ describe('EcpayOrderCancellationService', () => {
       },
     ]);
     expect(await beans()).toBe(1000);
+  });
+
+  describe('反覆付款後自行取消', () => {
+    const addCancelled = async (
+      times: number,
+      {
+        amount = 100,
+        createdAt = new Date(),
+        customer = {},
+        userId = null,
+      }: {
+        amount?: number;
+        createdAt?: Date;
+        customer?: object;
+        userId?: string | null;
+      },
+    ) => {
+      for (let i = 0; i < times; i++) {
+        const id = randomUUID();
+        await client.query(
+          `insert into "order" (id, customer, mode, order_number, order_status, payment_method, seller_id, subtotal, user_id)
+           values ($1, $2, 'pickup', $1, 'OrderReturned', 'Credit', '${ORG}', $3, $4)`,
+          [id, JSON.stringify(customer), amount, userId],
+        );
+        await client.query(
+          `insert into refund (id, order_id, amount, channel, scope, status, reason_code, created_at)
+           values ($1, $1, $2, 'ecpay', 'full', 'settled', 'customerSelfCancelled', $3)`,
+          [id, amount, createdAt],
+        );
+      }
+    };
+    const limited = { response: { code: 'selfCancelLimitReached' } };
+
+    it('30 天內第 4 張不能自行取消，沒有退款也不動訂單，還沒付款的照樣能取消', async () => {
+      await addCancelled(2, { userId: 'me' });
+      await expect(cancel(await reserve())).resolves.toMatchObject({
+        orderStatus: 'OrderReturned',
+      });
+      execute.mockClear();
+
+      const orderId = await reserve();
+      await expect(cancel(orderId)).rejects.toMatchObject(limited);
+
+      expect(execute).not.toHaveBeenCalled();
+      expect(await stateOf(orderId)).toMatchObject({
+        order_status: 'OrderProcessing',
+      });
+      await expect(cancel(await placeUnpaid())).resolves.toMatchObject({
+        orderStatus: 'OrderCancelled',
+      });
+    });
+
+    it('換成訪客但 email 相同也算同一位', async () => {
+      await addCancelled(3, { customer: { email: 'ME@example.com' } });
+      const orderId = await reserve(null);
+
+      await expect(
+        cancel(orderId, null, orderAccessToken(orderId)),
+      ).rejects.toMatchObject(limited);
+    });
+
+    it('別人的、30 天前的和 0 元的取消不計入', async () => {
+      await addCancelled(3, { customer: { email: 'x@example.com' } });
+      await addCancelled(3, { userId: 'other' });
+      await addCancelled(3, {
+        createdAt: new Date(Date.now() - 31 * DAY_MS),
+        userId: 'me',
+      });
+      await addCancelled(3, { amount: 0, userId: 'me' });
+
+      await expect(cancel(await reserve())).resolves.toMatchObject({
+        orderStatus: 'OrderReturned',
+      });
+    });
+
+    it('同時取消兩張時只有一張通過剩下的額度', async () => {
+      await addCancelled(2, { userId: 'me' });
+      const orderIds = [await reserve(), await reserve()];
+
+      const results = await Promise.allSettled(
+        orderIds.map((id) => cancel(id)),
+      );
+
+      expect(results.map(({ status }) => status).sort()).toEqual([
+        'fulfilled',
+        'rejected',
+      ]);
+      expect(execute).toHaveBeenCalledTimes(1);
+    });
+
+    it('全品牌當天第 10 張時通知平台管理員一次，訪客列出聯絡方式', async () => {
+      await client.exec(
+        `insert into "user" (id, name, first_name, email, role) values ('boss', 'Boss', 'Boss', 'boss@example.com', 'admin')`,
+      );
+      await addCancelled(9, {
+        customer: { name: '訪客', telephone: '+886912345678' },
+      });
+
+      const orderId = await reserve();
+      vi.mocked(isAutoCaptureWindow).mockReturnValueOnce(true);
+      await expect(cancel(orderId)).rejects.toMatchObject({
+        response: { code: 'autoCaptureInProgress' },
+      });
+      expect(sendSelfRefundAlert).not.toHaveBeenCalled();
+
+      await cancel(orderId);
+      await vi.waitFor(() =>
+        expect(sendSelfRefundAlert).toHaveBeenCalledTimes(1),
+      );
+      expect(sendSelfRefundAlert).toHaveBeenCalledWith({
+        currency: 'TWD',
+        customers: [
+          { amount: 900, contact: '+886912345678', name: '訪客', refunds: 9 },
+          { amount: 100, contact: 'me@example.com', name: '客人', refunds: 1 },
+        ],
+        kind: 'order',
+        recipient: { email: 'boss@example.com', lang: 'zh-TW' },
+        total: 10,
+      });
+
+      await cancel(await reserve());
+      expect(sendSelfRefundAlert).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('還沒付款的訂單直接取消並還回食材，之後到帳的付款要退回', async () => {

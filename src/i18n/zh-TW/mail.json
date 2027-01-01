@@ -659,12 +659,22 @@
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
+  "order_self_refund_alert": {
+    "subject": "今天已有 {total} 張線上自取訂單由顧客自行取消並退款",
+    "title": "今天自行取消的訂單偏多",
+    "intro": "今天顧客付款後自行取消的線上自取訂單已達 {total} 張。每筆刷卡的手續費不會退還，請看看是不是集中在少數人。",
+    "customers": "今天取消訂單的顧客",
+    "item": "{name}（{contact}）：{refunds} 張，共 {amount}",
+    "action": "查看訂單",
+    "salutation": "謝謝，<br>{productName} 團隊",
+    "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
+  },
   "prepaid_self_refund_alert": {
     "subject": "今天已有 {total} 次顧客自行退寄杯與餐券",
     "title": "今天自行退款的次數偏多",
     "intro": "今天顧客自行退寄杯與餐券已達 {total} 次。可能只是巧合，也可能有人反覆買了又退。請看看是不是集中在少數人。",
-    "members": "今天退款的會員",
-    "item": "{name}（{email}）：{refunds} 次，共 {amount}",
+    "customers": "今天退款的會員",
+    "item": "{name}（{contact}）：{refunds} 次，共 {amount}",
     "action": "查看購買紀錄",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"

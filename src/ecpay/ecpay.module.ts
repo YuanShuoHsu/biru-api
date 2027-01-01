@@ -47,6 +47,7 @@ import { InvoicePrinterService } from './services/invoice-printer.service.js';
 
 import { CouponsModule } from '../coupons/coupons.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
+import { SelfRefundAlertService } from './services/self-refund-alert.service.js';
 import { MailsModule } from '../mails/mails.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { PointsModule } from '../points/points.module.js';
@@ -117,12 +118,14 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpayStaffMealInvoiceService,
     EcpaySyncInvoiceWordSettingsService,
     InvoicePrinterService,
+    SelfRefundAlertService,
   ],
   exports: [
     EcpayGetIssueListService,
     EcpayInvoiceMerchantService,
     EcpayOrderRefundService,
     EcpayTicketService,
+    SelfRefundAlertService,
   ],
 })
 export class EcpayModule {}
