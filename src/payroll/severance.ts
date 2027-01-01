@@ -52,6 +52,7 @@ const AVERAGE_WAGE_EXCLUDED_KINDS: readonly StatutoryLeaveKind[] = [
   'menstrual',
   'familyCare',
   'parental',
+  'childcare',
   'occupationalInjury',
 ];
 
@@ -303,11 +304,13 @@ export async function averageDailyWage(
         );
       const covered = shiftDays(shifts, request);
       const dayOffs = covered.filter(({ dayKind }) => dayKind !== 'workday');
-      const paidSeconds = dayOffs.length
-        ? covered
-            .filter(({ dayKind }) => dayKind === 'workday')
-            .reduce((sum, { leaveSeconds }) => sum + leaveSeconds, 0)
-        : (request.leaveMinutes ?? 0) * 60;
+      // 育兒假的請假時數以日計，不是當天排定的時數
+      const paidSeconds =
+        dayOffs.length || kind === 'childcare'
+          ? covered
+              .filter(({ dayKind }) => dayKind === 'workday')
+              .reduce((sum, { leaveSeconds }) => sum + leaveSeconds, 0)
+          : (request.leaveMinutes ?? 0) * 60;
       addSeconds(dates[0], (paidSeconds * Number(paidPercent)) / 100);
       // 這些日子的本薪照給，不隨請假的給薪比例減少
       for (const { date, dayKind, leaveSeconds, totalSeconds } of dayOffs)

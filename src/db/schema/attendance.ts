@@ -129,6 +129,7 @@ export const STATUTORY_LEAVE_KINDS = [
   'hospitalSick',
   'pregnancyRest',
   'parental',
+  'childcare',
   'menstrual',
   'marriage',
   'funeral8',

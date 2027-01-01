@@ -102,6 +102,11 @@ export class AttendanceRequestResponseDto {
   parentalMode: 'daily' | 'continuous' | null;
   @ApiProperty() returnPending: boolean;
   @ApiPropertyOptional() originalEndsAt: Date | null;
+  @ApiPropertyOptional({
+    description:
+      '留停、產假或流產假可以提前恢復上班的最早日期，不能提前時為 null',
+  })
+  earliestReturnsAt: Date | null;
   @ApiPropertyOptional({ isArray: true, type: AttendanceEventResponseDto })
   correctedEvents: AttendanceEventResponseDto[] | null;
   @ApiPropertyOptional() shiftStartsAt: Date | null;
@@ -127,6 +132,7 @@ export class AttendanceRequestRecordResponseDto extends OmitType(
     'leaveTypeStatutoryKind',
     'calendarLeave',
     'parentalMode',
+    'earliestReturnsAt',
     'returnPending',
     'shiftStartsAt',
     'shiftEndsAt',

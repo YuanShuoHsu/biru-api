@@ -131,14 +131,17 @@ import {
   leaveMinutes,
   leaveYear,
   matchLeaveCase,
+  childcareLeaveMinutes,
   statutoryBalance,
 } from './leave-ledger.js';
 import {
   anniversary,
   calendarLeaveMinutes,
+  earliestReturn,
   effectivePaidPercent,
   hasStatutoryQuota,
   isCalendarLeave,
+  isChildLeave,
   isEventLeave,
   requiresMedicalCertificate,
   statutoryLeavePeriod,
@@ -148,8 +151,16 @@ import {
   loadMedicalLedger,
   MAX_MEDICAL_LEAVE_MS,
 } from './medical-leave.js';
-import { parentalLeaveErrors, parentalMode } from './parental-leave.js';
-import { assertNoParentalReturn } from './parental-ledger.js';
+import {
+  parentalLeaveErrors,
+  parentalMode,
+  parentalPeriodTooShort,
+} from './parental-leave.js';
+import {
+  assertCaseNotReturned,
+  assertNoParentalReturn,
+  loadChildLeaves,
+} from './parental-ledger.js';
 import {
   assertRestoredHoursFit,
   loadPlannedOvertimeInputs,
@@ -471,6 +482,7 @@ export class AttendanceRequestsService {
           employeeEmail: user.email,
           leaveTypeName: attendanceLeaveType.name,
           leaveTypeStatutoryKind: attendanceLeaveType.statutoryKind,
+          leaveCaseStartsAt: attendanceLeaveCase.startsAt,
           returnPending: sql<boolean>`EXISTS (SELECT 1 FROM ${attendanceParentalReturn} pending
             WHERE pending.request_id = ${attendanceRequest.id} AND pending.status = 'pending')`,
           shiftStartsAt: attendanceShift.startsAt,
@@ -488,6 +500,10 @@ export class AttendanceRequestsService {
         .leftJoin(
           attendanceLeaveType,
           eq(attendanceLeaveType.id, attendanceRequest.leaveTypeId),
+        )
+        .leftJoin(
+          attendanceLeaveCase,
+          eq(attendanceLeaveCase.id, attendanceRequest.leaveCaseId),
         )
         .leftJoin(
           attendanceShift,
@@ -554,6 +570,7 @@ export class AttendanceRequestsService {
           employeeEmail,
           leaveTypeName,
           leaveTypeStatutoryKind,
+          leaveCaseStartsAt,
           returnPending,
           shiftStartsAt,
           shiftEndsAt,
@@ -572,6 +589,13 @@ export class AttendanceRequestsService {
           parentalMode:
             leaveTypeStatutoryKind === 'parental'
               ? parentalMode(request)
+              : null,
+          earliestReturnsAt:
+            leaveTypeStatutoryKind && leaveCaseStartsAt
+              ? earliestReturn(leaveTypeStatutoryKind, {
+                  ...request,
+                  caseStartsAt: leaveCaseStartsAt,
+                })
               : null,
           returnPending,
           shiftStartsAt,
@@ -1432,9 +1456,9 @@ export class AttendanceRequestsService {
     if (overlap) throw conflictError('overlappingLeave');
     if (
       isEventLeave(policy.statutoryKind) &&
-      (dto.leaveCaseId || policy.statutoryKind === 'parental')
+      (dto.leaveCaseId || isChildLeave(policy.statutoryKind))
     ) {
-      await matchLeaveCase(
+      const leaveCase = await matchLeaveCase(
         tx,
         actor.organizationId,
         employee.id,
@@ -1443,6 +1467,7 @@ export class AttendanceRequestsService {
         interval.startsAt,
         interval.endsAt,
       );
+      await assertCaseNotReturned(tx, policy.statutoryKind, leaveCase.id);
     } else if (dto.leaveCaseId) throw badRequestError('invalidLeaveCase');
     const { minutes } = await this.requestedLeave(tx, employee, policy, {
       id: 'proposed',
@@ -1468,6 +1493,8 @@ export class AttendanceRequestsService {
           kind: policy.statutoryKind,
         })
       : null;
+    if (policy.statutoryKind === 'parental' && parentalPeriodTooShort(leave))
+      throw badRequestError('parentalPeriodTooShort');
     const hours = medical ? await loadOneEmployeeHours(tx, employee) : null;
     const minutes = medical
       ? Math.ceil(
@@ -1487,7 +1514,11 @@ export class AttendanceRequestsService {
         )
       : isCalendarLeave(policy.statutoryKind)
         ? calendarLeaveMinutes(leave.startsAt, leave.endsAt)
-        : await leaveMinutes(tx, employee.id, leave.startsAt, leave.endsAt);
+        : await (
+            policy.statutoryKind === 'childcare'
+              ? childcareLeaveMinutes
+              : leaveMinutes
+          )(tx, employee.id, leave.startsAt, leave.endsAt);
     if (!minutes) throw badRequestError('leaveOutsideShift');
     // 這些日子本來就免出勤且工資照給（勞基法 §39），用特休抵等於少一天假
     // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=39
@@ -1579,35 +1610,25 @@ export class AttendanceRequestsService {
     const usedMinutes = await leaveCaseUsage(tx, leaveCase.id);
     if (usedMinutes + minutes > leaveCase.grantedMinutes)
       throw conflictError('insufficientLeaveBalance');
-    if (policy.statutoryKind === 'parental') {
-      const cases = await tx
-        .select()
-        .from(attendanceLeaveCase)
-        .where(
-          and(
-            eq(attendanceLeaveCase.organizationId, actor.organizationId),
-            eq(attendanceLeaveCase.employeeId, request.employeeId),
-            eq(attendanceLeaveCase.leaveTypeId, policy.id),
-          ),
-        );
-      const records = await tx
-        .select()
-        .from(attendanceRequest)
-        .where(
-          and(
-            eq(attendanceRequest.organizationId, actor.organizationId),
-            eq(attendanceRequest.employeeId, request.employeeId),
-            eq(attendanceRequest.leaveTypeId, policy.id),
-            inArray(attendanceRequest.status, countedRequestStatuses),
-          ),
-        );
+    await assertCaseNotReturned(tx, policy.statutoryKind, leaveCase.id);
+    if (isChildLeave(policy.statutoryKind)) {
+      const { cases, records } = await loadChildLeaves(
+        tx,
+        actor.organizationId,
+        request.employeeId,
+      );
       if (cases.some((item) => !item.childId))
         throw conflictError('parentalChildUnassigned');
       const errors = parentalLeaveErrors(
-        [...records, request].map((item) => ({
-          ...item,
-          leaveCaseId: item.leaveCaseId!,
-        })),
+        [
+          ...records,
+          {
+            ...request,
+            kind: policy.statutoryKind,
+            leaveCaseId: leaveCase.id,
+            leaveMinutes: minutes,
+          },
+        ],
         cases,
       );
       if (errors.length) throw conflictError(errors[0]);
