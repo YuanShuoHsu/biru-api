@@ -384,6 +384,48 @@ describe('供應商帳單', () => {
     expect(await notifiedAt()).toBeNull();
   });
 
+  it('兩個人同時改同一張帳單，後存的先被擋下，不會蓋掉先存的', async () => {
+    const { id, updatedAt } = await createBill();
+    const dto = {
+      receiptIds: [first, second],
+      invoiceNumber: 'AB12345678',
+      invoiceDate: '2026-11-30',
+      inputTaxDeductible: true,
+      taxAmount: '30',
+      totalAmount: '630',
+    };
+    const expectedUpdatedAt = updatedAt.toISOString();
+
+    const saved = await service.update(ORG, id, {
+      ...dto,
+      expectedUpdatedAt,
+      note: '先存的',
+    });
+    expect(
+      await codeOf(
+        service.update(ORG, id, {
+          ...dto,
+          expectedUpdatedAt,
+          receiptIds: [first],
+          totalAmount: '200',
+        }),
+      ),
+    ).toBe('supplierBillModified');
+    expect(await service.findOne(ORG, id)).toMatchObject({
+      note: '先存的',
+      receiptCount: 2,
+      totalAmount: '630.00',
+    });
+
+    await expect(
+      service.update(ORG, id, {
+        ...dto,
+        expectedUpdatedAt: saved.updatedAt.toISOString(),
+        note: '重新開啟後再存',
+      }),
+    ).resolves.toMatchObject({ note: '重新開啟後再存' });
+  });
+
   it('列表算出狀態並可篩選，預設未付款的在前', async () => {
     const paid = await createBill({ receiptIds: [], dueOn: '2026-12-01' });
     await service.setPayment(ORG, paid.id, {

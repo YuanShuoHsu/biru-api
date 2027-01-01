@@ -491,6 +491,7 @@
     "supplierBillInvoiceDuplicated": "這家供應商同一年已經登記過這個發票號碼",
     "supplierBillInvoiceIncomplete": "發票號碼與發票日期必須一起填寫",
     "supplierBillInvoiceRequired": "沒有發票號碼的帳單不能扣抵進項稅額",
+    "supplierBillModified": "這張帳單在您開啟後已被修改，請重新開啟、確認內容後再修改一次",
     "supplierBillNotFound": "找不到這張帳單，可能已被刪除",
     "supplierBillReceiptUnavailable": "有進貨單不屬於這家供應商，或已經登記在其他帳單，請重新整理後再試",
     "supplierBillTaxExceedsTotal": "稅額不能大於含稅金額",

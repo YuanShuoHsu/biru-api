@@ -491,6 +491,7 @@
     "supplierBillInvoiceDuplicated": "这家供应商同一年已经登记过这个发票号码",
     "supplierBillInvoiceIncomplete": "发票号码与发票日期必须一起填写",
     "supplierBillInvoiceRequired": "没有发票号码的账单不能抵扣进项税额",
+    "supplierBillModified": "这张账单在您打开后已被修改，请重新打开、确认内容后再修改一次",
     "supplierBillNotFound": "找不到这张账单，可能已被删除",
     "supplierBillReceiptUnavailable": "有进货单不属于这家供应商，或已经登记在其他账单，请刷新后再试",
     "supplierBillTaxExceedsTotal": "税额不能大于含税金额",

@@ -491,6 +491,7 @@
     "supplierBillInvoiceDuplicated": "This invoice number is already registered for this supplier in the same year",
     "supplierBillInvoiceIncomplete": "Enter the invoice number and invoice date together",
     "supplierBillInvoiceRequired": "A bill without an invoice number cannot be used to deduct input tax",
+    "supplierBillModified": "This bill changed after you opened it. Open it again, check the contents and make your changes once more",
     "supplierBillNotFound": "The bill wasn’t found. It may have been deleted",
     "supplierBillReceiptUnavailable": "A receipt belongs to another supplier or is already on another bill. Refresh and try again",
     "supplierBillTaxExceedsTotal": "Tax cannot be greater than the total",

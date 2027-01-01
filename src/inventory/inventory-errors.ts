@@ -76,6 +76,7 @@ export const inventoryErrorCodes = [
   'supplierBillInvoiceDuplicated',
   'supplierBillInvoiceIncomplete',
   'supplierBillInvoiceRequired',
+  'supplierBillModified',
   'supplierBillNotFound',
   'supplierBillReceiptUnavailable',
   'supplierBillTaxExceedsTotal',

@@ -491,6 +491,7 @@
     "supplierBillInvoiceDuplicated": "この仕入先の同じ年に、このインボイス番号はすでに登録されています",
     "supplierBillInvoiceIncomplete": "インボイス番号と日付は一緒に入力してください",
     "supplierBillInvoiceRequired": "インボイス番号のない請求は仕入税額控除の対象にできません",
+    "supplierBillModified": "この請求は開いた後に更新されました。もう一度開いて内容を確認してから、変更し直してください",
     "supplierBillNotFound": "請求が見つかりません。削除された可能性があります",
     "supplierBillReceiptUnavailable": "別の仕入先の入荷伝票か、すでに別の請求に登録された伝票が含まれています。再読み込みしてからもう一度お試しください",
     "supplierBillTaxExceedsTotal": "税額は税込金額を超えられません",

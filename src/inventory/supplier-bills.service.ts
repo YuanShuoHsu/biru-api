@@ -500,7 +500,7 @@ export class SupplierBillsService {
   async update(
     organizationId: string,
     id: string,
-    dto: UpdateSupplierBillDto,
+    { expectedUpdatedAt, ...dto }: UpdateSupplierBillDto,
   ): Promise<SupplierBillResponseDto> {
     const values = { ...invoiceValuesOf(dto), ...amountsOf(dto) };
 
@@ -510,11 +510,17 @@ export class SupplierBillsService {
           .select({
             dueOn: supplierBill.dueOn,
             supplierId: supplierBill.supplierId,
+            updatedAt: supplierBill.updatedAt,
           })
           .from(supplierBill)
           .where(ownBill(organizationId, id))
           .for('update');
         if (!existing) throw notFoundError('supplierBillNotFound');
+        if (
+          expectedUpdatedAt !== undefined &&
+          existing.updatedAt.getTime() !== Date.parse(expectedUpdatedAt)
+        )
+          throw conflictError('supplierBillModified');
 
         const terms = await this.paymentTermsOf(
           tx,

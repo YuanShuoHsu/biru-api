@@ -11,9 +11,11 @@ import {
   IsNotEmpty,
   IsNumberString,
   IsOptional,
+  IsRFC3339,
   IsString,
   Matches,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
@@ -159,7 +161,17 @@ export class CreateSupplierBillDto {
 
 export class UpdateSupplierBillDto extends OmitType(CreateSupplierBillDto, [
   'supplierId',
-] as const) {}
+] as const) {
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      '畫面讀到的 updatedAt；帳單之後被改過就回 409 supplierBillModified',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsRFC3339()
+  @IsISO8601({ strict: true })
+  expectedUpdatedAt?: string;
+}
 
 export class PaySupplierBillDto {
   @ApiProperty({ format: 'date' })

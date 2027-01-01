@@ -607,6 +607,7 @@ export type I18nTranslations = {
             "supplierBillInvoiceDuplicated": string;
             "supplierBillInvoiceIncomplete": string;
             "supplierBillInvoiceRequired": string;
+            "supplierBillModified": string;
             "supplierBillNotFound": string;
             "supplierBillReceiptUnavailable": string;
             "supplierBillTaxExceedsTotal": string;
