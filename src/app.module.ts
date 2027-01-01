@@ -82,6 +82,7 @@ import { TabletsModule } from './tablets/tablets.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { NameModerationService } from './users/name-moderation.service.js';
 import { UsersModule } from './users/users.module.js';
+import { VouchersModule } from './vouchers/vouchers.module.js';
 import { WaitlistModule } from './waitlist/waitlist.module.js';
 
 @Module({
@@ -204,6 +205,7 @@ import { WaitlistModule } from './waitlist/waitlist.module.js';
       }),
     }),
     UsersModule,
+    VouchersModule,
     WaitlistModule,
   ],
   providers: [

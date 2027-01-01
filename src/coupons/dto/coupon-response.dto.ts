@@ -211,6 +211,10 @@ export class MyCouponResponseDto extends UserCouponResponseDto {
       '換來這張券的預約訂單還能自行取消，要等開始製作後才能用；沒有這種訂單時為 false',
   })
   heldByOrder: boolean;
+  @ApiProperty({ description: '還能用，且是上次查看「我的券」之後才拿到的' })
+  isNew: boolean;
+  @ApiProperty({ description: '還能用，且剩 7 天內到期' })
+  isExpiringSoon: boolean;
 }
 
 export class MyClaimableCouponDto extends CustomerCouponDto {

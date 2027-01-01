@@ -126,7 +126,12 @@ import {
 import { assertTabletFor } from '../tablets/assert-tablet-for.js';
 import { findTabletMemberGrant } from '../tablets/tablet-member-grant.js';
 import type { PairedTablet } from '../tablets/tablets.service.js';
+import { findVouchersViewedAt } from '../vouchers/vouchers-viewed-at.js';
 
+import {
+  walletCouponEndsAt,
+  walletCouponReminder,
+} from './coupon-reminders.js';
 import {
   COUPON_DATE_FILTER_FIELDS,
   COUPON_ENUM_FILTER_FIELDS,
@@ -2049,12 +2054,20 @@ export class CouponsService {
   async getAllMine(userId: string): Promise<MyCouponResponseDto[]> {
     await this.issueAutoCoupons(userId, await this.findAutoCoupons(undefined));
 
-    const vouchers = await this.db
-      .select({ coupon, voucher: userCoupon })
-      .from(userCoupon)
-      .innerJoin(coupon, eq(userCoupon.couponId, coupon.id))
-      .where(and(eq(userCoupon.userId, userId), eq(coupon.isActive, true)))
-      .orderBy(desc(userCoupon.createdAt));
+    const [viewedAt, wallet] = await Promise.all([
+      findVouchersViewedAt(this.db, userId),
+      this.db
+        .select({ coupon, voucher: userCoupon })
+        .from(userCoupon)
+        .innerJoin(coupon, eq(userCoupon.couponId, coupon.id))
+        .where(and(eq(userCoupon.userId, userId), eq(coupon.isActive, true)))
+        .orderBy(desc(userCoupon.createdAt)),
+    ]);
+    const vouchers = wallet.toSorted((a, b) => {
+      const [aEndsAt, bEndsAt] = [walletCouponEndsAt(a), walletCouponEndsAt(b)];
+
+      return aEndsAt === bEndsAt ? 0 : aEndsAt - bEndsAt;
+    });
 
     const coupons = vouchers.map((v) => v.coupon);
     const [orgs, toCustomerCoupon, newCustomerRefusal, held] =
@@ -2072,6 +2085,10 @@ export class CouponsService {
         c.applicableOrganizationIds,
         orgs,
       );
+      const { isExpiringSoon, isNew } = walletCouponReminder(
+        { coupon: c, voucher },
+        viewedAt,
+      );
       return {
         id: voucher.id,
         applicableOrganizationNames: c.applicableOrganizationIds
@@ -2085,6 +2102,8 @@ export class CouponsService {
           orderedIds.every((id) => orgs.get(id)?.closed),
         coupon: toCustomerCoupon(c),
         heldByOrder: held.has(voucher.id),
+        isExpiringSoon,
+        isNew,
         newCustomerRefusal:
           c.newCustomerOnly && !voucher.usedAt ? newCustomerRefusal : null,
         source: voucher.source,
