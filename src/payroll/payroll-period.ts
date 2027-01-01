@@ -111,9 +111,9 @@ export function calendarLeavePay(
   cases: { id: string; dailyPayCents: string | null }[],
   coveredStart: number,
   coveredEnd: number,
+  monthDays = 30,
 ) {
-  let seconds = 0,
-    payCents = 0n,
+  let payCents = 0n,
     missingPay = false;
   for (const leave of leaves) {
     const leaveCase = cases.find((item) => item.id === leave.leaveCaseId);
@@ -126,15 +126,15 @@ export function calendarLeavePay(
       coveredStart,
       coveredEnd,
     );
-    seconds += leaveSeconds;
     payCents += roundRatio(
       BigInt(leaveCase.dailyPayCents) *
         BigInt(Math.round(leaveSeconds)) *
-        BigInt(leave.paidPercent ?? 0),
-      86400n * 100n,
+        BigInt(leave.paidPercent ?? 0) *
+        30n,
+      86400n * 100n * BigInt(monthDays),
     );
   }
-  return { seconds, payCents, missingPay };
+  return { payCents, missingPay };
 }
 
 export function exceedsWeeklySchedule(

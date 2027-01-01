@@ -1101,15 +1101,34 @@ export class PayrollService {
       end.getTime(),
       employee.terminatedAt?.getTime() ?? Infinity,
     );
-    const {
-      seconds: calendarSeconds,
-      payCents: calendarPay,
-      missingPay,
-    } = calendarLeavePay(
+    const calendarSeconds = calendarLeaves.reduce(
+      (sum, leave) =>
+        sum +
+        intervalSeconds(
+          { start: leave.startsAt.getTime(), end: leave.endsAt.getTime() },
+          coveredStart,
+          coveredEnd,
+        ),
+      0,
+    );
+    const wholeEmploymentOnLeave =
+      calendarSeconds > 0 &&
+      calendarSeconds * 1000 >= coveredEnd - coveredStart;
+    const monthDays = (end.getTime() - start.getTime()) / DAY_MS;
+    // 日薪是月薪除以 30，二月底薪卻以整月或 28 日扣除，不補足就會少於照給的月薪
+    // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=50
+    const calendarPayMonthDays =
+      profile.terms.salaryType === 'monthly' &&
+      ((wholeEmploymentOnLeave && !employment.partial) ||
+        profile.terms.monthlyProration === 'calendarDays')
+        ? Math.min(monthDays, 30)
+        : 30;
+    const { payCents: calendarPay, missingPay } = calendarLeavePay(
       calendarLeaves,
       calendarCases,
       coveredStart,
       coveredEnd,
+      calendarPayMonthDays,
     );
     if (missingPay) blockers.push('calendarLeavePayRequired');
     const injuryCompensation = calendarLeavePay(
@@ -1123,6 +1142,7 @@ export class PayrollService {
       calendarCases,
       coveredStart,
       coveredEnd,
+      calendarPayMonthDays,
     ).payCents;
     const medicalCalendarSeconds = (medical?.segments ?? [])
       .filter((segment) => segment.calendar)
@@ -1146,16 +1166,11 @@ export class PayrollService {
       BigInt(employment.denominator),
     );
     const calendarBasisDays =
-      profile.terms.monthlyProration === 'calendarDays'
-        ? (end.getTime() - start.getTime()) / DAY_MS
-        : 30;
+      profile.terms.monthlyProration === 'calendarDays' ? monthDays : 30;
     const calendarAmount = roundRatio(
       fullMonthlyPay * BigInt(Math.round(calendarSeconds)),
       BigInt(calendarBasisDays) * 86400n,
     );
-    const wholeEmploymentOnLeave =
-      calendarSeconds > 0 &&
-      calendarSeconds * 1000 >= coveredEnd - coveredStart;
     if (
       fullMonthlyPay > 0n &&
       calendarSeconds > 0 &&
