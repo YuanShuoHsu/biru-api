@@ -147,7 +147,7 @@ export class OrderRefundDto {
 
   @ApiProperty({
     description:
-      '系統下次自動重新處理發票的時間；null 代表不會再自動處理，有 invoiceError 時要由店員按重試',
+      '系統下次自動重新處理發票的時間；null 代表不會再自動處理，有 invoiceError 時要由店員確認後按重試',
     nullable: true,
   })
   invoiceRetryAt: Date | null;

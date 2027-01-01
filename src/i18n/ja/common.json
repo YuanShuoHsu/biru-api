@@ -825,7 +825,7 @@
     "referredCouponNotNewCustomerOnly": "初回クーポンは「初回購入限定」に設定してください"
   },
   "refunds": {
-    "allowanceExceeded": "返品値引金額 {amount} が、この領収書の残り値引可能額 {remaining} を超えています。ECPay管理画面で値引履歴をご確認ください",
+    "allowanceExceeded": "返品値引金額 {amount} が、この領収書の残り値引可能額 {remaining} を超えています",
     "alreadyRefunded": "この注文はすでに全額返金済みです",
     "autoCaptureInProgress": "ECPay は毎日 20:15〜20:30（台北時間）に自動で売上確定を行うため、この間は返金できません。20:30 以降にもう一度お試しください。",
     "cancelDeadlinePassed": "お客様ご自身でキャンセルできる時間を過ぎました。まもなく調理を開始するか、すでに開始しています。お困りの場合は店舗にお問い合わせください。",

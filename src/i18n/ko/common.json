@@ -825,7 +825,7 @@
     "referredCouponNotNewCustomerOnly": "첫 구매 쿠폰은 \"첫 구매 전용\"으로 설정해야 합니다"
   },
   "refunds": {
-    "allowanceExceeded": "에누리 금액 {amount}이(가) 이 세금계산서의 잔여 에누리 가능 금액 {remaining}을(를) 초과합니다. ECPay 관리자 페이지에서 에누리 내역을 확인해 주세요",
+    "allowanceExceeded": "에누리 금액 {amount}이(가) 이 세금계산서의 잔여 에누리 가능 금액 {remaining}을(를) 초과합니다",
     "alreadyRefunded": "이 주문은 이미 전액 환불되었습니다",
     "autoCaptureInProgress": "ECPay는 매일 20:15~20:30(타이베이 시간)에 자동으로 매입을 처리하므로 이 시간에는 환불할 수 없습니다. 20:30 이후에 다시 시도하세요.",
     "cancelDeadlinePassed": "직접 취소할 수 있는 시간이 지났습니다. 매장에서 곧 조리를 시작하거나 이미 시작했습니다. 도움이 필요하면 매장에 문의해 주세요.",

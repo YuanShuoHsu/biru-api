@@ -23,6 +23,7 @@ import { EcpayGetGovInvoiceWordSettingService } from './services/ecpay-get-gov-i
 import { EcpayGetInvoiceWordSettingService } from './services/ecpay-get-invoice-word-setting.service.js';
 import { EcpayGetIssueInvoiceService } from './services/ecpay-get-issue-invoice.service.js';
 import { EcpayGetIssueListService } from './services/ecpay-get-issue-list.service.js';
+import { EcpayInvalidAllowanceService } from './services/ecpay-invalid-allowance.service.js';
 import { EcpayInvalidInvoiceService } from './services/ecpay-invalid-invoice.service.js';
 import { EcpayInvoiceAlertsService } from './services/ecpay-invoice-alerts.service.js';
 import { EcpayInvoiceMerchantService } from './services/ecpay-invoice-merchant.service.js';
@@ -90,6 +91,7 @@ const ECPAY_HTTP_TIMEOUT_MS = 15_000;
     EcpayCheckBarcodeService,
     EcpayDoActionService,
     EcpayEmbeddedService,
+    EcpayInvalidAllowanceService,
     EcpayInvalidInvoiceService,
     EcpayMerchantsService,
     EcpayOrderRefundService,

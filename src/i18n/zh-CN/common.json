@@ -825,7 +825,7 @@
     "referredCouponNotNewCustomerOnly": "首单券要设置成“限首次消费”"
   },
   "refunds": {
-    "allowanceExceeded": "折让金额 {amount} 超过此发票剩余可折让金额 {remaining}，请至绿界后台确认折让记录",
+    "allowanceExceeded": "折让金额 {amount} 超过此发票剩余可折让金额 {remaining}",
     "alreadyRefunded": "此订单已全额退款",
     "autoCaptureInProgress": "绿界每天 20:15 到 20:30 自动关账，这段时间不能退款，请 20:30 后再试",
     "cancelDeadlinePassed": "已超过可以自行取消的时间，门店即将或已经开始制作。如需协助，请联系门店。",

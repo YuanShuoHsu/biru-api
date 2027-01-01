@@ -1,5 +1,5 @@
 {
-  "id": "9acbd528-1bf4-4528-b068-e1b882ca49ce",
+  "id": "69310435-9eed-4ad2-9646-0b8d8c2e76f8",
   "prevId": "fb0562c5-fdea-4f57-8256-00227c3e7558",
   "version": "7",
   "dialect": "postgresql",
@@ -11645,72 +11645,6 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.inventory_submission": {
-      "name": "inventory_submission",
-      "schema": "",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "idempotency_fingerprint": {
-          "name": "idempotency_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "response": {
-          "name": "response",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "inventory_submission_organization_id_organization_id_fk": {
-          "name": "inventory_submission_organization_id_organization_id_fk",
-          "tableFrom": "inventory_submission",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "inventory_submission_organization_id_idempotency_key_pk": {
-          "name": "inventory_submission_organization_id_idempotency_key_pk",
-          "columns": [
-            "organization_id",
-            "idempotency_key"
-          ]
-        }
-      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},

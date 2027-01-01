@@ -228,6 +228,7 @@ describe('預購券的兌換與取消', () => {
       {} as never,
       testInvoiceMerchants,
       {} as never,
+      {} as never,
     );
 
     await client.exec(

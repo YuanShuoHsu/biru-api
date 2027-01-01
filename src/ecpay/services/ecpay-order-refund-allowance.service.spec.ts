@@ -23,6 +23,7 @@ describe('EcpayOrderRefundService 退款開折讓（PGlite）', () => {
   let service: EcpayOrderRefundService;
   const allowanceInvoice = vi.fn();
   const getIssue = vi.fn();
+  const invalidAllowance = vi.fn();
   const invalidInvoice = vi.fn();
   const listByInvoice = vi.fn();
 
@@ -50,6 +51,7 @@ describe('EcpayOrderRefundService 退款開折讓（PGlite）', () => {
       {} as never,
       testInvoiceMerchants,
       { listByInvoice } as never,
+      { invalidAllowance } as never,
     );
   }, 60_000);
 
@@ -58,6 +60,7 @@ describe('EcpayOrderRefundService 退款開折讓（PGlite）', () => {
   });
 
   beforeEach(async () => {
+    invalidAllowance.mockReset().mockResolvedValue({ RtnCode: 1 });
     invalidInvoice.mockReset();
     listByInvoice.mockReset().mockResolvedValue([]);
     issuedAtEcpay(200);
@@ -173,27 +176,155 @@ describe('EcpayOrderRefundService 退款開折讓（PGlite）', () => {
     expect(allowanceInvoice).toHaveBeenCalledOnce();
   });
 
-  it('綠界拒絕開折讓時退款仍完成，並記下要人工處理的原因', async () => {
-    allowanceInvoice.mockRejectedValue(new EcpayRejectedError('額度不足'));
+  const handmade = (no: string, amount: number, invalid = '0') => ({
+    IA_Allow_No: no,
+    IA_Date: '2026-12-24 09:00:00',
+    IA_Invalid_Status: invalid,
+    IA_Invoice_No: 'AB12345678',
+    IA_Total_Tax_Amount: amount,
+  });
 
-    const result = await refundOneLatte();
+  const retryBySchedule = async () => {
+    await client.exec(
+      `update refund set invoice_retry_at = now() - interval '1 minute' where invoice_retry_at is not null`,
+    );
+    await service.repairInterruptedRefunds();
+  };
 
-    expect(result).toMatchObject({
+  const settlements = () =>
+    rowsOf(
+      'select invoice_action, allowance_no, invoice_error, invoice_retry_at from refund order by created_at',
+    );
+
+  it('綠界拒絕通知用的電子郵件時，改成不寄通知再開一次', async () => {
+    allowanceInvoice.mockRejectedValueOnce(
+      new EcpayRejectedError('通知電子信箱格式錯誤', 2007007),
+    );
+
+    await expect(refundOneLatte()).resolves.toMatchObject({
+      invoiceAction: 'allowance',
+      invoiceError: null,
+    });
+    expect(
+      allowanceInvoice.mock.calls.map(([, dto]) => [
+        dto.AllowanceNotify,
+        dto.NotifyMail,
+      ]),
+    ).toEqual([
+      ['E', 'guest@example.com'],
+      ['N', undefined],
+    ]);
+  });
+
+  it('綠界拒絕開折讓時退款仍完成，由排程自動補開', async () => {
+    allowanceInvoice.mockRejectedValueOnce(new EcpayRejectedError('額度不足'));
+
+    await expect(refundOneLatte()).resolves.toMatchObject({
       invoiceAction: 'failed',
       invoiceError: '額度不足',
+      invoiceRetryAt: expect.any(Date),
       status: 'settled',
     });
     expect(await rowsOf('select id from invoice_allowance')).toEqual([]);
+
+    await retryBySchedule();
+
+    expect(await settlements()).toEqual([
+      {
+        allowance_no: 'allow-2',
+        invoice_action: 'allowance',
+        invoice_error: null,
+        invoice_retry_at: null,
+      },
+    ]);
   });
 
-  describe('折讓沒開成、系統不再自動重試時，由店員按重試', () => {
-    const handmade = (no: string, amount: number, invalid = '0') => ({
-      IA_Allow_No: no,
-      IA_Date: '2026-12-24 09:00:00',
-      IA_Invalid_Status: invalid,
-      IA_Invoice_No: 'AB12345678',
-      IA_Total_Tax_Amount: amount,
+  it('一直被拒絕也不會停止重試，間隔最長一天', async () => {
+    allowanceInvoice.mockRejectedValue(new EcpayRejectedError('額度不足'));
+    await refundOneLatte();
+    await client.exec('update refund set invoice_attempts = 30');
+
+    await retryBySchedule();
+
+    expect(
+      await rowsOf(
+        `select invoice_attempts, invoice_retry_at between now() + interval '23 hours' and now() + interval '25 hours' as tomorrow from refund`,
+      ),
+    ).toEqual([{ invoice_attempts: 31, tomorrow: true }]);
+  });
+
+  it('折讓已開立但沒寫入時，由排程補記單號，不再開第二張', async () => {
+    await client.exec(
+      'alter table invoice_allowance add constraint broken check (false)',
+    );
+    const refunded = await refundOneLatte().finally(() =>
+      client.exec('alter table invoice_allowance drop constraint broken'),
+    );
+    expect(refunded).toMatchObject({
+      invoiceAction: 'failed',
+      invoiceRetryAt: expect.any(Date),
     });
+    issuedAtEcpay(100);
+    listByInvoice.mockResolvedValue([handmade('allow-1', 100)]);
+
+    await retryBySchedule();
+
+    expect(await settlements()).toMatchObject([
+      { allowance_no: 'allow-1', invoice_action: 'allowance' },
+    ]);
+    expect(allowanceInvoice).toHaveBeenCalledOnce();
+  });
+
+  describe('兩筆退款的折讓都沒記到時', () => {
+    it('各自對回自己的那一張，不作廢也不重開', async () => {
+      await client.exec(`
+        insert into order_item (id, menu_item_id, menu_item_name, order_id, order_quantity, unit_price)
+        values ('cake', 'cake', '蛋糕', 'order', 1, 30);
+        update "order" set subtotal = 230;
+      `);
+      allowanceInvoice.mockRejectedValue(new Error('timeout'));
+      for (const orderItemId of ['latte', 'cake'])
+        await service.refundOrder('biru', 'order', {
+          items: [{ orderItemId, quantity: 1 }],
+          reasonCode: 'wrongItem',
+        });
+      allowanceInvoice.mockClear();
+      getIssue.mockReset().mockResolvedValue({
+        IIS_Invalid_Status: '0',
+        IIS_Remain_Allowance_Amt: 200,
+        IIS_Sales_Amount: 230,
+      });
+      listByInvoice.mockResolvedValue([handmade('cake-allow', 30)]);
+
+      await retryBySchedule();
+
+      expect(await settlements()).toMatchObject([
+        { invoice_action: 'failed', invoice_retry_at: expect.any(Date) },
+        { allowance_no: 'cake-allow', invoice_action: 'allowance' },
+      ]);
+      expect(allowanceInvoice).not.toHaveBeenCalled();
+      expect(invalidAllowance).not.toHaveBeenCalled();
+    });
+  });
+
+  it('補正途中店員作廢重開發票時，不蓋掉重設後的狀態', async () => {
+    allowanceInvoice.mockRejectedValueOnce(new EcpayRejectedError('額度不足'));
+    await refundOneLatte();
+    getIssue.mockReset().mockImplementation(async () => {
+      await client.exec(
+        'update refund set invoice_attempts = 0, invoice_retry_at = now()',
+      );
+      return { IIS_Invalid_Status: '1' };
+    });
+
+    await retryBySchedule();
+
+    expect(await settlements()).toMatchObject([
+      { invoice_action: 'failed', invoice_retry_at: expect.any(Date) },
+    ]);
+  });
+
+  describe('綠界有對不到任何退款的折讓，由店員按重試', () => {
     const retry = (id: string) =>
       service.retryInvoiceSettlement('biru', 'order', id);
 
@@ -204,10 +335,86 @@ describe('EcpayOrderRefundService 退款開折讓（PGlite）', () => {
         new EcpayRejectedError('額度不足'),
       );
       refundId = (await refundOneLatte()).id;
+      issuedAtEcpay(170);
+      listByInvoice.mockResolvedValue([handmade('handmade', 30)]);
+      await retryBySchedule();
       allowanceInvoice.mockClear();
+      listByInvoice.mockClear();
+    });
+
+    it('排程只列出是哪一張，不會自己作廢', async () => {
+      expect(await settlements()).toEqual([
+        {
+          allowance_no: null,
+          invoice_action: 'failed',
+          invoice_error: expect.stringContaining('handmade（30 元）'),
+          invoice_retry_at: null,
+        },
+      ]);
+      expect(invalidAllowance).not.toHaveBeenCalled();
+      expect(allowanceInvoice).not.toHaveBeenCalled();
+    });
+
+    it('作廢列出的折讓，再照退款金額開立', async () => {
+      await expect(retry(refundId)).resolves.toMatchObject({
+        allowanceNo: expect.stringContaining('allow-'),
+        invoiceAction: 'allowance',
+        invoiceError: null,
+      });
+      expect(invalidAllowance).toHaveBeenCalledExactlyOnceWith(
+        TEST_INVOICE_CREDENTIALS,
+        {
+          AllowanceNo: 'handmade',
+          InvoiceNo: 'AB12345678',
+          Reason: '與退款紀錄不符',
+        },
+      );
+      expect(allowanceInvoice).toHaveBeenCalledExactlyOnceWith(
+        TEST_INVOICE_CREDENTIALS,
+        expect.objectContaining({ AllowanceAmount: 100 }),
+      );
+    });
+
+    it('以前的錯誤訊息列過的折讓，先說明會作廢，再按一次才作廢', async () => {
+      await client.exec(
+        `update refund set invoice_error = '綠界有還沒對到退款的折讓：handmade（30 元）'`,
+      );
+
+      await expect(retry(refundId)).resolves.toMatchObject({
+        invoiceError: expect.stringContaining('會作廢這些折讓'),
+      });
+      expect(invalidAllowance).not.toHaveBeenCalled();
+    });
+
+    it('屬於另一筆還沒記好的退款時，按了也不作廢', async () => {
+      await client.exec(`
+        insert into refund (id, order_id, amount, scope, channel, status, invoice_action, invoice_error)
+        values ('legacy', 'order', 30, 'partial', 'manual', 'settled', 'allowance', '折讓已開立但本機未寫入');
+      `);
+
+      await expect(retry(refundId)).resolves.toMatchObject({
+        invoiceAction: 'failed',
+        invoiceRetryAt: expect.any(Date),
+      });
+      expect(invalidAllowance).not.toHaveBeenCalled();
+    });
+
+    it('按下時多出沒列過的折讓，先列出來不作廢', async () => {
+      listByInvoice.mockResolvedValue([
+        handmade('handmade', 20),
+        handmade('another', 10),
+      ]);
+
+      await expect(retry(refundId)).resolves.toMatchObject({
+        invoiceError: expect.stringContaining('another（10 元）'),
+        invoiceRetryAt: null,
+      });
+      expect(invalidAllowance).not.toHaveBeenCalled();
+      expect(allowanceInvoice).not.toHaveBeenCalled();
     });
 
     it('綠界上沒有折讓就重新開立', async () => {
+      issuedAtEcpay(200);
       await expect(retry(refundId)).resolves.toMatchObject({
         allowanceNo: 'allow-1',
         invoiceAction: 'allowance',
@@ -268,18 +475,6 @@ describe('EcpayOrderRefundService 退款開折讓（PGlite）', () => {
       expect(
         await rowsOf('select sum(amount) as amount from invoice_allowance'),
       ).toEqual([{ amount: '200.00' }]);
-    });
-
-    it('綠界上的折讓金額不符時不補開，說明要處理哪一張', async () => {
-      issuedAtEcpay(170);
-      listByInvoice.mockResolvedValue([handmade('handmade', 30)]);
-
-      await expect(retry(refundId)).resolves.toMatchObject({
-        invoiceAction: 'failed',
-        invoiceError: expect.stringContaining('handmade（30 元）'),
-        invoiceRetryAt: null,
-      });
-      expect(allowanceInvoice).not.toHaveBeenCalled();
     });
 
     it('以前只記下「需人工補紀錄」的折讓也能補上單號', async () => {
