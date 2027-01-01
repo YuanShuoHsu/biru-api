@@ -172,7 +172,7 @@ describe('OrdersService.createOrder from a shared cart', () => {
       } as never,
     );
     await client.exec(
-      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, opening_hours) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段', '24/7');
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, drive_thru_enabled, opening_hours) values ('org', 'Biru', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段', true, '24/7');
        insert into organization_operating_type (organization_id, operating_type) values ('org', 'direct');
        ${diningTablesSql('org', 10)}
        insert into organization_qr_secret (organization_id, secret) select id, '${QR_SECRET}' from organization;

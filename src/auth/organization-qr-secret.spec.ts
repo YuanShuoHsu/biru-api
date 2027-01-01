@@ -5,12 +5,14 @@ import { betterAuth } from 'better-auth/minimal';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { FakeImageStorageService } from '../../test/fake-image-storage.js';
 import { createPGlite } from '../../test/pglite.js';
 import { passTwoFactor } from '../../test/two-factor-session.js';
 import type { Transaction } from '../attendance/attendance-audit.js';
 import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
+import { OrganizationsService } from '../organizations/organizations.service.js';
 
 import { runInAuthTransaction } from './auth-transaction.js';
 import { runWithAuthHookState } from './hooks.js';
@@ -157,6 +159,37 @@ describe('門市的 QR code 金鑰', () => {
 
     await service.restoreSecret('rotated');
     expect(await isAccepted('rotated', printed)).toBe(true);
+  });
+
+  it('新門市預設沒有貓速通，打開後才能產生並使用貓速通 QR code，關掉後失效', async () => {
+    const id = await createStore('lane');
+    const organizations = new OrganizationsService(
+      db as unknown as DrizzleDB,
+      new FakeImageStorageService(),
+    );
+    const scan = (modeToken: string) =>
+      service.scan('lane', { mode: 'driveThru', modeToken });
+
+    await expect(
+      service.getOrderModeToken('lane', 'driveThru'),
+    ).rejects.toMatchObject({ response: { code: 'driveThruUnavailable' } });
+
+    await expect(
+      organizations.setDriveThru(id, { driveThruEnabled: true }),
+    ).resolves.toMatchObject({ driveThruEnabled: true });
+    const { token } = await service.getOrderModeToken('lane', 'driveThru');
+    const session = (await scan(token))?.issued;
+    expect(session).toBeTruthy();
+    const value = (session as { value: string }).value;
+    await expect(service.findSession('lane', value)).resolves.toMatchObject({
+      mode: 'driveThru',
+    });
+
+    await organizations.setDriveThru(id, { driveThruEnabled: false });
+    expect(await scan(token)).toMatchObject({ issued: null });
+    await expect(service.findSession('lane', value)).rejects.toMatchObject({
+      response: { code: 'orderQrSessionNotFound' },
+    });
   });
 
   it('migration 替沒有金鑰的既有門市各補一把，換過的維持原樣', async () => {

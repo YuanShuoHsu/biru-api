@@ -18,6 +18,7 @@ import {
   type PrintResult,
 } from '../printers/server-direct-print.js';
 
+import { assertDriveThruAvailable } from './drive-thru.js';
 import { assertInvoicePrinterOnline } from './online-invoice-printer.js';
 import type { ModeTokenOrderMode } from './order-qr-token.js';
 import { createQrCardSlips } from './qr-card-slip.js';
@@ -66,9 +67,10 @@ export class QrCardPrintService implements PrintJobSource {
     card: ModeTokenOrderMode,
     lang: Language,
   ): Promise<void> {
-    await this.enqueue(await this.qrCardsService.storeOf(organizationId), [
-      { card, lang, tableNumber: null },
-    ]);
+    const store = await this.qrCardsService.storeOf(organizationId);
+    assertDriveThruAvailable(store, card);
+
+    await this.enqueue(store, [{ card, lang, tableNumber: null }]);
   }
 
   async enqueueWaitlist(organizationId: string, lang: Language): Promise<void> {

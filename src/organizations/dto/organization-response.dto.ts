@@ -93,6 +93,9 @@ export class OrganizationResponseDto {
   })
   openingDate: string | null;
 
+  @ApiProperty({ description: '門市有貓速通；false 時不接受貓速通訂單' })
+  driveThruEnabled: boolean;
+
   @ApiProperty({ description: '門市可自建獨家品項、分類與客製選項' })
   allowLocalMenuItems: boolean;
 

@@ -46,6 +46,7 @@ const configService = {
 } as unknown as ConfigService;
 
 const storeOf = (overrides: object = {}) => ({
+  driveThruEnabled: true,
   id: 'org-1',
   name: '碧露 信義店',
   secret: 'qr-secret',
@@ -257,6 +258,17 @@ describe('QrCardPdfService', () => {
       expect(drawn).toContain(label);
     },
   );
+
+  it('refuses the drive-thru card at a store without a drive-thru', async () => {
+    where.mockResolvedValue([storeOf({ driveThruEnabled: false })]);
+
+    await expect(
+      service.orderMode('org-1', 'driveThru', 'zh-TW'),
+    ).rejects.toMatchObject({ response: { code: 'driveThruUnavailable' } });
+    await expect(
+      service.orderMode('org-1', 'counter', 'zh-TW'),
+    ).resolves.toBeInstanceOf(Buffer);
+  });
 
   it('points the waitlist card at the waitlist QR scan with its token', async () => {
     const create = vi.spyOn(QRCode, 'create');

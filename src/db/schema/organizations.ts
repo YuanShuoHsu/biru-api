@@ -58,6 +58,7 @@ export const organization = pgTable(
     closedAt: timestamp('closed_at'),
     comingSoon: boolean('coming_soon').notNull().default(false),
     openingDate: date('opening_date'),
+    driveThruEnabled: boolean('drive_thru_enabled').notNull().default(false),
     allowLocalMenuItems: boolean('allow_local_menu_items')
       .notNull()
       .default(false),

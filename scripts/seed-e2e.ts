@@ -91,6 +91,7 @@ async function main() {
         streetAddress: '重慶南路一段 122 號',
         openingHours: 'Mo-Su 00:00-00:00',
         allowLocalPricing: true,
+        driveThruEnabled: true,
       });
       await tx
         .insert(schema.organizationOperatingType)

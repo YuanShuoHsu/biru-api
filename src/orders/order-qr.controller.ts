@@ -97,7 +97,7 @@ export class OrderQrController {
   @Audit(ORDER_QR_SECRET_AUDIT)
   @ApiOperation({
     summary:
-      '更換店內 QR code 金鑰：已印出的桌號／櫃台／得來速點餐與門市現場候位 QR code 立即失效',
+      '更換店內 QR code 金鑰：已印出的桌號／櫃台／貓速通點餐與門市現場候位 QR code 立即失效',
   })
   rotateSecret(
     @Param('organizationSlug') organizationSlug: string,

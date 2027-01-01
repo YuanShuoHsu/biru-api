@@ -7,7 +7,7 @@ import {
   type LocalizedText,
 } from '../db/schema/enums.js';
 import type { DiningRules, Menu } from '../db/schema/menus.js';
-import { organizationWifi } from '../db/schema/organizations.js';
+import { organization, organizationWifi } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 export type StoreDiningRules = {
@@ -53,29 +53,38 @@ const withExtraRules = (
 // 沒設定 Wi-Fi 的門市，桌卡不印密碼，品牌內容提到 Wi-Fi 的標籤與規定也不顯示
 const WIFI_PATTERN = /wi-?fi|와이파이/i;
 
-const withoutWifi = (text: string): string =>
+const DRIVE_THRU_PATTERN =
+  /[貓猫]速通|得[來来]速|meow[- ]?thr(u|ough)|drive[- ]?thr(u|ough)|ニャンスルー|ドライブスルー|냥스루|드라이브 ?스루/i;
+
+const withoutLines = (text: string, pattern: RegExp): string =>
   text
     .split('\n')
     .map((line) =>
       line.startsWith('#')
         ? line
             .split(' ')
-            .filter((tag) => !WIFI_PATTERN.test(tag))
+            .filter((tag) => !pattern.test(tag))
             .join(' ')
         : line,
     )
-    .filter((line) => !WIFI_PATTERN.test(line))
+    .filter((line) => !pattern.test(line))
     .join('\n')
     .trim();
 
-const mentionsWifi = (description: LocalizedText | null): boolean =>
-  Object.values(description ?? {}).some((text) => WIFI_PATTERN.test(text));
+const mentions = (
+  description: LocalizedText | null,
+  pattern: RegExp,
+): boolean =>
+  Object.values(description ?? {}).some((text) => pattern.test(text));
 
-const hideWifi = (description: LocalizedText): LocalizedText =>
+const hideLines = (
+  description: LocalizedText,
+  pattern: RegExp,
+): LocalizedText =>
   Object.fromEntries(
     Object.entries(description).map(([lang, text]) => [
       lang,
-      withoutWifi(text),
+      withoutLines(text, pattern),
     ]),
   );
 
@@ -92,19 +101,27 @@ export const findStoreDiningRules = async (
   if (hasLocalizedText(description))
     return { description, followsBrand: false, hidesWifi: false, name };
 
-  const [brand, wifi] = await Promise.all([
+  const [brand, store, wifi] = await Promise.all([
     findBrandDiningRules(db),
+    db.query.organization.findFirst({
+      columns: { driveThruEnabled: true },
+      where: eq(organization.id, organizationId),
+    }),
     db.query.organizationWifi.findFirst({
       columns: { ssid: true },
       where: eq(organizationWifi.organizationId, organizationId),
     }),
   ]);
   const shared = brand?.description ?? null;
-  const hidesWifi = !wifi?.ssid && mentionsWifi(shared);
+  const hidesWifi = !wifi?.ssid && mentions(shared, WIFI_PATTERN);
+  const hiddenPatterns = [
+    ...(store?.driveThruEnabled ? [] : [DRIVE_THRU_PATTERN]),
+    ...(hidesWifi ? [WIFI_PATTERN] : []),
+  ];
 
   return {
     description: withExtraRules(
-      shared && hidesWifi ? hideWifi(shared) : shared,
+      shared && hiddenPatterns.reduce(hideLines, shared),
       extraDiningRules,
     ),
     followsBrand: true,

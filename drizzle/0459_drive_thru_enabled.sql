@@ -1,0 +1,1 @@
+ALTER TABLE "organization" ADD COLUMN "drive_thru_enabled" boolean DEFAULT false NOT NULL;

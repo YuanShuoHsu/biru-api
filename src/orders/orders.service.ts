@@ -319,6 +319,10 @@ import {
   notFoundError,
   unpaidLimitedOrderError,
 } from './order-errors.js';
+import {
+  assertDriveThruAvailable,
+  isDriveThruUnavailable,
+} from './drive-thru.js';
 
 const requestLang = () => toLanguage(I18nContext.current()?.lang);
 
@@ -1058,6 +1062,8 @@ export class OrdersService {
           )
         : null;
     if (replayed) return this.findOrderReceipt(org.id, replayed.id);
+
+    assertDriveThruAvailable(org, dto.mode);
 
     const { isTrial } = await assertCanOrder(this.db, org, {
       isTablet: !!tablet,
@@ -3023,6 +3029,7 @@ export class OrdersService {
       .select({
         closedAt: organization.closedAt,
         comingSoon: organization.comingSoon,
+        driveThruEnabled: organization.driveThruEnabled,
         isTrial: order.isTrial,
         mode: order.mode,
         openingDate: organization.openingDate,
@@ -3040,6 +3047,7 @@ export class OrdersService {
 
     const now = new Date();
     if (isComingSoon(found, now) && !found.isTrial) return false;
+    if (isDriveThruUnavailable(found, found.mode)) return false;
 
     if (found.mode === 'pickup') {
       if (!found.pickupTime || found.pickupTime <= now) return false;

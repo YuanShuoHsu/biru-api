@@ -29,6 +29,13 @@ describe('OrdersService 取消後才付款', () => {
     TradeNo: `t-${merchantTradeNo}`,
   });
 
+  const paymentDate = (minutesAgo: number) =>
+    toPlatformTime(new Date(Date.now() - minutesAgo * 60_000))
+      .toISOString()
+      .slice(0, 19)
+      .replace('T', ' ')
+      .replaceAll('-', '/');
+
   const stateOf = async (orderId: string) =>
     (
       await client.query<{
@@ -189,13 +196,7 @@ describe('OrdersService 取消後才付款', () => {
       await expect(
         service.recordPaymentResult({
           ...paid(id),
-          PaymentDate: toPlatformTime(
-            new Date(Date.now() - minutesAgo * 60_000),
-          )
-            .toISOString()
-            .slice(0, 19)
-            .replace('T', ' ')
-            .replaceAll('-', '/'),
+          PaymentDate: paymentDate(minutesAgo),
         }),
       ).resolves.toBe(outcome);
     },
@@ -218,6 +219,27 @@ describe('OrdersService 取消後才付款', () => {
     });
 
     await expect(service.recordPaymentResult(paid(id))).resolves.toBe(outcome);
+  });
+
+  it.each([
+    ['有貓速通的門市照常恢復', true, 'handled'],
+    ['門市已經沒有貓速通時不恢復', false, 'refundPending'],
+  ] as const)('貓速通訂單：%s', async (_, enabled, outcome) => {
+    const id = `drive-thru-${enabled}`;
+    await insertCancelled(id);
+    await client.exec(
+      `update "order" set mode = 'driveThru', pickup_time = null where id = '${id}';
+       update organization set drive_thru_enabled = ${enabled}, opening_hours = '24/7' where id = 'org';`,
+    );
+    onTestFinished(async () => {
+      await client.exec(
+        `update organization set drive_thru_enabled = false, opening_hours = null where id = 'org'`,
+      );
+    });
+
+    await expect(
+      service.recordPaymentResult({ ...paid(id), PaymentDate: paymentDate(5) }),
+    ).resolves.toBe(outcome);
   });
 
   it('用了員工免費額度的訂單不恢復，取消時額度已還給員工', async () => {

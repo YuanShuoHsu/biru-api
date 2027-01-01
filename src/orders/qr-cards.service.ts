@@ -58,6 +58,7 @@ export class QrCardsService {
   async storeOf(organizationId: string) {
     const [store] = await this.db
       .select({
+        driveThruEnabled: organization.driveThruEnabled,
         id: organization.id,
         name: organization.name,
         secret: organizationQrSecret.secret,

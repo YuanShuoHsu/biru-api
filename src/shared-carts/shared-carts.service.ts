@@ -59,6 +59,7 @@ import {
   OrderPricingService,
   unavailableReasonOf,
 } from '../orders/order-pricing.service.js';
+import { assertDriveThruAvailable } from '../orders/drive-thru.js';
 import { verifyOrderQrSession } from '../orders/order-qr-token.js';
 import { OrderQrService } from '../orders/order-qr.service.js';
 import { assertCanOrder } from '../orders/trial-orders.js';
@@ -112,7 +113,12 @@ type SharedCartUser = {
 
 type Org = Pick<
   Organization,
-  'closedAt' | 'comingSoon' | 'currency' | 'id' | 'openingDate'
+  | 'closedAt'
+  | 'comingSoon'
+  | 'currency'
+  | 'driveThruEnabled'
+  | 'id'
+  | 'openingDate'
 > & { qrSecret: string };
 type Tx = Parameters<Parameters<DrizzleDB['transaction']>[0]>[0];
 type DeviceRow = {
@@ -591,6 +597,7 @@ export class SharedCartsService {
         closedAt: true,
         comingSoon: true,
         currency: true,
+        driveThruEnabled: true,
         id: true,
         openingDate: true,
       },
@@ -605,6 +612,7 @@ export class SharedCartsService {
     mode: OrderMode,
   ) {
     if (mode === 'pickup') return null;
+    assertDriveThruAvailable(org, mode);
 
     const qrSession = verifyOrderQrSession(
       org.id,

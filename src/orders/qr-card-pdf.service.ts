@@ -18,6 +18,7 @@ import {
 } from '../menus/menu-pdf-layout.js';
 
 import { badRequestError } from './order-errors.js';
+import { assertDriveThruAvailable } from './drive-thru.js';
 import type { ModeTokenOrderMode } from './order-qr-token.js';
 import { type QrCard, QrCardsService } from './qr-cards.service.js';
 
@@ -54,6 +55,7 @@ export class QrCardPdfService {
     lang: Language,
   ): Promise<Buffer> {
     const store = await this.qrCardsService.storeOf(organizationId);
+    assertDriveThruAvailable(store, mode);
 
     return this.render(store.name, lang, [
       this.qrCardsService.orderMode(store, mode, lang),
