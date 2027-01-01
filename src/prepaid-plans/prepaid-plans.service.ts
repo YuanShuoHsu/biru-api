@@ -25,6 +25,10 @@ import {
   prepaidTicket,
 } from '../db/schema/prepaid-plans.js';
 import { DRIZZLE, type DrizzleDB } from '../drizzle/drizzle.module.js';
+import {
+  findSelfRefundPausedUntil,
+  PAUSE_AFTER_REFUNDS,
+} from '../ecpay/self-refunds.js';
 import type { CreatePrepaidPurchaseDto } from '../orders/dto/create-prepaid-purchase.dto.js';
 import type { CreateOrderResponseDto } from '../orders/dto/order-response.dto.js';
 import { orderAccessToken } from '../orders/order-access-token.js';
@@ -54,10 +58,6 @@ import {
 import { PrepaidSettingsService } from './prepaid-settings.service.js';
 import { isIssueOverdue } from './prepaid-ticket-issue.service.js';
 import { findRedemptionStores } from './redemption-stores.js';
-import {
-  findPurchasePausedUntil,
-  PAUSE_AFTER_REFUNDS,
-} from './self-refunds.js';
 
 @Injectable()
 export class PrepaidPlansService {
@@ -201,7 +201,7 @@ export class PrepaidPlansService {
     ]);
     if (!seller || !plan) throw badRequestError('unavailable');
 
-    const pausedUntil = await findPurchasePausedUntil(this.db, userId);
+    const { pausedUntil } = await this.findPause(userId);
     if (pausedUntil)
       throw badRequestError('purchasePaused', {
         date: new Intl.DateTimeFormat(locale, {
@@ -225,7 +225,13 @@ export class PrepaidPlansService {
   }
 
   async findPause(userId: string): Promise<PrepaidPurchasePauseDto> {
-    return { pausedUntil: await findPurchasePausedUntil(this.db, userId) };
+    return {
+      pausedUntil: await findSelfRefundPausedUntil(
+        this.db,
+        'prepaid',
+        eq(order.userId, userId),
+      ),
+    };
   }
 
   async findMine(userId: string): Promise<MyPrepaidPurchaseResponseDto[]> {

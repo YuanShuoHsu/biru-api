@@ -842,7 +842,8 @@
     "prepaidRefundRejected": "ECPay가 선불권 환불을 받아들이지 않았습니다: {reason}",
     "prepaidTicketsIssuing": "ECPay에서 아직 이 선불권을 발행하는 중입니다. 발행이 끝난 뒤 환불할 수 있습니다",
     "quantityExceeded": "'{name}'은(는) {remaining}개만 환불할 수 있습니다",
-    "resultUnknown": "환불을 전송했지만 ECPay의 결과가 아직 도착하지 않았습니다. 다시 시도하지 마세요. 시스템이 자동으로 대조한 뒤 확인되면 이 환불의 상태를 갱신합니다."
+    "resultUnknown": "환불을 전송했지만 ECPay의 결과가 아직 도착하지 않았습니다. 다시 시도하지 마세요. 시스템이 자동으로 대조한 뒤 확인되면 이 환불의 상태를 갱신합니다.",
+    "selfCancelLimitReached": "결제한 주문은 30일 동안 {max}건까지만 직접 취소할 수 있습니다. 이 주문을 취소하려면 매장에 문의해 주세요"
   },
   "reports": {
     "annualLeaveSettlements": {

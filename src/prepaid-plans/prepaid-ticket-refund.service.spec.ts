@@ -1,5 +1,6 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -11,8 +12,11 @@ import {
 import { createPGlite } from '../../test/pglite.js';
 import { DAY_MS, platformMidnight } from '../common/constants/timezone.js';
 import * as schema from '../db/schema/index.js';
+import { order } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { EcpayOrderRefundService } from '../ecpay/services/ecpay-order-refund.service.js';
+import { findSelfRefundPausedUntil } from '../ecpay/self-refunds.js';
+import { SelfRefundAlertService } from '../ecpay/services/self-refund-alert.service.js';
 import type { TicketOrder } from '../ecpay/services/ecpay-ticket.service.js';
 import { EcpayRejectedError } from '../ecpay/utils/ecpay.js';
 import { REFUND_SETTLED_EVENT } from '../events/refund-settled.event.js';
@@ -22,7 +26,6 @@ import { PrepaidPlansService } from './prepaid-plans.service.js';
 import { PrepaidSelfRefundService } from './prepaid-self-refund.service.js';
 import { PrepaidTicketIssueService } from './prepaid-ticket-issue.service.js';
 import { PrepaidTicketRefundService } from './prepaid-ticket-refund.service.js';
-import { findPurchasePausedUntil } from './self-refunds.js';
 
 type TicketStatus = TicketOrder['tickets'][number]['status'];
 
@@ -45,7 +48,7 @@ describe('預購券退券', () => {
   const events = new EventEmitter2();
   const onSettled = vi.fn();
   const revokeForOrder = vi.fn();
-  const sendPrepaidSelfRefundAlert = vi.fn();
+  const sendSelfRefundAlert = vi.fn();
   const ecpay = {
     isAvailable: true,
     findOrder: vi.fn(),
@@ -55,6 +58,9 @@ describe('預購券退券', () => {
   const allowanceInvoice = vi.fn();
   const invalidInvoice = vi.fn();
   const doAction = { isAvailable: false, execute: vi.fn() };
+
+  const pausedUntilOf = (userId: string) =>
+    findSelfRefundPausedUntil(db, 'prepaid', eq(order.userId, userId));
 
   const rows = async <T>(query: string, params: unknown[] = []) =>
     (await client.query<T>(query, params)).rows;
@@ -178,8 +184,8 @@ describe('預購券退券', () => {
     refunds = new PrepaidTicketRefundService(db, ecpay as never, orderRefunds);
     selfRefunds = new PrepaidSelfRefundService(
       db,
-      { sendPrepaidSelfRefundAlert } as never,
       refunds,
+      new SelfRefundAlertService(db, { sendSelfRefundAlert } as never),
     );
     tickets = new PrepaidTicketIssueService(db, ecpay as never);
     plans = new PrepaidPlansService(db, {} as never, {} as never);
@@ -677,17 +683,17 @@ describe('預購券退券', () => {
       await buy();
       const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
       await addEarlierRefunds(3, daysAgo(31).toISOString());
-      expect(await findPurchasePausedUntil(db, 'ann')).toBeNull();
+      expect(await pausedUntilOf('ann')).toBeNull();
 
       await client.query(
         `update refund set created_at = case id when 'earlier-1' then $1::timestamp when 'earlier-2' then $2::timestamp else $3::timestamp end`,
         [20, 10, 1].map((days) => daysAgo(days).toISOString()),
       );
-      const pausedUntil = await findPurchasePausedUntil(db, 'ann');
+      const pausedUntil = await pausedUntilOf('ann');
       expect(Math.round((pausedUntil!.getTime() - Date.now()) / DAY_MS)).toBe(
         10,
       );
-      expect(await findPurchasePausedUntil(db, 'bob')).toBeNull();
+      expect(await pausedUntilOf('bob')).toBeNull();
       expect(await selfRefund()).toMatchObject({ amount: 300 });
     });
 
@@ -703,14 +709,25 @@ describe('預購券退券', () => {
 
       await Promise.all([selfRefund([1]), selfRefund([2])]);
       await vi.waitFor(() =>
-        expect(sendPrepaidSelfRefundAlert).toHaveBeenCalledTimes(1),
+        expect(sendSelfRefundAlert).toHaveBeenCalledTimes(1),
       );
-      expect(sendPrepaidSelfRefundAlert).toHaveBeenCalledWith(
+      expect(sendSelfRefundAlert).toHaveBeenCalledWith(
         expect.objectContaining({
-          members: [
-            { amount: 0, email: 'boss@example.com', name: 'Boss', refunds: 9 },
-            { amount: 600, email: 'ann@example.com', name: 'Ann', refunds: 2 },
+          customers: [
+            {
+              amount: 0,
+              contact: 'boss@example.com',
+              name: 'Boss',
+              refunds: 9,
+            },
+            {
+              amount: 600,
+              contact: 'ann@example.com',
+              name: 'Ann',
+              refunds: 2,
+            },
           ],
+          kind: 'prepaid',
           recipient: { email: 'boss@example.com', lang: 'zh-TW' },
           total: 11,
         }),

@@ -959,6 +959,7 @@ export type I18nTranslations = {
             "prepaidTicketsIssuing": string;
             "quantityExceeded": string;
             "resultUnknown": string;
+            "selfCancelLimitReached": string;
         };
         "reports": {
             "annualLeaveSettlements": {
@@ -2098,11 +2099,21 @@ export type I18nTranslations = {
             "salutation": string;
             "trouble_hint": string;
         };
+        "order_self_refund_alert": {
+            "subject": string;
+            "title": string;
+            "intro": string;
+            "customers": string;
+            "item": string;
+            "action": string;
+            "salutation": string;
+            "trouble_hint": string;
+        };
         "prepaid_self_refund_alert": {
             "subject": string;
             "title": string;
             "intro": string;
-            "members": string;
+            "customers": string;
             "item": string;
             "action": string;
             "salutation": string;

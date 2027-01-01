@@ -1,14 +1,4 @@
-import {
-  and,
-  desc,
-  eq,
-  gte,
-  isNotNull,
-  isNull,
-  ne,
-  or,
-  sql,
-} from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, isNull, ne, or } from 'drizzle-orm';
 
 import { order, orderItem, type Order } from '../db/schema/orders.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
@@ -22,18 +12,14 @@ import {
   LIMITED_STOCK_PAYMENT_WINDOW_MS,
   paymentDeadlineOf,
 } from './payment-deadline.js';
+import { isSameCustomer } from './same-customer.js';
 
 // 同一位客人保留著限量餐點、還在付款期限內的線上自取訂單
 export const findUnpaidLimitedOrder = async (
   db: Pick<DrizzleDB, 'select'>,
-  {
-    customer,
-    sellerId,
-    userId,
-  }: Pick<Order, 'customer' | 'sellerId' | 'userId'>,
+  customer: Pick<Order, 'customer' | 'sellerId' | 'userId'>,
   now = new Date(),
 ): Promise<{ id: string; paymentDeadline: Date } | null> => {
-  const { email, telephone } = customer;
   const rows = await db
     .select({
       createdAt: order.createdAt,
@@ -46,7 +32,7 @@ export const findUnpaidLimitedOrder = async (
     .from(order)
     .where(
       and(
-        eq(order.sellerId, sellerId),
+        eq(order.sellerId, customer.sellerId),
         eq(order.mode, 'pickup'),
         eq(order.orderStatus, 'OrderPaymentDue'),
         ne(order.paymentMethod, 'Cash'),
@@ -56,16 +42,7 @@ export const findUnpaidLimitedOrder = async (
           new Date(now.getTime() - LIMITED_STOCK_PAYMENT_WINDOW_MS),
         ),
         or(isNotNull(order.heldOfferStock), isNotNull(order.heldModifierStock)),
-        or(
-          userId ? eq(order.userId, userId) : undefined,
-          telephone
-            ? eq(sql`${order.customer} ->> 'telephone'`, telephone)
-            : undefined,
-          email
-            ? eq(sql`lower(${order.customer} ->> 'email')`, email.toLowerCase())
-            : undefined,
-          sql`false`,
-        ),
+        isSameCustomer(customer),
       ),
     )
     .orderBy(desc(order.createdAt));
