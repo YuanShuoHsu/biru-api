@@ -19,7 +19,7 @@ import { utcTimestampParam } from '../common/utils/stats-buckets.js';
 import { catalogSection } from '../db/schema/catalog.js';
 import { organizationInvoiceSetting } from '../db/schema/ecpay-merchants.js';
 import { type StaffBenefit, staffBenefitEnum } from '../db/schema/enums.js';
-import { invoice } from '../db/schema/invoices.js';
+import { invoice, invoiceAllowance } from '../db/schema/invoices.js';
 import { order, orderItem } from '../db/schema/orders.js';
 import { refund, type RefundItemSnapshot } from '../db/schema/refunds.js';
 import { staffMealSignature } from '../db/schema/staff-meals.js';
@@ -72,9 +72,16 @@ export const refundedQuantity = (): SQL => sql`COALESCE((
     AND item.value ->> 'orderItemId' = ${orderItem.id}
 ), 0)`;
 
+export const netDeemedSaleAmount = () =>
+  sql<string>`(${invoice.deemedSaleAmount} - COALESCE((
+    SELECT SUM(${invoiceAllowance.amount})
+    FROM ${invoiceAllowance}
+    WHERE ${eq(invoiceAllowance.invoiceId, invoice.id)}
+  ), 0))`;
+
 // 退款或取消後，視為銷售的發票還沒更正成剩下份數的金額
 export const isDeemedSaleOutdated = (): SQL =>
-  sql`${invoice.deemedSaleAmount} <> CASE
+  sql`${netDeemedSaleAmount()} <> CASE
     WHEN ${inArray(order.orderStatus, ['OrderCancelled', 'OrderReturned'])} THEN 0
     ELSE COALESCE((
       SELECT ROUND(SUM(
