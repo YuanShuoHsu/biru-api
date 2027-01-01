@@ -260,7 +260,7 @@ describe('產假期間的月薪', () => {
           hourly: false,
         }),
       ),
-    ).toBe(161643n);
+    ).toEqual({ numerator: 23600012n, denominator: 146n });
   });
 
   it('三十一日的月份仍以日薪乘以日數計算', async () => {

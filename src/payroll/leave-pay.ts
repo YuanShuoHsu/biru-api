@@ -13,7 +13,7 @@ export const NORMAL_DAILY_SECONDS = 8 * 3600;
 
 const AVERAGE_WAGE_MONTHS = 6;
 
-const monthDays = (month: string) => {
+export const monthDays = (month: string) => {
   const [year, number] = month.split('-').map(Number);
 
   return new Date(Date.UTC(year, number, 0)).getUTCDate();

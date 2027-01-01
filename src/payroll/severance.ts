@@ -29,8 +29,14 @@ import {
   type WithholdingTable,
 } from '../db/schema/payroll.js';
 
-import { NORMAL_DAILY_SECONDS } from './leave-pay.js';
-import { hourlyRate, recurringAllowanceCents } from './payroll-calculation.js';
+import { monthDays, NORMAL_DAILY_SECONDS } from './leave-pay.js';
+import {
+  addRatios,
+  hourlyRate,
+  ratio,
+  type Ratio,
+  recurringAllowanceCents,
+} from './payroll-calculation.js';
 import { calendarLeaveDailyFloor } from './payroll-period.js';
 
 export const NEW_PENSION_SYSTEM_START = new Date('2005-07-01T00:00:00+08:00');
@@ -290,18 +296,16 @@ export async function averageDailyWage(
     if (kind === 'occupationalInjury') continue;
     if (isCalendarLeave(kind))
       for (const date of dates) {
-        const { monthlyCents, monthDays } = calendarLeaveDailyFloor(
+        const { monthlyCents, monthDays: days } = calendarLeaveDailyFloor(
           termsAt(new Date(`${date}T00:00:00+08:00`)),
-          new Date(
-            Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0),
-          ).getUTCDate(),
+          monthDays(monthOf(date)),
           false,
         );
-        const dailyPay = BigInt(dailyPayCents ?? '0') * monthDays;
+        const dailyPay = BigInt(dailyPayCents ?? '0') * days;
         addPay(
           monthOf(date),
           ((dailyPay > monthlyCents ? dailyPay : monthlyCents) * paidPercent) /
-            (monthDays * 100n),
+            (days * 100n),
         );
       }
     else {
@@ -367,7 +371,7 @@ export async function averageDailyWage(
     totalDays += inWindow.length;
   }
   if (!totalDays) return null;
-  let daily = totalCents / BigInt(totalDays);
+  const daily = ratio(totalCents, BigInt(totalDays));
   if (input.hourly) {
     const workedDates = new Set(
       (
@@ -386,14 +390,39 @@ export async function averageDailyWage(
         .map(({ occurredAt }) => platformDateString(occurredAt))
         .filter((date) => !excludedDates.has(date)),
     );
-    if (workedDates.size) {
-      const floor =
-        (totalCents * HOURLY_AVERAGE_FLOOR_PERCENT) /
-        (BigInt(workedDates.size) * 100n);
-      if (floor > daily) daily = floor;
-    }
+    const floor = ratio(
+      totalCents * HOURLY_AVERAGE_FLOOR_PERCENT,
+      BigInt(workedDates.size) * 100n,
+    );
+    if (
+      workedDates.size &&
+      floor.numerator * daily.denominator > daily.numerator * floor.denominator
+    )
+      return floor;
   }
   return daily;
+}
+
+// https://www.mol.gov.tw/1607/28690/2282/2284/2290/7111/post
+function averageMonthDays(hiredAt: Date, terminatedAt: Date) {
+  const end = platformMidnight(terminatedAt.getTime());
+  const sixMonthsAgo = anniversary(
+    new Date(end),
+    -AVERAGE_WAGE_MONTHS,
+  ).getTime();
+  const hired = platformMidnight(hiredAt.getTime());
+  const dates = dayRange(Math.max(sixMonthsAgo, hired), end);
+  if (hired <= sixMonthsAgo)
+    return ratio(BigInt(dates.length), BigInt(AVERAGE_WAGE_MONTHS));
+  const daysByMonth = new Map<string, number>();
+  for (const date of dates)
+    daysByMonth.set(monthOf(date), (daysByMonth.get(monthOf(date)) ?? 0) + 1);
+  const months = [...daysByMonth].reduce(
+    (sum, [month, days]) =>
+      addRatios(sum, ratio(BigInt(days), BigInt(monthDays(month)))),
+    ratio(0n),
+  );
+  return ratio(BigInt(dates.length) * months.denominator, months.numerator);
 }
 
 export const owesSeverance = (reason: AttendanceTerminationReason | null) =>
@@ -403,7 +432,7 @@ export const owesNotice = (reason: AttendanceTerminationReason | null) =>
   !!reason && NOTICE_TERMINATION_REASONS.includes(reason);
 
 export function terminationPay({
-  dailyWageCents,
+  averageWage,
   employee,
   pensionScheme,
   terminatedAt,
@@ -413,7 +442,7 @@ export function terminationPay({
   nonResident,
   exemptTaxCents,
 }: {
-  dailyWageCents: bigint;
+  averageWage: Ratio;
   employee: typeof attendanceEmployee.$inferSelect;
   pensionScheme: boolean;
   terminatedAt: Date;
@@ -425,8 +454,11 @@ export function terminationPay({
 }) {
   const length = seniority(employee.hiredAt, terminatedAt);
   const months = severanceMonths(length, pensionScheme);
+  const monthlyDays = averageMonthDays(employee.hiredAt, terminatedAt);
+  const dailyWageCents = averageWage.numerator / averageWage.denominator;
   const severancePay = owesSeverance(employee.terminationReason)
-    ? (dailyWageCents * 30n * months.numerator) / months.denominator
+    ? (averageWage.numerator * monthlyDays.numerator * months.numerator) /
+      (averageWage.denominator * monthlyDays.denominator * months.denominator)
     : 0n;
   const noticedDays = employee.terminationNoticedAt
     ? Math.floor(
