@@ -736,6 +736,7 @@
     "memberNotFound": "That store member was not found.",
     "notJoinedAsPlatformAdmin": "This member is not an owner who joined as a platform admin.",
     "openingDateRequiresComingSoon": "An opening date can only be set for a store that has not opened yet",
+    "openingHasPickupOrders": "There are {count} open pickup orders before the opening date. Complete, cancel or refund them first, then change the opening date",
     "openingHasReservations": "There are {count} reservations before the opening date. Cancel them first, then change the opening date",
     "showcaseJoinedAsPlatformAdmin": "Members who joined as a platform admin can't be shown on the public team section.",
     "showcaseOpenSelfOnly": "Only the member themselves can show their profile on the public team section.",

@@ -852,6 +852,7 @@ export type I18nTranslations = {
             "memberNotFound": string;
             "notJoinedAsPlatformAdmin": string;
             "openingDateRequiresComingSoon": string;
+            "openingHasPickupOrders": string;
             "openingHasReservations": string;
             "showcaseJoinedAsPlatformAdmin": string;
             "showcaseOpenSelfOnly": string;

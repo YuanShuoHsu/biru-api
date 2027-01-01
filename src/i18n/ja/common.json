@@ -736,6 +736,7 @@
     "memberNotFound": "該当する店舗メンバーが見つかりません。",
     "notJoinedAsPlatformAdmin": "このメンバーはプラットフォーム管理者として参加したオーナーではありません。",
     "openingDateRequiresComingSoon": "オープン日は、まだオープンしていない店舗にのみ設定できます",
+    "openingHasPickupOrders": "オープン日より前の未完了の受け取り注文が {count} 件あります。先に完了、キャンセル、または返金してから、オープン日を変更してください",
     "openingHasReservations": "オープン日より前の予約が {count} 件あります。先に予約をキャンセルしてから、オープン日を変更してください",
     "showcaseJoinedAsPlatformAdmin": "プラットフォーム管理者として参加したメンバーはチーム紹介に公開できません。",
     "showcaseOpenSelfOnly": "メンバー本人のみがチーム紹介での公開をオンにできます。",

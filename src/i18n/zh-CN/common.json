@@ -736,6 +736,7 @@
     "memberNotFound": "找不到这位门店成员。",
     "notJoinedAsPlatformAdmin": "这位成员不是以平台管理员身份加入的所有者。",
     "openingDateRequiresComingSoon": "尚未开业才能设置开业日期",
+    "openingHasPickupOrders": "开业日期前还有 {count} 张未完成的自取订单，请先完成、取消或退款，再更改开业日期",
     "openingHasReservations": "开业日期前还有 {count} 笔订位，请先取消这些订位，再更改开业日期",
     "showcaseJoinedAsPlatformAdmin": "以平台管理员身份加入的成员不能在团队介绍公开显示。",
     "showcaseOpenSelfOnly": "只有成员本人能开启在团队介绍的公开显示。",

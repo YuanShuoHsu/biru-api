@@ -736,6 +736,7 @@
     "memberNotFound": "找不到這位門市成員。",
     "notJoinedAsPlatformAdmin": "這位成員不是以平台管理員身分加入的擁有者。",
     "openingDateRequiresComingSoon": "尚未開幕才能設定開幕日",
+    "openingHasPickupOrders": "開幕日前還有 {count} 張沒完成的自取訂單，請先完成、取消或退款，再更改開幕日",
     "openingHasReservations": "開幕日前還有 {count} 筆訂位，請先取消這些訂位，再更改開幕日",
     "showcaseJoinedAsPlatformAdmin": "以平台管理員身分加入的成員不能在團隊介紹公開顯示。",
     "showcaseOpenSelfOnly": "只有成員本人能開啟在團隊介紹的公開顯示。",

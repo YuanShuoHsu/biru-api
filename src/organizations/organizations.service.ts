@@ -40,7 +40,11 @@ import {
   PICKUP_ADVANCE_DAYS,
   PICKUP_RULES,
 } from '../common/constants/pickup.js';
-import { DAY_MS } from '../common/constants/timezone.js';
+import {
+  DAY_MS,
+  platformMidnight,
+  STORE_UTC_OFFSET,
+} from '../common/constants/timezone.js';
 import type { StatsBucketQueryDto } from '../common/dto/stats-bucket-query.dto.js';
 import { accessForbiddenError } from '../common/utils/access-forbidden-error.js';
 import {
@@ -408,6 +412,33 @@ export class OrganizationsService {
       await lockOrganization(tx, organizationId);
 
       if (comingSoon) {
+        const now = new Date();
+        const [{ orders }] = await tx
+          .select({ orders: count() })
+          .from(order)
+          .where(
+            and(
+              eq(order.sellerId, organizationId),
+              eq(order.mode, 'pickup'),
+              // 開幕前員工試單本來就會成立
+              eq(order.isTrial, false),
+              inArray(order.orderStatus, [
+                'OrderPaymentDue',
+                'OrderProcessing',
+                'OrderPickupAvailable',
+              ]),
+              gte(order.pickupTime, new Date(platformMidnight(now.getTime()))),
+              openingDate
+                ? lt(
+                    order.pickupTime,
+                    new Date(`${openingDate}T00:00:00${STORE_UTC_OFFSET}`),
+                  )
+                : undefined,
+            ),
+          );
+        if (orders)
+          throw conflictError('openingHasPickupOrders', { count: orders });
+
         const [{ reservations }] = await tx
           .select({ reservations: count() })
           .from(reservation)
@@ -415,7 +446,7 @@ export class OrganizationsService {
             and(
               eq(reservation.organizationId, organizationId),
               eq(reservation.status, 'booked'),
-              gt(reservation.endAt, new Date()),
+              gt(reservation.endAt, now),
               openingDate
                 ? lt(reservation.serviceDate, openingDate)
                 : undefined,

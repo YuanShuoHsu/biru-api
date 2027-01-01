@@ -11,6 +11,7 @@ export const organizationErrorCodes = [
   'memberNotFound',
   'notJoinedAsPlatformAdmin',
   'openingDateRequiresComingSoon',
+  'openingHasPickupOrders',
   'openingHasReservations',
   'showcaseJoinedAsPlatformAdmin',
   'showcaseOpenSelfOnly',
