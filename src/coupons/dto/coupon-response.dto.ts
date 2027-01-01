@@ -228,7 +228,7 @@ export class MyClaimableCouponDto extends CustomerCouponDto {
   applicableOrganizationSlugs?: string[] | null;
   @ApiProperty({
     description:
-      '新客優惠，會員要先用 LINE 驗證才能領取；註冊禮驗證後會自動發放，不用再領取',
+      '會員要先用 LINE 驗證才能領取；註冊禮與生日券驗證後會自動發放，不用再領取',
   })
   verificationRequired: boolean;
 }
