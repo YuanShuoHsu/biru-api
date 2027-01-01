@@ -291,7 +291,7 @@ export async function averageDailyWage(
     if (isCalendarLeave(kind))
       for (const date of dates) {
         const { monthlyCents, monthDays } = calendarLeaveDailyFloor(
-          termsAt(request.startsAt),
+          termsAt(new Date(`${date}T00:00:00+08:00`)),
           new Date(
             Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0),
           ).getUTCDate(),

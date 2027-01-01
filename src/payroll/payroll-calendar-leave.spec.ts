@@ -215,11 +215,15 @@ describe('產假期間的月薪', () => {
     ).toBe(4800000n);
   });
 
-  it('資遣費的平均工資剔除補足後的二月產假工資', async () => {
-    await pay('2027-02', ['2027-02-01', '2027-02-15'], {
+  it('資遣費的平均工資依二月的月薪剔除補足後的產假工資', async () => {
+    await pay('2027-02', ['2027-01-10', '2027-02-15'], {
       monthlyProration: 'calendarDays',
       paidPercent: 50,
     });
+    const GROSS: Record<string, string> = {
+      '2027-01': '3160000',
+      '2027-02': '4500000',
+    };
     await db.insert(schema.payrollStatement).values(
       ['2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05'].map(
         (month) => ({
@@ -234,7 +238,7 @@ describe('產假期間的月薪', () => {
           reason: 'x',
           createdBy: 'owner',
           snapshot: {
-            grossCents: month === '2027-02' ? '3600000' : '4800000',
+            grossCents: GROSS[month] ?? '4800000',
             lines: [],
           } as unknown as schema.PayrollSnapshot,
         }),
@@ -249,11 +253,14 @@ describe('產假期間的月薪', () => {
           terminatedAt: at('2027-06-01'),
           currentMonth: '2027-06',
           currentWageCents: 0n,
-          termsAt: () => terms,
+          termsAt: (date) => ({
+            ...terms,
+            salaryCents: date < at('2027-02-01') ? '4800000' : '6000000',
+          }),
           hourly: false,
         }),
       ),
-    ).toBe(157142n);
+    ).toBe(161643n);
   });
 
   it('三十一日的月份仍以日薪乘以日數計算', async () => {
