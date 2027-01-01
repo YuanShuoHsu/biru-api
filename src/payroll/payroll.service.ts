@@ -1890,6 +1890,7 @@ export class PayrollService {
       const dailyWageCents = legacySeniority
         ? null
         : await averageDailyWage(tx, {
+            medicalSegments: medical?.segments ?? [],
             employee,
             terminatedAt,
             currentMonth: month,

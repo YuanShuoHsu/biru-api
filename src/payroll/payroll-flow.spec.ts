@@ -586,6 +586,87 @@ describe('薪資單從試算到發布（PGlite）', () => {
   );
 
   it.each([
+    ['期間外的事假', '2026-01-05', 'personal', 47862],
+    ['期間內的事假', '2026-01-19', 'personal', 47597],
+    ['期間外的缺勤', '2026-01-05', null, 47862],
+  ] as const)(
+    '平均工資期間從月中起算時，%s只影響它所在的日子',
+    async (_, date, leaveType, severancePay) => {
+      await hire('amy', '2024-07-16', { monthlyProration: 'thirtyDays' });
+      for (let month = 1; month <= 6; month++) {
+        const first = `2026-0${month}-02`;
+        await work('amy', first);
+        if (month === 1) {
+          const shiftId = await work('amy', date, {
+            clocked: leaveType ? null : ['09:00', '13:00'],
+          });
+          if (leaveType)
+            await approve(
+              'amy',
+              shiftId,
+              'leave',
+              [at(date, '09:00'), at(date, '17:00')],
+              leaveType,
+            );
+        }
+        await publish('amy', `2026-0${month}`);
+      }
+      await work('amy', '2026-07-01');
+      await client.query(
+        `update attendance_employee set terminated_at = $1, termination_noticed_at = $2, termination_reason = 'layoff'`,
+        [at('2026-07-16', '00:00'), at('2026-06-01', '00:00')],
+      );
+
+      const { snapshot } = await draft('amy', '2026-07');
+      expect(
+        Number(
+          snapshot.lines.find(({ code }) => code === 'severancePay')
+            ?.amountCents,
+        ) / 100,
+      ).toBe(severancePay);
+    },
+  );
+
+  it('超過全年 30 日、不給薪的病假，不會從平均工資再扣一次', async () => {
+    await hire('amy', '2026-01-01', { monthlyProration: 'thirtyDays' });
+    const weekdays = (month: string, from: number, to: number) =>
+      Array.from(
+        { length: to - from + 1 },
+        (_, index) => `${month}-${String(from + index).padStart(2, '0')}`,
+      ).filter((date) => new Date(date).getUTCDay() % 6 !== 0);
+    for (const [month, from, to] of [
+      ['2026-01', 5, 30],
+      ['2026-02', 2, 13],
+      ['2026-03', 16, 17],
+    ] as const) {
+      await work('amy', `${month}-${month === '2026-02' ? '23' : '02'}`);
+      for (const date of weekdays(month, from, to)) {
+        const shiftId = await work('amy', date, { clocked: null });
+        await approve(
+          'amy',
+          shiftId,
+          'leave',
+          [at(date, '09:00'), at(date, '17:00')],
+          'sick',
+        );
+      }
+      await client.exec(
+        `update attendance_request set paid_percent = 50 where leave_type_id = 'sick'`,
+      );
+      await publish('amy', month);
+    }
+    await work('amy', '2026-04-01');
+    await client.query(
+      `update attendance_employee set terminated_at = $1, termination_noticed_at = $2, termination_reason = 'layoff'`,
+      [at('2026-04-16', '00:00'), at('2026-04-13', '00:00')],
+    );
+
+    expect(amountsOf(await draft('amy', '2026-04'))).toMatchObject({
+      severancePay: 6986,
+    });
+  });
+
+  it.each([
     ['月薪，平日全薪', 'monthly', 'workday', 100, [['09:00', '17:00']]],
     ['月薪，平日半薪', 'monthly', 'workday', 50, [['09:00', '17:00']]],
     ['月薪，休息日半薪', 'monthly', 'restDay', 50, [['09:00', '17:00']]],
