@@ -9,7 +9,7 @@ import { createPGlite } from '../../test/pglite.js';
 import { isCompleteLocalizedText } from '../common/utils/localized-text.js';
 import * as schema from '../db/schema/index.js';
 import { menu } from '../db/schema/menus.js';
-import { organizationWifi } from '../db/schema/organizations.js';
+import { organization, organizationWifi } from '../db/schema/organizations.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import type { RecipesService } from '../inventory/recipes.service.js';
 
@@ -146,6 +146,41 @@ describe('DiningRulesService', () => {
       hidesWifi: false,
       description: {
         'zh-TW': '#Wi-Fi #插座\n\n・提供 Wi-Fi\n・每個座位都有插座',
+      },
+    });
+  });
+
+  it('品牌內容提到貓速通的規定，只顯示在有貓速通的門市', async () => {
+    await db.update(menu).set({ extraDiningRules: null });
+    await service.update({
+      description: {
+        en: '・Scan the in-store QR code\n・For Meow-thru, scan the QR code in the drive-thru lane',
+        ja: '・店内の QR コード\n・ニャンスルーはレーンの QR コード',
+        ko: '・매장 QR 코드\n・냥스루는 차로의 QR 코드',
+        'zh-CN': '・扫描店内二维码\n・猫速通请扫描车道二维码',
+        'zh-TW': '・掃描店內 QR code\n・貓速通請掃描車道 QR code',
+      },
+    });
+
+    const without = await menusService.menu({ id: 'follows' });
+    expect(without?.diningRules).toMatchObject({
+      description: {
+        en: '・Scan the in-store QR code',
+        ja: '・店内の QR コード',
+        ko: '・매장 QR 코드',
+        'zh-CN': '・扫描店内二维码',
+        'zh-TW': '・掃描店內 QR code',
+      },
+    });
+
+    await db
+      .update(organization)
+      .set({ driveThruEnabled: true })
+      .where(eq(organization.id, 'follows'));
+    const withDriveThru = await menusService.menu({ id: 'follows' });
+    expect(withDriveThru?.diningRules).toMatchObject({
+      description: {
+        'zh-TW': '・掃描店內 QR code\n・貓速通請掃描車道 QR code',
       },
     });
   });

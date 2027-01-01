@@ -24,7 +24,7 @@ export class OrderQrQueryDto {
   @IsString()
   tableToken?: string;
 
-  @ApiPropertyOptional({ description: '櫃台／得來速 QR code 的點餐方式簽章' })
+  @ApiPropertyOptional({ description: '櫃台／貓速通 QR code 的點餐方式簽章' })
   @IsOptional()
   @IsString()
   modeToken?: string;

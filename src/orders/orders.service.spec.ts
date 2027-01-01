@@ -111,6 +111,7 @@ const createService = ({
   comingSoon = false,
   currency = 'TWD',
   consumeError,
+  driveThruEnabled = true,
   lowStock = [],
   offerStockChanged = false,
   openingHours = null,
@@ -130,6 +131,7 @@ const createService = ({
   comingSoon?: boolean;
   currency?: string;
   consumeError?: Error;
+  driveThruEnabled?: boolean;
   lowStock?: { id: string; name: Record<string, string> }[];
   offerStockChanged?: boolean;
   openingHours?: string | null;
@@ -194,6 +196,7 @@ const createService = ({
           closedAt,
           comingSoon,
           currency,
+          driveThruEnabled,
           id: ORG_ID,
           openingHours,
         }),
@@ -460,7 +463,7 @@ describe('OrdersService.createOrder', () => {
     it.each([
       ['別店的平板', 'counter', undefined, { organizationId: 'other-org' }],
       ['候位取號機', 'counter', undefined, { purpose: 'waitlist' }],
-      ['得來速', 'driveThru', undefined, {}, 'modeUnavailableOnTablet'],
+      ['貓速通', 'driveThru', undefined, {}, 'modeUnavailableOnTablet'],
       ['自取', 'pickup', undefined, {}, 'modeUnavailableOnTablet'],
       ['沒選桌號', 'dineIn', undefined, {}, 'tableNumberOutOfRange'],
       ['不存在的桌號', 'dineIn', 13, {}, 'tableNumberOutOfRange'],
@@ -607,7 +610,7 @@ describe('OrdersService.createOrder', () => {
     >([
       ['counter', 'Cash', '沒掃過店內 QR code', null],
       ['counter', 'Credit', '沒掃過店內 QR code', null],
-      ['counter', 'Cash', '掃的是得來速', ['driveThru']],
+      ['counter', 'Cash', '掃的是貓速通', ['driveThru']],
       ['counter', 'Credit', '掃的是別店', ['counter', null, 'other-org']],
       ['driveThru', 'Credit', '沒掃過店內 QR code', null],
       ['driveThru', 'Credit', '掃的是櫃台', ['counter']],
@@ -647,6 +650,29 @@ describe('OrdersService.createOrder', () => {
         mode,
         paymentMethod: payment,
       });
+    });
+
+    it('沒有貓速通的門市不接受貓速通訂單，其他點餐方式不受影響', async () => {
+      const { db, inserted, service } = createService({
+        driveThruEnabled: false,
+      });
+      const create = (mode: 'counter' | 'driveThru') =>
+        service.createOrder(
+          'slug',
+          dtoOf({ mode, payment: 'Credit' }),
+          null,
+          'zh-TW',
+          null,
+          sessionOf(mode),
+        );
+
+      await expect(create('driveThru')).rejects.toThrow(
+        'common.orders.driveThruUnavailable',
+      );
+      expect(db.transaction).not.toHaveBeenCalled();
+
+      await create('counter');
+      expect(inserted.get(order)).toMatchObject({ mode: 'counter' });
     });
   });
 

@@ -81,7 +81,7 @@ export class SharedCartsController {
   @Post()
   @Throttle(IN_STORE_ORDER_THROTTLE)
   @ApiOperation({
-    summary: '發起共享點餐單（內用、櫃檯、得來速須先掃店內 QR code）',
+    summary: '發起共享點餐單（內用、櫃檯、貓速通須先掃店內 QR code）',
   })
   async create(
     @Param('organizationSlug') organizationSlug: string,

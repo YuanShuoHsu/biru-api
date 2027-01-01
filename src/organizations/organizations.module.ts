@@ -12,6 +12,7 @@ import { MyOrganizationStatsController } from './my-organization-stats.controlle
 import { MyOrganizationsController } from './my-organizations.controller.js';
 import { OrganizationBatchController } from './organization-batch.controller.js';
 import { OrganizationClosureController } from './organization-closure.controller.js';
+import { OrganizationDriveThruController } from './organization-drive-thru.controller.js';
 import { OrganizationMenuSettingsController } from './organization-menu-settings.controller.js';
 import { OrganizationOpeningController } from './organization-opening.controller.js';
 import { OrganizationOperatingTypeController } from './organization-operating-type.controller.js';
@@ -40,6 +41,7 @@ import { StoreSetupService } from './store-setup.service.js';
     MyOrganizationsController,
     OrganizationBatchController,
     OrganizationClosureController,
+    OrganizationDriveThruController,
     OrganizationMenuSettingsController,
     OrganizationOpeningController,
     OrganizationOperatingTypeController,

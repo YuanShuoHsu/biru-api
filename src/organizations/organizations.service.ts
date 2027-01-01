@@ -62,6 +62,7 @@ import { ImageStorageService } from '../images/image-storage.service.js';
 import { isProblemAwaitingRecheck } from '../orders/problem-recheck.js';
 
 import type { OperatingTypeResponseDto } from './dto/operating-type.dto.js';
+import type { UpdateOrganizationDriveThruDto } from './dto/organization-drive-thru.dto.js';
 import type { UpdateOrganizationMenuSettingsDto } from './dto/organization-menu-settings.dto.js';
 import type { UpdateOrganizationOpeningDto } from './dto/organization-opening.dto.js';
 import type { UpdateOrganizationReviewSettingsDto } from './dto/organization-review-settings.dto.js';
@@ -434,6 +435,20 @@ export class OrganizationsService {
 
       return withPickupRules(updated);
     });
+  }
+
+  async setDriveThru(
+    organizationId: string,
+    { driveThruEnabled }: UpdateOrganizationDriveThruDto,
+  ): Promise<OrganizationWithPickupRules> {
+    const [updated] = await this.db
+      .update(organization)
+      .set({ driveThruEnabled })
+      .where(eq(organization.id, organizationId))
+      .returning();
+    if (!updated) throw organizationNotFoundError();
+
+    return withPickupRules(updated);
   }
 
   async setMenuSettings(

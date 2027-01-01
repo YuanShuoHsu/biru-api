@@ -69,7 +69,7 @@ describe('QrCardPrintService（PGlite）', () => {
 
     await client.exec('truncate printer, organization cascade');
     await client.query(
-      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address) values ($1, '碧露咖啡', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段')`,
+      `insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, drive_thru_enabled) values ($1, '碧露咖啡', 'biru', now(), 'TW', '桃園市', '大園區', '中正東路一段', true)`,
       [ORG],
     );
     await client.exec(diningTablesSql(ORG, 7));

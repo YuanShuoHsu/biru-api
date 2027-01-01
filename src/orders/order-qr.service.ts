@@ -12,6 +12,10 @@ import { findTableNumbers } from '../dining-tables/table-numbers.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 
+import {
+  assertDriveThruAvailable,
+  isDriveThruUnavailable,
+} from './drive-thru.js';
 import type {
   OrderQrQueryDto,
   OrderQrSecretResponseDto,
@@ -35,6 +39,7 @@ export class OrderQrService {
   private async getOrgBySlug(slug: string) {
     const [org] = await this.db
       .select({
+        driveThruEnabled: organization.driveThruEnabled,
         id: organization.id,
         secret: organizationQrSecret.secret,
       })
@@ -67,6 +72,7 @@ export class OrderQrService {
 
   async getOrderModeToken(organizationSlug: string, mode: ModeTokenOrderMode) {
     const org = await this.getOrgBySlug(organizationSlug);
+    assertDriveThruAvailable(org, mode);
     return { token: orderModeToken(org.id, org.secret, mode) };
   }
 
@@ -74,6 +80,7 @@ export class OrderQrService {
   async findBySlugOrHistory(organizationSlug: string) {
     const [org] = await this.db
       .select({
+        driveThruEnabled: organization.driveThruEnabled,
         id: organization.id,
         secret: organizationQrSecret.secret,
         slug: organization.slug,
@@ -109,6 +116,7 @@ export class OrderQrService {
     return {
       issued:
         token &&
+        !isDriveThruUnavailable(org, mode) &&
         isValidQrToken(org.id, org.secret, mode, tableNumber, token) &&
         (mode !== 'dineIn' ||
           (await findTableNumbers(this.db, org.id)).includes(tableNumber!))
@@ -143,7 +151,8 @@ export class OrderQrService {
   async findSession(organizationSlug: string, value: string | undefined) {
     const org = await this.getOrgBySlug(organizationSlug);
     const session = verifyOrderQrSession(org.id, org.secret, value);
-    if (!session) throw notFoundError('orderQrSessionNotFound');
+    if (!session || isDriveThruUnavailable(org, session.mode))
+      throw notFoundError('orderQrSessionNotFound');
     return session;
   }
 

@@ -47,7 +47,7 @@ export class OrderModesController {
 
   @Get(':mode/token')
   @Roles({ organization: ['update'] }, 'organizationSlug')
-  @ApiOperation({ summary: '產生櫃台／得來速 QR code 的點餐方式簽章' })
+  @ApiOperation({ summary: '產生櫃台／貓速通 QR code 的點餐方式簽章' })
   findToken(
     @Param('organizationSlug') organizationSlug: string,
     @Param('mode', new ParseEnumPipe(modeTokenOrderModes))

@@ -378,7 +378,7 @@ describe('SharedCartsService', () => {
     it.each([
       ['dineIn', 'invalidTable'],
       ['counter', 'inStoreQrCodeRequired'],
-      ['driveThru', 'inStoreQrCodeRequired'],
+      ['driveThru', 'driveThruUnavailable'],
     ] as const)('requires a %s QR session (%s)', async (mode, code) => {
       await expect(
         service.create(SLUG, { mode }, null, undefined, undefined),
