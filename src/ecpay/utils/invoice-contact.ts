@@ -1,4 +1,4 @@
-import { and, inArray, isNull, or, sql } from 'drizzle-orm';
+import { notInArray, sql } from 'drizzle-orm';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 
 import { invoice } from '../../db/schema/invoices.js';
@@ -28,16 +28,17 @@ export const hasInvoiceContact = ({
 }: Pick<OrderCustomerSnapshot, 'email' | 'telephone'>): boolean =>
   !!(email || toLocalPhoneNumber(telephone));
 
-export const isInvoiceContactMissing = () =>
-  and(
-    sql`coalesce(${invoice.email}, '') = ''`,
-    sql`coalesce(${order.customer} ->> 'email', '') = ''`,
-    sql`coalesce(${order.customer} ->> 'telephone', '') !~ '[0-9]'`,
-    or(
-      sql`coalesce(${organization.telephone}, '') !~ '[0-9]'`,
-      and(
-        isNull(invoice.deemedSaleAmount),
-        inArray(order.paymentMethod, [...CHECKOUT_PAYMENT_METHODS]),
-      ),
-    ),
-  )!;
+const isDelivery = notInArray(order.paymentMethod, [
+  ...CHECKOUT_PAYMENT_METHODS,
+]);
+
+const hasStorePhone = sql`coalesce(${organization.telephone}, '') ~ '[0-9]'`;
+
+export const invoiceContactProblem = sql<string | null>`case
+  when coalesce(${invoice.email}, '') <> '' or coalesce(${order.customer} ->> 'email', '') <> '' then null
+  when ${isDelivery} then
+    case when ${hasStorePhone} then null
+      else '門市沒有設定電話，到門市設定補上後會自動開立' end
+  when ${invoice.deemedSaleAmount} is not null and ${hasStorePhone} then null
+  when coalesce(${order.customer} ->> 'telephone', '') ~ '[0-9]' then null
+  else '訂單沒有電子郵件和電話，補上其中一項後會自動開立' end`;

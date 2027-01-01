@@ -10,7 +10,6 @@ import {
   isNull,
   lt,
   ne,
-  not,
   sql,
 } from 'drizzle-orm';
 
@@ -50,7 +49,7 @@ import {
   toInvoiceDateText,
 } from '../utils/ecpay.js';
 import {
-  isInvoiceContactMissing,
+  invoiceContactProblem,
   toLocalPhoneNumber,
 } from '../utils/invoice-contact.js';
 import {
@@ -250,7 +249,9 @@ export class EcpayOrderInvoiceService {
 
     const candidates = await this.db
       .select({
+        contactProblem: invoiceContactProblem,
         deemedSaleAmount: invoice.deemedSaleAmount,
+        id: invoice.id,
         orderId: invoice.orderId,
         relateNumber: invoice.relateNumber,
         updatedAt: invoice.updatedAt,
@@ -261,7 +262,6 @@ export class EcpayOrderInvoiceService {
       .where(
         and(
           eq(invoice.status, 'pending'),
-          not(isInvoiceContactMissing()),
           lt(invoice.updatedAt, staleBefore),
           isNotNull(order.paymentDate),
           isCountedOrder,
@@ -271,10 +271,25 @@ export class EcpayOrderInvoiceService {
       .orderBy(asc(invoice.updatedAt))
       .limit(RETRY_BATCH_SIZE);
 
+    const blocked = candidates.filter(({ contactProblem }) => contactProblem);
+    for (const { contactProblem, id, orderId, updatedAt } of blocked) {
+      await this.db
+        .update(invoice)
+        .set({ updatedAt: new Date() })
+        .where(and(eq(invoice.id, id), eq(invoice.status, 'pending')));
+
+      this.emitIssueFailed(
+        orderId,
+        updatedAt,
+        new BadGatewayException(contactProblem),
+      );
+    }
+
+    const issuable = candidates.filter(({ contactProblem }) => !contactProblem);
     for (const [
       index,
       { deemedSaleAmount, orderId, relateNumber, updatedAt },
-    ] of candidates.entries()) {
+    ] of issuable.entries()) {
       if (index > 0) await sleep(QUERY_INTERVAL_MS);
 
       await this.issueQuietly(orderId, {

@@ -8,6 +8,7 @@ import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import { invoice } from '../../db/schema/invoices.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
+import { INVOICE_ISSUE_FAILED_EVENT } from '../../events/invoice-issue-failed.event.js';
 
 import { EcpayOrderInvoiceService } from './ecpay-order-invoice.service.js';
 
@@ -23,6 +24,7 @@ describe('EcpayOrderInvoiceService.retryPendingInvoices（PGlite）', () => {
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let service: EcpayOrderInvoiceService;
   let issued: string[];
+  const eventEmitter = new EventEmitter2();
 
   beforeAll(async () => {
     client = createPGlite();
@@ -35,7 +37,7 @@ describe('EcpayOrderInvoiceService.retryPendingInvoices（PGlite）', () => {
       {} as never,
       {} as never,
       {} as never,
-      new EventEmitter2(),
+      eventEmitter,
       testInvoiceMerchants,
     );
   }, 60_000);
@@ -118,11 +120,13 @@ describe('EcpayOrderInvoiceService.retryPendingInvoices（PGlite）', () => {
     );
   });
 
-  it('電子郵件和電話都沒有的訂單不再重試、也不佔名額，補上任一項後恢復', async () => {
-    for (let index = 0; index < 20; index++)
-      await addPending(`blank-${index}`, 120 + index, undefined, {
-        customer: index % 2 ? {} : { email: '', telephone: '無' },
-      });
+  it('電子郵件和電話都沒有的訂單不送綠界、只提醒店員，補上任一項後恢復', async () => {
+    const failed = vi.fn();
+    eventEmitter.on(INVOICE_ISSUE_FAILED_EVENT, failed);
+    await addPending('blank', 60, undefined, { customer: {} });
+    await addPending('not-a-phone', 50, undefined, {
+      customer: { email: '', telephone: '無' },
+    });
     await addPending('by-email', 30, undefined, {
       customer: { email: 'a@example.com' },
     });
@@ -132,32 +136,58 @@ describe('EcpayOrderInvoiceService.retryPendingInvoices（PGlite）', () => {
     });
 
     await service.retryPendingInvoices();
+    eventEmitter.off(INVOICE_ISSUE_FAILED_EVENT, failed);
+
     expect(issued).toEqual(['by-email', 'by-invoice-email']);
+    expect(failed.mock.calls.map(([event]) => event as unknown)).toEqual(
+      ['blank', 'not-a-phone'].map((orderId) => ({
+        merchantMissing: false,
+        orderId,
+        previousAttemptAt: expect.any(Date) as Date,
+        rejection: '訂單沒有電子郵件和電話，補上其中一項後會自動開立',
+      })),
+    );
 
     issued = [];
-    await client.query(
-      `update "order" set customer = '{"name":"客人","telephone":"+886912345678"}' where id = 'blank-0'`,
+    await client.exec(
+      `update "order" set customer = '{"name":"客人","telephone":"+886912345678"}' where id = 'blank';
+       update invoice set updated_at = now() - interval '1 hour' where id in ('blank', 'not-a-phone')`,
     );
     await service.retryPendingInvoices();
-    expect(issued).toContain('blank-0');
+    expect(issued).toContain('blank');
+    expect(issued).not.toContain('not-a-phone');
   });
 
-  it('外送與員工餐的發票用門市電話開立，顧客沒留聯絡方式仍會重試', async () => {
-    await addPending('delivery', 32, undefined, {
-      customer: {},
-      paymentMethod: 'UberEats',
-    });
-    await addPending('staff-meal', 31, undefined, {
+  it('缺聯絡方式的訂單再多也不會卡住其他待開立發票', async () => {
+    for (let index = 0; index < 20; index++)
+      await addPending(`blank-${index}`, 120 + index, undefined, {
+        customer: {},
+      });
+    await addPending('paid', 30);
+
+    await service.retryPendingInvoices();
+    await service.retryPendingInvoices();
+
+    expect(issued).toEqual(['paid']);
+  });
+
+  it('外送用門市電話開立、員工餐優先用門市電話', async () => {
+    await addPending('delivery', 33, undefined, { paymentMethod: 'UberEats' });
+    await addPending('meal-blank', 32, undefined, {
       customer: {},
       deemedSaleAmount: '100',
     });
-    await addPending('guest', 30, undefined, { customer: {} });
+    await addPending('meal-phone', 31, undefined, { deemedSaleAmount: '100' });
 
     await service.retryPendingInvoices();
-    expect(issued).toEqual([]);
+    expect(issued).toEqual(['meal-phone']);
 
-    await client.exec(`update organization set telephone = '03-1234567'`);
+    issued = [];
+    await client.exec(
+      `update organization set telephone = '03-1234567';
+       update invoice set updated_at = now() - interval '1 hour'`,
+    );
     await service.retryPendingInvoices();
-    expect(issued).toEqual(['delivery', 'staff-meal']);
+    expect(issued.sort()).toEqual(['delivery', 'meal-blank', 'meal-phone']);
   });
 });
