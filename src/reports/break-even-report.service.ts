@@ -52,6 +52,7 @@ import {
   isCountedOrder,
   orderItemMovements,
 } from '../orders/counted-orders.js';
+import { netDeemedSaleAmount } from '../orders/staff-meals.js';
 import { payrollPeriod } from '../payroll/payroll-calculation.js';
 import { PayrollService } from '../payroll/payroll.service.js';
 
@@ -508,7 +509,7 @@ export class BreakEvenReportService {
   ): Promise<number> {
     const [row] = await this.db
       .select({
-        amount: sum(invoice.deemedSaleAmount).mapWith(Number),
+        amount: sum(netDeemedSaleAmount()).mapWith(Number),
       })
       .from(invoice)
       .innerJoin(order, eq(order.id, invoice.orderId))
