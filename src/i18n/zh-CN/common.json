@@ -696,6 +696,7 @@
     "onlinePaymentNotRequired": "这笔订单不需要在线付款",
     "onlinePaymentUnavailableForStore": "门店目前无法线上付款，请改用其他付款方式",
     "orderAlreadyPaid": "这张订单先前的付款已完成，不需要再付一次",
+    "orderAlreadyPlaced": "刚才的订单已经成立，这次改的内容没有送出。请先查看刚才的订单，确定要再下一张才再提交一次",
     "orderDetailNotPrintable": "付款完成的订单才能打印明细",
     "orderExportTooLarge": "符合条件的订单超过 {max} 笔，请缩小筛选范围（例如创建时间）后再导出",
     "orderItemNotFound": "这笔订单里找不到这个品项",

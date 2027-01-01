@@ -19,6 +19,7 @@ import { PointsService } from '../points/points.service.js';
 import type { CreateOrderDto } from './dto/create-order.dto.js';
 import { OrderFiringService } from './order-firing.service.js';
 import { OrderPricingService } from './order-pricing.service.js';
+import { orderAccessToken } from './order-access-token.js';
 import { issueOrderQrSession } from './order-qr-token.js';
 import { OrderQrService } from './order-qr.service.js';
 import { OrdersService } from './orders.service.js';
@@ -165,6 +166,8 @@ describe('從下單、付款到取消與退款的食材庫存', () => {
   const placeOrder = (
     items: object[],
     payment: CreateOrderDto['payment'] = 'Cash',
+    idempotencyKey: string | null = null,
+    overrides: Partial<CreateOrderDto> = {},
   ) =>
     orders.createOrder(
       SLUG,
@@ -174,10 +177,11 @@ describe('從下單、付款到取消與退款的食材庫存', () => {
         items,
         mode: 'counter',
         payment,
+        ...overrides,
       } as CreateOrderDto,
       null,
       'zh-TW',
-      null,
+      idempotencyKey,
       issueOrderQrSession(ORG, QR_SECRET, 'counter', null).value,
     );
 
@@ -204,6 +208,68 @@ describe('從下單、付款到取消與退款的食材庫存', () => {
       lid: 98,
       milk: 5000 - 400,
       'oat-milk': 5000 - 60,
+    });
+  });
+
+  describe('沒收到回應的訂單其實已經成立', () => {
+    const changed = {
+      customer: { name: '客人', telephone: '+886987654321' },
+    };
+    const orderCount = async () =>
+      (await client.query('select id from "order"')).rows.length;
+
+    it('改電話再送時說已經成立並給看訂單的憑證，不多下一張；換新的鍵才是再下一張', async () => {
+      const { id } = await placeOrder([latte(1)], 'Cash', 'key-1');
+
+      await expect(
+        placeOrder([latte(1)], 'Cash', 'key-1', changed),
+      ).rejects.toMatchObject({
+        response: {
+          accessToken: orderAccessToken(id),
+          code: 'orderAlreadyPlaced',
+          orderId: id,
+        },
+        status: 409,
+      });
+      expect(await orderCount()).toBe(1);
+
+      await placeOrder([latte(1)], 'Cash', 'key-2', changed);
+      expect(await orderCount()).toBe(2);
+    });
+
+    it('改購物車換了鍵再送時，帶著上一把鍵也認得出來', async () => {
+      const { id } = await placeOrder([latte(1)], 'Cash', 'key-1');
+      const resubmit = (idempotencyKey: string) =>
+        placeOrder([latte(2)], 'Cash', idempotencyKey, {
+          unconfirmedIdempotencyKey: 'key-1',
+        });
+
+      await expect(resubmit('key-2')).rejects.toMatchObject({
+        response: { code: 'orderAlreadyPlaced', orderId: id },
+      });
+      expect(await orderCount()).toBe(1);
+
+      await orders.applyTransitions(SLUG, [id], 'OrderCancelled');
+      await expect(resubmit('key-2')).resolves.toBeDefined();
+    });
+
+    it('上一次沒有成立就照常下單，重送時多帶的鍵不影響認出同一張', async () => {
+      const first = await placeOrder([latte(1)], 'Cash', 'key-2', {
+        unconfirmedIdempotencyKey: 'never-placed',
+      });
+      const replayed = await placeOrder([latte(1)], 'Cash', 'key-2');
+
+      expect(replayed.id).toBe(first.id);
+      expect(await orderCount()).toBe(1);
+    });
+
+    it('先前那張已取消時，改過內容的重送只請客人再送一次', async () => {
+      const { id } = await placeOrder([latte(1)], 'Cash', 'key-1');
+      await orders.applyTransitions(SLUG, [id], 'OrderCancelled');
+
+      await expect(
+        placeOrder([latte(1)], 'Cash', 'key-1', changed),
+      ).rejects.toMatchObject({ response: { code: 'idempotencyConflict' } });
     });
   });
 

@@ -8,6 +8,7 @@ import { PLATFORM_TIMEZONE } from '../common/constants/timezone.js';
 import { currentI18n } from '../common/utils/i18n-literal-args.js';
 import type { Language } from '../db/schema/enums.js';
 
+import { orderAccessToken } from './order-access-token.js';
 import { paymentUnavailableReasons } from './payment-availability.js';
 
 export const orderErrorCodes = [
@@ -37,6 +38,7 @@ export const orderErrorCodes = [
   'notAwaitingPayment',
   'onlinePaymentNotRequired',
   'orderAlreadyPaid',
+  'orderAlreadyPlaced',
   'orderDetailNotPrintable',
   'orderExportTooLarge',
   'orderItemNotFound',
@@ -95,6 +97,15 @@ export const conflictError = (
 
 export const notFoundError = (code: OrderErrorCode) =>
   new NotFoundException({ error: 'Not Found', ...errorBody(code) });
+
+/** 沒收到回應的那次其實已經成立；拿著同一把鍵的就是下單的裝置，所以一併給看訂單的憑證 */
+export const orderAlreadyPlacedError = (orderId: string) =>
+  new ConflictException({
+    error: 'Conflict',
+    ...errorBody('orderAlreadyPlaced'),
+    accessToken: orderAccessToken(orderId),
+    orderId,
+  });
 
 export const unpaidLimitedOrderError = (
   { id, paymentDeadline }: { id: string; paymentDeadline: Date },

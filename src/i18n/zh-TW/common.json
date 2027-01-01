@@ -696,6 +696,7 @@
     "onlinePaymentNotRequired": "這筆訂單不需要線上付款",
     "onlinePaymentUnavailableForStore": "門市目前無法線上付款，請改用其他付款方式",
     "orderAlreadyPaid": "這張訂單先前的付款已完成，不需要再付一次",
+    "orderAlreadyPlaced": "剛才的訂單已經成立，這次改的內容沒有送出。請先看剛才的訂單，確定要再下一張才再送出一次",
     "orderDetailNotPrintable": "付款完成的訂單才能列印明細",
     "orderExportTooLarge": "符合條件的訂單超過 {max} 筆，請縮小篩選範圍（例如建立時間）後再匯出",
     "orderItemNotFound": "這筆訂單裡找不到這個品項",

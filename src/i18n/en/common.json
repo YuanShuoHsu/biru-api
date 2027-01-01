@@ -696,6 +696,7 @@
     "onlinePaymentNotRequired": "This order does not need to be paid online.",
     "onlinePaymentUnavailableForStore": "This store doesn't accept online payments. Please choose another payment method.",
     "orderAlreadyPaid": "An earlier payment for this order has already gone through, so there is no need to pay again.",
+    "orderAlreadyPlaced": "Your earlier order was already placed, so these changes were not sent. Check that order first, and submit again only if you want another one",
     "orderDetailNotPrintable": "Only paid orders can have their details printed",
     "orderExportTooLarge": "More than {max} orders match. Narrow the filters (for example, by created time) and export again.",
     "orderItemNotFound": "This item could not be found in the order.",

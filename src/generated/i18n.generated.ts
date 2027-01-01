@@ -812,6 +812,7 @@ export type I18nTranslations = {
             "onlinePaymentNotRequired": string;
             "onlinePaymentUnavailableForStore": string;
             "orderAlreadyPaid": string;
+            "orderAlreadyPlaced": string;
             "orderDetailNotPrintable": string;
             "orderExportTooLarge": string;
             "orderItemNotFound": string;
