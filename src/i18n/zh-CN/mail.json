@@ -249,7 +249,7 @@
       "subject": "{organizationName}：轮到 {ticketNumber} 了",
       "title": "轮到您了",
       "intro": "{organizationName} 正在叫号 {ticketNumber}（{partySize} 位）。",
-      "detail": "请于 {holdUntil} 前到店内柜台报到。请点击下方按钮回复是否前往；逾时未到，店家可能将您的号码过号。",
+      "detail": "请于 {holdUntil} 前到店内柜台报到。请点击下方按钮回复是否前往；逾时未到，门店可能将您的号码过号。",
       "action": "回复是否前往"
     },
     "cancelled": {
@@ -341,7 +341,7 @@
   "order_cancelled": {
     "subject": "{organizationName}：订单 {orderNumber} 已取消",
     "title": "订单已取消",
-    "intro": "{organizationName} 已取消您的订单 {orderNumber}，店家不会制作这张订单，请不用前往取餐。",
+    "intro": "{organizationName} 已取消您的订单 {orderNumber}，门店不会制作这张订单，请不用前往取餐。",
     "intro_prepaid": "{organizationName} 已取消您购买寄杯与餐券的订单 {orderNumber}，不会发行寄杯与餐券。",
     "payment_hint": "这张订单取消时还没有付款。如果您刚好完成了线上支付，款项会全额退回，并另外发邮件通知您。",
     "reorder_hint": "如需餐点，请重新下单。",
@@ -380,7 +380,7 @@
   },
   "order_review_reply": {
     "subject": "{organizationName} 回复了您对订单 {orderNumber} 的反馈",
-    "title": "店家已回复您的反馈",
+    "title": "门店已回复您的反馈",
     "intro": "{organizationName} 回复了您对订单 {orderNumber} 的反馈：",
     "action": "查看回复",
     "salutation": "谢谢，<br>{productName} 团队",
@@ -517,7 +517,7 @@
       "healthRates": "健保费率与平均眷口数还没确认 {year} 年的数值，请依健保署公告核对并更新系统。",
       "healthGrades": "健保投保金额分级表还没有配合 {year} 年的最低工资更新，政府数据上架后系统会自动更新。"
     },
-    "action": "查看所有门店",
+    "action": "查看全部门店",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
@@ -774,7 +774,7 @@
     },
     "reasons": {
       "duplicate": "原因：这张订单的餐点先前已付款，或已在共享点餐重新下单，这笔是重复付款。其他订单不受影响。",
-      "cancelled": "原因：付款完成时订单已取消，店家不会制作这张订单。如需餐点，请重新下单。",
+      "cancelled": "原因：付款完成时订单已取消，门店不会制作这张订单。如需餐点，请重新下单。",
       "amountMismatch": "原因：付款金额与订单金额不符。"
     },
     "action": "查看订单",
