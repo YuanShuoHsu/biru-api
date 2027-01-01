@@ -142,6 +142,9 @@ describe('App (e2e)', () => {
       await pglite.$client.query(
         `insert into organization_qr_secret (organization_id, secret) select id, 'qr-secret' from organization`,
       );
+      await pglite.$client.query(
+        `update organization set drive_thru_enabled = true where id = 'shared-cart-org'`,
+      );
     });
 
     const base = '/api/organizations/shared-cart-store/shared-carts';
