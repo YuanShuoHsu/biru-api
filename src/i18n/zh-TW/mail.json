@@ -5,7 +5,7 @@
     "intro": "感謝您完成 {productName} 的電子郵件驗證。我們很高興您的加入。您現在可以開始使用 {productName}。",
     "preheader": "歡迎使用 {productName}！您的電子郵件已驗證。",
     "salutation": "謝謝，<br>{productName} 團隊",
-    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有進行此驗證，請忽略此郵件，如有疑問請<a href=\"{support_url}\">聯繫客服</a>。",
+    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有進行此驗證，請忽略此郵件，如有疑問請<a href=\"{support_url}\">聯絡客服</a>。",
     "subject": "歡迎來到 {productName}！您已準備就緒",
     "title": "驗證成功，{name}！",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
@@ -16,7 +16,7 @@
     "intro": "有人嘗試使用您的電子郵件地址註冊 {productName} 帳號。如果這是您本人的操作，您可以直接登入。您的 {productName} 帳號仍然安全無虞。",
     "preheader": "這不是您嗎？您的 {productName} 帳號仍然安全。",
     "salutation": "謝謝，<br>{productName} 團隊",
-    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有進行此操作，請忽略此郵件，如有疑問請<a href=\"{support_url}\">聯繫客服</a>。",
+    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有進行此操作，請忽略此郵件，如有疑問請<a href=\"{support_url}\">聯絡客服</a>。",
     "subject": "有人嘗試使用您的 {productName} 帳號註冊",
     "title": "注意，{name}！",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
@@ -27,7 +27,7 @@
     "intro": "您的 {productName} 密碼已成功重設。您現在可以使用新密碼登入。",
     "preheader": "您的 {productName} 密碼已成功變更。",
     "salutation": "謝謝，<br>{productName} 團隊",
-    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有重設密碼，請立即<a href=\"{support_url}\">聯繫客服</a>。",
+    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有重設密碼，請立即<a href=\"{support_url}\">聯絡客服</a>。",
     "subject": "您的 {productName} 密碼已重設",
     "title": "密碼已變更，{name}！",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
@@ -38,7 +38,7 @@
     "intro": "管理員已重設您 {productName} 帳號的兩步驟驗證。驗證器應用程式、備用碼與所有通行金鑰都已移除，並已登出所有裝置。請重新登入，再次設定兩步驟驗證。",
     "preheader": "管理員已重設您 {productName} 帳號的兩步驟驗證。",
     "salutation": "謝謝，<br>{productName} 團隊",
-    "security_notice": "如果您沒有要求重設，請立即<a href=\"{support_url}\">聯繫客服</a>。",
+    "security_notice": "如果您沒有要求重設，請立即<a href=\"{support_url}\">聯絡客服</a>。",
     "subject": "您的 {productName} 兩步驟驗證已重設",
     "title": "兩步驟驗證已重設，{name}！",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
@@ -54,7 +54,7 @@
       "owner": "擁有者"
     },
     "salutation": "謝謝，<br>{productName} 團隊",
-    "security_notice": "基於安全考量，此邀請由 {inviterName} 透過 {productName} 帳號發送。如果您不認識此邀請，請忽略此郵件，如有疑問請<a href=\"{support_url}\">聯繫客服</a>。",
+    "security_notice": "基於安全考量，此邀請由 {inviterName} 透過 {productName} 帳號發送。如果您不認識此邀請，請忽略此郵件，如有疑問請<a href=\"{support_url}\">聯絡客服</a>。",
     "subject": "您已被邀請加入 {productName} 上的 {organizationName}",
     "title": "您收到一份邀請！",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
@@ -65,7 +65,7 @@
     "intro": "我們收到將您 {productName} 帳號的電子郵件更換為 <strong>{newEmail}</strong> 的申請。請點擊下方按鈕確認此更換，此連結有效期為 1 小時。",
     "preheader": "請確認您的 {productName} 電子郵件地址變更。",
     "salutation": "謝謝，<br>{productName} 團隊",
-    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有申請此變更，請忽略此郵件，如有疑問請<a href=\"{support_url}\">聯繫客服</a>。",
+    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有申請此變更，請忽略此郵件，如有疑問請<a href=\"{support_url}\">聯絡客服</a>。",
     "subject": "請確認您的 {productName} 電子郵件地址變更",
     "title": "{name}，請確認您的電子郵件變更！",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
@@ -76,7 +76,7 @@
     "intro": "您申請了重置 {productName} 密碼。請點擊下方按鈕設定新密碼，此連結有效期為 1 小時。",
     "preheader": "重置您的 {productName} 密碼，此連結將在 1 小時後過期。",
     "salutation": "謝謝，<br>{productName} 團隊",
-    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有申請重置密碼，請忽略此郵件，如有疑問請<a href=\"{support_url}\">聯繫客服</a>。",
+    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有申請重置密碼，請忽略此郵件，如有疑問請<a href=\"{support_url}\">聯絡客服</a>。",
     "subject": "重置您的 {productName} 密碼",
     "title": "{name}，請重置您的密碼！",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
@@ -87,7 +87,7 @@
     "intro": "我們收到永久刪除您 {productName} 帳號的申請。請點擊下方按鈕確認此操作，此連結有效期為 1 小時。如果您未確認，帳號將不會被刪除。",
     "preheader": "請確認您的 {productName} 帳號刪除申請。",
     "salutation": "謝謝，<br>{productName} 團隊",
-    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有申請刪除帳號，請忽略此郵件，如有疑問請立即<a href=\"{support_url}\">聯繫客服</a>。",
+    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有申請刪除帳號，請忽略此郵件，如有疑問請立即<a href=\"{support_url}\">聯絡客服</a>。",
     "subject": "請確認您的 {productName} 帳號刪除申請",
     "title": "{name}，您確定要刪除帳號嗎？",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
@@ -98,7 +98,7 @@
     "intro": "請輸入下方驗證碼，完成您 {productName} 帳號的兩步驟驗證。",
     "preheader": "請使用此驗證碼完成 {productName} 的兩步驟驗證。",
     "salutation": "謝謝，<br>{productName} 團隊",
-    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果這不是您本人的操作，可能有他人正嘗試登入您的帳號，請忽略此郵件並立即更改密碼，如有疑問請<a href=\"{support_url}\">聯繫客服</a>。",
+    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果這不是您本人的操作，可能有他人正嘗試登入您的帳號，請忽略此郵件並立即更改密碼，如有疑問請<a href=\"{support_url}\">聯絡客服</a>。",
     "subject": "您的 {productName} 驗證碼",
     "title": "{name}，這是您的驗證碼"
   },
@@ -108,7 +108,7 @@
     "intro": "感謝您試用 {productName}。我們很高興您的加入。若要開始使用 {productName}，請確認您的帳戶。",
     "preheader": "歡迎來到 {productName}！請確認您的電子郵件地址。",
     "salutation": "謝謝，<br>{productName} 團隊",
-    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有註冊此帳號，請忽略此郵件，如有疑問請<a href=\"{support_url}\">聯繫客服</a>。",
+    "security_notice": "基於安全考量，此請求來自使用 {browser_name} 的 {operating_system} 裝置。如果您沒有註冊此帳號，請忽略此郵件，如有疑問請<a href=\"{support_url}\">聯絡客服</a>。",
     "subject": "歡迎來到 {productName}！請確認您的電子郵件",
     "title": "歡迎您，{name}！",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
@@ -560,11 +560,11 @@
       "gift": "因這個等級送的等級禮如果還沒使用，已一併收回。"
     },
     "gift": {
-      "discount": "等級禮已放進您的優惠券：{discount} 折價券 1 張，有效至 {giftDate}。",
+      "discount": "等級禮已放進您的優惠券：{discount} 優惠券 1 張，有效至 {giftDate}。",
       "freeDrink": "等級禮已放進您的優惠券：任一飲品（12oz）免費券 {giftCount} 張，有效至 {giftDate}。加大、加料等加價選項另計。"
     },
     "return": {
-      "discount": "再獲得 {points} 個貓罐頭（約消費 {amount}），就能升回{tier}，並送您一張 {discount} 折價券。",
+      "discount": "再獲得 {points} 個貓罐頭（約消費 {amount}），就能升回{tier}，並送您一張 {discount} 優惠券。",
       "freeDrink": "再獲得 {points} 個貓罐頭（約消費 {amount}），就能升回{tier}，並送您一張任一飲品（12oz）免費券。"
     },
     "valid_until": "{toTier}資格有效至 {date}。",
@@ -577,7 +577,7 @@
     "title": "您的會員等級即將到期",
     "intro": "您的{tier}資格將於 {date} 到期。在那之前再獲得 {points} 個貓罐頭（約消費 {amount}），即可保留{tier}資格。",
     "gift": {
-      "discount": "保級成功時，會再送您一張 {discount} 折價券。",
+      "discount": "保級成功時，會再送您一張 {discount} 優惠券。",
       "freeDrink": "保級成功時，會再送您一張任一飲品（12oz）免費券。"
     },
     "action": "查看我的會員等級"
@@ -660,19 +660,19 @@
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
   "order_self_refund_alert": {
-    "subject": "今天已有 {total} 張線上自取訂單由客人自行取消並退款",
+    "subject": "今天已有 {total} 張線上自取訂單由顧客自行取消並退款",
     "title": "今天自行取消的訂單偏多",
-    "intro": "今天客人付款後自行取消的線上自取訂單已達 {total} 張。每筆刷卡的手續費不會退還，請看看是不是集中在少數人。",
-    "customers": "今天取消訂單的客人",
+    "intro": "今天顧客付款後自行取消的線上自取訂單已達 {total} 張。每筆刷卡的手續費不會退還，請看看是不是集中在少數人。",
+    "customers": "今天取消訂單的顧客",
     "item": "{name}（{contact}）：{refunds} 張，共 {amount}",
     "action": "查看訂單",
     "salutation": "謝謝，<br>{productName} 團隊",
     "trouble_hint": "如果您無法點擊上方的按鈕，請將下方網址複製並貼上到您的瀏覽器中。"
   },
   "prepaid_self_refund_alert": {
-    "subject": "今天已有 {total} 次客人自行退寄杯與餐券",
+    "subject": "今天已有 {total} 次顧客自行退寄杯與餐券",
     "title": "今天自行退款的次數偏多",
-    "intro": "今天客人自行退寄杯與餐券已達 {total} 次。可能只是巧合，也可能有人反覆買了又退。請看看是不是集中在少數人。",
+    "intro": "今天顧客自行退寄杯與餐券已達 {total} 次。可能只是巧合，也可能有人反覆買了又退。請看看是不是集中在少數人。",
     "customers": "今天退款的會員",
     "item": "{name}（{contact}）：{refunds} 次，共 {amount}",
     "action": "查看購買紀錄",
@@ -701,7 +701,7 @@
     "check": "要檢查的項目",
     "check_merchant": "到後台的「綠界特店」頁，填入這間門市的發票特店編號、HashKey 和 HashIV。",
     "check_words": "到綠界廠商後台的字軌與配號設定，確認本期字軌已新增、已啟用，而且號碼還沒用完。",
-    "check_buyer": "只有這張訂單失敗時，請核對客人的統一編號、載具或捐贈碼。",
+    "check_buyer": "只有這張訂單失敗時，請核對顧客的統一編號、載具或捐贈碼。",
     "check_ecpay": "請到綠界廠商後台，用收款時間與金額查詢這張發票有沒有開立。",
     "keep_hint": "系統每 10 分鐘會自動重開，請先不要到綠界後台另外開立，以免同一筆交易重複開發票。",
     "action": "查看待處理",

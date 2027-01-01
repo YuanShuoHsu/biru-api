@@ -639,7 +639,7 @@ describe('MailsService 語系', () => {
 
       expect(sent).toHaveLength(2);
       expect(sent[0].html).toContain(
-        '再獲得 1 個貓罐頭（約消費 $50），就能升回成貓，並送您一張 $50 折價券',
+        '再獲得 1 個貓罐頭（約消費 $50），就能升回成貓，並送您一張 $50 優惠券',
       );
       expect(sent[0].html).toContain('取消訂閱');
       expect(sent[1].html).toContain('您現有的貓罐頭不會因此減少');
@@ -1431,7 +1431,7 @@ describe('MailsService 語系', () => {
       total: 10,
     });
 
-    expect(sent[0].subject).toBe('今天已有 10 次客人自行退寄杯與餐券');
+    expect(sent[0].subject).toBe('今天已有 10 次顧客自行退寄杯與餐券');
     expect(sent[0].html).toContain('小美（amy@example.com）：3 次，共 $1,500');
     expect(sent[0].html).toContain('/zh-TW/prepaid/purchases');
 
@@ -1446,7 +1446,7 @@ describe('MailsService 語系', () => {
     });
 
     expect(sent[1].subject).toBe(
-      '今天已有 10 張線上自取訂單由客人自行取消並退款',
+      '今天已有 10 張線上自取訂單由顧客自行取消並退款',
     );
     expect(sent[1].html).toContain('小美（+886912345678）：3 張，共 $300');
     expect(sent[1].html).toContain('/zh-TW/orders/list');

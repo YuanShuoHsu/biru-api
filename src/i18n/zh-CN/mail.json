@@ -560,11 +560,11 @@
       "gift": "因这个等级送的等级礼如果还没使用，已一并收回。"
     },
     "gift": {
-      "discount": "等级礼已放进您的优惠券：{discount} 折扣券 1 张，有效至 {giftDate}。",
+      "discount": "等级礼已放进您的优惠券：{discount} 优惠券 1 张，有效至 {giftDate}。",
       "freeDrink": "等级礼已放进您的优惠券：任一饮品（12oz）免费券 {giftCount} 张，有效至 {giftDate}。加大、加料等加价选项另计。"
     },
     "return": {
-      "discount": "再获得 {points} 个猫罐头（约消费 {amount}），就能升回{tier}，并送您一张 {discount} 折扣券。",
+      "discount": "再获得 {points} 个猫罐头（约消费 {amount}），就能升回{tier}，并送您一张 {discount} 优惠券。",
       "freeDrink": "再获得 {points} 个猫罐头（约消费 {amount}），就能升回{tier}，并送您一张任一饮品（12oz）免费券。"
     },
     "valid_until": "{toTier}资格有效至 {date}。",
@@ -577,7 +577,7 @@
     "title": "您的会员等级即将到期",
     "intro": "您的{tier}资格将于 {date} 到期。在那之前再获得 {points} 个猫罐头（约消费 {amount}），即可保留{tier}资格。",
     "gift": {
-      "discount": "保级成功时，会再送您一张 {discount} 折扣券。",
+      "discount": "保级成功时，会再送您一张 {discount} 优惠券。",
       "freeDrink": "保级成功时，会再送您一张任一饮品（12oz）免费券。"
     },
     "action": "查看我的会员等级"
@@ -660,19 +660,19 @@
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
   "order_self_refund_alert": {
-    "subject": "今天已有 {total} 张线上自取订单由客人自行取消并退款",
+    "subject": "今天已有 {total} 张线上自取订单由顾客自行取消并退款",
     "title": "今天自行取消的订单偏多",
-    "intro": "今天客人付款后自行取消的线上自取订单已达 {total} 张。每笔刷卡的手续费不会退还，请看看是不是集中在少数人。",
-    "customers": "今天取消订单的客人",
+    "intro": "今天顾客付款后自行取消的线上自取订单已达 {total} 张。每笔刷卡的手续费不会退还，请看看是不是集中在少数人。",
+    "customers": "今天取消订单的顾客",
     "item": "{name}（{contact}）：{refunds} 张，共 {amount}",
     "action": "查看订单",
     "salutation": "谢谢，<br>{productName} 团队",
     "trouble_hint": "如果您无法点击上方的按钮，请将下方网址复制并粘贴到您的浏览器中。"
   },
   "prepaid_self_refund_alert": {
-    "subject": "今天已有 {total} 次客人自行退寄杯与餐券",
+    "subject": "今天已有 {total} 次顾客自行退寄杯与餐券",
     "title": "今天自行退款的次数偏多",
-    "intro": "今天客人自行退寄杯与餐券已达 {total} 次。可能只是巧合，也可能有人反复买了又退。请看看是不是集中在少数人。",
+    "intro": "今天顾客自行退寄杯与餐券已达 {total} 次。可能只是巧合，也可能有人反复买了又退。请看看是不是集中在少数人。",
     "customers": "今天退款的会员",
     "item": "{name}（{contact}）：{refunds} 次，共 {amount}",
     "action": "查看购买记录",
@@ -701,7 +701,7 @@
     "check": "要检查的项目",
     "check_merchant": "到后台的「绿界特店」页，填入这家门店的发票特店编号、HashKey 和 HashIV。",
     "check_words": "到绿界厂商后台的字轨与配号设定，确认本期字轨已新增、已启用，而且号码还没用完。",
-    "check_buyer": "只有这张订单失败时，请核对客人的统一编号、载具或捐赠码。",
+    "check_buyer": "只有这张订单失败时，请核对顾客的统一编号、载具或捐赠码。",
     "check_ecpay": "请到绿界厂商后台，用收款时间与金额查询这张发票有没有开立。",
     "keep_hint": "系统每 10 分钟会自动重开，请先不要到绿界后台另外开立，以免同一笔交易重复开发票。",
     "action": "查看待处理",
