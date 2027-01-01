@@ -183,19 +183,19 @@ export class UserCouponResponseDto {
 
 export class MyCouponResponseDto extends UserCouponResponseDto {
   @ApiPropertyOptional({
-    description: '限定店家的店名清單；null = 全部店家通用',
+    description: '限定門市的店名清單；null = 全部門市通用',
     nullable: true,
     type: [String],
   })
   applicableOrganizationNames?: string[] | null;
   @ApiPropertyOptional({
-    description: '限定店家的 slug 清單；null = 全部店家通用',
+    description: '限定門市的 slug 清單；null = 全部門市通用',
     nullable: true,
     type: [String],
   })
   applicableOrganizationSlugs?: string[] | null;
   @ApiProperty({
-    description: '限定的店家都已停業，這張券用不了；全部店家通用時為 false',
+    description: '限定的門市都已停業，這張券用不了；全部門市通用時為 false',
   })
   applicableOrganizationsClosed: boolean;
   @ApiProperty({
@@ -215,13 +215,13 @@ export class MyCouponResponseDto extends UserCouponResponseDto {
 
 export class MyClaimableCouponDto extends CustomerCouponDto {
   @ApiPropertyOptional({
-    description: '限定店家的店名清單；null = 全部店家通用',
+    description: '限定門市的店名清單；null = 全部門市通用',
     nullable: true,
     type: [String],
   })
   applicableOrganizationNames?: string[] | null;
   @ApiPropertyOptional({
-    description: '限定店家的 slug 清單；null = 全部店家通用',
+    description: '限定門市的 slug 清單；null = 全部門市通用',
     nullable: true,
     type: [String],
   })

@@ -20,7 +20,7 @@ export class AdminAuditController {
   constructor(private readonly auditService: AuditService) {}
 
   @Get()
-  @ApiOperation({ summary: '查詢全平台異動紀錄（含所有店家與平台層的紀錄）' })
+  @ApiOperation({ summary: '查詢全平台異動紀錄（含所有門市與平台層的紀錄）' })
   @ApiOkResponse({ type: AuditLogListResponseDto })
   findAll(
     @Query() query: AuditLogPaginationQueryDto,

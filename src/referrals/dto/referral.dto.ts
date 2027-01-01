@@ -105,7 +105,7 @@ export class ReferralReportDto {
   converted: number;
   @ApiProperty({ description: '當月推薦人得獎的次數（不含已收回的）' })
   rewarded: number;
-  @ApiProperty({ description: '當月發給推薦人的點數（不含已收回的）' })
+  @ApiProperty({ description: '當月發給推薦人的貓罐頭（不含已收回的）' })
   points: number;
   @ApiProperty({ description: '當月發給推薦人的優惠券張數（不含已收回的）' })
   coupons: number;

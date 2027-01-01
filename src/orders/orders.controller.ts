@@ -159,7 +159,7 @@ export class OrdersController {
   }
 
   @Post('expected-points')
-  @ApiOperation({ summary: '預估這張單登入會員可得的點數' })
+  @ApiOperation({ summary: '預估這張單登入會員可得的貓罐頭' })
   async estimatePoints(
     @Param('organizationSlug') organizationSlug: string,
     @Body() dto: ExpectedPointsDto,
@@ -385,7 +385,7 @@ export class OrdersController {
   @Roles({ order: ['update'] }, 'organizationSlug')
   @ApiNoContentResponse()
   @ApiOperation({
-    summary: '列印給客人的消費明細（送到發票印表機；付款後的訂單才可）',
+    summary: '列印給顧客的消費明細（送到發票印表機；付款後的訂單才可）',
   })
   printDetail(
     @Param('organizationSlug') organizationSlug: string,

@@ -26,11 +26,11 @@ export class AttendanceWeeklyAvailabilityDto {
   @Min(0)
   @Max(6)
   weekday: number;
-  @ApiProperty({ description: '店家時區的 HH:mm', example: '09:00' })
+  @ApiProperty({ description: '門市時區的 HH:mm', example: '09:00' })
   @Matches(START_TIME)
   startTime: string;
   @ApiProperty({
-    description: '店家時區的 HH:mm，須晚於開始時間（不跨日，24:00 為當天結束）',
+    description: '門市時區的 HH:mm，須晚於開始時間（不跨日，24:00 為當天結束）',
     example: '17:00',
   })
   @Matches(END_TIME)

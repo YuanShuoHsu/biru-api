@@ -31,20 +31,20 @@ export class AdminPrepaidPlansController {
 
   @Post()
   @Audit('prepaidPlan', { response: true })
-  @ApiOperation({ summary: '建立預購券方案（寄杯、餐券）' })
+  @ApiOperation({ summary: '建立寄杯與餐券方案' })
   create(@Body() dto: CreatePrepaidPlanDto): Promise<PrepaidPlanResponseDto> {
     return this.prepaidPlansService.create(dto);
   }
 
   @Get()
-  @ApiOperation({ summary: '查詢預購券方案列表' })
+  @ApiOperation({ summary: '查詢寄杯與餐券方案列表' })
   @ApiOkResponse({ type: PrepaidPlanListResponseDto })
   findAll(): Promise<PrepaidPlanListResponseDto> {
     return this.prepaidPlansService.findAll();
   }
 
   @Get(':prepaidPlanId')
-  @ApiOperation({ summary: '查詢預購券方案' })
+  @ApiOperation({ summary: '查詢寄杯與餐券方案' })
   findOne(
     @Param('prepaidPlanId') prepaidPlanId: string,
   ): Promise<PrepaidPlanResponseDto> {
@@ -53,7 +53,7 @@ export class AdminPrepaidPlansController {
 
   @Patch(':prepaidPlanId')
   @Audit('prepaidPlan', { param: 'prepaidPlanId' })
-  @ApiOperation({ summary: '更新預購券方案；已售出的券不受影響' })
+  @ApiOperation({ summary: '更新寄杯與餐券方案；已售出的券不受影響' })
   update(
     @Param('prepaidPlanId') prepaidPlanId: string,
     @Body() dto: UpdatePrepaidPlanDto,
@@ -63,7 +63,7 @@ export class AdminPrepaidPlansController {
 
   @Delete(':prepaidPlanId')
   @Audit('prepaidPlan', { param: 'prepaidPlanId' })
-  @ApiOperation({ summary: '刪除沒有人買過的預購券方案' })
+  @ApiOperation({ summary: '刪除沒有人買過的寄杯與餐券方案' })
   remove(@Param('prepaidPlanId') prepaidPlanId: string): Promise<void> {
     return this.prepaidPlansService.remove(prepaidPlanId);
   }

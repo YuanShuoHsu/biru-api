@@ -126,7 +126,7 @@ export class SalesReportRowDto extends SalesReportTotalsDto {
 
   @ApiProperty({
     description:
-      'day：店家時區日期 YYYY-MM-DD；hour：店家時區小時 0–23；paymentMethod／mode：該列舉值；menuItem：品項 id；category：品項目前所屬菜單分類 id，品項已刪除或未分類為 uncategorized',
+      'day：門市時區日期 YYYY-MM-DD；hour：門市時區小時 0–23；paymentMethod／mode：該列舉值；menuItem：品項 id；category：品項目前所屬菜單分類 id，品項已刪除或未分類為 uncategorized',
   })
   key: string;
 

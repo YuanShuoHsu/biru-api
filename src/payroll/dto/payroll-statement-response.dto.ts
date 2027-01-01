@@ -97,7 +97,7 @@ export class PayrollStatementResponseDto {
   @ApiPropertyOptional() reviewedAt: Date | null;
   @ApiPropertyOptional() publishedAt: Date | null;
   @ApiPropertyOptional({
-    description: '依店家發薪日推得的給付日，扣繳與補充保費以此認定',
+    description: '依門市發薪日推得的給付日，扣繳與補充保費以此認定',
     nullable: true,
     type: String,
   })

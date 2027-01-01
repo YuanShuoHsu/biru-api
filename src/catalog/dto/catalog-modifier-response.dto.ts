@@ -42,7 +42,7 @@ export class CatalogModifierResponseDto {
   })
   priceAdjustment: string | null;
 
-  @ApiProperty({ description: '客人自備杯' })
+  @ApiProperty({ description: '顧客自備杯' })
   customerProvidedCup: boolean;
 
   @ApiProperty({

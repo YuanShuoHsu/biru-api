@@ -31,7 +31,7 @@ import { trim } from '../../common/utils/trim.js';
 
 export class CreateCouponDto {
   @ApiPropertyOptional({
-    description: '適用店家；null = 全部店家通用，發行店永遠視為適用',
+    description: '適用門市；null = 全部門市通用，發行店永遠視為適用',
     nullable: true,
     type: [String],
   })
@@ -76,7 +76,7 @@ export class CreateCouponDto {
   @IsBoolean()
   isActive?: boolean;
 
-  @ApiPropertyOptional({ description: '會員可於店家頁領取進錢包' })
+  @ApiPropertyOptional({ description: '會員可於門市頁領取進錢包' })
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   isClaimable?: boolean;
@@ -100,7 +100,7 @@ export class CreateCouponDto {
     // 把 $ref 展開成 inline union,前端就拿不到共用的 enum 常數
     enumSchema: {
       description:
-        '自動發放觸發：signup 註冊禮／birthday 生日月／spend 單筆滿額／ownCup 用預購券時自備杯、memberTier 會員等級禮（這兩種由系統建立，不能自訂）、partner 合作對象的合作碼（在合作對象底下建立）',
+        '自動發放觸發：signup 註冊禮／birthday 生日月／spend 單筆滿額／ownCup 用寄杯與餐券時自備杯、memberTier 會員等級禮（這兩種由系統建立，不能自訂）、partner 合作對象的合作碼（在合作對象底下建立）',
     },
     nullable: true,
   })
@@ -120,7 +120,7 @@ export class CreateCouponDto {
   maxDiscountedQuantity?: number | null;
 
   @ApiPropertyOptional({
-    description: '指定的目錄品項 id；單店獨家的品項只能用在只適用該店家的券',
+    description: '指定的目錄品項 id；單店獨家的品項只能用在只適用該門市的券',
     type: [String],
   })
   @ValidateIf((_, value) => value !== undefined)
@@ -130,7 +130,7 @@ export class CreateCouponDto {
 
   @ApiPropertyOptional({
     description:
-      '指定的目錄分類 id，含下層分類；單店獨家的分類只能用在只適用該店家的券',
+      '指定的目錄分類 id，含下層分類；單店獨家的分類只能用在只適用該門市的券',
     type: [String],
   })
   @ValidateIf((_, value) => value !== undefined)
@@ -147,7 +147,7 @@ export class CreateCouponDto {
 
   @ApiPropertyOptional({
     description:
-      '限會員第一次消費使用；每人只能享一次新客優惠。點數兌換券與滿額券一律為 false',
+      '限會員第一次消費使用；每人只能享一次新客優惠。貓罐頭兌換券與滿額券一律為 false',
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
@@ -161,7 +161,7 @@ export class CreateCouponDto {
   perUserLimit?: number | null;
 
   @ApiPropertyOptional({
-    description: '兌換所需點數；null = 不可用點數兌換',
+    description: '兌換所需貓罐頭數量；null = 不可用貓罐頭兌換',
     nullable: true,
   })
   @IsOptional()

@@ -20,7 +20,7 @@ export class AdminOrderResponseDto extends OrderResponseDto {
 
   @ApiProperty({
     description:
-      '是否可列印消費明細；店家有沒有發票印表機要另外看 invoice-printer/status',
+      '是否可列印消費明細；門市有沒有發票印表機要另外看 invoice-printer/status',
   })
   detailPrintable: boolean;
 
@@ -32,7 +32,7 @@ export class AdminOrderResponseDto extends OrderResponseDto {
 
   @ApiProperty({
     description:
-      'ecpay：可直接透過綠界退刷；manual：綠界不支援此付款方式的退款 API，系統僅登錄，需店家自行退款',
+      'ecpay：可直接透過綠界退刷；manual：綠界不支援此付款方式的退款 API，系統僅登錄，需門市自行退款',
     enum: ['ecpay', 'manual'],
     enumName: 'RefundChannel',
   })

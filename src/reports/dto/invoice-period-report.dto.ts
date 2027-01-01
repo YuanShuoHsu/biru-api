@@ -194,7 +194,7 @@ export class InvoicePeriodReportResponseDto {
 
   @ApiProperty({
     description:
-      '彙總了哪些門市：營業稅以統一編號申報，所以包含和這間門市同統編、且你是店主的門市；沒填統編時只有這間',
+      '彙總了哪些門市：營業稅以統一編號申報，所以包含和這間門市同統編、且您是擁有者的門市；沒填統編時只有這間',
     isArray: true,
     type: InvoicePeriodReportStoreDto,
   })

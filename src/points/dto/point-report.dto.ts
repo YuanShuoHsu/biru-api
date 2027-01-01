@@ -19,7 +19,7 @@ class PointReportAmountsDto {
 
 export class PointReportRowDto {
   @ApiProperty({
-    description: '發點門市；null 為品牌發放、不屬於門市的點數',
+    description: '發放門市；null 為品牌發放、不屬於門市的貓罐頭',
     nullable: true,
     type: String,
   })
@@ -28,27 +28,29 @@ export class PointReportRowDto {
   @ApiProperty({ nullable: true, type: String })
   organizationName: string | null;
 
-  @ApiProperty({ description: '本月付款訂單的消費點數，依訂單付款時間' })
+  @ApiProperty({
+    description: '本月付款訂單取得的貓罐頭，依訂單付款時間',
+  })
   earnedPoints: number;
 
   @ApiProperty({ description: '本月人工加點' })
   grantedPoints: number;
 
-  @ApiProperty({ description: '本店的點數本月被兌換成兌換券的點數' })
+  @ApiProperty({ description: '本店的貓罐頭本月被兌換成兌換券的數量' })
   redeemedPoints: number;
 
   @ApiProperty({
-    description: '本店的點數兌換出的券，本月用在本店未取消訂單的點數',
+    description: '本店的貓罐頭兌換出的券，本月用在本店未取消訂單的數量',
   })
   usedAtOwnStorePoints: number;
 
   @ApiProperty({
-    description: '本店的點數兌換出的券，本月用在其他門市未取消訂單的點數',
+    description: '本店的貓罐頭兌換出的券，本月用在其他門市未取消訂單的數量',
   })
   usedAtOtherStoresPoints: number;
 
   @ApiProperty({
-    description: '其他門市（含品牌發放）的點數兌換出的券，本月用在本店的點數',
+    description: '其他門市（含品牌發放）的貓罐頭兌換出的券，本月用在本店的數量',
   })
   otherStoresUsedHerePoints: number;
 
@@ -58,34 +60,34 @@ export class PointReportRowDto {
   crossStoreNetPoints: number;
 
   @ApiProperty({
-    description: '本店的點數兌換出、到月底仍未使用也沒過期的券的點數',
+    description: '本店的貓罐頭兌換出、到月底仍未使用也沒過期的數量',
   })
   unusedRedeemedPoints: number;
 
-  @ApiProperty({ description: '本月退款收回的點數' })
+  @ApiProperty({ description: '本月退款收回的貓罐頭' })
   revokedPoints: number;
 
-  @ApiProperty({ description: '本月訂單取消收回的點數' })
+  @ApiProperty({ description: '本月訂單取消收回的貓罐頭' })
   cancelledPoints: number;
 
-  @ApiProperty({ description: '本月人工扣點' })
+  @ApiProperty({ description: '本月人工扣除的貓罐頭' })
   adjustedPoints: number;
 
-  @ApiProperty({ description: '本月用來抵銷欠點的點數' })
+  @ApiProperty({ description: '本月用來抵銷欠額的貓罐頭' })
   settledPoints: number;
 
-  @ApiProperty({ description: '本月到期失效、未使用的點數' })
+  @ApiProperty({ description: '本月到期失效、未使用的貓罐頭' })
   expiredPoints: number;
 
-  @ApiProperty({ description: '月底（當月為現在）仍可使用的點數' })
+  @ApiProperty({ description: '月底（當月為現在）仍可使用的貓罐頭' })
   outstandingPoints: number;
 
   @ApiProperty({
-    description: '扣點明細上線前已用掉、無法分配到用途的點數（上線前未分配）',
+    description: '扣除明細上線前已用掉、無法分配到用途的貓罐頭（上線前未分配）',
   })
   unallocatedLegacyPoints: number;
 
-  @ApiProperty({ description: '點數兌換券本月在本店未取消訂單折抵的金額' })
+  @ApiProperty({ description: '貓罐頭兌換券本月在本店未取消訂單折抵的金額' })
   discountAmount: number;
 
   @ApiProperty({
@@ -108,7 +110,7 @@ export class PointReportResponseDto {
 
 export class PointReportCounterpartDto {
   @ApiProperty({
-    description: '對方門市；null 為品牌發放、不屬於門市的點數',
+    description: '對方門市；null 為品牌發放、不屬於門市的貓罐頭',
     nullable: true,
     type: String,
   })
@@ -117,10 +119,10 @@ export class PointReportCounterpartDto {
   @ApiProperty({ nullable: true, type: String })
   organizationName: string | null;
 
-  @ApiProperty({ description: '本店的點數本月用在對方門市的點數' })
+  @ApiProperty({ description: '本店的貓罐頭本月用在對方門市的數量' })
   usedThereFromHerePoints: number;
 
-  @ApiProperty({ description: '對方的點數本月用在本店的點數' })
+  @ApiProperty({ description: '對方的貓罐頭本月用在本店的數量' })
   usedHereFromTherePoints: number;
 
   @ApiProperty({

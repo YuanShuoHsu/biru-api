@@ -54,7 +54,7 @@ class OrderItemModifierSnapshotDto {
   @ApiProperty() modifierName: string;
   @ApiPropertyOptional() priceAdjustment?: string | null;
   @ApiPropertyOptional({
-    description: '客人自備杯',
+    description: '顧客自備杯',
   })
   customerProvidedCup?: boolean;
   @ApiPropertyOptional({
@@ -96,7 +96,7 @@ class OrderItemAddOnSnapshotDto {
   })
   servingTemperatureLevel?: ServingTemperatureLevel | null;
   @ApiPropertyOptional({
-    description: '甜度；可調為客人所選、固定為品項設定，不適用時為 null',
+    description: '甜度；可調為顧客所選、固定為品項設定，不適用時為 null',
     enum: sweetnessLevelEnum.enumValues,
     enumName: 'SweetnessLevel',
   })
@@ -128,7 +128,7 @@ export class OrderItemResponseDto {
   @ApiProperty() unitPrice: string;
   @ApiPropertyOptional({
     description:
-      '用預購券抵掉的品項單價，不含在 unitPrice 裡；沒有用券時為 null',
+      '用寄杯與餐券抵掉的品項單價，不含在 unitPrice 裡；沒有用券時為 null',
   })
   prepaidUnitPrice?: string | null;
   @ApiPropertyOptional({
@@ -156,7 +156,7 @@ export class OrderItemResponseDto {
   })
   servingTemperatureLevel?: ServingTemperatureLevel | null;
   @ApiPropertyOptional({
-    description: '甜度；可調為客人所選、固定為品項設定，不適用時為 null',
+    description: '甜度；可調為顧客所選、固定為品項設定，不適用時為 null',
     enum: sweetnessLevelEnum.enumValues,
     enumName: 'SweetnessLevel',
   })
@@ -270,14 +270,15 @@ export class OrderResponseDto {
   firedAt?: Date | null;
   @ApiPropertyOptional() tableNumber?: number | null;
   @ApiPropertyOptional({
-    description: '購買預購券的訂單所買的方案；一般訂單為 null',
+    description: '購買寄杯與餐券的訂單所買的方案；一般訂單為 null',
   })
   prepaidPlanId?: string | null;
   @ApiPropertyOptional() discount?: string | null;
   @ApiPropertyOptional() discountCode?: string | null;
   @ApiPropertyOptional() discountCurrency?: string | null;
   @ApiPropertyOptional({
-    description: 'discount 裡，用預購券的品項自備杯而折的金額；沒有時為 null',
+    description:
+      'discount 裡，用寄杯與餐券的品項自備杯而折的金額；沒有時為 null',
   })
   ownCupDiscount?: string | null;
   @ApiProperty() subtotal: string;
@@ -337,13 +338,13 @@ export class OrderReceiptResponseDto extends OmitType(OrderResponseDto, [
   cashCollector: CashCollector | null;
 
   @ApiProperty({
-    description: '有還沒全部退款的自備杯飲品，客人要把杯子交給店員',
+    description: '有還沒全部退款的自備杯飲品，顧客要把杯子交給店員',
   })
   customerProvidedCup: boolean;
 
   @ApiProperty({
     description:
-      '這張單可得的點數，與實際入點同一算法；未付款訂單依每 50 元 1 點、已付款訂單依付款時的快照計算，並扣掉退款已收回的點數。訪客訂單、終止狀態（取消／異常／退貨）或點數啟用前付款的訂單為 null；平板訂單只有會員本人登入查詢時才有值',
+      '這張單可得的貓罐頭，與實際入點同一算法；未付款訂單依每 50 元 1 個貓罐頭、已付款訂單依付款時的快照計算，並扣掉退款已收回的貓罐頭。訪客訂單、終止狀態（取消／異常／退貨）或貓罐頭啟用前付款的訂單為 null；平板訂單只有會員本人登入查詢時才有值',
     nullable: true,
     type: Number,
   })

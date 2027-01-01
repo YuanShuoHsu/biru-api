@@ -8,7 +8,7 @@ export class RedeemPointsDto {
   couponId: string;
 
   @ApiPropertyOptional({
-    description: '顧客確認時看到的點數；與目前的 pointsCost 不同就拒絕兌換',
+    description: '顧客確認時看到的貓罐頭；與目前的 pointsCost 不同就拒絕兌換',
   })
   @IsOptional()
   @IsInt()

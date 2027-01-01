@@ -51,7 +51,7 @@ class PrepaidRefundableSetDto {
   @ApiProperty({ description: '這一組現在能退的付費張數，0 表示不能退' })
   quantity: number;
 
-  @ApiProperty({ description: '只退這一組時退給客人的金額' })
+  @ApiProperty({ description: '只退這一組時退給顧客的金額' })
   amount: number;
 }
 
@@ -65,12 +65,12 @@ export class PrepaidRefundPreviewDto {
   @ApiProperty({ description: 'ISO 4217 幣別，例如 TWD' })
   currency: string;
 
-  @ApiProperty({ description: '會退給客人的總金額，不收手續費' })
+  @ApiProperty({ description: '會退給顧客的總金額，不收手續費' })
   amount: number;
 
   @ApiProperty({
     description:
-      '其中要由店家自行退給客人的金額：價金保管期已過，或是隔天取消訂單補發的券，款項已經撥給店家',
+      '其中要由品牌自行退給顧客的金額：價金保管期已過，或是隔天取消訂單補發的券，款項已經撥給品牌',
   })
   manualAmount: number;
 

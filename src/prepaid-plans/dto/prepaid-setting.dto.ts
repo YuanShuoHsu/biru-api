@@ -5,7 +5,7 @@ import { IsString, ValidateIf } from 'class-validator';
 export class PrepaidSettingResponseDto {
   @ApiProperty({
     description:
-      '預購券的發票與款項掛在哪間門市名下；null 或 canSell 為 false 時不能販售',
+      '寄杯與餐券的發票與款項掛在哪間門市名下；null 或 canSell 為 false 時不能販售',
     nullable: true,
     type: String,
   })

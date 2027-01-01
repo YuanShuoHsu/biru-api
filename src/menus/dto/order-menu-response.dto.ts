@@ -76,7 +76,7 @@ class OrderMenuOfferResponseDto {
   @ApiPropertyOptional()
   price: string | null;
 
-  @ApiProperty({ description: 'price 的幣別；來自店家設定' })
+  @ApiProperty({ description: 'price 的幣別；來自門市設定' })
   priceCurrency: string;
 
   @ApiPropertyOptional({
@@ -152,7 +152,7 @@ class OrderMenuModifierResponseDto {
   })
   ownCupDiscount: number | null;
 
-  @ApiProperty({ description: 'priceAdjustment 的幣別；來自店家設定' })
+  @ApiProperty({ description: 'priceAdjustment 的幣別；來自門市設定' })
   priceCurrency: string;
 
   @ApiPropertyOptional({
@@ -493,7 +493,7 @@ class OrderMenuItemResponseDto {
   menuId: string;
 
   @ApiProperty({
-    description: '品牌目錄品項 id，用來對應預購券能換的品項',
+    description: '品牌目錄品項 id，用來對應寄杯與餐券能換的品項',
   })
   catalogItemId: string;
 
@@ -708,7 +708,7 @@ export class OrderMenuResponseDto {
   @ApiProperty({ type: String, nullable: true })
   imageUrl: string | null;
 
-  @ApiProperty({ description: '店家定價幣別；整份菜單共用一個' })
+  @ApiProperty({ description: '門市定價幣別；整份菜單共用一個' })
   currency: string;
 
   @ApiProperty({ type: [OrderMenuSectionResponseDto] })

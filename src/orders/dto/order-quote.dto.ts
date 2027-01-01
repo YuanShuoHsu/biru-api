@@ -60,7 +60,7 @@ export class OrderItemPriceDto {
 
   @ApiProperty({
     description:
-      'unitPrice × quantity，扣掉預購券抵的金額；unitPrice 為 null 時為 null',
+      'unitPrice × quantity，扣掉寄杯與餐券抵的金額；unitPrice 為 null 時為 null',
     nullable: true,
     type: String,
   })
@@ -68,7 +68,7 @@ export class OrderItemPriceDto {
 
   @ApiProperty({
     description:
-      '已算進 unitPrice 的自動促銷，用預購券的份數不套用；沒有套用時為空陣列，unitPrice 為 null 時為 null',
+      '已算進 unitPrice 的自動促銷，用寄杯與餐券的份數不套用；沒有套用時為空陣列，unitPrice 為 null 時為 null',
     nullable: true,
     type: [OrderItemPromotionSnapshotDto],
   })
@@ -85,7 +85,7 @@ export class OrderItemPriceDto {
 export class OrderQuoteItemDto extends OrderItemPriceDto {
   @ApiProperty({
     description:
-      '用預購券抵掉的金額；amount 已扣除。unitPrice 為 null 時為 null',
+      '用寄杯與餐券抵掉的金額；amount 已扣除。unitPrice 為 null 時為 null',
     nullable: true,
     type: String,
   })
@@ -109,7 +109,7 @@ export class OrderQuoteResponseDto {
 
   @ApiProperty({
     description:
-      '用預購券的品項自備杯、要從 subtotal 再折的金額；不含已從 unitPrice 折掉的自備杯折抵，也不考慮優惠券',
+      '用寄杯與餐券的品項自備杯、要從 subtotal 再折的金額；不含已從 unitPrice 折掉的自備杯折抵，也不考慮優惠券',
   })
   ownCupDiscount: string;
 
@@ -138,13 +138,13 @@ export class OrderQuoteResponseDto {
 
   @ApiProperty({
     description:
-      '可計價品項的 amount 合計，四捨五入到整數；不含優惠券與點數折抵',
+      '可計價品項的 amount 合計，四捨五入到整數；不含優惠券與貓罐頭折抵',
   })
   subtotal: string;
 
   @ApiProperty({
     description:
-      '不用優惠券與點數時的應付金額：subtotal 扣掉 ownCupDiscount 與 staffDiscount',
+      '不用優惠券與貓罐頭時的應付金額：subtotal 扣掉 ownCupDiscount 與 staffDiscount',
   })
   total: string;
 }
