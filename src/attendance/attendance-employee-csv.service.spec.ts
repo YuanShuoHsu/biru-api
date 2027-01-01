@@ -85,7 +85,7 @@ describe('AttendanceEmployeeCsvService', () => {
       query,
     );
     expect(csv).toBe(
-      '﻿員工,電子信箱,職位,到職日,離職日,工作型態,狀態\r\n' +
+      '﻿員工,電子郵件,職位,到職日,離職日,工作型態,狀態\r\n' +
         'Amy,amy@example.com,咖啡師,2025-01-01,,兼職,在職\r\n' +
         `"Ben, Jr.",ben@example.com,'=店長,2024-03-01,2025-06-30,全職,已離職\r\n` +
         'Owner,owner@example.com,,,,,未設定\r\n',

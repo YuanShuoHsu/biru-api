@@ -74,7 +74,7 @@ describe('AttendanceParentalReturnCsvService', () => {
       attendanceParentalService.exportParentalReturns,
     ).toHaveBeenCalledWith(actor, query);
     expect(csv).toBe(
-      '﻿員工,電子信箱,復職日期,原留停開始,原留停結束,原因,狀態,審核說明\r\n' +
+      '﻿員工,電子郵件,復職日期,原留停開始,原留停結束,原因,狀態,審核說明\r\n' +
         'Amy,amy@example.com,2026-04-01,2026-01-01 00:00:00,2026-07-01 00:00:00,托育,已核准,同意\r\n' +
         `"Ben, Jr.",ben@example.com,2026-06-01,2026-02-01 00:00:00,2026-08-01 00:00:00,'=家人協助,待審核,\r\n`,
     );

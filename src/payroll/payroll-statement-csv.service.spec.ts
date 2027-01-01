@@ -68,7 +68,7 @@ describe('PayrollStatementCsvService', () => {
 
     expect(payrollService.exportStatements).toHaveBeenCalledWith(actor, query);
     expect(csv).toBe(
-      '﻿員工,電子信箱,月份,發薪日,狀態,應發薪資,應扣金額,實發薪資\r\n' +
+      '﻿員工,電子郵件,月份,發薪日,狀態,應發薪資,應扣金額,實發薪資\r\n' +
         'Amy,amy@example.com,2026-01,2026-02-05,已發布,30000.5,5000.25,25000.25\r\n' +
         'Ben,ben@example.com,2026-01,,草稿,28000,4000,24000\r\n',
     );
