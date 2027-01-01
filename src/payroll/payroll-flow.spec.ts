@@ -587,11 +587,12 @@ describe('薪資單從試算到發布（PGlite）', () => {
 
   it.each([
     ['期間外的事假', '2026-01-05', 'personal', 47862],
+    ['有業績獎金時，期間外的事假', '2026-01-05', 'personal', 48684],
     ['期間內的事假', '2026-01-19', 'personal', 47597],
     ['期間外的缺勤', '2026-01-05', null, 47862],
   ] as const)(
     '平均工資期間從月中起算時，%s只影響它所在的日子',
-    async (_, date, leaveType, severancePay) => {
+    async (name, date, leaveType, severancePay) => {
       await hire('amy', '2024-07-16', { monthlyProration: 'thirtyDays' });
       for (let month = 1; month <= 6; month++) {
         const first = `2026-0${month}-02`;
@@ -609,7 +610,15 @@ describe('薪資單從試算到發布（PGlite）', () => {
               leaveType,
             );
         }
-        await publish('amy', `2026-0${month}`);
+        const { id } = await draft(
+          'amy',
+          `2026-0${month}`,
+          month === 1 && name.startsWith('有業績獎金')
+            ? [{ amountCents: '960000', earningTypeId: 'commission' }]
+            : [],
+        );
+        await service.transition(actor, id, 'reviewed');
+        await service.transition(actor, id, 'published');
       }
       await work('amy', '2026-07-01');
       await client.query(

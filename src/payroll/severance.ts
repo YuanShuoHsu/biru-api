@@ -4,6 +4,7 @@ import type { Transaction } from '../attendance/attendance-audit.js';
 import {
   countedRequestStatuses,
   NOTICE_TERMINATION_REASONS,
+  overlapMs,
   scheduledWorkIntervals,
   scheduledWorkSeconds,
   SEVERANCE_TERMINATION_REASONS,
@@ -311,8 +312,12 @@ export async function averageDailyWage(
   const addPay = (month: string, cents: bigint) =>
     excludedPay.set(month, (excludedPay.get(month) ?? 0n) + cents);
   const unpaidPay = new Map<string, bigint>();
-  const payOf = (terms: PayrollTerms, seconds: number) => {
-    const rate = hourlyRate(terms, 0);
+  const otherWageOf = (month: string) => {
+    const statement = statements.find((row) => row.month === month);
+    return statement ? sumLines(statement.snapshot, ['otherWage']) : 0n;
+  };
+  const payOf = (terms: PayrollTerms, seconds: number, otherWage = 0n) => {
+    const rate = hourlyRate(terms, 0, otherWage);
     return (
       (rate.numerator * BigInt(Math.round(seconds))) /
       (rate.denominator * 3600n)
@@ -341,6 +346,7 @@ export async function averageDailyWage(
                       (request.paidPercent ??
                         effectivePaidPercent(kind, typePaidPercent)))) /
                     100,
+                  otherWageOf(monthOf(date)),
                 ),
             );
       continue;
@@ -372,7 +378,12 @@ export async function averageDailyWage(
         ))
           for (const date of dayRange(start, end)) {
             calendarDates.add(date);
-            addSeconds(date, NORMAL_DAILY_SECONDS * paidFraction);
+            const day = new Date(`${date}T00:00:00+08:00`).getTime();
+            addSeconds(
+              date,
+              (overlapMs({ start, end }, day, day + DAY_MS) / 3000) *
+                paidFraction,
+            );
           }
       const covered = shiftDays(shifts, request).filter(
         ({ date }) => !calendarDates.has(date),
