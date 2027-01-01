@@ -149,23 +149,23 @@
   },
   "staff_service_call_assistance": {
     "title": "{organizationName}：{tableNumber} 桌需要协助",
-    "body": "客人在桌边呼叫店员，请过去看看。"
+    "body": "顾客在桌边呼叫店员，请过去看看。"
   },
   "staff_service_call_assistance_reminder": {
     "title": "{organizationName}：{tableNumber} 桌还没人处理",
-    "body": "客人需要协助，已经等了 3 分钟以上。"
+    "body": "顾客需要协助，已经等了 3 分钟以上。"
   },
   "staff_service_call_cleaning": {
     "title": "{organizationName}：{tableNumber} 桌需要清洁",
-    "body": "客人在桌边请店员清洁，请过去看看。"
+    "body": "顾客在桌边请店员清洁，请过去看看。"
   },
   "staff_service_call_cleaning_reminder": {
     "title": "{organizationName}：{tableNumber} 桌还没人处理",
-    "body": "客人需要清洁，已经等了 3 分钟以上。"
+    "body": "顾客需要清洁，已经等了 3 分钟以上。"
   },
   "staff_reservation_table_in_use": {
-    "title": "{organizationName}：订位桌还有其他客人",
-    "body": "{time} 有订位的 {tableNumbers} 号桌还有其他客人，请协助换位。没有空位时个人客人不用离开，订位客人排第一顺位。"
+    "title": "{organizationName}：订位桌还有其他顾客",
+    "body": "{time} 有订位的 {tableNumbers} 号桌还有其他顾客，请协助换位。没有空位时个人顾客不用离开，订位顾客排第一顺位。"
   },
   "staff_reservation_slip_voided": {
     "title": "{organizationName}：请收掉预约席牌",
@@ -173,7 +173,7 @@
   },
   "staff_customer_milestone_reached": {
     "title": "{organizationName}：第 {serial} 位顾客",
-    "body": "{orderNumber} 号订单的客人是{scopes}的第 {serial} 位顾客，可以当场颁奖。"
+    "body": "{orderNumber} 号订单的顾客是{scopes}的第 {serial} 位，可以当场颁奖。"
   },
   "staff_customer_milestone_approaching": {
     "title": "{organizationName}：快到第 {serial} 位顾客了",
