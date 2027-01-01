@@ -101,7 +101,7 @@ export class ReservationsController {
   })
   @ApiNoContentResponse()
   @ApiOperation({
-    summary: '訂位客人掃桌上的內用 QR code 報到入座',
+    summary: '訂位顧客掃桌上的內用 QR code 報到入座',
     description:
       '訂位人或同行者都可以；開始前 15 分鐘起可報到，併桌掃其中任一桌',
   })

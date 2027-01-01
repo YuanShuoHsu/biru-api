@@ -50,7 +50,7 @@ export class ServiceCallsController {
   @Throttle(IN_STORE_READ_THROTTLE)
   @AllowAnonymous()
   @ApiOkResponse({ type: TableServiceCallsResponseDto })
-  @ApiOperation({ summary: '掃過桌上 QR code 的客人查詢這張桌的呼叫' })
+  @ApiOperation({ summary: '掃過桌上 QR code 的顧客查詢這張桌的呼叫' })
   findForTable(
     @Param('organizationSlug') organizationSlug: string,
     @Req() req: Request,

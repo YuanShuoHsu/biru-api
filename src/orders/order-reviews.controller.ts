@@ -32,7 +32,7 @@ export class OrderReviewsController {
   constructor(private readonly orderReviewsService: OrderReviewsService) {}
 
   @Get()
-  @ApiOperation({ summary: '查詢訂單回饋與店家回覆' })
+  @ApiOperation({ summary: '查詢訂單回饋與門市回覆' })
   @ApiQuery({ name: 'accessToken', required: false, type: String })
   @ApiOkResponse({
     type: OrderReviewResponseDto,

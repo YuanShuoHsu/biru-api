@@ -29,7 +29,7 @@ export class TakeawayPackagingController {
   @Roles({ inventory: ['read'] }, 'organizationSlug')
   @ApiOperation({
     summary: '查詢外帶包材',
-    description: '列出客人點得到的冷熱、杯型與封口組合，加上已經設定的組合',
+    description: '列出顧客點得到的冷熱、杯型與封口組合，加上已經設定的組合',
   })
   @ApiOkResponse({ type: [TakeawayPackagingResponseDto] })
   findAll(

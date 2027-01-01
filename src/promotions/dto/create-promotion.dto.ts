@@ -29,7 +29,7 @@ import { IsOpeningHours } from '../../menus/dto/create-offer.dto.js';
 
 export class CreatePromotionDto {
   @ApiProperty({
-    description: '客人看得到的名稱',
+    description: '顧客看得到的名稱',
     type: LocalizedTextDto,
     example: { 'zh-TW': '下午茶 9 折', en: '10% off afternoon tea' },
   })

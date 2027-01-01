@@ -66,7 +66,7 @@ export class CustomerReportRowDto {
   spendingRank: number;
 
   @ApiProperty({
-    description: '來店天數：有效訂單的台北曆日數，線上買預購券的訂單不算',
+    description: '來店天數：有效訂單的台北曆日數，線上買寄杯與餐券的訂單不算',
   })
   visits: number;
 

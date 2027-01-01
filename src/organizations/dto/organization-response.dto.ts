@@ -52,7 +52,7 @@ export class OrganizationResponseDto {
   @ApiPropertyOptional()
   telephone: string | null;
 
-  @ApiProperty({ description: '店家目錄定價幣別', example: 'TWD' })
+  @ApiProperty({ description: '門市目錄定價幣別', example: 'TWD' })
   currency: string;
 
   @ApiProperty({

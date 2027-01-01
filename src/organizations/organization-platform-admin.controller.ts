@@ -54,7 +54,8 @@ export class OrganizationPlatformAdminController {
   @OrganizationMember('organizationId')
   @Audit('member', { param: 'memberId' })
   @ApiOperation({
-    summary: '把以平台管理員身分加入的成員轉為真正店主；限真正店主或平台管理員',
+    summary:
+      '把以平台管理員身分加入的成員轉為正式擁有者；限正式擁有者或平台管理員',
   })
   @ApiOkResponse({ type: MemberResponseDto })
   confirmOwner(

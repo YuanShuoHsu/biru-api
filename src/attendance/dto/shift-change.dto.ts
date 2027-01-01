@@ -11,7 +11,7 @@ export class ReleaseAttendanceShiftDto {
 }
 
 export class SwapAttendanceShiftDto extends ReleaseAttendanceShiftDto {
-  @ApiProperty({ description: '同事要換給你的班' })
+  @ApiProperty({ description: '同事要換給您的班' })
   @IsUUID()
   counterpartShiftId: string;
 }

@@ -33,7 +33,7 @@ export class PrepaidPlansController {
 
   @Get('public')
   @AllowAnonymous()
-  @ApiOperation({ summary: '查詢可購買的預購券方案' })
+  @ApiOperation({ summary: '查詢可購買的寄杯與餐券方案' })
   @ApiOkResponse({ type: PublicPrepaidPlanListResponseDto })
   findAll(): Promise<PublicPrepaidPlanListResponseDto> {
     return this.prepaidPlansService.findPublic();
@@ -50,7 +50,7 @@ export class PrepaidPlansController {
     required: false,
   })
   @ApiOperation({
-    summary: '購買預購券：建立只含預購券、以信用卡付款的訂單（限會員）',
+    summary: '購買寄杯與餐券：建立只含寄杯與餐券、以信用卡付款的訂單（限會員）',
   })
   purchase(
     @Param('prepaidPlanId') prepaidPlanId: string,

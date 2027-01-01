@@ -15,7 +15,7 @@ export class MyPointsController {
   constructor(private readonly pointsService: PointsService) {}
 
   @Get()
-  @ApiOperation({ summary: '我的點數（全店家合併，含可兌換優惠券與明細）' })
+  @ApiOperation({ summary: '我的貓罐頭（全部門市合併，含可兌換優惠券與明細）' })
   getAllMine(
     @Query() query: PointsPaginationQueryDto,
     @Session() session: UserSession,
@@ -24,7 +24,7 @@ export class MyPointsController {
   }
 
   @Post('redeem')
-  @ApiOperation({ summary: '以點數兌換優惠券' })
+  @ApiOperation({ summary: '以貓罐頭兌換優惠券' })
   redeem(
     @Session() session: UserSession,
     @Body() dto: RedeemPointsDto,

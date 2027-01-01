@@ -1,0 +1,1 @@
+ALTER TABLE "user" ADD COLUMN "vouchers_viewed_at" timestamp;

@@ -120,7 +120,7 @@ export class PrepaidPurchaseDto {
   issueError: string | null;
 
   @ApiProperty({
-    description: '價金保管到期日；過了這天券仍可使用，退款由品牌自行退給客人',
+    description: '價金保管到期日；過了這天券仍可使用，退款由品牌自行退給顧客',
     nullable: true,
     type: String,
   })
@@ -159,7 +159,7 @@ class PrepaidRedemptionDto {
 
 export class PurchasedPrepaidTicketDto extends PrepaidTicketResponseDto {
   @ApiProperty({
-    description: '核銷隔天才取消，已另外補發一張給客人',
+    description: '核銷隔天才取消，已另外補發一張給顧客',
   })
   isReplaced: boolean;
 

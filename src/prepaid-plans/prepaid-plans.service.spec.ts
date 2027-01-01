@@ -529,7 +529,13 @@ describe('預購券的方案、購買與發行', () => {
         [{ count: 3, name: '拿鐵', price: 100 }],
       );
       expect(await plans.findMine('ann')).toMatchObject([
-        { orderId: id, isRefundable: false, issuedAt: null, tickets: [] },
+        {
+          orderId: id,
+          isNew: false,
+          isRefundable: false,
+          issuedAt: null,
+          tickets: [],
+        },
       ]);
 
       ecpay.findOrder.mockResolvedValueOnce({
@@ -564,6 +570,7 @@ describe('預購券的方案、購買與發行', () => {
         ]),
       );
       expect(mine.tickets).toHaveLength(4);
+      expect(mine.isNew).toBe(true);
       expect(mine.tickets[0]).not.toHaveProperty('writeOffNo');
       expect(ecpay.issue).toHaveBeenCalledOnce();
       expect(await plans.findMine('bob')).toEqual([]);

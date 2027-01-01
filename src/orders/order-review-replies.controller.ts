@@ -76,7 +76,7 @@ export class OrderReviewRepliesController {
   @Roles({ review: ['reply'] }, 'organizationSlug')
   @Audit(REPLY_AUDIT)
   @ApiOkResponse({ type: StoreOrderReviewDto })
-  @ApiOperation({ summary: '刪除訂單回饋的店家回覆' })
+  @ApiOperation({ summary: '刪除訂單回饋的門市回覆' })
   removeReply(
     @OrganizationId() organizationId: string,
     @Param('reviewId') reviewId: string,

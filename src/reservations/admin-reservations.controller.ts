@@ -69,7 +69,7 @@ export class AdminReservationsController {
 
   @Get('tables')
   @Roles({ reservation: ['read'] }, 'organizationSlug')
-  @ApiOperation({ summary: '每張桌今天的下一筆訂位，與現在能不能安排現場客人' })
+  @ApiOperation({ summary: '每張桌今天的下一筆訂位，與現在能不能安排現場顧客' })
   @ApiOkResponse({ type: ReservedTableDto, isArray: true })
   findTables(
     @OrganizationId() organizationId: string,
@@ -87,7 +87,7 @@ export class AdminReservationsController {
   })
   @ApiOperation({
     summary: '換桌',
-    description: '還沒入座的會寄信告訴客人新的桌號',
+    description: '還沒入座的會寄信告訴顧客新的桌號',
   })
   @ApiNoContentResponse()
   @ApiConflictResponse({ type: ReservationErrorResponseDto })
@@ -110,7 +110,7 @@ export class AdminReservationsController {
   @ApiOperation({
     summary: '入座／未到／取消',
     description:
-      '超過遲到保留時間才能標記未到，標記後記點並通知客人，門市那段時間不營業時不能標記；未到可以補入座（事後也可以），誤按入座在結束前可以退回已訂位，誤按已離席可以退回入座',
+      '超過遲到保留時間才能標記未到，標記後記點並通知顧客，門市那段時間不營業時不能標記；未到可以補入座（事後也可以），誤按入座在結束前可以退回已訂位，誤按已離席可以退回入座',
   })
   @ApiNoContentResponse()
   @ApiConflictResponse({ type: ReservationErrorResponseDto })
@@ -134,7 +134,7 @@ export class AdminReservationsController {
   @ApiOperation({
     summary: '已離席',
     description:
-      '客人提早離開時釋出桌位，不按就照原本的時間釋出；按錯可以用入座退回，桌子已被訂走時只占用到下一組開始',
+      '顧客提早離開時釋出桌位，不按就照原本的時間釋出；按錯可以用入座退回，桌子已被訂走時只占用到下一組開始',
   })
   @ApiNoContentResponse()
   @ApiConflictResponse({ type: ReservationErrorResponseDto })

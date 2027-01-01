@@ -25,7 +25,7 @@ export class EcpayUnmatchedPaymentController {
   @ApiConflictResponse({ description: '這筆付款沒有在等待人工退款' })
   @ApiOperation({
     summary:
-      '店長在付款平台退完後，把沒有認列的款項標記為已退款（只限待人工退款或自動退刷失敗的款項，只能結案一次）',
+      '擁有者在付款平台退完後，把沒有認列的款項標記為已退款（只限待人工退款或自動退刷失敗的款項，只能結案一次）',
   })
   confirmRefunded(
     @Param('organizationSlug') organizationSlug: string,

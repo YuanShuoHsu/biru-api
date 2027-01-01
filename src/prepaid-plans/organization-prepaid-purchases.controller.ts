@@ -19,7 +19,7 @@ export class OrganizationPrepaidPurchasesController {
 
   @Get()
   @Roles({ order: ['read'] }, 'organizationSlug')
-  @ApiOperation({ summary: '查詢在本店用過的會員預購券' })
+  @ApiOperation({ summary: '查詢在本店用過的會員寄杯與餐券' })
   @ApiOkResponse({ type: PrepaidPurchaseListResponseDto })
   findAll(
     @Param('organizationSlug') organizationSlug: string,
@@ -30,7 +30,7 @@ export class OrganizationPrepaidPurchasesController {
 
   @Get(':orderId/tickets')
   @Roles({ order: ['read'] }, 'organizationSlug')
-  @ApiOperation({ summary: '一筆預購券購買的每張券與兌換紀錄' })
+  @ApiOperation({ summary: '一筆寄杯與餐券購買的每張券與兌換紀錄' })
   @ApiOkResponse({ type: [PurchasedPrepaidTicketDto] })
   findTickets(
     @Param('organizationSlug') organizationSlug: string,

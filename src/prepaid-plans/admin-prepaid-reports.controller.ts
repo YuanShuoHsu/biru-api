@@ -15,7 +15,7 @@ export class AdminPrepaidReportsController {
 
   @Get()
   @ApiOperation({
-    summary: '當月預購券的銷售、退券、月底未兌換的面額，與各門市的兌換',
+    summary: '當月寄杯與餐券的銷售、退券、月底未兌換的面額，與各門市的兌換',
   })
   @ApiOkResponse({ type: PrepaidReportResponseDto })
   getReport(

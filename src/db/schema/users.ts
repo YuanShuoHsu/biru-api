@@ -70,6 +70,7 @@ export const user = pgTable(
     // additional fields
     bio: text('bio'),
     birthDate: timestamp('birth_date'),
+    vouchersViewedAt: timestamp('vouchers_viewed_at'),
     emailSubscribed: boolean('email_subscribed').default(false).notNull(),
     firstName: text('first_name').notNull(),
     // gender: gendersEnum().default(DEFAULT_GENDER).notNull(),

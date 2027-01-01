@@ -257,7 +257,7 @@ export class CreateOrderItemDto {
 
   @ApiPropertyOptional({
     description:
-      'quantity 裡要用預購券（寄杯、餐券）抵的份數，只抵品項本身的售價，客製與加購照收；登入會員才能用',
+      'quantity 裡要用寄杯與餐券抵的份數，只抵品項本身的售價，客製與加購照收；登入會員才能用',
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsInt()

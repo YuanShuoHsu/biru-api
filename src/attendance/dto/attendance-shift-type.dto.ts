@@ -48,11 +48,11 @@ const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export class SaveAttendanceShiftTypeDto {
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(50) name: string;
-  @ApiProperty({ description: '店家時區的 HH:mm', example: '09:00' })
+  @ApiProperty({ description: '門市時區的 HH:mm', example: '09:00' })
   @Matches(TIME_OF_DAY)
   startTime: string;
   @ApiProperty({
-    description: '店家時區的 HH:mm，早於開始時間表示隔日結束',
+    description: '門市時區的 HH:mm，早於開始時間表示隔日結束',
     example: '17:00',
   })
   @Matches(TIME_OF_DAY)

@@ -11,7 +11,7 @@ export class MyMemberTierController {
   constructor(private readonly memberTiersService: MemberTiersService) {}
 
   @Get()
-  @ApiOperation({ summary: '我的會員等級（最近 12 個月賺到的點數評定）' })
+  @ApiOperation({ summary: '我的會員等級（最近 12 個月賺到的貓罐頭評定）' })
   getMine(@Session() session: UserSession): Promise<MyMemberTierDto> {
     return this.memberTiersService.getMine(session.user.id);
   }

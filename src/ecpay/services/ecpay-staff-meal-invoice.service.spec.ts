@@ -8,6 +8,8 @@ import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
 
+import { EcpayRejectedError } from '../utils/ecpay.js';
+
 import { EcpayAttentionService } from './ecpay-attention.service.js';
 import { EcpayOrderInvoiceService } from './ecpay-order-invoice.service.js';
 import { EcpayStaffMealInvoiceService } from './ecpay-staff-meal-invoice.service.js';
@@ -26,6 +28,9 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
   let staffMeals: EcpayStaffMealInvoiceService;
   const issueInvoice = vi.fn();
   const invalidInvoice = vi.fn();
+  const allowanceInvoice = vi.fn();
+  const getIssue = vi.fn();
+  const listByInvoice = vi.fn();
   const enqueueIssued = vi.fn().mockResolvedValue(undefined);
 
   beforeAll(async () => {
@@ -48,6 +53,9 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
       { invalidInvoice } as never,
       invoices,
       testInvoiceMerchants,
+      { allowanceInvoice } as never,
+      { getIssue } as never,
+      { listByInvoice } as never,
     );
   }, 60_000);
 
@@ -69,6 +77,15 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
       }),
     );
     invalidInvoice.mockReset().mockResolvedValue(undefined);
+    listByInvoice.mockReset().mockResolvedValue([]);
+    remainingAtEcpay(440);
+    allowanceInvoice.mockReset().mockImplementation((_, { AllowanceAmount }) =>
+      Promise.resolve({
+        IA_Allow_No: `allow-${allowanceInvoice.mock.calls.length}`,
+        IA_Date: '2026-12-23 10:00:00',
+        IA_Remain_Allowance_Amt: 440 - AllowanceAmount,
+      }),
+    );
     await client.exec(
       `truncate refund, invoice, "order", organization cascade;
        insert into organization (id, name, slug, created_at, address_country, address_locality, address_region, street_address, telephone) values
@@ -84,6 +101,28 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
          ('deemed', 'order', 'company', '12345675', '碧露', 440);`,
     );
   });
+
+  const remainingAtEcpay = (remaining: number) =>
+    getIssue.mockReset().mockResolvedValue({
+      IIS_Invalid_Status: '0',
+      IIS_Remain_Allowance_Amt: remaining,
+      IIS_Sales_Amount: 440,
+    });
+
+  const makeStale = (invoiceDate = '') =>
+    client.exec(
+      `update invoice set updated_at = now() - interval '11 minutes'${invoiceDate}`,
+    );
+
+  const expireVoiding = () =>
+    makeStale(`, invoice_date = now() - interval '100 days'`);
+
+  const allowances = async () =>
+    (
+      await client.query(
+        'select allowance_no as no, amount, invoice_id as invoice from invoice_allowance order by created_at, allowance_no',
+      )
+    ).rows;
 
   const rows = async () =>
     (
@@ -222,6 +261,97 @@ describe('員工餐視為銷售的發票（PGlite）', () => {
       { status: 'voided', amount: '440.00' },
       { status: 'issued', amount: '200.00' },
     ]);
+  });
+
+  describe('不能作廢時改開折讓', () => {
+    beforeEach(async () => {
+      await invoices.handleOrderPaid({ orderId: 'order' });
+      await refundOf('meal', 1);
+      await expireVoiding();
+    });
+
+    it('過了可作廢期間，退款後照退掉的金額開折讓，之後不再處理也不列為待更正', async () => {
+      await staffMeals.handleRefundSettled({ orderId: 'order' } as never);
+      await makeStale();
+      await client.exec(
+        `update invoice set created_at = now() - interval '2 hours'`,
+      );
+      await staffMeals.retry();
+
+      expect(invalidInvoice).not.toHaveBeenCalled();
+      expect(allowanceInvoice).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        expect.objectContaining({ AllowanceAmount: 240, AllowanceNotify: 'N' }),
+      );
+      expect(await allowances()).toEqual([
+        { no: 'allow-1', amount: '240.00', invoice: 'deemed' },
+      ]);
+      expect(await rows()).toMatchObject([
+        { status: 'issued', amount: '440.00' },
+      ]);
+      expect(
+        (await new EcpayAttentionService(db).findByOrganization('biru')).filter(
+          ({ type }) => type === 'staffMealInvoiceNotCorrected',
+        ),
+      ).toEqual([]);
+    });
+
+    it('再退剩下的份數時只折讓這次的差額', async () => {
+      await staffMeals.retry();
+      await refundOf('drinks', 2);
+      await makeStale();
+      remainingAtEcpay(200);
+
+      await staffMeals.retry();
+
+      expect(await allowances()).toMatchObject([
+        { amount: '240.00' },
+        { amount: '200.00' },
+      ]);
+    });
+
+    it('退款與排程同時處理時只開一張', async () => {
+      await Promise.all([
+        staffMeals.retry(),
+        staffMeals.handleRefundSettled({ orderId: 'order' } as never),
+        staffMeals.handleRefundSettled({ orderId: 'order' } as never),
+      ]);
+
+      expect(allowanceInvoice).toHaveBeenCalledOnce();
+    });
+
+    it('折讓已開立但沒收到回覆時，下一輪補記單號，不再開第二張', async () => {
+      allowanceInvoice.mockRejectedValueOnce(new Error('timeout'));
+      await staffMeals.retry();
+      expect(await allowances()).toEqual([]);
+
+      await makeStale();
+      remainingAtEcpay(200);
+      listByInvoice.mockResolvedValue([
+        {
+          IA_Allow_No: 'lost',
+          IA_Date: '2026-12-23 10:00:00',
+          IA_Invalid_Status: '0',
+          IA_Total_Tax_Amount: 240,
+        },
+      ]);
+      await staffMeals.retry();
+
+      expect(await allowances()).toMatchObject([
+        { no: 'lost', amount: '240.00' },
+      ]);
+      expect(allowanceInvoice).toHaveBeenCalledOnce();
+    });
+
+    it('還在可作廢期間但綠界拒絕作廢時也改開折讓', async () => {
+      await makeStale(', invoice_date = now()');
+      vi.spyOn(invoices, 'isInvalidated').mockResolvedValueOnce(false);
+      invalidInvoice.mockRejectedValueOnce(new EcpayRejectedError('不可作廢'));
+
+      await staffMeals.retry();
+
+      expect(await allowances()).toMatchObject([{ amount: '240.00' }]);
+    });
   });
 
   it('沒開出來的發票在免費份數全退後由排程作廢，不再佔待開立名額', async () => {

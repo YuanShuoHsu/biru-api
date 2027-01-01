@@ -2147,7 +2147,6 @@ export type I18nTranslations = {
             "check_merchant": string;
             "check_words": string;
             "check_buyer": string;
-            "check_ecpay": string;
             "keep_hint": string;
             "action": string;
             "salutation": string;

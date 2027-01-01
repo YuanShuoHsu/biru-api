@@ -112,7 +112,7 @@ export class OrderRefundDto {
 
   @ApiProperty({
     description:
-      'ecpay：已透過綠界退刷；manual：綠界不支援此付款方式的退款 API，需店家自行退款，系統僅登錄',
+      'ecpay：已透過綠界退刷；manual：綠界不支援此付款方式的退款 API，需門市自行退款，系統僅登錄',
     enum: ['ecpay', 'manual'],
     enumName: 'RefundChannel',
   })
@@ -127,7 +127,7 @@ export class OrderRefundDto {
 
   @ApiProperty({
     description:
-      'pending：錢動了沒尚未確認，等待與綠界對帳；refunded：款項已退，後續處理未完成；settling：後續處理進行中；settled：發票、點數、優惠券與訂單狀態都已處理完',
+      'pending：錢動了沒尚未確認，等待與綠界對帳；refunded：款項已退，後續處理未完成；settling：後續處理進行中；settled：發票、貓罐頭、優惠券與訂單狀態都已處理完',
     enum: refundStatusEnum.enumValues,
     enumName: 'RefundStatus',
   })

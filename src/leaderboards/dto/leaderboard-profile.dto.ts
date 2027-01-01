@@ -33,7 +33,7 @@ export class UpdateLeaderboardProfileDto {
   display?: LeaderboardDisplay;
 
   @ApiPropertyOptional({
-    description: '變更後要重新審核；不能含店家相關的保留字',
+    description: '變更後要重新審核；不能含門市相關的保留字',
     maxLength: LEADERBOARD_NICKNAME_MAX_LENGTH,
   })
   @ValidateIf((_, value) => value !== undefined)

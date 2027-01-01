@@ -27,7 +27,7 @@ export class TabletMemberGrantsController {
   @Get('benefits')
   @RequireTablet('order')
   @ApiOkResponse({ type: TabletMemberBenefitsResponseDto })
-  @ApiOperation({ summary: '以會員授權查詢該會員可用的優惠券與點數' })
+  @ApiOperation({ summary: '以會員授權查詢該會員可用的優惠券與貓罐頭' })
   find(
     @CurrentTablet() tablet: AuthenticatedTablet,
     @Param('grantId') grantId: string,
@@ -38,7 +38,7 @@ export class TabletMemberGrantsController {
   @Post('point-redemptions')
   @RequireTablet('order')
   @ApiCreatedResponse({ type: UserCouponResponseDto })
-  @ApiOperation({ summary: '以會員授權用點數兌換這間門市可用的優惠券' })
+  @ApiOperation({ summary: '以會員授權用貓罐頭兌換這間門市可用的優惠券' })
   redeemPoints(
     @CurrentTablet() tablet: AuthenticatedTablet,
     @Param('grantId') grantId: string,

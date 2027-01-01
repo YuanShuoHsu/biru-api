@@ -13,7 +13,7 @@ export class RedeemableCouponsController {
   @Get()
   @AllowAnonymous()
   @ApiOperation({
-    summary: '點數可以兌換的優惠券，不看會員的餘額與兌換次數（公開）',
+    summary: '貓罐頭可以兌換的優惠券，不看會員的餘額與兌換次數（公開）',
   })
   findAll(): Promise<PublicRedeemableCouponsDto> {
     return this.pointsService.findPublicRedeemables();

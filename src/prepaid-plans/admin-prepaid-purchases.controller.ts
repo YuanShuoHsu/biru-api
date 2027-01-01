@@ -19,7 +19,7 @@ export class AdminPrepaidPurchasesController {
   ) {}
 
   @Get()
-  @ApiOperation({ summary: '查詢所有會員買過的預購券' })
+  @ApiOperation({ summary: '查詢所有會員買過的寄杯與餐券' })
   @ApiOkResponse({ type: PrepaidPurchaseListResponseDto })
   findAll(
     @Query() query: PrepaidPurchaseQueryDto,

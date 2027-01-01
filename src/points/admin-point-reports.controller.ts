@@ -17,7 +17,7 @@ export class AdminPointReportsController {
   constructor(private readonly pointReportsService: PointReportsService) {}
 
   @Get()
-  @ApiOperation({ summary: '各發點門市當月的點數對帳' })
+  @ApiOperation({ summary: '各發放門市當月的貓罐頭對帳' })
   @ApiOkResponse({ type: PointReportResponseDto })
   getReport(
     @Query() { month }: PointReportQueryDto,
@@ -26,7 +26,7 @@ export class AdminPointReportsController {
   }
 
   @Get(':organizationId')
-  @ApiOperation({ summary: '一間門市當月與各門市之間的跨店點數使用明細' })
+  @ApiOperation({ summary: '一間門市當月與各門市之間的跨店貓罐頭使用明細' })
   @ApiOkResponse({ type: PointReportDetailResponseDto })
   getDetail(
     @Param('organizationId') organizationId: string,

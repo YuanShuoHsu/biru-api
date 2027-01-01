@@ -61,7 +61,7 @@ export class OrderReviewResponseDto {
 
   items: OrderReviewItemDto[];
 
-  @ApiProperty({ description: '店家回覆', nullable: true, type: String })
+  @ApiProperty({ description: '門市回覆', nullable: true, type: String })
   reply: string | null;
 
   @ApiProperty({ nullable: true, type: Date })

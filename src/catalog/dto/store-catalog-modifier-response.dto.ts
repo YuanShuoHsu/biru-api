@@ -73,7 +73,7 @@ export class StoreCatalogModifierResponseDto extends PickType(
   })
   ownerOrganizationId: string | null;
 
-  @ApiProperty({ description: '加價的幣別；來自店家設定' })
+  @ApiProperty({ description: '加價的幣別；來自門市設定' })
   priceCurrency: string;
 
   @ApiProperty({

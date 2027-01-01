@@ -65,7 +65,9 @@ export class MemberResponseDto {
   @ApiProperty()
   id: string;
 
-  @ApiProperty({ description: '以平台管理員身分加入；轉為真正店主後為 false' })
+  @ApiProperty({
+    description: '以平台管理員身分加入；轉為正式擁有者後為 false',
+  })
   joinedAsPlatformAdmin: boolean;
 
   @ApiProperty()

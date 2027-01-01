@@ -5,7 +5,7 @@ import { i18nValidationMessage } from 'nestjs-i18n';
 
 export class SendTestEmailDto {
   @ApiProperty({
-    description: '收件人 Email',
+    description: '收件人電子郵件',
     example: 'user@example.com',
   })
   @IsNotEmpty({ message: i18nValidationMessage('validation.isNotEmpty') })

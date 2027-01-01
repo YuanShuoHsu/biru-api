@@ -23,7 +23,7 @@ export class StoreSalesSummaryDto extends SalesReportTotalsDto {
   })
   closedAt: Date | null;
 
-  @ApiProperty({ description: '區間內有計入訂單的天數（店家時區）' })
+  @ApiProperty({ description: '區間內有計入訂單的天數（門市時區）' })
   salesDays: number;
 
   @ApiProperty({

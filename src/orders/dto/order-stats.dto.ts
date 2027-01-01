@@ -102,7 +102,7 @@ export class OrderStatsResponseDto {
   previous: OrderStatsTotalsDto;
 
   @ApiProperty({
-    description: '依店家時區各小時（0–23）的訂單數',
+    description: '依門市時區各小時（0–23）的訂單數',
     type: [Number],
   })
   hourlyOrders: number[];
@@ -142,7 +142,7 @@ export class OrderStatsResponseDto {
   coupons: OrderStatsCouponDto[];
 
   @ApiProperty({
-    description: '客製化選項（含加購品項上的選項）售出份數前 10 名',
+    description: '客製選項（含加購品項上的選項）售出份數前 10 名',
     type: [OrderStatsModifierDto],
   })
   modifiers: OrderStatsModifierDto[];

@@ -26,7 +26,7 @@ export class ExpectedPointsDto extends PickType(CreateOrderDto, [
 export class ExpectedPointsResponseDto {
   @ApiProperty({
     description:
-      '登入會員下這張單可得的點數，與實際入點同一算法，依每 50 元 1 點與優惠折抵後金額計算',
+      '登入會員下這張單可得的貓罐頭，與實際入點同一算法，依每 50 元 1 個貓罐頭與優惠折抵後金額計算',
   })
   expectedPoints: number;
 }

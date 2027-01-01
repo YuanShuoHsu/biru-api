@@ -37,7 +37,7 @@ export class CreateIngredientIncidentDto {
   lotId?: string | null;
 
   @ApiPropertyOptional({
-    description: '客人反映的訂單；和 lotId 至少要有一個',
+    description: '顧客反映的訂單；和 lotId 至少要有一個',
     nullable: true,
     type: String,
   })

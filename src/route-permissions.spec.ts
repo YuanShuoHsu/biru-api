@@ -137,6 +137,8 @@ const SIGNED_IN = [
   'GET /users/me/reservations',
   'GET /users/me/tablet-approvals/:token',
   'POST /users/me/tablet-approvals/:token',
+  'GET /users/me/vouchers/unseen',
+  'POST /users/me/vouchers/viewed',
 ];
 
 const TABLET = [
