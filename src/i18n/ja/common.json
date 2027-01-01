@@ -1106,10 +1106,10 @@
     },
     "orderStatuses": {
       "OrderCancelled": "キャンセル済み",
-      "OrderDelivered": "受け渡し済み",
+      "OrderDelivered": "完了",
       "OrderPaymentDue": "支払い待ち",
       "OrderPickupAvailable": "受け取り可能",
-      "OrderProblem": "注文エラー",
+      "OrderProblem": "注文に問題あり",
       "OrderProcessing": "準備中",
       "OrderReturned": "返金済み"
     },

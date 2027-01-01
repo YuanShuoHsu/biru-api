@@ -34,7 +34,7 @@ export const personalDataCutoff = (now: Date): Date =>
 
 export const maskedCustomerName = sql`left(${order.customer}->>'name', 1) || '**'`;
 
-// 店員忘記按「已送達」的訂單不會自己結束，過了保存期限也要清除
+// 店員忘記按「已交給客人」的訂單不會自己結束，過了保存期限也要清除
 export const isEndedOrder = (now: Date) =>
   or(
     inArray(order.orderStatus, [...ORDER_ENDED_STATUSES]),
