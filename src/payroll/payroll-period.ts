@@ -10,8 +10,9 @@ import {
   platformMidnight,
   toPlatformTime,
 } from '../common/constants/timezone.js';
+import type { PayrollTerms } from '../db/schema/payroll.js';
 
-import { roundRatio } from './payroll-calculation.js';
+import { recurringAllowanceCents, roundRatio } from './payroll-calculation.js';
 
 export const intervalSeconds = (
   interval: TimeInterval,
@@ -101,6 +102,25 @@ export function employmentPeriod(
   };
 }
 
+// 日薪是月薪除以 30，二月底薪卻以整月或 28 日扣除，不補足就會少於照給的月薪
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=50
+export function calendarLeaveDailyFloor(
+  terms: PayrollTerms,
+  monthDays: number,
+  wholeMonth: boolean,
+) {
+  const applies =
+    monthDays < 30 &&
+    terms.salaryType === 'monthly' &&
+    (wholeMonth || terms.monthlyProration === 'calendarDays');
+  return {
+    monthlyCents: applies
+      ? BigInt(terms.salaryCents) + recurringAllowanceCents(terms)
+      : 0n,
+    monthDays: BigInt(monthDays),
+  };
+}
+
 export function calendarLeavePay(
   leaves: {
     startsAt: Date;
@@ -111,9 +131,9 @@ export function calendarLeavePay(
   cases: { id: string; dailyPayCents: string | null }[],
   coveredStart: number,
   coveredEnd: number,
+  floor: ReturnType<typeof calendarLeaveDailyFloor>,
 ) {
-  let seconds = 0,
-    payCents = 0n,
+  let numerator = 0n,
     missingPay = false;
   for (const leave of leaves) {
     const leaveCase = cases.find((item) => item.id === leave.leaveCaseId);
@@ -126,15 +146,16 @@ export function calendarLeavePay(
       coveredStart,
       coveredEnd,
     );
-    seconds += leaveSeconds;
-    payCents += roundRatio(
-      BigInt(leaveCase.dailyPayCents) *
-        BigInt(Math.round(leaveSeconds)) *
-        BigInt(leave.paidPercent ?? 0),
-      86400n * 100n,
-    );
+    const dailyPay = BigInt(leaveCase.dailyPayCents) * floor.monthDays;
+    numerator +=
+      (dailyPay > floor.monthlyCents ? dailyPay : floor.monthlyCents) *
+      BigInt(Math.round(leaveSeconds)) *
+      BigInt(leave.paidPercent ?? 0);
   }
-  return { seconds, payCents, missingPay };
+  return {
+    payCents: roundRatio(numerator, 86400n * 100n * floor.monthDays),
+    missingPay,
+  };
 }
 
 export function exceedsWeeklySchedule(
