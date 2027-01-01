@@ -167,6 +167,7 @@ import {
   roundRatio,
 } from './payroll-calculation.js';
 import {
+  calendarLeaveDailyFloor,
   calendarLeavePay,
   clipToPeriod,
   employmentPeriod,
@@ -1102,15 +1103,31 @@ export class PayrollService {
       end.getTime(),
       employee.terminatedAt?.getTime() ?? Infinity,
     );
-    const {
-      seconds: calendarSeconds,
-      payCents: calendarPay,
-      missingPay,
-    } = calendarLeavePay(
+    const calendarSeconds = calendarLeaves.reduce(
+      (sum, leave) =>
+        sum +
+        intervalSeconds(
+          { start: leave.startsAt.getTime(), end: leave.endsAt.getTime() },
+          coveredStart,
+          coveredEnd,
+        ),
+      0,
+    );
+    const wholeEmploymentOnLeave =
+      calendarSeconds > 0 &&
+      calendarSeconds * 1000 >= coveredEnd - coveredStart;
+    const monthDays = (end.getTime() - start.getTime()) / DAY_MS;
+    const calendarDailyFloor = calendarLeaveDailyFloor(
+      profile.terms,
+      monthDays,
+      wholeEmploymentOnLeave && !employment.partial,
+    );
+    const { payCents: calendarPay, missingPay } = calendarLeavePay(
       calendarLeaves,
       calendarCases,
       coveredStart,
       coveredEnd,
+      calendarDailyFloor,
     );
     if (missingPay) blockers.push('calendarLeavePayRequired');
     const injuryCompensation = calendarLeavePay(
@@ -1124,6 +1141,7 @@ export class PayrollService {
       calendarCases,
       coveredStart,
       coveredEnd,
+      calendarDailyFloor,
     ).payCents;
     const medicalCalendarSeconds = (medical?.segments ?? [])
       .filter((segment) => segment.calendar)
@@ -1147,16 +1165,11 @@ export class PayrollService {
       BigInt(employment.denominator),
     );
     const calendarBasisDays =
-      profile.terms.monthlyProration === 'calendarDays'
-        ? (end.getTime() - start.getTime()) / DAY_MS
-        : 30;
+      profile.terms.monthlyProration === 'calendarDays' ? monthDays : 30;
     const calendarAmount = roundRatio(
       fullMonthlyPay * BigInt(Math.round(calendarSeconds)),
       BigInt(calendarBasisDays) * 86400n,
     );
-    const wholeEmploymentOnLeave =
-      calendarSeconds > 0 &&
-      calendarSeconds * 1000 >= coveredEnd - coveredStart;
     if (
       fullMonthlyPay > 0n &&
       calendarSeconds > 0 &&
