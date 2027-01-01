@@ -1856,7 +1856,7 @@ export class PayrollService {
           earnings,
           bonusYearToDateCents,
           ...employment,
-          // 育嬰留停期間雇主負擔免繳、勞工負擔遞延三年（性平法 §16），都不從薪資扣
+          // 育兒留停期間雇主負擔免繳、勞工負擔遞延三年（性平法 §16），都不從薪資扣
           coverageDays: contributionDays,
           healthCharged: employmentHealthCharged,
           contributionDays,

@@ -61,7 +61,7 @@ export class AttendanceParentalController {
 
   @Get('children')
   @Roles({ parentalChild: ['read'] }, 'organizationSlug')
-  @ApiOperation({ summary: '全店育嬰子女資料' })
+  @ApiOperation({ summary: '全店育兒子女資料' })
   children(
     @Req() req: AuthRequest,
     @Session() session: UserSession,
@@ -76,7 +76,7 @@ export class AttendanceParentalController {
 
   @Get('me/children')
   @OrganizationMember('organizationSlug')
-  @ApiOperation({ summary: '我的育嬰子女資料' })
+  @ApiOperation({ summary: '我的育兒子女資料' })
   myChildren(
     @Req() req: AuthRequest,
     @Session() session: UserSession,
@@ -91,7 +91,7 @@ export class AttendanceParentalController {
 
   @Post('children')
   @Roles({ parentalChild: ['create'] }, 'organizationSlug')
-  @ApiOperation({ summary: '核定育嬰子女資料' })
+  @ApiOperation({ summary: '核定育兒子女資料' })
   createChild(
     @Req() req: AuthRequest,
     @Session() session: UserSession,
@@ -105,7 +105,7 @@ export class AttendanceParentalController {
 
   @Patch('children/:id')
   @Roles({ parentalChild: ['update'] }, 'organizationSlug')
-  @ApiOperation({ summary: '更正子女資料，已有育嬰案件時一併重驗期間' })
+  @ApiOperation({ summary: '更正子女資料，已有育兒案件時一併重驗期間' })
   updateChild(
     @Req() req: AuthRequest,
     @Session() session: UserSession,
@@ -135,7 +135,7 @@ export class AttendanceParentalController {
 
   @Patch('leave-cases/:id/child')
   @Roles({ leaveCase: ['update'] }, 'organizationSlug')
-  @ApiOperation({ summary: '將既有育嬰案件歸入核定子女' })
+  @ApiOperation({ summary: '將既有育兒案件歸入核定子女' })
   assignChild(
     @Req() req: AuthRequest,
     @Session() session: UserSession,
@@ -151,7 +151,7 @@ export class AttendanceParentalController {
 
   @Get('return-requests')
   @Roles({ parentalReturn: ['read'] }, 'organizationSlug')
-  @ApiOperation({ summary: '全店提前復職申請' })
+  @ApiOperation({ summary: '全店提前恢復上班申請' })
   returnRequests(
     @Req() req: AuthRequest,
     @Session() session: UserSession,
@@ -166,7 +166,7 @@ export class AttendanceParentalController {
 
   @Get('return-requests/export.csv')
   @Roles({ parentalReturn: ['read'] }, 'organizationSlug')
-  @ApiOperation({ summary: '匯出全店提前復職申請 CSV' })
+  @ApiOperation({ summary: '匯出全店提前恢復上班申請 CSV' })
   @ApiProduces('text/csv')
   @ApiOkResponse({ schema: { type: 'string' } })
   async exportReturnRequests(
@@ -187,7 +187,7 @@ export class AttendanceParentalController {
 
   @Get('me/return-requests')
   @OrganizationMember('organizationSlug')
-  @ApiOperation({ summary: '我的提前復職申請' })
+  @ApiOperation({ summary: '我的提前恢復上班申請' })
   myReturnRequests(
     @Req() req: AuthRequest,
     @Session() session: UserSession,
@@ -202,7 +202,7 @@ export class AttendanceParentalController {
 
   @Post('requests/:id/return')
   @OrganizationMember('organizationSlug')
-  @ApiOperation({ summary: '申請提前復職' })
+  @ApiOperation({ summary: '申請提前恢復上班' })
   createReturn(
     @Req() req: AuthRequest,
     @Session() session: UserSession,
@@ -218,7 +218,7 @@ export class AttendanceParentalController {
 
   @Patch('return-requests/:id/review')
   @Roles({ parentalReturn: ['update'] }, 'organizationSlug')
-  @ApiOperation({ summary: '核准或拒絕提前復職協議' })
+  @ApiOperation({ summary: '核准或拒絕提前恢復上班申請' })
   reviewReturn(
     @Req() req: AuthRequest,
     @Session() session: UserSession,
@@ -234,7 +234,7 @@ export class AttendanceParentalController {
 
   @Patch('return-requests/:id/withdraw')
   @OrganizationMember('organizationSlug')
-  @ApiOperation({ summary: '撤回提前復職申請' })
+  @ApiOperation({ summary: '撤回提前恢復上班申請' })
   withdrawReturn(
     @Req() req: AuthRequest,
     @Session() session: UserSession,

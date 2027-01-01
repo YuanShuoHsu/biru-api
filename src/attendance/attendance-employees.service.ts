@@ -116,7 +116,7 @@ import {
 } from './food-hygiene-status.js';
 import { holidayDatesAmong } from './holiday-substitutes.js';
 import { assertNoAnnualLeaveOnDates } from './leave-ledger.js';
-import { anniversary } from './leave-rules.js';
+import { anniversary, CHILD_LEAVE_KINDS } from './leave-rules.js';
 import { shiftStartDate } from './shift-queries.js';
 import {
   employeeStatus,
@@ -728,12 +728,25 @@ export class AttendanceEmployeesService {
         const [outsideCase] = await tx
           .select({ id: attendanceLeaveCase.id })
           .from(attendanceLeaveCase)
+          .innerJoin(
+            attendanceLeaveType,
+            eq(attendanceLeaveType.id, attendanceLeaveCase.leaveTypeId),
+          )
           .where(
             and(
               eq(attendanceLeaveCase.employeeId, current.id),
-              outsideWindow(
-                attendanceLeaveCase.startsAt,
-                attendanceLeaveCase.endsAt,
+              // 育兒的額度到子女滿 9 歲，不能因此擋住離職；離職後的申請上面已檢查
+              or(
+                lt(attendanceLeaveCase.startsAt, hiredAt),
+                and(
+                  notInArray(attendanceLeaveType.statutoryKind, [
+                    ...CHILD_LEAVE_KINDS,
+                  ]),
+                  outsideWindow(
+                    attendanceLeaveCase.startsAt,
+                    attendanceLeaveCase.endsAt,
+                  ),
+                ),
               ),
             ),
           )
@@ -759,6 +772,8 @@ export class AttendanceEmployeesService {
                 inArray(attendanceLeaveType.statutoryKind, [
                   'maternity',
                   'miscarriage28',
+                  'miscarriage7',
+                  'miscarriage5',
                   'occupationalInjury',
                 ]),
                 lt(attendanceLeaveCase.startsAt, terminatedAt),

@@ -7,6 +7,7 @@ import {
   count,
   eq,
   getTableColumns,
+  gte,
   ilike,
   inArray,
   ne,
@@ -51,7 +52,7 @@ import {
   conflictError,
   notFoundError,
 } from './attendance-errors.js';
-import { countedRequestStatuses } from './attendance-rules.js';
+import { blockingRequestStatuses } from './attendance-rules.js';
 import {
   ATTENDANCE_REQUEST_REVIEWED_EVENT,
   ATTENDANCE_REQUEST_SUBMITTED_EVENT,
@@ -79,11 +80,17 @@ import {
   reviewReasonOf,
 } from './dto/review-attendance-request.dto.js';
 import { findEmployeeById, requireEmployee } from './employee-lookup.js';
-import { anniversary, calendarLeaveMinutes } from './leave-rules.js';
+import {
+  anniversary,
+  calendarLeaveMinutes,
+  earliestReturn,
+  isChildLeave,
+} from './leave-rules.js';
 import { assertRestoredHoursFit } from './overtime-limit.js';
-import { parentalLeaveErrors } from './parental-leave.js';
+import { parentalAgeLimit, parentalLeaveErrors } from './parental-leave.js';
 import {
   assertNoParentalReturn,
+  loadChildLeaves,
   matchParentalChild,
 } from './parental-ledger.js';
 import { assertIndependentReview } from './review-separation.js';
@@ -257,46 +264,51 @@ export class AttendanceParentalService {
       );
       if (values.birthDate.getTime() !== before.birthDate.getTime()) {
         const cases = await tx
-          .select()
+          .select({
+            ...getTableColumns(attendanceLeaveCase),
+            kind: attendanceLeaveType.statutoryKind,
+          })
           .from(attendanceLeaveCase)
+          .innerJoin(
+            attendanceLeaveType,
+            eq(attendanceLeaveType.id, attendanceLeaveCase.leaveTypeId),
+          )
           .where(
             and(
               eq(attendanceLeaveCase.organizationId, actor.organizationId),
               eq(attendanceLeaveCase.employeeId, before.employeeId),
             ),
           );
+        const childcareEndsAt = anniversary(values.birthDate, 108);
         const updatedCases = cases.map((item) =>
-          item.childId === id ? { ...item, eventDate: values.birthDate } : item,
+          item.childId === id
+            ? {
+                ...item,
+                eventDate: values.birthDate,
+                endsAt:
+                  item.kind === 'childcare' ? childcareEndsAt : item.endsAt,
+              }
+            : item,
         );
         if (
           updatedCases.some(
             (item) =>
               item.childId === id &&
               (item.startsAt < values.birthDate ||
-                item.endsAt > anniversary(values.birthDate, 36)),
+                item.endsAt > parentalAgeLimit(values.birthDate, item.endsAt)),
           )
         )
           throw badRequestError('invalidParentalInterval');
+        const { records } = await loadChildLeaves(
+          tx,
+          actor.organizationId,
+          before.employeeId,
+        );
         const parentalCases = updatedCases.filter((item) => item.childId);
-        const records = parentalCases.length
-          ? await tx
-              .select()
-              .from(attendanceRequest)
-              .where(
-                and(
-                  inArray(
-                    attendanceRequest.leaveCaseId,
-                    parentalCases.map((item) => item.id),
-                  ),
-                  inArray(attendanceRequest.status, countedRequestStatuses),
-                ),
-              )
-          : [];
         const errors = parentalLeaveErrors(
-          records.map((record) => ({
-            ...record,
-            leaveCaseId: record.leaveCaseId!,
-          })),
+          records.filter((record) =>
+            parentalCases.some((item) => item.id === record.leaveCaseId),
+          ),
           parentalCases,
         );
         if (errors.length) throw conflictError(errors[0]);
@@ -304,6 +316,19 @@ export class AttendanceParentalService {
           .update(attendanceLeaveCase)
           .set({ eventDate: values.birthDate })
           .where(eq(attendanceLeaveCase.childId, id));
+        await tx
+          .update(attendanceLeaveCase)
+          .set({ endsAt: childcareEndsAt })
+          .where(
+            inArray(
+              attendanceLeaveCase.id,
+              updatedCases
+                .filter(
+                  (item) => item.childId === id && item.kind === 'childcare',
+                )
+                .map((item) => item.id),
+            ),
+          );
       }
       const [row] = await tx
         .update(attendanceParentalChild)
@@ -437,7 +462,7 @@ export class AttendanceParentalService {
       ]);
       if (
         !dto.reason.trim() ||
-        row.policy.statutoryKind !== 'parental' ||
+        !isChildLeave(row.policy.statutoryKind) ||
         (row.leaveCase.childId && row.leaveCase.childId !== dto.childId)
       )
         throw badRequestError('parentalChildMismatch');
@@ -616,11 +641,16 @@ export class AttendanceParentalService {
         .select({
           request: attendanceRequest,
           kind: attendanceLeaveType.statutoryKind,
+          caseStartsAt: attendanceLeaveCase.startsAt,
         })
         .from(attendanceRequest)
         .innerJoin(
           attendanceLeaveType,
           eq(attendanceLeaveType.id, attendanceRequest.leaveTypeId),
+        )
+        .innerJoin(
+          attendanceLeaveCase,
+          eq(attendanceLeaveCase.id, attendanceRequest.leaveCaseId),
         )
         .where(
           and(
@@ -632,14 +662,32 @@ export class AttendanceParentalService {
       if (!row) throw notFoundError();
       const returnsAt = new Date(dto.returnsAt),
         request = row.request;
+      const earliest = earliestReturn(row.kind, { ...request, ...row });
       if (
-        row.kind !== 'parental' ||
+        !earliest ||
         request.status !== 'approved' ||
         !dto.reason.trim() ||
         !calendarLeaveMinutes(request.startsAt, returnsAt) ||
         returnsAt >= request.endsAt
       )
         throw badRequestError('parentalReturnInvalid');
+      if (returnsAt < earliest)
+        throw badRequestError('maternityReturnTooEarly');
+      if (row.kind !== 'parental') {
+        // 產假依曆連續計算，提前銷假後不能再請剩下的
+        const [later] = await tx
+          .select({ id: attendanceRequest.id })
+          .from(attendanceRequest)
+          .where(
+            and(
+              eq(attendanceRequest.leaveCaseId, request.leaveCaseId!),
+              inArray(attendanceRequest.status, blockingRequestStatuses),
+              gte(attendanceRequest.startsAt, returnsAt),
+            ),
+          )
+          .limit(1);
+        if (later) throw conflictError('maternityLeaveEnded');
+      }
       await assertNoParentalReturn(tx, requestId);
       await assertPayrollUnlocked(
         tx,

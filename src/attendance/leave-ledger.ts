@@ -31,6 +31,8 @@ import {
 import {
   anniversary,
   annualLeaveLedger,
+  calendarLeaveMinutes,
+  LEAVE_DAY_MINUTES,
   statutoryLeavePeriod,
 } from './leave-rules.js';
 import { isMedicalLeave, loadMedicalLedger } from './medical-leave.js';
@@ -136,6 +138,27 @@ export async function leaveMinutes(
       0,
     ) / 60,
   );
+}
+
+// 育兒假只計有排班的工作日，例假與休息日不用請
+// https://www.mol.gov.tw/1607/28162/28166/90735/102471/post
+export async function childcareLeaveMinutes(
+  tx: Transaction,
+  employeeId: string,
+  startsAt: Date,
+  endsAt: Date,
+) {
+  if (!calendarLeaveMinutes(startsAt, endsAt))
+    throw badRequestError('childcareLeaveInterval');
+  const shifts = await shiftsDuring(tx, employeeId, startsAt, endsAt);
+  const dates = new Set(
+    shifts
+      .filter(
+        (shift) => shift.dayKind === 'workday' && shift.startsAt >= startsAt,
+      )
+      .map((shift) => platformDateString(shift.startsAt)),
+  );
+  return dates.size * LEAVE_DAY_MINUTES;
 }
 
 export async function matchLeaveCase(
