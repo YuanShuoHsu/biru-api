@@ -34,7 +34,7 @@ export const keepAutoSoldOut = (
         autoSoldOut: sql<boolean>`${table.autoSoldOut} and ${table.availability} is not distinct from ${availability}::item_availability`,
       };
 
-const isShort = ({
+export const isShort = ({
   inventoryLevel,
 }: {
   inventoryLevel: { value?: number } | null;

@@ -39,7 +39,7 @@ import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 import { DRIZZLE } from '../drizzle/drizzle.module.js';
 import { ImageStorageService } from '../images/image-storage.service.js';
 import { bindRecipeByMenuItemName } from '../inventory/recipe-menu-item-binding.js';
-import { keepAutoSoldOut } from '../inventory/menu-stock.service.js';
+import { isShort, keepAutoSoldOut } from '../inventory/menu-stock.service.js';
 import {
   dailyLimitChanges,
   mergeInventoryLevel,
@@ -78,6 +78,29 @@ const assertKeepsListing = (
     (current === 'Discontinued' || next === 'Discontinued')
   )
     throw accessForbiddenError();
+};
+
+const isRestocking = async (
+  tx: Pick<DrizzleDB, 'select'>,
+  table: typeof modifier | typeof offer,
+  id: string,
+  next: ItemAvailability | undefined,
+): Promise<boolean> => {
+  if (next !== 'InStock') return false;
+  const [current] = await tx
+    .select({ availability: table.availability })
+    .from(table)
+    .where(eq(table.id, id))
+    .for('update');
+
+  return (current?.availability ?? 'InStock') !== 'InStock';
+};
+
+/** 剩餘 0 的改成供應中會馬上又自動變回售完，所以先要求補數量 */
+const assertRestocked = (row: {
+  inventoryLevel: QuantitativeValue | null;
+}): void => {
+  if (isShort(row)) throw badRequestError('inStockInventoryRequired');
 };
 
 export const validateSelectionCounts = (
@@ -401,6 +424,12 @@ export class MenusService {
     data: UpdateOfferDto;
   }): Promise<OfferWithCurrency> {
     const updated = await this.db.transaction(async (tx) => {
+      const restocking = await isRestocking(
+        tx,
+        offer,
+        params.where.id,
+        params.data.availability,
+      );
       const [row] = await tx
         .update(offer)
         .set({
@@ -416,6 +445,7 @@ export class MenusService {
         })
         .where(eq(offer.id, params.where.id))
         .returning();
+      if (restocking && row) assertRestocked(row);
 
       return row;
     });
@@ -504,11 +534,18 @@ export class MenusService {
     canUpdateMenu: boolean;
   }): Promise<OfferWithCurrency> {
     const updated = await this.db.transaction(async (tx) => {
+      const restocking = await isRestocking(
+        tx,
+        offer,
+        params.where.id,
+        params.data.availability,
+      );
       const [row] = await tx
         .update(offer)
         .set(await this.stockAvailabilityChanges(tx, 'offer', params))
         .where(eq(offer.id, params.where.id))
         .returning();
+      if (restocking && row) assertRestocked(row);
 
       return row;
     });
@@ -713,6 +750,12 @@ export class MenusService {
       );
       if (!id) throw catalogNotFoundError('catalogModifierNotFound');
 
+      const restocking = await isRestocking(
+        tx,
+        modifier,
+        id,
+        params.data.availability,
+      );
       const [row] = await tx
         .update(modifier)
         .set(
@@ -725,6 +768,7 @@ export class MenusService {
         )
         .where(eq(modifier.id, id))
         .returning();
+      if (restocking) assertRestocked(row);
 
       return row;
     });

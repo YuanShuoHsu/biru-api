@@ -560,6 +560,7 @@
     "diningRulesPdfTooLong": "The dining guidelines don't fit on one A4 page. Shorten them and try again",
     "eligibleQuantityExceedsDailyLimit": "A purchase limit can only be set on an item or option with a daily limit, and can't exceed the daily limit",
     "fixedSweetnessLevelRequired": "Please choose a fixed sweetness level when sweetness is fixed",
+    "inStockInventoryRequired": "None are left. Enter the new remaining quantity first, then set it to in stock",
     "kitchenStationNotFound": "The kitchen station wasn't found. It may have been deleted",
     "menuItemListed": "This store already lists this item. Change its availability instead",
     "menuItemNotFound": "The item wasn't found. It may have been deleted",

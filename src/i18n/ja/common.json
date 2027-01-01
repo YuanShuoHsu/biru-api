@@ -560,6 +560,7 @@
     "diningRulesPdfTooLong": "ご利用案内がA4用紙1枚に収まりません。内容を短くしてからもう一度お試しください",
     "eligibleQuantityExceedsDailyLimit": "購入制限は1日の限定数がある商品またはオプションにのみ設定でき、1日の限定数を超えることはできません",
     "fixedSweetnessLevelRequired": "甘さを固定にする場合は、固定の甘さを選択してください",
+    "inStockInventoryRequired": "残り数量が 0 です。先に新しい残り数量を入力してから、提供中に変更してください",
     "kitchenStationNotFound": "調理ステーションが見つかりません。削除された可能性があります",
     "menuItemListed": "この店舗ではすでにこの商品を掲載しています。提供状況を変更してください",
     "menuItemNotFound": "品目が見つかりません。削除された可能性があります",

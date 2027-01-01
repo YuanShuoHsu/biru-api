@@ -676,6 +676,7 @@ export type I18nTranslations = {
             "diningRulesPdfTooLong": string;
             "eligibleQuantityExceedsDailyLimit": string;
             "fixedSweetnessLevelRequired": string;
+            "inStockInventoryRequired": string;
             "kitchenStationNotFound": string;
             "menuItemListed": string;
             "menuItemNotFound": string;
