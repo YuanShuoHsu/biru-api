@@ -10,6 +10,7 @@ import {
   lte,
   ne,
   sql,
+  type SQL,
 } from 'drizzle-orm';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
@@ -272,31 +273,53 @@ export const lastMonthWageCents = async (
   return statement ? normalHoursWageCents(statement.snapshot) : 0n;
 };
 
-// 時薪以請假前最後一個平日班的時數換算成月薪
+interface WageReference {
+  before: Date;
+  startsAt: Date;
+}
+
+// 時薪以 before 前最後一個平日班的時數換算成月薪；沒有時看之後、請假開始當天以前的第一個班
 export const agreedWageCents = async (
   tx: Transaction,
   employeeId: string,
   terms: PayrollTerms,
-  startsAt: Date,
+  { before, startsAt }: WageReference,
 ) => {
   const allowance = recurringAllowanceCents(terms);
   if (terms.salaryType === 'monthly')
     return BigInt(terms.salaryCents) + allowance;
-  const [lastWorkday] = await tx
-    .select()
-    .from(attendanceShift)
-    .where(
-      and(
-        eq(attendanceShift.employeeId, employeeId),
-        ne(attendanceShift.status, 'cancelled'),
-        eq(attendanceShift.dayKind, 'workday'),
-        lt(attendanceShift.startsAt, startsAt),
-      ),
-    )
-    .orderBy(desc(attendanceShift.startsAt))
-    .limit(1);
-  const seconds = lastWorkday
-    ? Math.min(scheduledWorkSeconds(lastWorkday), NORMAL_DAILY_SECONDS)
+  const workday = (range: SQL | undefined, order: SQL) =>
+    tx
+      .select()
+      .from(attendanceShift)
+      .where(
+        and(
+          eq(attendanceShift.employeeId, employeeId),
+          ne(attendanceShift.status, 'cancelled'),
+          eq(attendanceShift.dayKind, 'workday'),
+          range,
+        ),
+      )
+      .orderBy(order)
+      .limit(1);
+  const shift =
+    (
+      await workday(
+        lt(attendanceShift.startsAt, before),
+        desc(attendanceShift.startsAt),
+      )
+    ).at(0) ??
+    (
+      await workday(
+        and(
+          gte(attendanceShift.startsAt, before),
+          lt(attendanceShift.startsAt, new Date(startsAt.getTime() + DAY_MS)),
+        ),
+        asc(attendanceShift.startsAt),
+      )
+    ).at(0);
+  const seconds = shift
+    ? Math.min(scheduledWorkSeconds(shift), NORMAL_DAILY_SECONDS)
     : 0;
 
   return seconds
@@ -309,17 +332,14 @@ export const wageRaiseCents = async (
   tx: Transaction,
   employeeId: string,
   history: Pick<typeof payrollTerms.$inferSelect, 'effectiveFrom' | 'terms'>[],
-  startsAt: Date,
-  { from, to }: { from: Date; to: Date },
+  { from, startsAt, to }: { from: Date; startsAt: Date; to: Date },
 ) => {
   const before = history.find(({ effectiveFrom }) => effectiveFrom <= from);
   if (!before) return 0n;
-  const beforeWage = await agreedWageCents(
-    tx,
-    employeeId,
-    before.terms,
+  const beforeWage = await agreedWageCents(tx, employeeId, before.terms, {
+    before: from,
     startsAt,
-  );
+  });
   if (!beforeWage) return 0n;
   const effective = new Map<number, PayrollTerms>();
   for (const { effectiveFrom, terms } of history)
@@ -331,7 +351,10 @@ export const wageRaiseCents = async (
       effective.set(effectiveFrom.getTime(), terms);
   let highest = beforeWage;
   for (const terms of effective.values()) {
-    const wage = await agreedWageCents(tx, employeeId, terms, startsAt);
+    const wage = await agreedWageCents(tx, employeeId, terms, {
+      before: from,
+      startsAt,
+    });
     if (wage > highest) highest = wage;
   }
 
@@ -352,16 +375,33 @@ export const caseMonthlyWageCents = async (
     typeof attendanceLeaveCase.$inferSelect,
     'dailyPayCents' | 'employeeId' | 'eventDate' | 'startsAt'
   >,
-  raiseBeforeLeaveCents = 0n,
+  {
+    terms,
+    termsAt,
+    raiseCents = 0n,
+  }: {
+    terms: PayrollTerms;
+    termsAt: (date: Date) => PayrollTerms;
+    raiseCents?: bigint;
+  },
 ) => {
   const caseWage = BigInt(leaveCase.dailyPayCents ?? '0') * 30n;
   if (!caseWage) return 0n;
+  const referenceDate = wageReferenceDate(kind, leaveCase);
+  const before = termsAt(referenceDate);
+  if (terms.salaryType === 'hourly' && before.salaryType === 'hourly')
+    return 0n;
+  const agreedCents =
+    before.salaryType === 'monthly'
+      ? BigInt(before.salaryCents) + recurringAllowanceCents(before)
+      : 0n;
+  const paidWage = await lastMonthWageCents(
+    tx,
+    leaveCase.employeeId,
+    referenceDate,
+  );
   const lastWage =
-    (await lastMonthWageCents(
-      tx,
-      leaveCase.employeeId,
-      wageReferenceDate(kind, leaveCase),
-    )) + raiseBeforeLeaveCents;
+    (paidWage > agreedCents ? paidWage : agreedCents) + raiseCents;
 
   return lastWage < caseWage ? lastWage : caseWage;
 };
@@ -523,15 +563,19 @@ export async function averageDailyWage(
     for (const date of dates) excludedDates.add(date);
     if (kind === 'occupationalInjury') continue;
     if (isCalendarLeave(kind)) {
-      const caseWage = leaveCase
-        ? await caseMonthlyWageCents(tx, kind, leaveCase)
-        : 0n;
+      const caseWages = new Map<PayrollTerms, bigint>();
       for (const date of dates) {
+        const terms = termsAt(new Date(`${date}T00:00:00+08:00`));
+        if (leaveCase && !caseWages.has(terms))
+          caseWages.set(
+            terms,
+            await caseMonthlyWageCents(tx, kind, leaveCase, { terms, termsAt }),
+          );
         const { numerator, denominator } = calendarLeaveDailyFloor(
-          termsAt(new Date(`${date}T00:00:00+08:00`)),
+          terms,
           monthDays(monthOf(date)),
           null,
-          caseWage,
+          caseWages.get(terms),
         );
         const dailyPay = BigInt(leaveCase?.dailyPayCents ?? '0') * denominator;
         addPay(
