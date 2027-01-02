@@ -969,6 +969,6 @@ describe('薪資單從試算到發布（PGlite）', () => {
     });
     expect(
       await dailyPay('2026-07-10', 'occupationalInjury', '2026-06-10'),
-    ).toBe(200000);
+    ).toBe(220000);
   });
 });

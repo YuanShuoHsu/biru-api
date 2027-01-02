@@ -95,6 +95,9 @@ describe('產假期間的月薪', () => {
       withBonus = false,
       leaveTypeId = 'maternity',
       eventOn = from,
+      raises = [],
+      salaryType = 'monthly',
+      salaryCents = '4800000',
     }: {
       monthlyProration?: 'calendarDays' | 'thirtyDays';
       paidPercent?: number;
@@ -103,25 +106,32 @@ describe('產假期間的月薪', () => {
       withBonus?: boolean;
       leaveTypeId?: string;
       eventOn?: string;
+      raises?: [string, string][];
+      salaryType?: 'hourly' | 'monthly';
+      salaryCents?: string;
     } = {},
   ) => {
-    await service.saveTerms(actor, {
-      allowanceCents: '0',
-      effectiveFrom: '2026-12-01',
-      employeeId: 'amy',
-      insurance: {
-        employerPercent: 6,
-        healthDependents: 0,
-        taxMethod: 'resident5',
-        voluntaryHealthInsurance: false,
-        voluntaryPercent: 0,
-        withholdingDependents: 0,
-      },
-      monthlyProration,
-      otherDeductionCents: '0',
-      salaryCents: '4800000',
-      salaryType: 'monthly',
-    });
+    for (const [effectiveFrom, cents] of [
+      ['2026-12-01', salaryCents],
+      ...raises,
+    ])
+      await service.saveTerms(actor, {
+        allowanceCents: '0',
+        effectiveFrom,
+        employeeId: 'amy',
+        insurance: {
+          employerPercent: 6,
+          healthDependents: 0,
+          taxMethod: 'resident5',
+          voluntaryHealthInsurance: false,
+          voluntaryPercent: 0,
+          withholdingDependents: 0,
+        },
+        monthlyProration,
+        otherDeductionCents: '0',
+        salaryCents: cents,
+        salaryType,
+      });
     const leave = {
       organizationId: 'org',
       employeeId: 'amy',
@@ -274,6 +284,71 @@ describe('產假期間的月薪', () => {
       ).toBe(expected);
     },
   );
+
+  // 48,000 元自 3 月起調為 51,000 元，每天多 100 元
+  const raises: [string, string][] = [['2027-03-01', '5100000']];
+  it.each([
+    ['調薪前一個月照原日薪', '2027-02', '160000', raises, 48000],
+    ['調薪的月份起跟著調', '2027-03', '160000', raises, 52700],
+    ['含獎金的日薪也加上調薪', '2027-04', '170000', raises, 54000],
+    [
+      '調低時不減少',
+      '2027-03',
+      '160000',
+      [['2027-03-01', '4500000']] as [string, string][],
+      49600,
+    ],
+  ])(
+    '公傷病假期間調薪：%s',
+    async (_, month, dailyPayCents, raised, expected) => {
+      expect(
+        await pay(month, ['2027-01-10', '2027-05-20'], {
+          dailyPayCents,
+          leaveTypeId: 'injury',
+          raises: raised,
+        }),
+      ).toBe(expected);
+    },
+  );
+
+  it('公傷病假期間二月調薪，補足到含獎金與調薪的工資', async () => {
+    expect(
+      await pay('2027-02', ['2027-01-10', '2027-05-20'], {
+        dailyPayCents: '170000',
+        leaveTypeId: 'injury',
+        raises: [['2027-02-01', '5000000']],
+        withBonus: true,
+      }),
+    ).toBe(53000);
+  });
+
+  it('公傷病假期間時薪調高，以請假前平日班的時數計算', async () => {
+    await db.insert(schema.attendanceShift).values({
+      id: 'shift',
+      organizationId: 'org',
+      employeeId: 'amy',
+      dayKind: 'workday',
+      startsAt: new Date('2027-01-08T09:00:00+08:00'),
+      endsAt: new Date('2027-01-08T15:00:00+08:00'),
+      createdBy: 'owner',
+    });
+    expect(
+      await pay('2027-04', ['2027-01-10', '2027-05-20'], {
+        dailyPayCents: '120000',
+        leaveTypeId: 'injury',
+        raises: [['2027-04-01', '22000']],
+        salaryCents: '20000',
+        salaryType: 'hourly',
+      }),
+    ).toBe(39600);
+    await db.delete(schema.attendanceShift);
+  });
+
+  it('產假期間調薪不影響已定的日薪', async () => {
+    expect(await pay('2027-03', ['2027-01-10', '2027-05-20'], { raises })).toBe(
+      49600,
+    );
+  });
 
   it.each(['thirtyDays', 'calendarDays'] as const)(
     '二月只請部分日數時，底薪比例為 %s 也領足月薪',

@@ -147,6 +147,8 @@ import {
   owesSeverance,
   terminationPay,
   caseMonthlyWageCents,
+  wageRaiseCents,
+  wageReferenceDate,
 } from './severance.js';
 import {
   PayrollBatchDraftDto,
@@ -1090,7 +1092,7 @@ export class PayrollService {
         )
       : [];
     if (pendingParentalReturns.length) blockers.push('parentalReturnPending');
-    const calendarCases = calendarLeaves.length
+    const savedCases = calendarLeaves.length
       ? await tx
           .select()
           .from(attendanceLeaveCase)
@@ -1124,10 +1126,30 @@ export class PayrollService {
       calendarSeconds * 1000 >= coveredEnd - coveredStart;
     const monthDays = (end.getTime() - start.getTime()) / DAY_MS;
     const calendarDailyFloors = new Map<string, Ratio>();
-    for (const leaveCase of calendarCases)
+    const calendarCases: typeof savedCases = [];
+    for (const leaveCase of savedCases)
       if (
         calendarLeaves.some(({ leaveCaseId }) => leaveCaseId === leaveCase.id)
       ) {
+        const kind = leaveTypes.find(
+          ({ id }) => id === leaveCase.leaveTypeId,
+        )!.statutoryKind;
+        const raiseBetween = (from: Date, to: Date) =>
+          kind === 'occupationalInjury'
+            ? wageRaiseCents(tx, employeeId, termsHistory, leaveCase.startsAt, {
+                from,
+                to,
+              })
+            : 0n;
+        const raise = await raiseBetween(leaveCase.startsAt, start);
+        calendarCases.push({
+          ...leaveCase,
+          dailyPayCents:
+            leaveCase.dailyPayCents &&
+            (
+              BigInt(leaveCase.dailyPayCents) + roundRatio(raise, 30n)
+            ).toString(),
+        });
         calendarDailyFloors.set(
           leaveCase.id,
           calendarLeaveDailyFloor(
@@ -1139,12 +1161,15 @@ export class PayrollService {
                 )
               : null,
             monthDays < 30
-              ? await caseMonthlyWageCents(
+              ? (await caseMonthlyWageCents(
                   tx,
-                  leaveTypes.find(({ id }) => id === leaveCase.leaveTypeId)!
-                    .statutoryKind,
+                  kind,
                   leaveCase,
-                )
+                  await raiseBetween(
+                    wageReferenceDate(kind, leaveCase),
+                    leaveCase.startsAt,
+                  ),
+                )) + raise
               : 0n,
           ),
         );
@@ -1993,7 +2018,7 @@ export class PayrollService {
         .update(
           JSON.stringify({
             // 改到計算結果就要換版號，否則覆核過的舊草稿會以舊算法通過發布
-            calculationVersion: 'statutory-automation-9',
+            calculationVersion: 'statutory-automation-10',
             overtimeAgreedFrom,
             overtimeExtensionPeriods,
             occupationalAccidentRateMicros,

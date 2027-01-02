@@ -48,6 +48,7 @@ import {
 } from '../db/schema/attendance.js';
 import {
   payrollStatement,
+  type payrollTerms,
   type PayrollLineCode,
   type PayrollSnapshot,
   type PayrollTerms,
@@ -271,8 +272,56 @@ export const lastMonthWageCents = async (
   return statement ? normalHoursWageCents(statement.snapshot) : 0n;
 };
 
+// 時薪以請假前最後一個平日班的時數換算成月薪
+export const agreedWageCents = async (
+  tx: Transaction,
+  employeeId: string,
+  terms: PayrollTerms,
+  startsAt: Date,
+) => {
+  if (terms.salaryType === 'monthly')
+    return BigInt(terms.salaryCents) + recurringAllowanceCents(terms);
+  const [lastWorkday] = await tx
+    .select()
+    .from(attendanceShift)
+    .where(
+      and(
+        eq(attendanceShift.employeeId, employeeId),
+        ne(attendanceShift.status, 'cancelled'),
+        eq(attendanceShift.dayKind, 'workday'),
+        lt(attendanceShift.startsAt, startsAt),
+      ),
+    )
+    .orderBy(desc(attendanceShift.startsAt))
+    .limit(1);
+  const seconds = lastWorkday
+    ? Math.min(scheduledWorkSeconds(lastWorkday), NORMAL_DAILY_SECONDS)
+    : 0;
+
+  return (BigInt(terms.salaryCents) * BigInt(seconds) * 30n) / 3600n;
+};
+
+// https://web.tainan.gov.tw/labor/News_Content.aspx?n=553&s=3697
+export const wageRaiseCents = async (
+  tx: Transaction,
+  employeeId: string,
+  history: Pick<typeof payrollTerms.$inferSelect, 'effectiveFrom' | 'terms'>[],
+  startsAt: Date,
+  { from, to }: { from: Date; to: Date },
+) => {
+  const termsAt = (date: Date) =>
+    history.find(({ effectiveFrom }) => effectiveFrom <= date)?.terms;
+  const before = termsAt(from);
+  const after = termsAt(to);
+  if (!before || !after || before === after) return 0n;
+  const raise =
+    (await agreedWageCents(tx, employeeId, after, startsAt)) -
+    (await agreedWageCents(tx, employeeId, before, startsAt));
+
+  return raise > 0n ? raise : 0n;
+};
+
 // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030002&flno=31
-// 事故後調薪，補償也跟著調整，所以約定工資仍看請假開始日：https://web.tainan.gov.tw/labor/News_Content.aspx?n=553&s=3697
 export const wageReferenceDate = (
   kind: StatutoryLeaveKind,
   { eventDate, startsAt }: { eventDate: Date; startsAt: Date },
@@ -286,14 +335,16 @@ export const caseMonthlyWageCents = async (
     typeof attendanceLeaveCase.$inferSelect,
     'dailyPayCents' | 'employeeId' | 'eventDate' | 'startsAt'
   >,
+  raiseBeforeLeaveCents = 0n,
 ) => {
   const caseWage = BigInt(leaveCase.dailyPayCents ?? '0') * 30n;
   if (!caseWage) return 0n;
-  const lastWage = await lastMonthWageCents(
-    tx,
-    leaveCase.employeeId,
-    wageReferenceDate(kind, leaveCase),
-  );
+  const lastWage =
+    (await lastMonthWageCents(
+      tx,
+      leaveCase.employeeId,
+      wageReferenceDate(kind, leaveCase),
+    )) + raiseBeforeLeaveCents;
 
   return lastWage < caseWage ? lastWage : caseWage;
 };
