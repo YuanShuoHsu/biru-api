@@ -2,39 +2,34 @@ import { and, desc, eq, lt, lte, ne } from 'drizzle-orm';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
 import { scheduledWorkSeconds } from '../attendance/attendance-rules.js';
+import { loadMedicalLedger } from '../attendance/medical-leave.js';
 import { platformDateString } from '../common/constants/timezone.js';
-import { attendanceShift } from '../db/schema/attendance.js';
+import {
+  type attendanceEmployee,
+  attendanceShift,
+} from '../db/schema/attendance.js';
 import { payrollTerms } from '../db/schema/payroll.js';
 
-import { insurableWages, precedingMonths } from './insurable-wages.js';
-import { recurringAllowanceCents } from './payroll-calculation.js';
-
-export const NORMAL_DAILY_SECONDS = 8 * 3600;
-
-const AVERAGE_WAGE_MONTHS = 6;
-
-export const monthDays = (month: string) => {
-  const [year, number] = month.split('-').map(Number);
-
-  return new Date(Date.UTC(year, number, 0)).getUTCDate();
-};
+import { recurringAllowanceCents, roundRatio } from './payroll-calculation.js';
+import { NORMAL_DAILY_SECONDS } from './payroll-period.js';
+import { averageDailyWage } from './severance.js';
 
 export const statutoryDailyPayCents = async (
   tx: Transaction,
-  employeeId: string,
+  employee: typeof attendanceEmployee.$inferSelect,
   startsAt: Date,
 ) => {
-  const [current] = await tx
-    .select({ terms: payrollTerms.terms })
+  const history = await tx
+    .select()
     .from(payrollTerms)
     .where(
       and(
-        eq(payrollTerms.employeeId, employeeId),
+        eq(payrollTerms.employeeId, employee.id),
         lte(payrollTerms.effectiveFrom, startsAt),
       ),
     )
-    .orderBy(desc(payrollTerms.effectiveFrom), desc(payrollTerms.version))
-    .limit(1);
+    .orderBy(desc(payrollTerms.effectiveFrom), desc(payrollTerms.version));
+  const current = history.at(0);
   if (!current) return null;
   const { salaryCents, salaryType } = current.terms;
   let agreed: bigint;
@@ -48,7 +43,7 @@ export const statutoryDailyPayCents = async (
       .from(attendanceShift)
       .where(
         and(
-          eq(attendanceShift.employeeId, employeeId),
+          eq(attendanceShift.employeeId, employee.id),
           ne(attendanceShift.status, 'cancelled'),
           eq(attendanceShift.dayKind, 'workday'),
           lt(attendanceShift.startsAt, startsAt),
@@ -61,17 +56,21 @@ export const statutoryDailyPayCents = async (
       : 0;
     agreed = (BigInt(salaryCents) * BigInt(seconds) + 1800n) / 3600n;
   }
-  const wages = await insurableWages(
-    tx,
-    employeeId,
-    precedingMonths(
-      platformDateString(startsAt).slice(0, 7),
-      AVERAGE_WAGE_MONTHS,
-    ),
-  );
-  const days = wages.reduce((sum, { month }) => sum + monthDays(month), 0);
-  const average = days
-    ? wages.reduce((sum, { cents }) => sum + cents, 0n) / BigInt(days)
+  const month = platformDateString(startsAt).slice(0, 7);
+  const averageWage = await averageDailyWage(tx, {
+    medicalSegments: (await loadMedicalLedger(tx, employee)).segments,
+    employee,
+    terminatedAt: new Date(`${month}-01T00:00:00+08:00`),
+    currentMonth: month,
+    currentWageCents: 0n,
+    termsAt: (date) =>
+      (history.find(({ effectiveFrom }) => effectiveFrom <= date) ?? current)
+        .terms,
+    hourly: salaryType === 'hourly',
+    skipUnpublished: true,
+  });
+  const average = averageWage
+    ? roundRatio(averageWage.numerator, averageWage.denominator)
     : 0n;
 
   return (agreed > average ? agreed : average).toString();

@@ -274,7 +274,7 @@ export const writeAudit = (
   changes: Record<string, unknown>,
 ) => writeAudits(tx, actor, action, [{ resourceId, changes }]);
 
-export const assertPayrollUnlocked = async (
+export const hasPublishedPayroll = async (
   tx: Transaction,
   organizationId: string,
   employeeId: string,
@@ -299,5 +299,12 @@ export const assertPayrollUnlocked = async (
       ),
     )
     .limit(1);
-  if (published) throw conflictError('payrollLocked');
+
+  return !!published;
+};
+
+export const assertPayrollUnlocked = async (
+  ...args: Parameters<typeof hasPublishedPayroll>
+) => {
+  if (await hasPublishedPayroll(...args)) throw conflictError('payrollLocked');
 };

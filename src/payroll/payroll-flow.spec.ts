@@ -8,6 +8,7 @@ import * as schema from '../db/schema/index.js';
 import type { DrizzleDB } from '../drizzle/drizzle.module.js';
 
 import type { PayrollTermsDto } from './dto/payroll-terms.dto.js';
+import { statutoryDailyPayCents } from './leave-pay.js';
 import { PayrollEarningsService } from './payroll-earnings.service.js';
 import { PayrollRulesService } from './payroll-rules.service.js';
 import { PayrollService } from './payroll.service.js';
@@ -744,6 +745,76 @@ describe('薪資單從試算到發布（PGlite）', () => {
         // 時薪：四天各 1,600 元 ×60% 為日平均工資
         severancePay: salaryType === 'monthly' ? 6986 : 4191,
       });
+    },
+  );
+
+  // https://www.mol.gov.tw/1607/28690/2282/2284/2294/7269/
+  it.each([
+    // 181 天共領 306,000 元
+    ['沒請假', null, 169061],
+    // 事假 5 天，日數照算，工資扣 8,000 元與業績獎金換算的部分
+    ['請事假', 'personal', 164365],
+    // 病假 5 天，176 天共領 297,750 元：扣半薪 4,250 元，領到的 4,000 元本薪不計
+    ['請病假', 'sick', 169176],
+    // 1 到 5 月共 151 天、255,000 元
+    ['6 月還沒發布', null, 168874],
+    ['3 月請過流產假', 'miscarriage', 169061],
+  ] as const)(
+    '產假日薪的平均工資：%s時與資遣費用同一個算法',
+    async (name, leaveType, expected) => {
+      await hire('amy', '2024-07-16', { monthlyProration: 'thirtyDays' });
+      const months = name === '6 月還沒發布' ? 5 : 6;
+      if (leaveType === 'miscarriage') {
+        const interval = [at('2026-03-01', '00:00'), at('2026-03-29', '00:00')];
+        await client.exec(
+          `insert into attendance_leave_type (id, organization_id, name, statutory_kind) values ('miscarriage', 'org', '流產假', 'miscarriage28')`,
+        );
+        await client.query(
+          `insert into attendance_leave_case (id, organization_id, employee_id, leave_type_id, reference, event_date, starts_at, ends_at, granted_minutes, paid_percent, daily_pay_cents, reason, created_by)
+           values ('case', 'org', 'amy', 'miscarriage', '證明', $1, $1, $2, 40320, 100, '160000', '流產', 'owner')`,
+          interval,
+        );
+        await client.query(
+          `insert into attendance_request (id, organization_id, employee_id, kind, status, starts_at, ends_at, reason, leave_type_id, leave_case_id, leave_minutes, paid_percent)
+           values ('case', 'org', 'amy', 'leave', 'approved', $1, $2, '流產', 'miscarriage', 'case', 40320, 100)`,
+          interval,
+        );
+      }
+      for (let month = 1; month <= months; month++) {
+        await work('amy', `2026-0${month}-${month === 3 ? '30' : '02'}`);
+        if (month === 5 && leaveType && leaveType !== 'miscarriage')
+          for (const day of ['11', '12', '13', '14', '15']) {
+            const shiftId = await work('amy', `2026-05-${day}`, {
+              clocked: null,
+            });
+            await approve(
+              'amy',
+              shiftId,
+              'leave',
+              [at(`2026-05-${day}`, '09:00'), at(`2026-05-${day}`, '17:00')],
+              leaveType,
+            );
+          }
+        const { id } = await draft('amy', `2026-0${month}`, [
+          { amountCents: '300000', earningTypeId: 'commission' },
+        ]);
+        await service.transition(actor, id, 'reviewed');
+        await service.transition(actor, id, 'published');
+      }
+
+      const db = drizzle(client, { schema });
+      const [employee] = await db.select().from(schema.attendanceEmployee);
+      expect(
+        Number(
+          await db.transaction((tx) =>
+            statutoryDailyPayCents(
+              tx as never,
+              employee,
+              new Date(at('2026-07-10', '00:00')),
+            ),
+          ),
+        ),
+      ).toBe(expected);
     },
   );
 });

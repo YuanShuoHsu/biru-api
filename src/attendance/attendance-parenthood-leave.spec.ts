@@ -173,7 +173,7 @@ describe('2027 年產假、陪產假、育兒留停和育兒假（PGlite）', ()
         maternity('2026-12-01'),
       );
       await client.query(
-        `update attendance_leave_case set ends_at = $2, granted_minutes = $3 where id = $1`,
+        `update attendance_leave_case set ends_at = $2, granted_minutes = $3, daily_pay_cents = '123456' where id = $1`,
         [id, on('2027-01-26'), dayMinutes(56)],
       );
       const first = await ask('maternity', id, '2026-12-01', '2027-01-26');
@@ -184,6 +184,7 @@ describe('2027 年產假、陪產假、育兒留停和育兒假（PGlite）', ()
       await expect(
         leaves.updateLeaveCase(owner, id, maternity('2026-12-01')),
       ).resolves.toMatchObject({
+        dailyPayCents: '123456',
         endsAt: new Date(on('2027-03-09')),
         grantedMinutes: dayMinutes(98),
       });
