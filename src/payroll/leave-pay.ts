@@ -16,6 +16,7 @@ import {
   attendanceLeaveCase,
   attendanceLeaveType,
   attendanceShift,
+  type StatutoryLeaveKind,
 } from '../db/schema/attendance.js';
 import { payrollStatement, payrollTerms } from '../db/schema/payroll.js';
 
@@ -58,8 +59,15 @@ const lastMonthWageCents = async (
 export const statutoryDailyPayCents = async (
   tx: Transaction,
   employee: typeof attendanceEmployee.$inferSelect,
-  startsAt: Date,
+  kind: StatutoryLeaveKind,
+  { eventDate, startsAt }: { eventDate: Date; startsAt: Date },
 ) => {
+  // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030002&flno=31
+  // 事故後調薪，補償也跟著調整，所以約定工資仍看請假開始日：https://web.tainan.gov.tw/labor/News_Content.aspx?n=553&s=3697
+  const wagesBefore =
+    kind === 'occupationalInjury' && eventDate < startsAt
+      ? eventDate
+      : startsAt;
   const history = await tx
     .select()
     .from(payrollTerms)
@@ -78,7 +86,7 @@ export const statutoryDailyPayCents = async (
     agreed =
       (bigMax(
         BigInt(salaryCents) + recurringAllowanceCents(current.terms),
-        await lastMonthWageCents(tx, employee.id, startsAt),
+        await lastMonthWageCents(tx, employee.id, wagesBefore),
       ) +
         15n) /
       30n;
@@ -101,7 +109,7 @@ export const statutoryDailyPayCents = async (
       : 0;
     agreed = (BigInt(salaryCents) * BigInt(seconds) + 1800n) / 3600n;
   }
-  const month = platformDateString(startsAt).slice(0, 7);
+  const month = platformDateString(wagesBefore).slice(0, 7);
   const averageWage = await averageDailyWage(tx, {
     medicalSegments: (await loadMedicalLedger(tx, employee)).segments,
     employee,
@@ -128,7 +136,10 @@ export const refreshLeaveCaseDailyPay = async (
   from: Date,
 ) => {
   const cases = await tx
-    .select({ leaveCase: attendanceLeaveCase })
+    .select({
+      leaveCase: attendanceLeaveCase,
+      kind: attendanceLeaveType.statutoryKind,
+    })
     .from(attendanceLeaveCase)
     .innerJoin(
       attendanceLeaveType,
@@ -144,7 +155,7 @@ export const refreshLeaveCaseDailyPay = async (
         ),
       ),
     );
-  for (const { leaveCase } of cases) {
+  for (const { kind, leaveCase } of cases) {
     if (
       await hasPublishedPayroll(
         tx,
@@ -158,7 +169,8 @@ export const refreshLeaveCaseDailyPay = async (
     const dailyPayCents = await statutoryDailyPayCents(
       tx,
       employee,
-      leaveCase.startsAt,
+      kind,
+      leaveCase,
     );
     if (!Number(dailyPayCents) || dailyPayCents === leaveCase.dailyPayCents)
       continue;

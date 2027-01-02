@@ -771,17 +771,20 @@ describe('薪資單從試算到發布（PGlite）', () => {
     { amountCents, earningTypeId: 'commission' },
   ];
 
-  const dailyPay = async (startsOn: string) => {
+  const dailyPay = async (
+    startsOn: string,
+    kind: schema.StatutoryLeaveKind = 'maternity',
+    eventOn = startsOn,
+  ) => {
     const db = drizzle(client, { schema });
     const [employee] = await db.select().from(schema.attendanceEmployee);
 
     return Number(
       await db.transaction((tx) =>
-        statutoryDailyPayCents(
-          tx as never,
-          employee,
-          new Date(at(startsOn, '00:00')),
-        ),
+        statutoryDailyPayCents(tx as never, employee, kind, {
+          eventDate: new Date(at(eventOn, '00:00')),
+          startsAt: new Date(at(startsOn, '00:00')),
+        }),
       ),
     );
   };
@@ -934,5 +937,38 @@ describe('薪資單從試算到發布（PGlite）', () => {
       salaryCents: '9000000',
     });
     expect(await savedDailyPay()).toBe('250000');
+  });
+
+  // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030002&flno=31
+  it('公傷病假看事故前最近一個月的工資，產假看請假前；事故後調薪跟著調整', async () => {
+    await hire('amy', '2024-07-16', { monthlyProration: 'thirtyDays' });
+    for (const month of ['2026-04', '2026-05', '2026-06']) {
+      await work('amy', `${month}-02`);
+      const { id } = await draft(
+        'amy',
+        month,
+        month === '2026-05' ? commission('600000') : [],
+      );
+      await service.transition(actor, id, 'reviewed');
+      await service.transition(actor, id, 'published');
+    }
+
+    // 6/10 事故、7/10 開始請假：5 月工資 54,000 ÷ 30
+    expect(
+      await dailyPay('2026-07-10', 'occupationalInjury', '2026-06-10'),
+    ).toBe(180000);
+    // 91 天共領 150,000 元
+    expect(await dailyPay('2026-07-10', 'maternity', '2026-06-10')).toBe(
+      164835,
+    );
+
+    await saveTerms('amy', {
+      effectiveFrom: '2026-07-01',
+      monthlyProration: 'thirtyDays',
+      salaryCents: '6000000',
+    });
+    expect(
+      await dailyPay('2026-07-10', 'occupationalInjury', '2026-06-10'),
+    ).toBe(200000);
   });
 });
