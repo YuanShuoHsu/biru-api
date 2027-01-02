@@ -272,17 +272,17 @@ export const lastMonthWageCents = async (
   return statement ? normalHoursWageCents(statement.snapshot) : 0n;
 };
 
-// 時薪以請假前最後一個平日班的時數換算成月薪
+// 時薪以 before 前最後一個平日班的時數換算成月薪，到職當天就請假或受傷時看當天的班
 export const agreedWageCents = async (
   tx: Transaction,
   employeeId: string,
   terms: PayrollTerms,
-  startsAt: Date,
+  before: Date,
 ) => {
   const allowance = recurringAllowanceCents(terms);
   if (terms.salaryType === 'monthly')
     return BigInt(terms.salaryCents) + allowance;
-  const [lastWorkday] = await tx
+  const workdays = await tx
     .select()
     .from(attendanceShift)
     .where(
@@ -290,11 +290,13 @@ export const agreedWageCents = async (
         eq(attendanceShift.employeeId, employeeId),
         ne(attendanceShift.status, 'cancelled'),
         eq(attendanceShift.dayKind, 'workday'),
-        lt(attendanceShift.startsAt, startsAt),
+        lt(attendanceShift.startsAt, new Date(before.getTime() + DAY_MS)),
       ),
     )
     .orderBy(desc(attendanceShift.startsAt))
-    .limit(1);
+    .limit(5);
+  const lastWorkday =
+    workdays.find(({ startsAt }) => startsAt < before) ?? workdays.at(0);
   const seconds = lastWorkday
     ? Math.min(scheduledWorkSeconds(lastWorkday), NORMAL_DAILY_SECONDS)
     : 0;
@@ -309,17 +311,11 @@ export const wageRaiseCents = async (
   tx: Transaction,
   employeeId: string,
   history: Pick<typeof payrollTerms.$inferSelect, 'effectiveFrom' | 'terms'>[],
-  startsAt: Date,
   { from, to }: { from: Date; to: Date },
 ) => {
   const before = history.find(({ effectiveFrom }) => effectiveFrom <= from);
   if (!before) return 0n;
-  const beforeWage = await agreedWageCents(
-    tx,
-    employeeId,
-    before.terms,
-    startsAt,
-  );
+  const beforeWage = await agreedWageCents(tx, employeeId, before.terms, from);
   if (!beforeWage) return 0n;
   const effective = new Map<number, PayrollTerms>();
   for (const { effectiveFrom, terms } of history)
@@ -331,7 +327,7 @@ export const wageRaiseCents = async (
       effective.set(effectiveFrom.getTime(), terms);
   let highest = beforeWage;
   for (const terms of effective.values()) {
-    const wage = await agreedWageCents(tx, employeeId, terms, startsAt);
+    const wage = await agreedWageCents(tx, employeeId, terms, from);
     if (wage > highest) highest = wage;
   }
 
@@ -352,16 +348,17 @@ export const caseMonthlyWageCents = async (
     typeof attendanceLeaveCase.$inferSelect,
     'dailyPayCents' | 'employeeId' | 'eventDate' | 'startsAt'
   >,
-  raiseBeforeLeaveCents = 0n,
+  { agreedCents, raiseCents } = { agreedCents: 0n, raiseCents: 0n },
 ) => {
   const caseWage = BigInt(leaveCase.dailyPayCents ?? '0') * 30n;
   if (!caseWage) return 0n;
+  const paidWage = await lastMonthWageCents(
+    tx,
+    leaveCase.employeeId,
+    wageReferenceDate(kind, leaveCase),
+  );
   const lastWage =
-    (await lastMonthWageCents(
-      tx,
-      leaveCase.employeeId,
-      wageReferenceDate(kind, leaveCase),
-    )) + raiseBeforeLeaveCents;
+    (paidWage > agreedCents ? paidWage : agreedCents) + raiseCents;
 
   return lastWage < caseWage ? lastWage : caseWage;
 };

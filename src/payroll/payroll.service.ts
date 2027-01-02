@@ -1135,12 +1135,13 @@ export class PayrollService {
         const kind = leaveTypes.find(
           ({ id }) => id === leaveCase.leaveTypeId,
         )!.statutoryKind;
+        const injury = kind === 'occupationalInjury';
+        const from = injury
+          ? wageReferenceDate(kind, leaveCase)
+          : leaveCase.startsAt;
         const raiseUntil = (to: Date) =>
-          kind === 'occupationalInjury'
-            ? wageRaiseCents(tx, employeeId, termsHistory, leaveCase.startsAt, {
-                from: wageReferenceDate(kind, leaveCase),
-                to,
-              })
+          injury
+            ? wageRaiseCents(tx, employeeId, termsHistory, { from, to })
             : 0n;
         const raiseBeforeLeave = await raiseUntil(leaveCase.startsAt);
         const raise =
@@ -1148,17 +1149,13 @@ export class PayrollService {
             ? (await raiseUntil(start)) - raiseBeforeLeave
             : 0n;
         const agreedDailyPay =
-          kind === 'occupationalInjury' && leaveCase.startsAt < start
+          injury && leaveCase.startsAt < start
             ? roundRatio(
-                await agreedWageCents(
-                  tx,
-                  employeeId,
-                  profile.terms,
-                  leaveCase.startsAt,
-                ),
+                await agreedWageCents(tx, employeeId, profile.terms, from),
                 30n,
               )
             : 0n;
+        const termsBefore = injury ? termsAt(from) : undefined;
         const raisedDailyPay =
           BigInt(leaveCase.dailyPayCents ?? '0') + roundRatio(raise, 30n);
         calendarCases.push({
@@ -1181,12 +1178,13 @@ export class PayrollService {
                 )
               : null,
             monthDays < 30
-              ? (await caseMonthlyWageCents(
-                  tx,
-                  kind,
-                  leaveCase,
-                  raiseBeforeLeave,
-                )) + raise
+              ? (await caseMonthlyWageCents(tx, kind, leaveCase, {
+                  agreedCents:
+                    termsBefore?.salaryType === 'monthly'
+                      ? await agreedWageCents(tx, employeeId, termsBefore, from)
+                      : 0n,
+                  raiseCents: raiseBeforeLeave,
+                })) + raise
               : 0n,
           ),
         );
@@ -2035,7 +2033,7 @@ export class PayrollService {
         .update(
           JSON.stringify({
             // 改到計算結果就要換版號，否則覆核過的舊草稿會以舊算法通過發布
-            calculationVersion: 'statutory-automation-11',
+            calculationVersion: 'statutory-automation-12',
             overtimeAgreedFrom,
             overtimeExtensionPeriods,
             occupationalAccidentRateMicros,

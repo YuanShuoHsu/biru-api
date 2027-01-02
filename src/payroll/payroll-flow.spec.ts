@@ -1001,6 +1001,43 @@ describe('薪資單從試算到發布（PGlite）', () => {
     expect(await dailyPay('2026-07-10')).toBe(0);
   });
 
+  // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030002&flno=31
+  it('事故後改排短班再請公傷病假，時薪員工的日薪看事故前的班', async () => {
+    await hire('amy', '2026-07-01', {
+      effectiveFrom: '2026-07-01',
+      salaryCents: '20000',
+      salaryType: 'hourly',
+    });
+    await work('amy', '2026-07-09');
+    await work('amy', '2026-07-14', { scheduled: ['09:00', '13:00'] });
+
+    expect(
+      await dailyPay('2026-07-16', 'occupationalInjury', '2026-07-10'),
+    ).toBe(160000);
+    expect(await dailyPay('2026-07-16', 'maternity', '2026-07-10')).toBe(80000);
+    // 到職第一天就受傷，看當天的班
+    expect(
+      await dailyPay('2026-07-16', 'occupationalInjury', '2026-07-09'),
+    ).toBe(160000);
+  });
+
+  it('事故後月薪改時薪再請公傷病假，仍看事故前含獎金的那個月', async () => {
+    await hire('amy', '2024-07-16', { monthlyProration: 'thirtyDays' });
+    await work('amy', '2026-05-04');
+    const { id } = await draft('amy', '2026-05', commission('600000'));
+    await service.transition(actor, id, 'reviewed');
+    await service.transition(actor, id, 'published');
+    await saveTerms('amy', {
+      effectiveFrom: '2026-07-01',
+      salaryCents: '20000',
+      salaryType: 'hourly',
+    });
+
+    expect(
+      await dailyPay('2026-07-10', 'occupationalInjury', '2026-06-20'),
+    ).toBe(180000);
+  });
+
   it('事故後調低薪資再請公傷病假，日薪不低於事故前的約定薪資', async () => {
     await hire('amy', '2026-07-01', { effectiveFrom: '2026-07-01' });
     await saveTerms('amy', {

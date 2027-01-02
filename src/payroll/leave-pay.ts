@@ -48,12 +48,12 @@ export const statutoryDailyPayCents = async (
     .orderBy(desc(payrollTerms.effectiveFrom), desc(payrollTerms.version));
   const current = history.at(0);
   if (!current) return null;
-  const raise = await wageRaiseCents(tx, employee.id, history, startsAt, {
+  const raise = await wageRaiseCents(tx, employee.id, history, {
     from: wagesBefore,
     to: startsAt,
   });
   const wageOf = (terms: PayrollTerms) =>
-    agreedWageCents(tx, employee.id, terms, startsAt);
+    agreedWageCents(tx, employee.id, terms, wagesBefore);
   const reference =
     history.find(({ effectiveFrom }) => effectiveFrom <= wagesBefore) ??
     current;
@@ -61,7 +61,9 @@ export const statutoryDailyPayCents = async (
     await wageOf(current.terms),
     (await wageOf(reference.terms)) + raise,
   );
-  const hourly = current.terms.salaryType === 'hourly';
+  const hourly =
+    current.terms.salaryType === 'hourly' &&
+    reference.terms.salaryType === 'hourly';
   const agreed = roundRatio(
     hourly
       ? agreedWage
