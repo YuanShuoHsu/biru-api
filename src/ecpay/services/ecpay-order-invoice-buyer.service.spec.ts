@@ -144,7 +144,7 @@ describe('EcpayOrderInvoiceService 開立的買受人', () => {
 });
 
 describe('EcpayOrderInvoiceService.voidForOrder 作廢紀錄', () => {
-  it('作廢時記錄操作者與送給綠界的原因', async () => {
+  it('作廢時記錄操作者、買受人同意的時間與送給綠界的原因', async () => {
     const set = vi.fn().mockReturnValue({ where: vi.fn() });
     const tx = {
       insert: vi.fn().mockImplementation(() => {
@@ -184,7 +184,12 @@ describe('EcpayOrderInvoiceService.voidForOrder 作廢紀錄', () => {
         {} as never,
         new EventEmitter2(),
         testInvoiceMerchants,
-      ).voidForOrder('biru', 'order', { reason: '抬頭錯誤' }, 'staff'),
+      ).voidForOrder(
+        'biru',
+        'order',
+        { buyerConsented: true, reason: '抬頭錯誤' },
+        'staff',
+      ),
     ).rejects.toThrow();
 
     expect(invalidInvoice).toHaveBeenCalledWith(
@@ -194,6 +199,7 @@ describe('EcpayOrderInvoiceService.voidForOrder 作廢紀錄', () => {
     expect(set).toHaveBeenCalledWith(
       expect.objectContaining({
         status: 'voided',
+        voidConsentedAt: expect.any(Date) as Date,
         voidReason: '抬頭錯誤',
         voidedBy: 'staff',
       }),

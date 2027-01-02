@@ -73,6 +73,7 @@ describe('EcpayOrderInvoiceService 已開立的發票（PGlite）', () => {
 
   it('作廢後立刻以相同買受人重開一張', async () => {
     const reissued = await service.voidForOrder('biru', 'order', {
+      buyerConsented: true,
       reason: '印壞了',
     });
 
@@ -187,6 +188,7 @@ describe('EcpayOrderInvoiceService 已開立的發票（PGlite）', () => {
       await setBuyer(from);
 
       await service.voidForOrder('biru', 'order', {
+        buyerConsented: true,
         invoice: buyers[to],
         reason: '發票開錯',
       });
@@ -203,7 +205,10 @@ describe('EcpayOrderInvoiceService 已開立的發票（PGlite）', () => {
   it.each(names)('%s發票不改買受人時照原本的資料重開', async (name) => {
     await setBuyer(name);
 
-    await service.voidForOrder('biru', 'order', { reason: '印壞了' });
+    await service.voidForOrder('biru', 'order', {
+      buyerConsented: true,
+      reason: '印壞了',
+    });
 
     expect(sentRecipient()).toEqual(sent[name]);
   });
@@ -212,6 +217,7 @@ describe('EcpayOrderInvoiceService 已開立的發票（PGlite）', () => {
     await client.exec(`update "order" set order_status = 'OrderCancelled'`);
 
     await service.voidForOrder('biru', 'order', {
+      buyerConsented: true,
       invoice: buyers.公司,
       reason: '訂單取消',
     });
@@ -231,7 +237,10 @@ describe('EcpayOrderInvoiceService 已開立的發票（PGlite）', () => {
         values ('refund', 'order', 40, 'manual', 'partial', 'settled', 'wrongItem', '${action}', '額度不足', 8);
       `);
 
-      await service.voidForOrder('biru', 'order', { reason: '印壞了' });
+      await service.voidForOrder('biru', 'order', {
+        buyerConsented: true,
+        reason: '印壞了',
+      });
 
       expect(
         (

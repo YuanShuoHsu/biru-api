@@ -86,6 +86,7 @@ export const invoice = pgTable(
     ),
     voidedAt: timestamp('voided_at'),
     voidedBy: text('voided_by'),
+    voidConsentedAt: timestamp('void_consented_at'),
     voidReason: text('void_reason'),
     printedAt: timestamp('printed_at'),
     printResetCount: integer('print_reset_count').notNull().default(0),

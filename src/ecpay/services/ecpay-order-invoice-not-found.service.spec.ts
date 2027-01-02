@@ -43,7 +43,11 @@ describe('EcpayOrderInvoiceService 訂單沒有發票', () => {
     ['issueForOrder', () => service.issueForOrder('biru', 'order')],
     [
       'voidForOrder',
-      () => service.voidForOrder('biru', 'order', { reason: '開錯' }),
+      () =>
+        service.voidForOrder('biru', 'order', {
+          buyerConsented: true,
+          reason: '開錯',
+        }),
     ],
     ['verifyForOrder', () => service.verifyForOrder('biru', 'order')],
     ['getPrintForOrder', () => service.getPrintForOrder('biru', 'order')],

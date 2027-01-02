@@ -754,6 +754,8 @@ export class EcpayOrderInvoiceService {
     const voidBlocker = voidBlockerOf(data);
     if (voidBlocker) throw conflictError(voidBlocker);
 
+    const voidConsentedAt = new Date();
+
     try {
       await this.ecpayInvalidInvoiceService.invalidInvoice(
         await this.ecpayInvoiceMerchantService.get(data.merchantId),
@@ -786,6 +788,7 @@ export class EcpayOrderInvoiceService {
             status: 'voided',
             voidedAt: new Date(),
             voidedBy: operatorId,
+            voidConsentedAt,
             voidReason: reason,
           })
           .where(eq(invoice.id, data.id))
@@ -942,6 +945,7 @@ export class EcpayOrderInvoiceService {
         invoiceNumber: invoice.invoiceNumber,
         invoiceDate: invoice.invoiceDate,
         voidedAt: invoice.voidedAt,
+        consentedAt: invoice.voidConsentedAt,
         reason: invoice.voidReason,
         operatorName: user.name,
         operatorEmail: user.email,
