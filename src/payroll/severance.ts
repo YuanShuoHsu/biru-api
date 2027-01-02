@@ -278,7 +278,7 @@ interface WageReference {
   startsAt: Date;
 }
 
-// 時薪以 before 前最後一個平日班的時數換算成月薪；沒有時看之後、請假開始當天以前的第一個班
+// 時薪以 before 前最後一個平日的排班時數換算成月薪；沒有時看之後、請假開始當天以前的第一個平日
 export const agreedWageCents = async (
   tx: Transaction,
   employeeId: string,
@@ -288,7 +288,7 @@ export const agreedWageCents = async (
   const allowance = recurringAllowanceCents(terms);
   if (terms.salaryType === 'monthly')
     return BigInt(terms.salaryCents) + allowance;
-  const workday = (range: SQL | undefined, order: SQL) =>
+  const workdays = (range: SQL | undefined, order: SQL) =>
     tx
       .select()
       .from(attendanceShift)
@@ -300,27 +300,34 @@ export const agreedWageCents = async (
           range,
         ),
       )
-      .orderBy(order)
-      .limit(1);
-  const shift =
-    (
-      await workday(
-        lt(attendanceShift.startsAt, before),
-        desc(attendanceShift.startsAt),
-      )
-    ).at(0) ??
-    (
-      await workday(
+      .orderBy(order);
+  const [shift] = [
+    ...(await workdays(
+      lt(attendanceShift.startsAt, before),
+      desc(attendanceShift.startsAt),
+    ).limit(1)),
+    ...(await workdays(
+      and(
+        gte(attendanceShift.startsAt, before),
+        lt(attendanceShift.startsAt, new Date(startsAt.getTime() + DAY_MS)),
+      ),
+      asc(attendanceShift.startsAt),
+    ).limit(1)),
+  ];
+  const day = shift && platformMidnight(shift.startsAt.getTime());
+  const shifts = shift
+    ? await workdays(
         and(
-          gte(attendanceShift.startsAt, before),
-          lt(attendanceShift.startsAt, new Date(startsAt.getTime() + DAY_MS)),
+          gte(attendanceShift.startsAt, new Date(day)),
+          lt(attendanceShift.startsAt, new Date(day + DAY_MS)),
         ),
         asc(attendanceShift.startsAt),
       )
-    ).at(0);
-  const seconds = shift
-    ? Math.min(scheduledWorkSeconds(shift), NORMAL_DAILY_SECONDS)
-    : 0;
+    : [];
+  const seconds = Math.min(
+    shifts.reduce((sum, row) => sum + scheduledWorkSeconds(row), 0),
+    NORMAL_DAILY_SECONDS,
+  );
 
   return seconds
     ? (BigInt(terms.salaryCents) * BigInt(seconds) * 30n) / 3600n + allowance
