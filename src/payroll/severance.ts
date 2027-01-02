@@ -4,10 +4,21 @@ import type { Transaction } from '../attendance/attendance-audit.js';
 import {
   countedRequestStatuses,
   NOTICE_TERMINATION_REASONS,
+  overlapMs,
+  scheduledWorkIntervals,
   scheduledWorkSeconds,
   SEVERANCE_TERMINATION_REASONS,
 } from '../attendance/attendance-rules.js';
-import { anniversary, isCalendarLeave } from '../attendance/leave-rules.js';
+import {
+  anniversary,
+  effectivePaidPercent,
+  isCalendarLeave,
+} from '../attendance/leave-rules.js';
+import {
+  isMedicalLeave,
+  medicalPaidSeconds,
+  type MedicalSegment,
+} from '../attendance/medical-leave.js';
 import {
   DAY_MS,
   platformDateString,
@@ -25,6 +36,8 @@ import {
 } from '../db/schema/attendance.js';
 import {
   payrollStatement,
+  type PayrollLineCode,
+  type PayrollSnapshot,
   type PayrollTerms,
   type WithholdingTable,
 } from '../db/schema/payroll.js';
@@ -173,7 +186,30 @@ const shiftDays = (
     .filter(({ leaveSeconds }) => leaveSeconds > 0);
 };
 
+const AVERAGE_WAGE_SUBTRACTED_LINES: readonly PayrollLineCode[] = [
+  'injuryCompensation',
+  'severancePay',
+  'noticePay',
+  'bonus',
+  'dayOffSickPay',
+  'leaveDeduction',
+  'absenceDeduction',
+  'childcareReductionDeduction',
+];
+
+type PayLines = Pick<PayrollSnapshot, 'grossCents' | 'lines'>;
+
+const sumLines = ({ lines }: PayLines, codes: readonly PayrollLineCode[]) =>
+  lines
+    .filter(({ code }) => codes.includes(code))
+    .reduce((sum, { amountCents }) => sum + BigInt(amountCents), 0n);
+
+export const averageWageBaseCents = (statement: PayLines) =>
+  BigInt(statement.grossCents) -
+  sumLines(statement, AVERAGE_WAGE_SUBTRACTED_LINES);
+
 interface AverageWageInput {
+  medicalSegments: MedicalSegment[];
   employee: typeof attendanceEmployee.$inferSelect;
   terminatedAt: Date;
   currentMonth: string;
@@ -220,6 +256,7 @@ export async function averageDailyWage(
     .select({
       request: attendanceRequest,
       kind: attendanceLeaveType.statutoryKind,
+      typePaidPercent: attendanceLeaveType.paidPercent,
       dailyPayCents: attendanceLeaveCase.dailyPayCents,
     })
     .from(attendanceRequest)
@@ -275,13 +312,46 @@ export async function averageDailyWage(
   const excludedPay = new Map<string, bigint>();
   const addPay = (month: string, cents: bigint) =>
     excludedPay.set(month, (excludedPay.get(month) ?? 0n) + cents);
-  for (const { request, kind, dailyPayCents } of leaves) {
+  const unpaidPay = new Map<string, bigint>();
+  const otherWageOf = (month: string) => {
+    const statement = statements.find((row) => row.month === month);
+    return statement ? sumLines(statement.snapshot, ['otherWage']) : 0n;
+  };
+  const payOf = (terms: PayrollTerms, seconds: number, otherWage = 0n) => {
+    const rate = hourlyRate(terms, 0, otherWage);
+    return (
+      (rate.numerator * BigInt(Math.round(seconds))) /
+      (rate.denominator * 3600n)
+    );
+  };
+  for (const { request, kind, typePaidPercent, dailyPayCents } of leaves) {
     const paidPercent = BigInt(request.paidPercent ?? 0);
     if (
       !AVERAGE_WAGE_EXCLUDED_KINDS.includes(kind) &&
       !(REDUCED_PAY_EXCLUDED_KINDS.includes(kind) && paidPercent < 100n)
-    )
+    ) {
+      const terms = termsAt(request.startsAt);
+      if (terms.salaryType === 'monthly' && !isCalendarLeave(kind))
+        for (const { date, dayKind, leaveSeconds } of shiftDays(
+          shifts,
+          request,
+        ))
+          if (dayKind === 'workday')
+            unpaidPay.set(
+              date,
+              (unpaidPay.get(date) ?? 0n) +
+                payOf(
+                  terms,
+                  (leaveSeconds *
+                    (100 -
+                      (request.paidPercent ??
+                        effectivePaidPercent(kind, typePaidPercent)))) /
+                    100,
+                  otherWageOf(monthOf(date)),
+                ),
+            );
       continue;
+    }
     const dates = dayRange(
       request.startsAt.getTime(),
       request.endsAt.getTime(),
@@ -306,14 +376,29 @@ export async function averageDailyWage(
       }
     else {
       const terms = termsAt(request.startsAt);
-      const rate = hourlyRate(terms, 0);
       const addSeconds = (date: string, seconds: number) =>
-        addPay(
-          monthOf(date),
-          (rate.numerator * BigInt(Math.round(seconds))) /
-            (rate.denominator * 3600n),
-        );
-      const covered = shiftDays(shifts, request);
+        addPay(monthOf(date), payOf(terms, seconds));
+      const segments = input.medicalSegments.filter(
+        ({ requestId }) => requestId === request.id,
+      );
+      // 長期病假以曆日扣薪，例假日也在內，不能再當成本薪照給
+      const calendarDates = new Set<string>();
+      if (terms.salaryType === 'monthly')
+        for (const { start, end, paidFraction } of segments.filter(
+          ({ calendar }) => calendar,
+        ))
+          for (const date of dayRange(start, end)) {
+            calendarDates.add(date);
+            const day = new Date(`${date}T00:00:00+08:00`).getTime();
+            addSeconds(
+              date,
+              (overlapMs({ start, end }, day, day + DAY_MS) / 3000) *
+                paidFraction,
+            );
+          }
+      const covered = shiftDays(shifts, request).filter(
+        ({ date }) => !calendarDates.has(date),
+      );
       const dayOffs = covered.filter(({ dayKind }) => dayKind !== 'workday');
       // 育兒假的請假時數以日計，不是當天排定的時數
       const paidSeconds =
@@ -322,7 +407,20 @@ export async function averageDailyWage(
               .filter(({ dayKind }) => dayKind === 'workday')
               .reduce((sum, { leaveSeconds }) => sum + leaveSeconds, 0)
           : (request.leaveMinutes ?? 0) * 60;
-      addSeconds(dates[0], (paidSeconds * Number(paidPercent)) / 100);
+      if (isMedicalLeave(kind)) {
+        for (const shift of shifts) {
+          const date = platformDateString(shift.startsAt);
+          if (shift.dayKind === 'workday' && !calendarDates.has(date))
+            addSeconds(
+              date,
+              scheduledWorkIntervals(shift).reduce(
+                (sum, { start, end }) =>
+                  sum + medicalPaidSeconds(segments, request.id, start, end),
+                0,
+              ),
+            );
+        }
+      } else addSeconds(dates[0], (paidSeconds * Number(paidPercent)) / 100);
       // 這些日子的本薪照給，不隨請假的給薪比例減少
       for (const { date, dayKind, leaveSeconds, totalSeconds } of dayOffs)
         if (terms.salaryType === 'monthly' || dayKind !== 'restDay')
@@ -336,22 +434,12 @@ export async function averageDailyWage(
           );
     }
   }
-  const wageOf = (month: string) => {
-    if (month === currentMonth) return input.currentWageCents;
-    const snapshot = statements.find((row) => row.month === month)!.snapshot;
-    const line = (code: string) =>
-      snapshot.lines
-        .filter((item) => item.code === code)
-        .reduce((sum, item) => sum + BigInt(item.amountCents), 0n);
-    return (
-      BigInt(snapshot.grossCents) -
-      line('injuryCompensation') -
-      line('severancePay') -
-      line('noticePay') -
-      line('bonus') -
-      line('dayOffSickPay')
-    );
-  };
+  const wageOf = (month: string) =>
+    month === currentMonth
+      ? input.currentWageCents
+      : averageWageBaseCents(
+          statements.find((row) => row.month === month)!.snapshot,
+        );
   let totalCents = 0n;
   let totalDays = 0;
   for (const month of new Set([...windowDates].map(monthOf))) {
@@ -360,10 +448,24 @@ export async function averageDailyWage(
     );
     const inWindow = included.filter((date) => windowDates.has(date));
     if (!included.length || !inWindow.length) continue;
-    const base = wageOf(month) - (excludedPay.get(month) ?? 0n);
-    totalCents +=
-      ((base > 0n ? base : 0n) * BigInt(inWindow.length)) /
-      BigInt(included.length);
+    let base = wageOf(month) - (excludedPay.get(month) ?? 0n);
+    let unpaidInWindow = 0n;
+    if (inWindow.length < included.length) {
+      // 期間外的扣款不能攤進期間內；缺勤和減少工時查不到是哪一天，就不扣
+      const sumUnpaid = (dates: string[]) =>
+        dates.reduce((sum, date) => sum + (unpaidPay.get(date) ?? 0n), 0n);
+      unpaidInWindow = sumUnpaid(inWindow);
+      base +=
+        sumUnpaid(included) +
+        sumLines(statements.find((row) => row.month === month)!.snapshot, [
+          'absenceDeduction',
+          'childcareReductionDeduction',
+        ]);
+    }
+    const wage =
+      (base * BigInt(inWindow.length)) / BigInt(included.length) -
+      unpaidInWindow;
+    totalCents += wage > 0n ? wage : 0n;
     totalDays += inWindow.length;
   }
   if (!totalDays) return null;
