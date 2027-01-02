@@ -50,7 +50,7 @@ export const ratio = (numerator: bigint, denominator = 1n): Ratio => ({
   denominator,
 });
 
-const addRatios = (...ratios: Ratio[]) =>
+export const addRatios = (...ratios: Ratio[]) =>
   ratios.reduce(
     (sum, item) =>
       ratio(

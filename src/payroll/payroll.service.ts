@@ -1906,7 +1906,7 @@ export class PayrollService {
             : sum,
         0n,
       );
-      const dailyWageCents = legacySeniority
+      const averageWage = legacySeniority
         ? null
         : await averageDailyWage(tx, {
             medicalSegments: medical?.segments ?? [],
@@ -1919,13 +1919,13 @@ export class PayrollService {
             hourly: profile.terms.salaryType === 'hourly',
           });
       if (legacySeniority) blockers.push('legacySeniorityUnsupported');
-      else if (dailyWageCents === null)
+      else if (averageWage === null)
         blockers.push('averageWageStatementsRequired');
       else {
         if (rules.withholdingTable.year !== taxYear)
           blockers.push('withholdingTableOutdated');
         severance = terminationPay({
-          dailyWageCents,
+          averageWage,
           employee,
           pensionScheme,
           terminatedAt,
