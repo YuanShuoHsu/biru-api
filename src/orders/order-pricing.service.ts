@@ -713,6 +713,15 @@ export class OrderPricingService {
       staffDiscount,
     );
 
+    const menuItemNames = await this.menuItemNamesOf(
+      organizationId,
+      items.flatMap(({ menuItemId }, index) =>
+        [lines[index], regular[index]].some((l) => l instanceof HttpException)
+          ? [menuItemId]
+          : [],
+      ),
+    );
+
     return {
       items: lines.map((resolved, index) => {
         const [regularLine] = [regular[index]].flat();
@@ -722,6 +731,7 @@ export class OrderPricingService {
         )
           return {
             amount: null,
+            menuItemName: menuItemNames.get(items[index].menuItemId) ?? null,
             prepaidDiscount: null,
             promotions: null,
             staffMealDiscount: null,
@@ -738,6 +748,7 @@ export class OrderPricingService {
 
         return {
           amount: (amount - staffMealDiscount).toFixed(2),
+          menuItemName: null,
           prepaidDiscount: (sumOrderItems([regularLine]) - amount).toFixed(2),
           promotions: regularLine.promotions,
           staffMealDiscount: staffMealDiscount.toFixed(2),
@@ -752,6 +763,23 @@ export class OrderPricingService {
       subtotal: totals.subtotal.toFixed(2),
       total: totals.total.toFixed(2),
     };
+  }
+
+  private async menuItemNamesOf(organizationId: string, menuItemIds: string[]) {
+    if (!menuItemIds.length) return new Map<string, string>();
+
+    const rows = await this.db
+      .select({ id: menuItem.id, name: catalogItem.name })
+      .from(menuItem)
+      .innerJoin(menu, eq(menu.id, menuItem.menuId))
+      .innerJoin(catalogItem, eq(catalogItem.id, menuItem.catalogItemId))
+      .where(
+        and(
+          inArray(menuItem.id, menuItemIds),
+          eq(menu.organizationId, organizationId),
+        ),
+      );
+    return new Map(rows.map(({ id, name }) => [id, this.localName(name)]));
   }
 
   private async itemPricer(
