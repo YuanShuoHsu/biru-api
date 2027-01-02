@@ -614,15 +614,23 @@ export async function averageDailyWage(
                 paidFraction,
             );
           }
-      // 例假、休息日不計入病假，連續超過 30 日後才併計（內政部 74 年台內勞字第 361967 號函）
-      const leaveDates = new Set([
-        ...segments
-          .filter(({ calendar }) => calendar)
-          .flatMap(({ start, end }) => dayRange(start, end)),
-        ...shiftDays(shifts, request).map(({ date }) => date),
-      ]);
-      for (const date of leaveDates.size ? leaveDates : dates)
+      const leaveDays = shiftDays(shifts, request);
+      for (const { date } of leaveDays) excludedDates.add(date);
+      for (const date of segments
+        .filter(({ calendar }) => calendar)
+        .flatMap(({ start, end }) => dayRange(start, end)))
         excludedDates.add(date);
+      // 時薪的週末沒有另外給薪，請假跨週末時要一起排除，否則平均工資會被拉低；月薪的週末有薪水，不能排除
+      if (terms.salaryType === 'hourly')
+        for (const date of dates) {
+          const day = new Date(`${date}T00:00:00+08:00`).getTime();
+          if (
+            !leaveDays.length ||
+            (request.startsAt.getTime() <= day &&
+              request.endsAt.getTime() >= day + DAY_MS)
+          )
+            excludedDates.add(date);
+        }
       const covered = shiftDays(shifts, request).filter(
         ({ date }) => !calendarDates.has(date),
       );
