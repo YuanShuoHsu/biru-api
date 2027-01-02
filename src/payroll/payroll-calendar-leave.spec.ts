@@ -43,7 +43,8 @@ describe('產假期間的月薪', () => {
        insert into attendance_employee (id, organization_id, user_id, hired_at, birth_date) values
          ('amy', 'org', 'amy', '2025-01-01T00:00:00+08:00', '1990-01-01');
        insert into attendance_leave_type (id, organization_id, statutory_kind, name) values
-         ('maternity', 'org', 'maternity', '產假')
+         ('maternity', 'org', 'maternity', '產假'),
+         ('parental', 'org', 'parental', '育嬰留職停薪')
          on conflict do nothing;`,
     );
   }, 60_000);
@@ -68,10 +69,12 @@ describe('產假期間的月薪', () => {
       monthlyProration,
       paidPercent = 100,
       dailyPayCents = '160000',
+      unpaidUntil,
     }: {
       monthlyProration?: 'calendarDays' | 'thirtyDays';
       paidPercent?: number;
       dailyPayCents?: string;
+      unpaidUntil?: string;
     } = {},
   ) => {
     await service.saveTerms(actor, {
@@ -119,6 +122,29 @@ describe('產假期間的月薪', () => {
       status: 'approved',
       leaveCaseId: 'case',
     });
+    if (unpaidUntil) {
+      await db.insert(schema.attendanceLeaveCase).values({
+        ...leave,
+        id: 'parental',
+        leaveTypeId: 'parental',
+        reference: 'R2',
+        eventDate: at(from),
+        grantedMinutes: 1440 * 180,
+        dailyPayCents: '0',
+        createdBy: 'owner',
+      });
+      await db.insert(schema.attendanceRequest).values({
+        ...leave,
+        id: 'parental',
+        leaveTypeId: 'parental',
+        startsAt: at(to),
+        endsAt: at(unpaidUntil),
+        paidPercent: 0,
+        kind: 'leave',
+        status: 'approved',
+        leaveCaseId: 'parental',
+      });
+    }
     const { lines } = await db.transaction(async (tx) => {
       const snapshot = Reflect.get(service, 'snapshot') as (
         ...args: unknown[]
@@ -151,6 +177,26 @@ describe('產假期間的月薪', () => {
       expect(
         await pay('2027-02', ['2027-01-10', '2027-03-07'], { dailyPayCents }),
       ).toBe(expected);
+    },
+  );
+
+  it.each([
+    ['2027-02', '2027-02-11', 100, 'thirtyDays', 19200],
+    ['2027-02', '2027-02-02', 100, 'thirtyDays', 4800],
+    ['2027-02', '2027-02-11', 50, 'thirtyDays', 9600],
+    ['2027-02', '2027-02-11', 100, 'calendarDays', 17142.86],
+    ['2027-03', '2027-03-11', 100, 'thirtyDays', 16000],
+    ['2027-04', '2027-04-11', 100, 'thirtyDays', 16000],
+  ] as const)(
+    '%s 產假到 %s 接留職停薪到下個月（給薪 %i%%、底薪比例 %s）領 %i 元',
+    async (month, to, paidPercent, monthlyProration, expected) => {
+      expect(
+        await pay(month, ['2027-01-10', to], {
+          monthlyProration,
+          paidPercent,
+          unpaidUntil: '2027-06-01',
+        }),
+      ).toBeCloseTo(expected, 2);
     },
   );
 
@@ -210,7 +256,7 @@ describe('產假期間的月薪', () => {
         [{ id: 'case', dailyPayCents: '160000' }],
         at('2027-02-01').getTime(),
         at('2027-03-01').getTime(),
-        calendarLeaveDailyFloor(terms, 28, true),
+        calendarLeaveDailyFloor(terms, 28, 0),
       ).payCents,
     ).toBe(4800000n);
   });

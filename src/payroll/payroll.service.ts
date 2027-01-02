@@ -1102,16 +1102,18 @@ export class PayrollService {
       end.getTime(),
       employee.terminatedAt?.getTime() ?? Infinity,
     );
-    const calendarSeconds = calendarLeaves.reduce(
-      (sum, leave) =>
-        sum +
-        intervalSeconds(
-          { start: leave.startsAt.getTime(), end: leave.endsAt.getTime() },
-          coveredStart,
-          coveredEnd,
-        ),
-      0,
-    );
+    const secondsOnLeave = (leaves: typeof calendarLeaves) =>
+      leaves.reduce(
+        (sum, leave) =>
+          sum +
+          intervalSeconds(
+            { start: leave.startsAt.getTime(), end: leave.endsAt.getTime() },
+            coveredStart,
+            coveredEnd,
+          ),
+        0,
+      );
+    const calendarSeconds = secondsOnLeave(calendarLeaves);
     const wholeEmploymentOnLeave =
       calendarSeconds > 0 &&
       calendarSeconds * 1000 >= coveredEnd - coveredStart;
@@ -1119,7 +1121,11 @@ export class PayrollService {
     const calendarDailyFloor = calendarLeaveDailyFloor(
       profile.terms,
       monthDays,
-      wholeEmploymentOnLeave && !employment.partial,
+      wholeEmploymentOnLeave && !employment.partial
+        ? secondsOnLeave(
+            calendarLeaves.filter(({ paidPercent }) => !paidPercent),
+          )
+        : null,
     );
     const { payCents: calendarPay, missingPay } = calendarLeavePay(
       calendarLeaves,
