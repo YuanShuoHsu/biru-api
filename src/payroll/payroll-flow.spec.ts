@@ -1001,6 +1001,32 @@ describe('薪資單從試算到發布（PGlite）', () => {
     expect(await dailyPay('2026-07-10')).toBe(0);
   });
 
+  it('同一天排兩段班時，時薪員工的日薪加總當天時數，最多 8 小時', async () => {
+    await hire('amy', '2026-07-01', {
+      effectiveFrom: '2026-07-01',
+      salaryCents: '20000',
+      salaryType: 'hourly',
+    });
+    await work('amy', '2026-07-08', { scheduled: ['09:00', '12:00'] });
+    for (const [id, from, to] of [
+      ['early', '09:00', '12:00'],
+      ['late', '16:00', '20:00'],
+    ])
+      await client.query(
+        `insert into attendance_shift (id, organization_id, employee_id, starts_at, ends_at, day_kind)
+         values ($1, 'org', 'amy', $2, $3, 'workday')`,
+        [id, at('2026-07-09', from), at('2026-07-09', to)],
+      );
+
+    expect(await dailyPay('2026-07-10')).toBe(140000);
+
+    await client.query(
+      `update attendance_shift set ends_at = $1 where id = 'late'`,
+      [at('2026-07-09', '22:00')],
+    );
+    expect(await dailyPay('2026-07-10')).toBe(160000);
+  });
+
   // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030002&flno=31
   it('事故後改排短班再請公傷病假，時薪員工的日薪看事故前的班', async () => {
     await hire('amy', '2026-07-01', {
