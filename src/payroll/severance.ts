@@ -1,4 +1,16 @@
-import { and, asc, eq, gt, gte, inArray, lt, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  lt,
+  lte,
+  ne,
+  sql,
+} from 'drizzle-orm';
 
 import type { Transaction } from '../attendance/attendance-audit.js';
 import {
@@ -229,6 +241,63 @@ export const normalHoursWageCents = (statement: PayLines) =>
     'otherWage',
   ]);
 
+export const lastMonthWageCents = async (
+  tx: Transaction,
+  employeeId: string,
+  startsAt: Date,
+) => {
+  const date = platformDateString(startsAt);
+  const statements = await tx
+    .select({ snapshot: payrollStatement.snapshot })
+    .from(payrollStatement)
+    .where(
+      and(
+        eq(payrollStatement.employeeId, employeeId),
+        eq(payrollStatement.status, 'published'),
+        lt(payrollStatement.month, date.slice(0, 7)),
+        lte(payrollStatement.paidOn, date),
+      ),
+    )
+    .orderBy(desc(payrollStatement.month));
+  // 產假與公傷病假的工資已含日薪裡的獎金，再除以 30 會讓下一次請假的日薪越滾越高
+  const statement = statements.find(({ snapshot }) =>
+    snapshot.lines.every(
+      ({ amountCents, code }) =>
+        amountCents === '0' ||
+        (code !== 'calendarLeavePay' && code !== 'injuryCompensation'),
+    ),
+  );
+
+  return statement ? normalHoursWageCents(statement.snapshot) : 0n;
+};
+
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030002&flno=31
+// 事故後調薪，補償也跟著調整，所以約定工資仍看請假開始日：https://web.tainan.gov.tw/labor/News_Content.aspx?n=553&s=3697
+export const wageReferenceDate = (
+  kind: StatutoryLeaveKind,
+  { eventDate, startsAt }: { eventDate: Date; startsAt: Date },
+) =>
+  kind === 'occupationalInjury' && eventDate < startsAt ? eventDate : startsAt;
+
+export const caseMonthlyWageCents = async (
+  tx: Transaction,
+  kind: StatutoryLeaveKind,
+  leaveCase: Pick<
+    typeof attendanceLeaveCase.$inferSelect,
+    'dailyPayCents' | 'employeeId' | 'eventDate' | 'startsAt'
+  >,
+) => {
+  const caseWage = BigInt(leaveCase.dailyPayCents ?? '0') * 30n;
+  if (!caseWage) return 0n;
+  const lastWage = await lastMonthWageCents(
+    tx,
+    leaveCase.employeeId,
+    wageReferenceDate(kind, leaveCase),
+  );
+
+  return lastWage < caseWage ? lastWage : caseWage;
+};
+
 interface AverageWageInput {
   medicalSegments: MedicalSegment[];
   employee: typeof attendanceEmployee.$inferSelect;
@@ -284,7 +353,7 @@ export async function averageDailyWage(
       request: attendanceRequest,
       kind: attendanceLeaveType.statutoryKind,
       typePaidPercent: attendanceLeaveType.paidPercent,
-      dailyPayCents: attendanceLeaveCase.dailyPayCents,
+      leaveCase: attendanceLeaveCase,
     })
     .from(attendanceRequest)
     .innerJoin(
@@ -351,7 +420,7 @@ export async function averageDailyWage(
       (rate.denominator * 3600n)
     );
   };
-  for (const { request, kind, typePaidPercent, dailyPayCents } of leaves) {
+  for (const { request, kind, typePaidPercent, leaveCase } of leaves) {
     const paidPercent = BigInt(request.paidPercent ?? 0);
     if (
       !AVERAGE_WAGE_EXCLUDED_KINDS.includes(kind) &&
@@ -385,21 +454,25 @@ export async function averageDailyWage(
     );
     for (const date of dates) excludedDates.add(date);
     if (kind === 'occupationalInjury') continue;
-    if (isCalendarLeave(kind))
+    if (isCalendarLeave(kind)) {
+      const caseWage = leaveCase
+        ? await caseMonthlyWageCents(tx, kind, leaveCase)
+        : 0n;
       for (const date of dates) {
         const { numerator, denominator } = calendarLeaveDailyFloor(
           termsAt(new Date(`${date}T00:00:00+08:00`)),
           monthDays(monthOf(date)),
           null,
+          caseWage,
         );
-        const dailyPay = BigInt(dailyPayCents ?? '0') * denominator;
+        const dailyPay = BigInt(leaveCase?.dailyPayCents ?? '0') * denominator;
         addPay(
           monthOf(date),
           ((dailyPay > numerator ? dailyPay : numerator) * paidPercent) /
             (denominator * 100n),
         );
       }
-    else {
+    } else {
       const terms = termsAt(request.startsAt);
       const addSeconds = (date: string, seconds: number) =>
         addPay(monthOf(date), payOf(terms, seconds));

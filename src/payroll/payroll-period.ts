@@ -13,6 +13,7 @@ import {
 import type { PayrollTerms } from '../db/schema/payroll.js';
 
 import {
+  addRatios,
   ratio,
   type Ratio,
   recurringAllowanceCents,
@@ -121,11 +122,16 @@ export function calendarLeaveDailyFloor(
   terms: PayrollTerms,
   monthDays: number,
   wholeMonthUnpaidSeconds: number | null,
+  lastMonthWageCents = 0n,
 ) {
-  const monthlyCents =
+  const agreedCents =
     terms.salaryType === 'monthly'
       ? BigInt(terms.salaryCents) + recurringAllowanceCents(terms)
       : 0n;
+  const monthlyCents =
+    agreedCents > 0n && lastMonthWageCents > agreedCents
+      ? lastMonthWageCents
+      : agreedCents;
   if (monthDays >= 30) return ratio(0n);
   if (terms.monthlyProration === 'calendarDays')
     return ratio(monthlyCents, BigInt(monthDays));
@@ -147,9 +153,9 @@ export function calendarLeavePay(
   cases: { id: string; dailyPayCents: string | null }[],
   coveredStart: number,
   coveredEnd: number,
-  floor: Ratio,
+  floorOf: (leaveCaseId: string) => Ratio,
 ) {
-  let numerator = 0n,
+  let cents = ratio(0n),
     missingPay = false;
   for (const leave of leaves) {
     const leaveCase = cases.find((item) => item.id === leave.leaveCaseId);
@@ -162,14 +168,20 @@ export function calendarLeavePay(
       coveredStart,
       coveredEnd,
     );
+    const floor = floorOf(leaveCase.id);
     const dailyPay = BigInt(leaveCase.dailyPayCents) * floor.denominator;
-    numerator +=
-      (dailyPay > floor.numerator ? dailyPay : floor.numerator) *
-      BigInt(Math.round(leaveSeconds)) *
-      BigInt(leave.paidPercent ?? 0);
+    cents = addRatios(
+      cents,
+      ratio(
+        (dailyPay > floor.numerator ? dailyPay : floor.numerator) *
+          BigInt(Math.round(leaveSeconds)) *
+          BigInt(leave.paidPercent ?? 0),
+        86400n * 100n * floor.denominator,
+      ),
+    );
   }
   return {
-    payCents: roundRatio(numerator, 86400n * 100n * floor.denominator),
+    payCents: roundRatio(cents.numerator, cents.denominator),
     missingPay,
   };
 }

@@ -146,6 +146,7 @@ import {
   owesNotice,
   owesSeverance,
   terminationPay,
+  caseMonthlyWageCents,
 } from './severance.js';
 import {
   PayrollBatchDraftDto,
@@ -165,6 +166,7 @@ import {
   payrollPeriod,
   recurringAllowanceCents,
   roundRatio,
+  type Ratio,
 } from './payroll-calculation.js';
 import {
   calendarLeaveDailyFloor,
@@ -1121,21 +1123,40 @@ export class PayrollService {
       calendarSeconds > 0 &&
       calendarSeconds * 1000 >= coveredEnd - coveredStart;
     const monthDays = (end.getTime() - start.getTime()) / DAY_MS;
-    const calendarDailyFloor = calendarLeaveDailyFloor(
-      profile.terms,
-      monthDays,
-      wholeEmploymentOnLeave && !employment.partial
-        ? secondsOnLeave(
-            calendarLeaves.filter(({ paidPercent }) => !paidPercent),
-          )
-        : null,
-    );
+    const calendarDailyFloors = new Map<string, Ratio>();
+    for (const leaveCase of calendarCases)
+      if (
+        calendarLeaves.some(({ leaveCaseId }) => leaveCaseId === leaveCase.id)
+      ) {
+        calendarDailyFloors.set(
+          leaveCase.id,
+          calendarLeaveDailyFloor(
+            profile.terms,
+            monthDays,
+            wholeEmploymentOnLeave && !employment.partial
+              ? secondsOnLeave(
+                  calendarLeaves.filter(({ paidPercent }) => !paidPercent),
+                )
+              : null,
+            monthDays < 30
+              ? await caseMonthlyWageCents(
+                  tx,
+                  leaveTypes.find(({ id }) => id === leaveCase.leaveTypeId)!
+                    .statutoryKind,
+                  leaveCase,
+                )
+              : 0n,
+          ),
+        );
+      }
+    const floorOf = (leaveCaseId: string) =>
+      calendarDailyFloors.get(leaveCaseId)!;
     const { payCents: calendarPay, missingPay } = calendarLeavePay(
       calendarLeaves,
       calendarCases,
       coveredStart,
       coveredEnd,
-      calendarDailyFloor,
+      floorOf,
     );
     if (missingPay) blockers.push('calendarLeavePayRequired');
     const injuryCompensation = calendarLeavePay(
@@ -1149,7 +1170,7 @@ export class PayrollService {
       calendarCases,
       coveredStart,
       coveredEnd,
-      calendarDailyFloor,
+      floorOf,
     ).payCents;
     const medicalCalendarSeconds = (medical?.segments ?? [])
       .filter((segment) => segment.calendar)
@@ -1972,7 +1993,7 @@ export class PayrollService {
         .update(
           JSON.stringify({
             // 改到計算結果就要換版號，否則覆核過的舊草稿會以舊算法通過發布
-            calculationVersion: 'statutory-automation-8',
+            calculationVersion: 'statutory-automation-9',
             overtimeAgreedFrom,
             overtimeExtensionPeriods,
             occupationalAccidentRateMicros,

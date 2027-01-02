@@ -18,43 +18,17 @@ import {
   attendanceShift,
   type StatutoryLeaveKind,
 } from '../db/schema/attendance.js';
-import { payrollStatement, payrollTerms } from '../db/schema/payroll.js';
+import { payrollTerms } from '../db/schema/payroll.js';
 
 import { recurringAllowanceCents, roundRatio } from './payroll-calculation.js';
 import { NORMAL_DAILY_SECONDS } from './payroll-period.js';
-import { averageDailyWage, normalHoursWageCents } from './severance.js';
+import {
+  averageDailyWage,
+  lastMonthWageCents,
+  wageReferenceDate,
+} from './severance.js';
 
 const bigMax = (a: bigint, b: bigint) => (a > b ? a : b);
-
-const lastMonthWageCents = async (
-  tx: Transaction,
-  employeeId: string,
-  startsAt: Date,
-) => {
-  const date = platformDateString(startsAt);
-  const statements = await tx
-    .select({ snapshot: payrollStatement.snapshot })
-    .from(payrollStatement)
-    .where(
-      and(
-        eq(payrollStatement.employeeId, employeeId),
-        eq(payrollStatement.status, 'published'),
-        lt(payrollStatement.month, date.slice(0, 7)),
-        lte(payrollStatement.paidOn, date),
-      ),
-    )
-    .orderBy(desc(payrollStatement.month));
-  // 產假與公傷病假的工資已含日薪裡的獎金，再除以 30 會讓下一次請假的日薪越滾越高
-  const statement = statements.find(({ snapshot }) =>
-    snapshot.lines.every(
-      ({ amountCents, code }) =>
-        amountCents === '0' ||
-        (code !== 'calendarLeavePay' && code !== 'injuryCompensation'),
-    ),
-  );
-
-  return statement ? normalHoursWageCents(statement.snapshot) : 0n;
-};
 
 export const statutoryDailyPayCents = async (
   tx: Transaction,
@@ -62,12 +36,7 @@ export const statutoryDailyPayCents = async (
   kind: StatutoryLeaveKind,
   { eventDate, startsAt }: { eventDate: Date; startsAt: Date },
 ) => {
-  // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030002&flno=31
-  // 事故後調薪，補償也跟著調整，所以約定工資仍看請假開始日：https://web.tainan.gov.tw/labor/News_Content.aspx?n=553&s=3697
-  const wagesBefore =
-    kind === 'occupationalInjury' && eventDate < startsAt
-      ? eventDate
-      : startsAt;
+  const wagesBefore = wageReferenceDate(kind, { eventDate, startsAt });
   const history = await tx
     .select()
     .from(payrollTerms)

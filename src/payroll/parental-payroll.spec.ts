@@ -118,7 +118,7 @@ async function snapshot(
     [{ hiredAt: employee.hiredAt, terminatedAt: null }],
     [],
     options.pendingReturns ?? [],
-    [{ id: 'child', dailyPayCents: '0' }],
+    [{ id: 'child', leaveTypeId: 'parental', dailyPayCents: '0' }],
   ];
   const db = {
     select: () => {
