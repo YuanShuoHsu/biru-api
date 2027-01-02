@@ -1,18 +1,59 @@
-import { and, desc, eq, lt, lte, ne } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, lte, ne } from 'drizzle-orm';
 
-import type { Transaction } from '../attendance/attendance-audit.js';
+import type { AttendanceActor } from '../attendance/attendance-actor.js';
+import {
+  auditChanges,
+  hasPublishedPayroll,
+  type Transaction,
+  writeAudit,
+} from '../attendance/attendance-audit.js';
 import { scheduledWorkSeconds } from '../attendance/attendance-rules.js';
+import { CALENDAR_LEAVE_KINDS } from '../attendance/leave-rules.js';
 import { loadMedicalLedger } from '../attendance/medical-leave.js';
 import { platformDateString } from '../common/constants/timezone.js';
 import {
   type attendanceEmployee,
+  attendanceLeaveCase,
+  attendanceLeaveType,
   attendanceShift,
 } from '../db/schema/attendance.js';
-import { payrollTerms } from '../db/schema/payroll.js';
+import { payrollStatement, payrollTerms } from '../db/schema/payroll.js';
 
 import { recurringAllowanceCents, roundRatio } from './payroll-calculation.js';
 import { NORMAL_DAILY_SECONDS } from './payroll-period.js';
-import { averageDailyWage } from './severance.js';
+import { averageDailyWage, normalHoursWageCents } from './severance.js';
+
+const bigMax = (a: bigint, b: bigint) => (a > b ? a : b);
+
+const lastMonthWageCents = async (
+  tx: Transaction,
+  employeeId: string,
+  startsAt: Date,
+) => {
+  const date = platformDateString(startsAt);
+  const statements = await tx
+    .select({ snapshot: payrollStatement.snapshot })
+    .from(payrollStatement)
+    .where(
+      and(
+        eq(payrollStatement.employeeId, employeeId),
+        eq(payrollStatement.status, 'published'),
+        lt(payrollStatement.month, date.slice(0, 7)),
+        lte(payrollStatement.paidOn, date),
+      ),
+    )
+    .orderBy(desc(payrollStatement.month));
+  // 產假與公傷病假的工資已含日薪裡的獎金，再除以 30 會讓下一次請假的日薪越滾越高
+  const statement = statements.find(({ snapshot }) =>
+    snapshot.lines.every(
+      ({ amountCents, code }) =>
+        amountCents === '0' ||
+        (code !== 'calendarLeavePay' && code !== 'injuryCompensation'),
+    ),
+  );
+
+  return statement ? normalHoursWageCents(statement.snapshot) : 0n;
+};
 
 export const statutoryDailyPayCents = async (
   tx: Transaction,
@@ -35,7 +76,11 @@ export const statutoryDailyPayCents = async (
   let agreed: bigint;
   if (salaryType === 'monthly')
     agreed =
-      (BigInt(salaryCents) + recurringAllowanceCents(current.terms) + 15n) /
+      (bigMax(
+        BigInt(salaryCents) + recurringAllowanceCents(current.terms),
+        await lastMonthWageCents(tx, employee.id, startsAt),
+      ) +
+        15n) /
       30n;
   else {
     const [lastWorkday] = await tx
@@ -73,5 +118,60 @@ export const statutoryDailyPayCents = async (
     ? roundRatio(averageWage.numerator, averageWage.denominator)
     : 0n;
 
-  return (agreed > average ? agreed : average).toString();
+  return bigMax(agreed, average).toString();
+};
+
+export const refreshLeaveCaseDailyPay = async (
+  tx: Transaction,
+  actor: AttendanceActor,
+  employee: typeof attendanceEmployee.$inferSelect,
+  from: Date,
+) => {
+  const cases = await tx
+    .select({ leaveCase: attendanceLeaveCase })
+    .from(attendanceLeaveCase)
+    .innerJoin(
+      attendanceLeaveType,
+      eq(attendanceLeaveType.id, attendanceLeaveCase.leaveTypeId),
+    )
+    .where(
+      and(
+        eq(attendanceLeaveCase.employeeId, employee.id),
+        gte(attendanceLeaveCase.startsAt, from),
+        inArray(
+          attendanceLeaveType.statutoryKind,
+          CALENDAR_LEAVE_KINDS.filter((kind) => kind !== 'parental'),
+        ),
+      ),
+    );
+  for (const { leaveCase } of cases) {
+    if (
+      await hasPublishedPayroll(
+        tx,
+        actor.organizationId,
+        employee.id,
+        leaveCase.startsAt,
+        leaveCase.endsAt,
+      )
+    )
+      continue;
+    const dailyPayCents = await statutoryDailyPayCents(
+      tx,
+      employee,
+      leaveCase.startsAt,
+    );
+    if (!Number(dailyPayCents) || dailyPayCents === leaveCase.dailyPayCents)
+      continue;
+    await tx
+      .update(attendanceLeaveCase)
+      .set({ dailyPayCents })
+      .where(eq(attendanceLeaveCase.id, leaveCase.id));
+    await writeAudit(
+      tx,
+      actor,
+      'leaveCase.update',
+      leaveCase.id,
+      auditChanges(leaveCase, { dailyPayCents }),
+    );
+  }
 };
