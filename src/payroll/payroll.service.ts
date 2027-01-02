@@ -1136,26 +1136,28 @@ export class PayrollService {
           ({ id }) => id === leaveCase.leaveTypeId,
         )!.statutoryKind;
         const injury = kind === 'occupationalInjury';
-        const from = injury
-          ? wageReferenceDate(kind, leaveCase)
-          : leaveCase.startsAt;
+        const { startsAt } = leaveCase;
         const raiseUntil = (to: Date) =>
           injury
-            ? wageRaiseCents(tx, employeeId, termsHistory, { from, to })
+            ? wageRaiseCents(tx, employeeId, termsHistory, {
+                from: wageReferenceDate(kind, leaveCase),
+                startsAt,
+                to,
+              })
             : 0n;
-        const raiseBeforeLeave = await raiseUntil(leaveCase.startsAt);
+        const raiseBeforeLeave = await raiseUntil(startsAt);
         const raise =
-          leaveCase.startsAt < start
-            ? (await raiseUntil(start)) - raiseBeforeLeave
-            : 0n;
+          startsAt < start ? (await raiseUntil(start)) - raiseBeforeLeave : 0n;
         const agreedDailyPay =
-          injury && leaveCase.startsAt < start
+          injury && startsAt < start
             ? roundRatio(
-                await agreedWageCents(tx, employeeId, profile.terms, from),
+                await agreedWageCents(tx, employeeId, profile.terms, {
+                  before: wageReferenceDate(kind, leaveCase),
+                  startsAt,
+                }),
                 30n,
               )
             : 0n;
-        const termsBefore = injury ? termsAt(from) : undefined;
         const raisedDailyPay =
           BigInt(leaveCase.dailyPayCents ?? '0') + roundRatio(raise, 30n);
         calendarCases.push({
@@ -1179,11 +1181,9 @@ export class PayrollService {
               : null,
             monthDays < 30
               ? (await caseMonthlyWageCents(tx, kind, leaveCase, {
-                  agreedCents:
-                    termsBefore?.salaryType === 'monthly'
-                      ? await agreedWageCents(tx, employeeId, termsBefore, from)
-                      : 0n,
                   raiseCents: raiseBeforeLeave,
+                  terms: profile.terms,
+                  termsAt,
                 })) + raise
               : 0n,
           ),

@@ -50,10 +50,14 @@ export const statutoryDailyPayCents = async (
   if (!current) return null;
   const raise = await wageRaiseCents(tx, employee.id, history, {
     from: wagesBefore,
+    startsAt,
     to: startsAt,
   });
   const wageOf = (terms: PayrollTerms) =>
-    agreedWageCents(tx, employee.id, terms, wagesBefore);
+    agreedWageCents(tx, employee.id, terms, {
+      before: wagesBefore,
+      startsAt,
+    });
   const reference =
     history.find(({ effectiveFrom }) => effectiveFrom <= wagesBefore) ??
     current;
@@ -61,11 +65,9 @@ export const statutoryDailyPayCents = async (
     await wageOf(current.terms),
     (await wageOf(reference.terms)) + raise,
   );
-  const hourly =
-    current.terms.salaryType === 'hourly' &&
-    reference.terms.salaryType === 'hourly';
+  const hourly = reference.terms.salaryType === 'hourly';
   const agreed = roundRatio(
-    hourly
+    hourly && current.terms.salaryType === 'hourly'
       ? agreedWage
       : bigMax(
           agreedWage,

@@ -1015,6 +1015,10 @@ describe('薪資單從試算到發布（PGlite）', () => {
       await dailyPay('2026-07-16', 'occupationalInjury', '2026-07-10'),
     ).toBe(160000);
     expect(await dailyPay('2026-07-16', 'maternity', '2026-07-10')).toBe(80000);
+    // 受傷前沒有班時看受傷後的第一個班
+    expect(
+      await dailyPay('2026-07-16', 'occupationalInjury', '2026-07-05'),
+    ).toBe(160000);
     // 到職第一天就受傷，看當天的班
     expect(
       await dailyPay('2026-07-16', 'occupationalInjury', '2026-07-09'),

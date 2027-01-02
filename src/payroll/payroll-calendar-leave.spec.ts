@@ -354,15 +354,24 @@ describe('產假期間的月薪', () => {
     ).toBe(51000);
   });
 
-  it('事故前還沒發過薪水、二月調低月薪時，公傷病假補足到事故前的月薪', async () => {
-    expect(
-      await pay('2027-02', ['2027-01-22', '2027-05-20'], {
-        eventOn: '2027-01-20',
-        leaveTypeId: 'injury',
-        raises: [['2027-02-01', '4500000']],
-      }),
-    ).toBe(48000);
-  });
+  it.each([
+    ['injury', 'monthly', '4500000'],
+    ['injury', 'hourly', '15000'],
+    ['maternity', 'monthly', '4500000'],
+    ['maternity', 'hourly', '15000'],
+  ] as const)(
+    '還沒發過薪水、請假後二月改為較低的薪資時，補足到原本的月薪：%s %s',
+    async (leaveTypeId, raisedSalaryType, cents) => {
+      expect(
+        await pay('2027-02', ['2027-01-22', '2027-05-20'], {
+          eventOn: '2027-01-20',
+          leaveTypeId,
+          raisedSalaryType,
+          raises: [['2027-02-01', cents]],
+        }),
+      ).toBe(48000);
+    },
+  );
 
   it('公傷病假期間二月調薪，補足到含獎金與調薪的工資', async () => {
     expect(
