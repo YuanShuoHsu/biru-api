@@ -969,6 +969,21 @@ describe('薪資單從試算到發布（PGlite）', () => {
     });
     expect(
       await dailyPay('2026-07-10', 'occupationalInjury', '2026-06-10'),
-    ).toBe(200000);
+    ).toBe(220000);
+  });
+
+  it('事故後調低薪資再請公傷病假，日薪不低於事故前的約定薪資', async () => {
+    await hire('amy', '2026-07-01', { effectiveFrom: '2026-07-01' });
+    await saveTerms('amy', {
+      effectiveFrom: '2026-08-01',
+      salaryCents: '4500000',
+    });
+
+    expect(
+      await dailyPay('2026-08-10', 'occupationalInjury', '2026-07-20'),
+    ).toBe(160000);
+    expect(await dailyPay('2026-08-10', 'maternity', '2026-07-20')).toBe(
+      150000,
+    );
   });
 });

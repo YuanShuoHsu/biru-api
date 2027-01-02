@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lt, lte, ne } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 
 import type { AttendanceActor } from '../attendance/attendance-actor.js';
 import {
@@ -7,7 +7,6 @@ import {
   type Transaction,
   writeAudit,
 } from '../attendance/attendance-audit.js';
-import { scheduledWorkSeconds } from '../attendance/attendance-rules.js';
 import { CALENDAR_LEAVE_KINDS } from '../attendance/leave-rules.js';
 import { loadMedicalLedger } from '../attendance/medical-leave.js';
 import { platformDateString } from '../common/constants/timezone.js';
@@ -15,16 +14,16 @@ import {
   type attendanceEmployee,
   attendanceLeaveCase,
   attendanceLeaveType,
-  attendanceShift,
   type StatutoryLeaveKind,
 } from '../db/schema/attendance.js';
-import { payrollTerms } from '../db/schema/payroll.js';
+import { payrollTerms, type PayrollTerms } from '../db/schema/payroll.js';
 
-import { recurringAllowanceCents, roundRatio } from './payroll-calculation.js';
-import { NORMAL_DAILY_SECONDS } from './payroll-period.js';
+import { roundRatio } from './payroll-calculation.js';
 import {
+  agreedWageCents,
   averageDailyWage,
   lastMonthWageCents,
+  wageRaiseCents,
   wageReferenceDate,
 } from './severance.js';
 
@@ -49,35 +48,29 @@ export const statutoryDailyPayCents = async (
     .orderBy(desc(payrollTerms.effectiveFrom), desc(payrollTerms.version));
   const current = history.at(0);
   if (!current) return null;
-  const { salaryCents, salaryType } = current.terms;
-  let agreed: bigint;
-  if (salaryType === 'monthly')
-    agreed =
-      (bigMax(
-        BigInt(salaryCents) + recurringAllowanceCents(current.terms),
-        await lastMonthWageCents(tx, employee.id, wagesBefore),
-      ) +
-        15n) /
-      30n;
-  else {
-    const [lastWorkday] = await tx
-      .select()
-      .from(attendanceShift)
-      .where(
-        and(
-          eq(attendanceShift.employeeId, employee.id),
-          ne(attendanceShift.status, 'cancelled'),
-          eq(attendanceShift.dayKind, 'workday'),
-          lt(attendanceShift.startsAt, startsAt),
+  const raise = await wageRaiseCents(tx, employee.id, history, startsAt, {
+    from: wagesBefore,
+    to: startsAt,
+  });
+  const wageOf = (terms: PayrollTerms) =>
+    agreedWageCents(tx, employee.id, terms, startsAt);
+  const reference =
+    history.find(({ effectiveFrom }) => effectiveFrom <= wagesBefore) ??
+    current;
+  const agreedWage = bigMax(
+    await wageOf(current.terms),
+    (await wageOf(reference.terms)) + raise,
+  );
+  const hourly = current.terms.salaryType === 'hourly';
+  const agreed = roundRatio(
+    hourly
+      ? agreedWage
+      : bigMax(
+          agreedWage,
+          (await lastMonthWageCents(tx, employee.id, wagesBefore)) + raise,
         ),
-      )
-      .orderBy(desc(attendanceShift.startsAt))
-      .limit(1);
-    const seconds = lastWorkday
-      ? Math.min(scheduledWorkSeconds(lastWorkday), NORMAL_DAILY_SECONDS)
-      : 0;
-    agreed = (BigInt(salaryCents) * BigInt(seconds) + 1800n) / 3600n;
-  }
+    30n,
+  );
   const month = platformDateString(wagesBefore).slice(0, 7);
   const averageWage = await averageDailyWage(tx, {
     medicalSegments: (await loadMedicalLedger(tx, employee)).segments,
@@ -88,11 +81,12 @@ export const statutoryDailyPayCents = async (
     termsAt: (date) =>
       (history.find(({ effectiveFrom }) => effectiveFrom <= date) ?? current)
         .terms,
-    hourly: salaryType === 'hourly',
+    hourly,
     skipUnpublished: true,
   });
   const average = averageWage
-    ? roundRatio(averageWage.numerator, averageWage.denominator)
+    ? roundRatio(averageWage.numerator, averageWage.denominator) +
+      roundRatio(raise, 30n)
     : 0n;
 
   return bigMax(agreed, average).toString();
