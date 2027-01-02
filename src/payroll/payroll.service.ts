@@ -1135,27 +1135,26 @@ export class PayrollService {
         const kind = leaveTypes.find(
           ({ id }) => id === leaveCase.leaveTypeId,
         )!.statutoryKind;
+        const injury = kind === 'occupationalInjury';
+        const { startsAt } = leaveCase;
         const raiseUntil = (to: Date) =>
-          kind === 'occupationalInjury'
-            ? wageRaiseCents(tx, employeeId, termsHistory, leaveCase.startsAt, {
+          injury
+            ? wageRaiseCents(tx, employeeId, termsHistory, {
                 from: wageReferenceDate(kind, leaveCase),
+                startsAt,
                 to,
               })
             : 0n;
-        const raiseBeforeLeave = await raiseUntil(leaveCase.startsAt);
+        const raiseBeforeLeave = await raiseUntil(startsAt);
         const raise =
-          leaveCase.startsAt < start
-            ? (await raiseUntil(start)) - raiseBeforeLeave
-            : 0n;
+          startsAt < start ? (await raiseUntil(start)) - raiseBeforeLeave : 0n;
         const agreedDailyPay =
-          kind === 'occupationalInjury' && leaveCase.startsAt < start
+          injury && startsAt < start
             ? roundRatio(
-                await agreedWageCents(
-                  tx,
-                  employeeId,
-                  profile.terms,
-                  leaveCase.startsAt,
-                ),
+                await agreedWageCents(tx, employeeId, profile.terms, {
+                  before: wageReferenceDate(kind, leaveCase),
+                  startsAt,
+                }),
                 30n,
               )
             : 0n;
@@ -1181,12 +1180,11 @@ export class PayrollService {
                 )
               : null,
             monthDays < 30
-              ? (await caseMonthlyWageCents(
-                  tx,
-                  kind,
-                  leaveCase,
-                  raiseBeforeLeave,
-                )) + raise
+              ? (await caseMonthlyWageCents(tx, kind, leaveCase, {
+                  raiseCents: raiseBeforeLeave,
+                  terms: profile.terms,
+                  termsAt,
+                })) + raise
               : 0n,
           ),
         );
@@ -2035,7 +2033,7 @@ export class PayrollService {
         .update(
           JSON.stringify({
             // 改到計算結果就要換版號，否則覆核過的舊草稿會以舊算法通過發布
-            calculationVersion: 'statutory-automation-10',
+            calculationVersion: 'statutory-automation-14',
             overtimeAgreedFrom,
             overtimeExtensionPeriods,
             occupationalAccidentRateMicros,

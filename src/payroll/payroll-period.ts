@@ -122,16 +122,14 @@ export function calendarLeaveDailyFloor(
   terms: PayrollTerms,
   monthDays: number,
   wholeMonthUnpaidSeconds: number | null,
-  lastMonthWageCents = 0n,
+  wageBeforeLeaveCents = 0n,
 ) {
   const agreedCents =
     terms.salaryType === 'monthly'
       ? BigInt(terms.salaryCents) + recurringAllowanceCents(terms)
       : 0n;
   const monthlyCents =
-    agreedCents > 0n && lastMonthWageCents > agreedCents
-      ? lastMonthWageCents
-      : agreedCents;
+    wageBeforeLeaveCents > agreedCents ? wageBeforeLeaveCents : agreedCents;
   if (monthDays >= 30) return ratio(0n);
   if (terms.monthlyProration === 'calendarDays')
     return ratio(monthlyCents, BigInt(monthDays));
