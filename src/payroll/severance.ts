@@ -644,7 +644,8 @@ export async function averageDailyWage(
           const day = new Date(`${date}T00:00:00+08:00`).getTime();
           if (
             !leaveDays.length ||
-            (request.startsAt.getTime() <= day &&
+            (!leaveDays.some((row) => row.date === date) &&
+              request.startsAt.getTime() <= day &&
               request.endsAt.getTime() >= day + DAY_MS)
           )
             exclude(date);
