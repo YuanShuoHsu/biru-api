@@ -632,6 +632,41 @@ describe('薪資單從試算到發布（PGlite）', () => {
   );
 
   it.each([
+    ['病假', 'sick'],
+    ['家庭照顧假', 'familyCare'],
+  ])('請半天%s時，平均工資只扣半天', async (name, leaveType) => {
+    await hire('amy', '2026-01-01', { monthlyProration: 'thirtyDays' });
+    for (const month of ['2026-01', '2026-02']) {
+      await work('amy', `${month}-02`);
+      await publish('amy', month);
+    }
+    await client.query(
+      `insert into attendance_leave_type (id, organization_id, name, statutory_kind) values ('familyCare', 'org', '家庭照顧假', 'familyCare') on conflict do nothing`,
+    );
+    const shiftId = await work('amy', '2026-03-12', {
+      clocked: ['09:00', '13:00'],
+    });
+    await approve(
+      'amy',
+      shiftId,
+      'leave',
+      [at('2026-03-12', '13:00'), at('2026-03-12', '17:00')],
+      leaveType,
+    );
+    await publish('amy', '2026-03');
+    await work('amy', '2026-04-01');
+    await client.query(
+      `update attendance_employee set terminated_at = $1, termination_noticed_at = $2, termination_reason = 'layoff'`,
+      [at('2026-04-16', '00:00'), at('2026-04-13', '00:00')],
+    );
+
+    // 每天都是 1,600 元，和沒請假時相同
+    expect(amountsOf(await draft('amy', '2026-04'))).toMatchObject({
+      severancePay: 6986,
+    });
+  });
+
+  it.each([
     ['期間外的事假', '2026-01-05', 'personal', 48129],
     ['有業績獎金時，期間外的事假', '2026-01-05', 'personal', 48954],
     ['期間內的事假', '2026-01-19', 'personal', 47862],
