@@ -11,7 +11,7 @@ const pay = (
   overrides: Partial<Parameters<typeof terminationPay>[0]> = {},
 ) =>
   terminationPay({
-    dailyWageCents: dollars(30000),
+    averageWage: { numerator: dollars(30000) * 6n * 30n, denominator: 182n },
     employee: {
       hiredAt: new Date('2022-04-01T00:00:00+08:00'),
       terminationNoticedAt: new Date('2026-03-01T00:00:00+08:00'),
@@ -42,6 +42,39 @@ describe('資遣費、預告工資與退職所得扣繳', () => {
       retirementIncomeCents: '56000000',
       retirementWithholdingCents: '3360000',
     });
+  });
+
+  // https://www.mol.gov.tw/1607/28690/2282/2284/2290/7111/post
+  it.each([
+    [
+      '滿 6 個月，等於工資總額除以 6',
+      '2024-07-01',
+      '2026-07-01',
+      288000,
+      181,
+      48000,
+    ],
+    [
+      '未滿 6 個月，除以各月日數占比的合計',
+      '2026-03-10',
+      '2026-06-29',
+      134348,
+      111,
+      5569,
+    ],
+  ])('%s', (_, hired, terminated, totalWages, days, expected) => {
+    expect(
+      pay(
+        { hiredAt: new Date(`${hired}T00:00:00+08:00`) },
+        {
+          averageWage: {
+            numerator: dollars(totalWages),
+            denominator: BigInt(days),
+          },
+          terminatedAt: new Date(`${terminated}T00:00:00+08:00`),
+        },
+      ).severancePayCents,
+    ).toBe(String(expected * 100));
   });
 
   it('非居住者扣 18%', () => {
