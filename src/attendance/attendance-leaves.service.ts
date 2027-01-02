@@ -476,7 +476,10 @@ export class AttendanceLeavesService {
       throw badRequestError('invalidLeaveCase');
     const dailyPayCents =
       !child && isCalendarLeave(policy.statutoryKind)
-        ? await statutoryDailyPayCents(tx, employee, startsAt)
+        ? await statutoryDailyPayCents(tx, employee, policy.statutoryKind, {
+            eventDate,
+            startsAt,
+          })
         : null;
     if (
       !child &&
