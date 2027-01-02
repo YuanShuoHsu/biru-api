@@ -662,6 +662,7 @@ describe('預購券的兌換與取消', () => {
         items: [
           {
             amount: '10.00',
+            menuItemName: null,
             prepaidDiscount: '115.00',
             promotions: [],
             staffMealDiscount: '0.00',

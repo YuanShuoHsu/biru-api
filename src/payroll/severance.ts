@@ -73,6 +73,9 @@ export const NEW_PENSION_SYSTEM_START = new Date('2005-07-01T00:00:00+08:00');
 
 const AVERAGE_WAGE_MONTHS = 6;
 
+// 半天的請假以小數日計，放大成整數才能用 bigint 算
+const DAY_SCALE = 1_000_000;
+
 const HOURLY_AVERAGE_FLOOR_PERCENT = 60n;
 
 const RETIREMENT_WITHHOLDING_BP = 600n;
@@ -422,18 +425,30 @@ interface AverageWageInput {
   termsAt: (date: Date) => PayrollTerms;
   hourly: boolean;
   skipUnpublished?: boolean;
+  extraDays?: number;
 }
 
+// 不計入的日數往前推計補足（https://www.mol.gov.tw/1607/28690/2282/2284/2290/7157/post）
 export async function averageDailyWage(
   tx: Transaction,
   input: AverageWageInput,
-) {
-  const { employee, terminatedAt, currentMonth, termsAt } = input;
+): Promise<Ratio | null> {
+  const {
+    employee,
+    terminatedAt,
+    currentMonth,
+    termsAt,
+    extraDays = 0,
+  } = input;
   const windowEnd = platformMidnight(terminatedAt.getTime());
-  const windowStart = Math.max(
-    anniversary(new Date(windowEnd), -AVERAGE_WAGE_MONTHS).getTime(),
-    platformMidnight(employee.hiredAt.getTime()),
-  );
+  const hiredDay = platformMidnight(employee.hiredAt.getTime());
+  const windowStartWith = (days: number) =>
+    Math.max(
+      anniversary(new Date(windowEnd), -AVERAGE_WAGE_MONTHS).getTime() -
+        days * DAY_MS,
+      hiredDay,
+    );
+  const windowStart = windowStartWith(extraDays);
   const employedDates = dayRange(
     employee.hiredAt.getTime(),
     terminatedAt.getTime(),
@@ -457,12 +472,6 @@ export async function averageDailyWage(
           ),
         )
     : [];
-  if (statements.length !== months.length) {
-    if (!input.skipUnpublished) return null;
-    for (const date of windowDates)
-      if (!statements.some(({ month }) => month === monthOf(date)))
-        windowDates.delete(date);
-  }
   const leaves = await tx
     .select({
       request: attendanceRequest,
@@ -519,7 +528,21 @@ export async function averageDailyWage(
         )
         .orderBy(asc(attendanceShift.startsAt))
     : [];
-  const excludedDates = new Set<string>();
+  const excludedDays = new Map<string, number>();
+  const exclude = (date: string, fraction = 1) =>
+    excludedDays.set(
+      date,
+      Math.min(1, (excludedDays.get(date) ?? 0) + fraction),
+    );
+  const countedDays = (dates: string[]) =>
+    BigInt(
+      Math.round(
+        dates.reduce(
+          (sum, date) => sum + 1 - (excludedDays.get(date) ?? 0),
+          0,
+        ) * DAY_SCALE,
+      ),
+    );
   const excludedPay = new Map<string, bigint>();
   const addPay = (month: string, cents: bigint) =>
     excludedPay.set(month, (excludedPay.get(month) ?? 0n) + cents);
@@ -568,7 +591,7 @@ export async function averageDailyWage(
       request.endsAt.getTime(),
     );
     if (kind === 'childcare' || isCalendarLeave(kind))
-      for (const date of dates) excludedDates.add(date);
+      for (const date of dates) exclude(date);
     if (kind === 'occupationalInjury') continue;
     if (isCalendarLeave(kind)) {
       const caseWages = new Map<PayrollTerms, bigint>();
@@ -615,21 +638,23 @@ export async function averageDailyWage(
             );
           }
       const leaveDays = shiftDays(shifts, request);
-      for (const { date } of leaveDays) excludedDates.add(date);
+      for (const { date, leaveSeconds, totalSeconds } of leaveDays)
+        exclude(date, leaveSeconds / totalSeconds);
       for (const date of segments
         .filter(({ calendar }) => calendar)
         .flatMap(({ start, end }) => dayRange(start, end)))
-        excludedDates.add(date);
+        exclude(date);
       // 時薪的週末沒有另外給薪，請假跨週末時要一起排除，否則平均工資會被拉低；月薪的週末有薪水，不能排除
       if (terms.salaryType === 'hourly')
         for (const date of dates) {
           const day = new Date(`${date}T00:00:00+08:00`).getTime();
           if (
             !leaveDays.length ||
-            (request.startsAt.getTime() <= day &&
+            (!leaveDays.some((row) => row.date === date) &&
+              request.startsAt.getTime() <= day &&
               request.endsAt.getTime() >= day + DAY_MS)
           )
-            excludedDates.add(date);
+            exclude(date);
         }
       const covered = shiftDays(shifts, request).filter(
         ({ date }) => !calendarDates.has(date),
@@ -669,6 +694,32 @@ export async function averageDailyWage(
           );
     }
   }
+  const excludedDaysSince = (start: number) =>
+    Math.ceil(
+      dayRange(start, windowEnd).reduce(
+        (sum, date) => sum + (excludedDays.get(date) ?? 0),
+        0,
+      ) - 1e-6,
+    );
+  let missingDays = extraDays;
+  for (
+    let next = excludedDaysSince(windowStart);
+    next > missingDays;
+    next = excludedDaysSince(windowStartWith(missingDays))
+  )
+    missingDays = next;
+  if (windowStartWith(missingDays) < windowStart)
+    return averageDailyWage(tx, { ...input, extraDays: missingDays });
+  for (const date of windowDates) {
+    if (
+      monthOf(date) >= currentMonth ||
+      (excludedDays.get(date) ?? 0) >= 1 ||
+      statements.some(({ month }) => month === monthOf(date))
+    )
+      continue;
+    if (!input.skipUnpublished) return null;
+    windowDates.delete(date);
+  }
   const wageOf = (month: string) =>
     month === currentMonth
       ? input.currentWageCents
@@ -676,16 +727,16 @@ export async function averageDailyWage(
           statements.find((row) => row.month === month)!.snapshot,
         );
   let totalCents = 0n;
-  let totalDays = 0;
+  let totalDays = 0n;
   for (const month of new Set([...windowDates].map(monthOf))) {
-    const included = employedDates.filter(
-      (date) => monthOf(date) === month && !excludedDates.has(date),
-    );
+    const included = employedDates.filter((date) => monthOf(date) === month);
     const inWindow = included.filter((date) => windowDates.has(date));
-    if (!included.length || !inWindow.length) continue;
+    const includedDays = countedDays(included);
+    const inWindowDays = countedDays(inWindow);
+    if (!includedDays || !inWindowDays) continue;
     let base = wageOf(month) - (excludedPay.get(month) ?? 0n);
     let unpaidInWindow = 0n;
-    if (inWindow.length < included.length) {
+    if (inWindowDays < includedDays) {
       // 期間外的扣款不能攤進期間內；缺勤和減少工時查不到是哪一天，就不扣
       const sumUnpaid = (dates: string[]) =>
         dates.reduce((sum, date) => sum + (unpaidPay.get(date) ?? 0n), 0n);
@@ -697,14 +748,12 @@ export async function averageDailyWage(
           'childcareReductionDeduction',
         ]);
     }
-    const wage =
-      (base * BigInt(inWindow.length)) / BigInt(included.length) -
-      unpaidInWindow;
+    const wage = (base * inWindowDays) / includedDays - unpaidInWindow;
     totalCents += wage > 0n ? wage : 0n;
-    totalDays += inWindow.length;
+    totalDays += inWindowDays;
   }
   if (!totalDays) return null;
-  const daily = ratio(totalCents, BigInt(totalDays));
+  const daily = ratio(totalCents * BigInt(DAY_SCALE), totalDays);
   if (input.hourly) {
     const workedDates = new Set(
       (
@@ -721,14 +770,15 @@ export async function averageDailyWage(
           )
       )
         .map(({ occurredAt }) => platformDateString(occurredAt))
-        .filter((date) => windowDates.has(date) && !excludedDates.has(date)),
+        .filter((date) => windowDates.has(date)),
     );
+    const workedDays = countedDays([...workedDates]);
     const floor = ratio(
-      totalCents * HOURLY_AVERAGE_FLOOR_PERCENT,
-      BigInt(workedDates.size) * 100n,
+      totalCents * HOURLY_AVERAGE_FLOOR_PERCENT * BigInt(DAY_SCALE),
+      workedDays * 100n,
     );
     if (
-      workedDates.size &&
+      workedDays &&
       floor.numerator * daily.denominator > daily.numerator * floor.denominator
     )
       return floor;

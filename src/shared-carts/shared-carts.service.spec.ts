@@ -1732,6 +1732,7 @@ describe('SharedCartsService', () => {
           amount: null,
           id: 'item',
           menuItemId: 'latte',
+          menuItemName: '拿鐵',
           modifiers: { size: ['large'] },
           participantId,
           promotions: null,
@@ -1942,6 +1943,7 @@ describe('SharedCartsService', () => {
           amount: '200.00',
           id: expect.any(String),
           menuItemId: 'latte',
+          menuItemName: null,
           modifiers: {},
           participantId: guest.cart.me.id,
           promotions: [],
@@ -2354,6 +2356,33 @@ describe('SharedCartsService', () => {
           },
         ]);
         expect(cart.subtotal).toBe('200.00');
+      } finally {
+        await db
+          .update(schema.offer)
+          .set({ availability: 'InStock' })
+          .where(eq(schema.offer.id, 'cake-offer'));
+      }
+    });
+
+    it('names an item that was discontinued after it was added', async () => {
+      const host = await startPickup();
+      await addItems(host, [item('latte'), item('cake')]);
+      await db
+        .update(schema.offer)
+        .set({ availability: 'Discontinued' })
+        .where(eq(schema.offer.id, 'cake-offer'));
+
+      try {
+        const { cart } = await service.findCurrent(
+          SLUG,
+          null,
+          cookiesOf(host.issued),
+        );
+
+        expect(cart.items).toMatchObject([
+          { menuItemId: 'latte', menuItemName: null },
+          { amount: null, menuItemId: 'cake', menuItemName: '蛋糕' },
+        ]);
       } finally {
         await db
           .update(schema.offer)
