@@ -2,6 +2,10 @@ import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 
 import { PrintJobDto } from '../../printers/dto/printer.dto.js';
 
+import {
+  type VoidBlocker,
+  voidBlockers,
+} from '../../ecpay/utils/refund-plan.js';
 import { type CashCollector, cashCollectors } from '../payment-availability.js';
 
 import {
@@ -233,6 +237,12 @@ export class OrderInvoiceDto {
     type: PrintJobDto,
   })
   printJob?: PrintJobDto | null;
+  @ApiPropertyOptional({
+    description: '已開立的發票不能作廢的原因；只有後台的訂單會帶',
+    enum: voidBlockers,
+    nullable: true,
+  })
+  voidBlocker?: VoidBlocker | null;
   @ApiProperty() createdAt: Date;
   @ApiProperty() updatedAt: Date;
 }

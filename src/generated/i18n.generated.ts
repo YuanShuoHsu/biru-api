@@ -641,7 +641,6 @@ export type I18nTranslations = {
         "invoices": {
             "allowanceIssued": string;
             "alreadyIssuing": string;
-            "customerNameRequiresIdentifier": string;
             "invoiceMerchantMissing": string;
             "invoiceNotFound": string;
             "notIssued": string;

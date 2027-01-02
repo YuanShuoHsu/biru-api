@@ -1,4 +1,4 @@
-import { buildRefundPlan } from './refund-plan.js';
+import { buildRefundPlan, voidBlockerOf } from './refund-plan.js';
 
 import type { RefundItemSnapshot } from '../../db/schema/refunds.js';
 
@@ -225,5 +225,27 @@ describe('buildRefundPlan', () => {
 
       expect(plan.amount).toBe(0);
     });
+  });
+});
+
+describe('voidBlockerOf', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const invoiceDate = new Date('2026-12-31T12:00:00+08:00');
+
+  it.each([
+    ['2027-01-13T23:59:59+08:00', [], null],
+    ['2027-01-14T00:00:00+08:00', [], 'pastVoidablePeriod'],
+    ['2027-01-02T12:00:00+08:00', [{}], 'allowanceIssued'],
+  ])('%s、折讓 %j 時為 %s', (now, allowances, expected) => {
+    vi.useFakeTimers({ now: new Date(now) });
+
+    expect(voidBlockerOf({ allowances, invoiceDate })).toBe(expected);
+  });
+
+  it('還沒開立的發票不列原因', () => {
+    expect(voidBlockerOf({ allowances: [], invoiceDate: null })).toBeNull();
   });
 });

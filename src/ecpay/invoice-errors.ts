@@ -11,7 +11,6 @@ import type { InvoiceStatus } from '../db/schema/invoices.js';
 export const invoiceErrorCodes = [
   'allowanceIssued',
   'alreadyIssuing',
-  'customerNameRequiresIdentifier',
   'invoiceMerchantMissing',
   'invoiceNotFound',
   'notIssued',

@@ -1,13 +1,11 @@
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
+import { eq } from 'drizzle-orm';
+import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
-import {
-  TEST_INVOICE_CREDENTIALS,
-  testInvoiceMerchants,
-} from '../../../test/ecpay-merchants.js';
+import { testInvoiceMerchants } from '../../../test/ecpay-merchants.js';
 import { createPGlite } from '../../../test/pglite.js';
 import * as schema from '../../db/schema/index.js';
 import type { DrizzleDB } from '../../drizzle/drizzle.module.js';
@@ -16,6 +14,7 @@ import { EcpayOrderInvoiceService } from './ecpay-order-invoice.service.js';
 
 describe('EcpayOrderInvoiceService 已開立的發票（PGlite）', () => {
   let client: PGlite;
+  let db: PgliteDatabase<typeof schema>;
   let service: EcpayOrderInvoiceService;
   const invalidInvoice = vi.fn();
   const issueInvoice = vi.fn();
@@ -24,7 +23,7 @@ describe('EcpayOrderInvoiceService 已開立的發票（PGlite）', () => {
 
   beforeAll(async () => {
     client = createPGlite();
-    const db = drizzle(client, { schema });
+    db = drizzle(client, { schema });
     await migrate(db, { migrationsFolder: './drizzle' });
     service = new EcpayOrderInvoiceService(
       db as unknown as DrizzleDB,
@@ -87,24 +86,139 @@ describe('EcpayOrderInvoiceService 已開立的發票（PGlite）', () => {
     ]);
   });
 
-  it('個人發票補打統編時重開成公司發票', async () => {
+  const buyers = {
+    公司: {
+      customerAddr: '台北市中正區愛國西路2號',
+      customerIdentifier: '03732303',
+      customerName: '財政部',
+      type: 'company',
+    },
+    個人紙本: { type: 'personal' },
+    手機條碼: {
+      carrierNum: '/ABC1234',
+      carrierType: 'mobile',
+      type: 'personal',
+    },
+    自然人憑證: {
+      carrierNum: 'AB12345678901234',
+      carrierType: 'certificate',
+      type: 'personal',
+    },
+    捐贈: { donateCode: '919', type: 'donate' },
+  } as const;
+  type BuyerName = keyof typeof buyers;
+  const names = Object.keys(buyers) as BuyerName[];
+
+  const sent: Record<BuyerName, object> = {
+    公司: {
+      CarrierType: '',
+      CustomerAddr: '台北市中正區愛國西路2號',
+      CustomerIdentifier: '03732303',
+      CustomerName: '財政部',
+      Donation: '0',
+      Print: '1',
+    },
+    個人紙本: {
+      CarrierType: '',
+      CustomerAddr: expect.stringContaining('中正東路一段'),
+      CustomerName: '客人',
+      Donation: '0',
+      Print: '1',
+    },
+    手機條碼: {
+      CarrierNum: '/ABC1234',
+      CarrierType: '3',
+      CustomerName: '客人',
+      Donation: '0',
+      Print: '0',
+    },
+    自然人憑證: {
+      CarrierNum: 'AB12345678901234',
+      CarrierType: '2',
+      CustomerName: '客人',
+      Donation: '0',
+      Print: '0',
+    },
+    捐贈: {
+      CarrierType: '',
+      CustomerName: '客人',
+      Donation: '1',
+      LoveCode: '919',
+      Print: '0',
+    },
+  };
+
+  const empty = {
+    carrierNum: null,
+    carrierType: null,
+    customerAddr: null,
+    customerIdentifier: null,
+    customerName: null,
+    donateCode: null,
+  };
+
+  const setBuyer = (name: BuyerName) =>
+    db
+      .update(schema.invoice)
+      .set({ ...empty, ...buyers[name] })
+      .where(eq(schema.invoice.id, 'inv'));
+
+  const RECIPIENT_KEYS = [
+    'CarrierNum',
+    'CarrierType',
+    'CustomerAddr',
+    'CustomerIdentifier',
+    'CustomerName',
+    'Donation',
+    'LoveCode',
+    'Print',
+  ];
+
+  const sentRecipient = () =>
+    Object.fromEntries(
+      Object.entries(issueInvoice.mock.calls[0][1]).filter(
+        ([key, value]) => RECIPIENT_KEYS.includes(key) && value !== undefined,
+      ),
+    );
+
+  it.each(names.flatMap((from) => names.map((to) => [from, to] as const)))(
+    '%s發票可以改開成%s，不留下原本的買受人資料',
+    async (from, to) => {
+      await setBuyer(from);
+
+      await service.voidForOrder('biru', 'order', {
+        invoice: buyers[to],
+        reason: '發票開錯',
+      });
+
+      expect(sentRecipient()).toEqual(sent[to]);
+      expect(
+        await db.query.invoice.findFirst({
+          where: eq(schema.invoice.status, 'issued'),
+        }),
+      ).toMatchObject({ ...empty, ...buyers[to] });
+    },
+  );
+
+  it.each(names)('%s發票不改買受人時照原本的資料重開', async (name) => {
+    await setBuyer(name);
+
+    await service.voidForOrder('biru', 'order', { reason: '印壞了' });
+
+    expect(sentRecipient()).toEqual(sent[name]);
+  });
+
+  it('訂單已取消時只作廢，不用帶來的資料重開', async () => {
+    await client.exec(`update "order" set order_status = 'OrderCancelled'`);
+
     await service.voidForOrder('biru', 'order', {
-      customerIdentifier: '12345675',
-      customerName: '範例咖啡有限公司',
-      reason: '補打統編',
+      invoice: buyers.公司,
+      reason: '訂單取消',
     });
 
-    expect(issueInvoice).toHaveBeenCalledExactlyOnceWith(
-      TEST_INVOICE_CREDENTIALS,
-      expect.objectContaining({
-        CustomerIdentifier: '12345675',
-        CustomerName: '範例咖啡有限公司',
-        Print: '1',
-      }),
-    );
+    expect(issueInvoice).not.toHaveBeenCalled();
     expect(await invoices()).toEqual([
       { invoice_number: 'AB12345678', status: 'voided', type: 'personal' },
-      { invoice_number: 'CD87654321', status: 'issued', type: 'company' },
     ]);
   });
 
