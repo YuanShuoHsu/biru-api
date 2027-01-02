@@ -518,7 +518,10 @@ describe('產假期間的月薪', () => {
           hourly: false,
         }),
       ),
-    ).toEqual({ numerator: 23600012n, denominator: 146n });
+    ).toEqual({
+      numerator: 23600012n * 1_000_000n,
+      denominator: 146n * 1_000_000n,
+    });
   });
 
   it('三十一日的月份仍以日薪乘以日數計算', async () => {
