@@ -567,7 +567,8 @@ export async function averageDailyWage(
       request.startsAt.getTime(),
       request.endsAt.getTime(),
     );
-    for (const date of dates) excludedDates.add(date);
+    if (kind === 'childcare' || isCalendarLeave(kind))
+      for (const date of dates) excludedDates.add(date);
     if (kind === 'occupationalInjury') continue;
     if (isCalendarLeave(kind)) {
       const caseWages = new Map<PayrollTerms, bigint>();
@@ -613,6 +614,23 @@ export async function averageDailyWage(
                 paidFraction,
             );
           }
+      const leaveDays = shiftDays(shifts, request);
+      for (const { date } of leaveDays) excludedDates.add(date);
+      for (const date of segments
+        .filter(({ calendar }) => calendar)
+        .flatMap(({ start, end }) => dayRange(start, end)))
+        excludedDates.add(date);
+      // 時薪的週末沒有另外給薪，請假跨週末時要一起排除，否則平均工資會被拉低；月薪的週末有薪水，不能排除
+      if (terms.salaryType === 'hourly')
+        for (const date of dates) {
+          const day = new Date(`${date}T00:00:00+08:00`).getTime();
+          if (
+            !leaveDays.length ||
+            (request.startsAt.getTime() <= day &&
+              request.endsAt.getTime() >= day + DAY_MS)
+          )
+            excludedDates.add(date);
+        }
       const covered = shiftDays(shifts, request).filter(
         ({ date }) => !calendarDates.has(date),
       );
