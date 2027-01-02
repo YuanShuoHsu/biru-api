@@ -425,17 +425,27 @@ interface AverageWageInput {
   termsAt: (date: Date) => PayrollTerms;
   hourly: boolean;
   skipUnpublished?: boolean;
+  extraDays?: number;
 }
 
+// 不計入的日數往前推計補足（https://www.mol.gov.tw/1607/28690/2282/2284/2290/7157/post）
 export async function averageDailyWage(
   tx: Transaction,
   input: AverageWageInput,
-) {
-  const { employee, terminatedAt, currentMonth, termsAt } = input;
+): Promise<Ratio | null> {
+  const {
+    employee,
+    terminatedAt,
+    currentMonth,
+    termsAt,
+    extraDays = 0,
+  } = input;
   const windowEnd = platformMidnight(terminatedAt.getTime());
+  const hiredDay = platformMidnight(employee.hiredAt.getTime());
   const windowStart = Math.max(
-    anniversary(new Date(windowEnd), -AVERAGE_WAGE_MONTHS).getTime(),
-    platformMidnight(employee.hiredAt.getTime()),
+    anniversary(new Date(windowEnd), -AVERAGE_WAGE_MONTHS).getTime() -
+      extraDays * DAY_MS,
+    hiredDay,
   );
   const employedDates = dayRange(
     employee.hiredAt.getTime(),
@@ -688,6 +698,14 @@ export async function averageDailyWage(
           );
     }
   }
+  const missingDays = Math.ceil(
+    dayRange(windowStart, windowEnd).reduce(
+      (sum, date) => sum + (excludedDays.get(date) ?? 0),
+      0,
+    ) - 1e-6,
+  );
+  if (missingDays > extraDays && windowStart > hiredDay)
+    return averageDailyWage(tx, { ...input, extraDays: missingDays });
   const wageOf = (month: string) =>
     month === currentMonth
       ? input.currentWageCents
