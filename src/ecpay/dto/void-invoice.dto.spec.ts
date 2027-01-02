@@ -5,7 +5,13 @@ import { VoidInvoiceDto } from './void-invoice.dto.js';
 
 const invalidFieldsOf = async (invoice?: object) =>
   (
-    await validate(plainToInstance(VoidInvoiceDto, { invoice, reason: '開錯' }))
+    await validate(
+      plainToInstance(VoidInvoiceDto, {
+        buyerConsented: true,
+        invoice,
+        reason: '開錯',
+      }),
+    )
   ).flatMap(({ children, property }) =>
     children?.length ? children.map((child) => child.property) : [property],
   );
@@ -49,4 +55,17 @@ describe('VoidInvoiceDto', () => {
   ])('拒絕 %j', async (invoice, fields) => {
     expect(await invalidFieldsOf(invoice)).toEqual(fields);
   });
+
+  it.each([undefined, false, 'true'])(
+    '買受人同意為 %j 時拒絕',
+    async (buyerConsented) => {
+      const errors = await validate(
+        plainToInstance(VoidInvoiceDto, { buyerConsented, reason: '開錯' }),
+      );
+
+      expect(errors.map(({ property }) => property)).toEqual([
+        'buyerConsented',
+      ]);
+    },
+  );
 });

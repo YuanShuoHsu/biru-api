@@ -17,6 +17,12 @@ export class VoidedInvoiceDto {
   voidedAt: Date | null;
 
   @ApiProperty({
+    description: '店員確認買受人已同意作廢的時間；由系統作廢或未記錄時為 null',
+    nullable: true,
+  })
+  consentedAt: Date | null;
+
+  @ApiProperty({
     description: '送給綠界的作廢原因；未記錄時為 null',
     nullable: true,
   })

@@ -55,6 +55,7 @@ describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
         invoiceNumber: 'AB00000001',
         voidedAt: new Date('2026-11-01T01:00:00Z'),
         voidedBy: 'staff',
+        voidConsentedAt: new Date('2026-11-01T00:59:00Z'),
         voidReason: '統編開錯',
       },
       {
@@ -101,8 +102,16 @@ describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
 
     expect(
       voided.map(
-        ({ id, reason, operatorName, operatorEmail, operatorDeleted }) => ({
+        ({
           id,
+          consentedAt,
+          reason,
+          operatorName,
+          operatorEmail,
+          operatorDeleted,
+        }) => ({
+          id,
+          consentedAt,
           reason,
           operatorName,
           operatorEmail,
@@ -112,6 +121,7 @@ describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
     ).toEqual([
       {
         id: 'reconciled',
+        consentedAt: null,
         reason: null,
         operatorName: null,
         operatorEmail: null,
@@ -119,6 +129,7 @@ describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
       },
       {
         id: 'second',
+        consentedAt: null,
         reason: '抬頭開錯',
         operatorName: null,
         operatorEmail: null,
@@ -126,6 +137,7 @@ describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
       },
       {
         id: 'first',
+        consentedAt: new Date('2026-11-01T00:59:00Z'),
         reason: '統編開錯',
         operatorName: '小明',
         operatorEmail: 'staff@example.com',
@@ -133,6 +145,7 @@ describe('EcpayOrderInvoiceService.findVoidedForOrder（PGlite）', () => {
       },
       {
         id: 'legacy',
+        consentedAt: null,
         reason: null,
         operatorName: null,
         operatorEmail: null,
@@ -202,6 +215,7 @@ describe('EcpayOrderInvoiceService.voidForOrder 是否重開（PGlite）', () =>
     );
 
     const result = await service.voidForOrder('biru', orderStatus, {
+      buyerConsented: true,
       reason: '訂單取消',
     });
 
@@ -250,6 +264,7 @@ describe('EcpayOrderInvoiceService.voidForOrder 是否重開（PGlite）', () =>
     getIssue.mockResolvedValueOnce(issuedAtEcpay({ IIS_Invalid_Status: '1' }));
 
     const result = await service.voidForOrder('biru', 'timeout', {
+      buyerConsented: true,
       reason: '統編錯誤',
     });
 
@@ -278,7 +293,10 @@ describe('EcpayOrderInvoiceService.voidForOrder 是否重開（PGlite）', () =>
     arrange();
 
     await expect(
-      service.voidForOrder('biru', name, { reason: '統編錯誤' }),
+      service.voidForOrder('biru', name, {
+        buyerConsented: true,
+        reason: '統編錯誤',
+      }),
     ).rejects.toThrow('rejected');
     expect(
       (
@@ -318,7 +336,10 @@ describe('EcpayOrderInvoiceService.voidForOrder 是否重開（PGlite）', () =>
 
     expect(await listed()).toEqual(['invoiceSettlementFailed']);
 
-    await service.voidForOrder('biru', 'refunded', { reason: '訂單退款' });
+    await service.voidForOrder('biru', 'refunded', {
+      buyerConsented: true,
+      reason: '訂單退款',
+    });
 
     expect(await listed()).toEqual([]);
   });

@@ -154,7 +154,10 @@ describe('EcpayInvoiceMerchantService', () => {
       ]);
 
       await settings.setMerchant('a', 'invoice', NEW_STORE);
-      await service.voidForOrder('a', 'order', { reason: '測試' });
+      await service.voidForOrder('a', 'order', {
+        buyerConsented: true,
+        reason: '測試',
+      });
 
       expect(invalidInvoice).toHaveBeenCalledWith(
         STORE,
