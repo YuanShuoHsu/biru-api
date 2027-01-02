@@ -187,6 +187,7 @@ import {
   type SharedDay,
   sharedDayWork,
 } from './other-store-work.js';
+import { refreshLeaveCaseDailyPay } from './leave-pay.js';
 import { PayrollEarningsService } from './payroll-earnings.service.js';
 import { PayrollRulesService } from './payroll-rules.service.js';
 import { salaryIncomeCents } from './salary-income.js';
@@ -573,6 +574,7 @@ export class PayrollService {
         employeeId,
         effectiveFrom,
       });
+      await refreshLeaveCaseDailyPay(tx, actor, employee, date);
       return row;
     });
   }
@@ -2323,6 +2325,13 @@ export class PayrollService {
         ...(status === 'reviewed' &&
           violations.length && { acknowledgedViolations: violations }),
       });
+      if (status === 'published')
+        await refreshLeaveCaseDailyPay(
+          tx,
+          actor,
+          subject,
+          payrollPeriod(row.month).end,
+        );
       return result;
     });
   }

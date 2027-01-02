@@ -217,6 +217,18 @@ export const averageWageBaseCents = (statement: PayLines) =>
   BigInt(statement.grossCents) -
   sumLines(statement, AVERAGE_WAGE_SUBTRACTED_LINES);
 
+// https://www.mol.gov.tw/1607/1632/1640/19031/
+// https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030002&flno=31
+// 以約定工資計，請假與缺勤不扣：https://bola.gov.taipei/News_Content.aspx?n=FDEDF5DCB0A26A46&sms=87415A8B9CE81B16&s=3874F3A6068B1CDF
+export const normalHoursWageCents = (statement: PayLines) =>
+  sumLines(statement, [
+    'basePay',
+    'allowance',
+    'attendanceBonus',
+    'mealAllowance',
+    'otherWage',
+  ]);
+
 interface AverageWageInput {
   medicalSegments: MedicalSegment[];
   employee: typeof attendanceEmployee.$inferSelect;
