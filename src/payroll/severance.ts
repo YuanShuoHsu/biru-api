@@ -290,18 +290,18 @@ export async function averageDailyWage(
     if (kind === 'occupationalInjury') continue;
     if (isCalendarLeave(kind))
       for (const date of dates) {
-        const { monthlyCents, monthDays } = calendarLeaveDailyFloor(
+        const { numerator, denominator } = calendarLeaveDailyFloor(
           termsAt(new Date(`${date}T00:00:00+08:00`)),
           new Date(
             Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0),
           ).getUTCDate(),
-          false,
+          null,
         );
-        const dailyPay = BigInt(dailyPayCents ?? '0') * monthDays;
+        const dailyPay = BigInt(dailyPayCents ?? '0') * denominator;
         addPay(
           monthOf(date),
-          ((dailyPay > monthlyCents ? dailyPay : monthlyCents) * paidPercent) /
-            (monthDays * 100n),
+          ((dailyPay > numerator ? dailyPay : numerator) * paidPercent) /
+            (denominator * 100n),
         );
       }
     else {

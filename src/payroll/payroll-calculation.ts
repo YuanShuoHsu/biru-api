@@ -40,12 +40,12 @@ interface PayrollWorkDay {
 export const roundRatio = (numerator: bigint, denominator: bigint) =>
   (numerator + denominator / 2n) / denominator;
 
-interface Ratio {
+export interface Ratio {
   numerator: bigint;
   denominator: bigint;
 }
 
-const ratio = (numerator: bigint, denominator = 1n): Ratio => ({
+export const ratio = (numerator: bigint, denominator = 1n): Ratio => ({
   numerator,
   denominator,
 });
