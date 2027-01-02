@@ -298,6 +298,13 @@ describe('產假期間的月薪', () => {
       [['2027-03-01', '4500000']] as [string, string][],
       49600,
     ],
+    [
+      '調高後再調低時維持調高的金額',
+      '2027-04',
+      '160000',
+      [...raises, ['2027-04-01', '4900000']] as [string, string][],
+      51000,
+    ],
   ])(
     '公傷病假期間調薪：%s',
     async (_, month, dailyPayCents, raised, expected) => {
@@ -306,6 +313,25 @@ describe('產假期間的月薪', () => {
           dailyPayCents,
           leaveTypeId: 'injury',
           raises: raised,
+        }),
+      ).toBe(expected);
+    },
+  );
+
+  it.each([
+    ['4800000', 49600],
+    ['5100000', 52700],
+  ])(
+    '事故後先調低、請假中調回 %s 分時，只加超過事故前工資的部分',
+    async (cents, expected) => {
+      expect(
+        await pay('2027-03', ['2027-02-10', '2027-05-20'], {
+          eventOn: '2027-01-10',
+          leaveTypeId: 'injury',
+          raises: [
+            ['2027-02-01', '4500000'],
+            ['2027-03-01', cents],
+          ],
         }),
       ).toBe(expected);
     },
@@ -330,7 +356,6 @@ describe('產假期間的月薪', () => {
       dayKind: 'workday',
       startsAt: new Date('2027-01-08T09:00:00+08:00'),
       endsAt: new Date('2027-01-08T15:00:00+08:00'),
-      createdBy: 'owner',
     });
     expect(
       await pay('2027-04', ['2027-01-10', '2027-05-20'], {

@@ -16,7 +16,7 @@ import {
   attendanceLeaveType,
   type StatutoryLeaveKind,
 } from '../db/schema/attendance.js';
-import { payrollTerms } from '../db/schema/payroll.js';
+import { payrollTerms, type PayrollTerms } from '../db/schema/payroll.js';
 
 import { roundRatio } from './payroll-calculation.js';
 import {
@@ -52,11 +52,14 @@ export const statutoryDailyPayCents = async (
     from: wagesBefore,
     to: startsAt,
   });
-  const agreedWage = await agreedWageCents(
-    tx,
-    employee.id,
-    current.terms,
-    startsAt,
+  const wageOf = (terms: PayrollTerms) =>
+    agreedWageCents(tx, employee.id, terms, startsAt);
+  const reference =
+    history.find(({ effectiveFrom }) => effectiveFrom <= wagesBefore) ??
+    current;
+  const agreedWage = bigMax(
+    await wageOf(current.terms),
+    (await wageOf(reference.terms)) + raise,
   );
   const hourly = current.terms.salaryType === 'hourly';
   const agreed = roundRatio(

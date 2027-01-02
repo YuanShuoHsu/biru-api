@@ -1134,14 +1134,18 @@ export class PayrollService {
         const kind = leaveTypes.find(
           ({ id }) => id === leaveCase.leaveTypeId,
         )!.statutoryKind;
-        const raiseBetween = (from: Date, to: Date) =>
+        const raiseUntil = (to: Date) =>
           kind === 'occupationalInjury'
             ? wageRaiseCents(tx, employeeId, termsHistory, leaveCase.startsAt, {
-                from,
+                from: wageReferenceDate(kind, leaveCase),
                 to,
               })
             : 0n;
-        const raise = await raiseBetween(leaveCase.startsAt, start);
+        const raiseBeforeLeave = await raiseUntil(leaveCase.startsAt);
+        const raise =
+          leaveCase.startsAt < start
+            ? (await raiseUntil(start)) - raiseBeforeLeave
+            : 0n;
         calendarCases.push({
           ...leaveCase,
           dailyPayCents:
@@ -1165,10 +1169,7 @@ export class PayrollService {
                   tx,
                   kind,
                   leaveCase,
-                  await raiseBetween(
-                    wageReferenceDate(kind, leaveCase),
-                    leaveCase.startsAt,
-                  ),
+                  raiseBeforeLeave,
                 )) + raise
               : 0n,
           ),

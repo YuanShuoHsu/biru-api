@@ -309,16 +309,38 @@ export const wageRaiseCents = async (
   startsAt: Date,
   { from, to }: { from: Date; to: Date },
 ) => {
-  const termsAt = (date: Date) =>
-    history.find(({ effectiveFrom }) => effectiveFrom <= date)?.terms;
-  const before = termsAt(from);
-  const after = termsAt(to);
-  if (!before || !after || before === after) return 0n;
-  const raise =
-    (await agreedWageCents(tx, employeeId, after, startsAt)) -
-    (await agreedWageCents(tx, employeeId, before, startsAt));
+  const before = history.find(({ effectiveFrom }) => effectiveFrom <= from);
+  if (!before) return 0n;
+  const beforeWage = await agreedWageCents(
+    tx,
+    employeeId,
+    before.terms,
+    startsAt,
+  );
+  if (!beforeWage) return 0n;
+  const withAllowance = (wage: bigint, terms: PayrollTerms) =>
+    terms.salaryType === 'hourly'
+      ? wage + recurringAllowanceCents(terms)
+      : wage;
+  const base = withAllowance(beforeWage, before.terms);
+  const effective = new Map<number, PayrollTerms>();
+  for (const { effectiveFrom, terms } of history)
+    if (
+      effectiveFrom > from &&
+      effectiveFrom <= to &&
+      !effective.has(effectiveFrom.getTime())
+    )
+      effective.set(effectiveFrom.getTime(), terms);
+  let highest = base;
+  for (const terms of effective.values()) {
+    const wage = withAllowance(
+      await agreedWageCents(tx, employeeId, terms, startsAt),
+      terms,
+    );
+    if (wage > highest) highest = wage;
+  }
 
-  return raise > 0n ? raise : 0n;
+  return highest - base;
 };
 
 // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030002&flno=31
