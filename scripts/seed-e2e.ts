@@ -115,8 +115,10 @@ async function main() {
       );
 
       const customerId = randomUUID();
+      const memberId = randomUUID();
       for (const [key, { role, memberRole }] of Object.entries(ACCOUNTS)) {
-        const userId = key === 'CUSTOMER' ? customerId : randomUUID();
+        const userId =
+          { CUSTOMER: customerId, MEMBER: memberId }[key] ?? randomUUID();
         const lastName = key.toLowerCase().replace('_', ' ');
         const password = process.env[`E2E_${key}_PASSWORD`]!;
         const twoFactorEnabled = role === 'admin' || memberRole !== null;
@@ -363,6 +365,48 @@ async function main() {
           type: 'paid' as const,
         })),
       );
+
+      // 已付款但綠界拒絕發行的預購。會員測試都用 CUSTOMER，這筆不掛在他名下；剛查過，排程才不會在測試中重送
+      const unissuedOrderId = randomUUID();
+      await tx.insert(schema.order).values({
+        id: unissuedOrderId,
+        sellerId: organizationId,
+        confirmationNumber: 'E2ENOTISSUED',
+        customer: { name: 'E2E member' },
+        locale: 'zh-TW',
+        mode: 'pickup',
+        createdAt: purchasedAt,
+        orderDate: purchasedAt,
+        orderNumber: String(UNMATCHED_PAYMENTS.length + 2),
+        orderStatus: 'OrderDelivered',
+        paymentDate: purchasedAt,
+        paymentMethod: 'Credit',
+        prepaidPlanId,
+        subtotal: latte.price,
+        userId: memberId,
+      });
+      await tx.insert(schema.orderItem).values({
+        id: randomUUID(),
+        menuItemId: prepaidPlanId,
+        menuItemName: prepaidPlanName,
+        orderId: unissuedOrderId,
+        orderQuantity: 1,
+        unitPrice: latte.price,
+      });
+      await tx.insert(schema.prepaidPurchase).values({
+        orderId: unissuedOrderId,
+        giftQuantity: 0,
+        issueCheckedAt: now,
+        issueError: 'E2E rejected',
+      });
+      // 自備杯 5 元券要兌換預購券才會建立，兌換要經過綠界
+      await tx.insert(schema.coupon).values({
+        id: 'own-cup',
+        code: 'OWNCUP5',
+        discountType: 'fixed',
+        discountValue: '5.00',
+        issueTrigger: 'ownCup',
+      });
 
       // 改成等店主退款要靠排程，測試環境不跑，直接寫進資料庫
       for (const [index, name] of UNMATCHED_PAYMENTS.entries()) {
