@@ -567,7 +567,8 @@ export async function averageDailyWage(
       request.startsAt.getTime(),
       request.endsAt.getTime(),
     );
-    for (const date of dates) excludedDates.add(date);
+    if (kind === 'childcare' || isCalendarLeave(kind))
+      for (const date of dates) excludedDates.add(date);
     if (kind === 'occupationalInjury') continue;
     if (isCalendarLeave(kind)) {
       const caseWages = new Map<PayrollTerms, bigint>();
@@ -613,6 +614,15 @@ export async function averageDailyWage(
                 paidFraction,
             );
           }
+      // 例假、休息日不計入病假，連續超過 30 日後才併計（內政部 74 年台內勞字第 361967 號函）
+      const leaveDates = new Set([
+        ...segments
+          .filter(({ calendar }) => calendar)
+          .flatMap(({ start, end }) => dayRange(start, end)),
+        ...shiftDays(shifts, request).map(({ date }) => date),
+      ]);
+      for (const date of leaveDates.size ? leaveDates : dates)
+        excludedDates.add(date);
       const covered = shiftDays(shifts, request).filter(
         ({ date }) => !calendarDates.has(date),
       );
