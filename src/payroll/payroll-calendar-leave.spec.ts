@@ -482,24 +482,31 @@ describe('產假期間的月薪', () => {
       '2027-02': '4500000',
     };
     await db.insert(schema.payrollStatement).values(
-      ['2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05'].map(
-        (month) => ({
-          id: month,
-          organizationId: 'org',
-          employeeId: 'amy',
-          employeeName: 'Amy',
-          month,
-          idempotencyKey: month,
-          status: 'published' as const,
-          paidOn: '2027-06-01',
-          reason: 'x',
-          createdBy: 'owner',
-          snapshot: {
-            grossCents: GROSS[month] ?? '4800000',
-            lines: [],
-          } as unknown as schema.PayrollSnapshot,
-        }),
-      ),
+      [
+        '2026-10',
+        '2026-11',
+        '2026-12',
+        '2027-01',
+        '2027-02',
+        '2027-03',
+        '2027-04',
+        '2027-05',
+      ].map((month) => ({
+        id: month,
+        organizationId: 'org',
+        employeeId: 'amy',
+        employeeName: 'Amy',
+        month,
+        idempotencyKey: month,
+        status: 'published' as const,
+        paidOn: '2027-06-01',
+        reason: 'x',
+        createdBy: 'owner',
+        snapshot: {
+          grossCents: GROSS[month] ?? '4800000',
+          lines: [],
+        } as unknown as schema.PayrollSnapshot,
+      })),
     );
     const [employee] = await db.select().from(schema.attendanceEmployee);
     const [{ terms }] = await db.select().from(schema.payrollTerms);
@@ -519,10 +526,117 @@ describe('產假期間的月薪', () => {
         }),
       ),
     ).toEqual({
-      numerator: 23600012n * 1_000_000n,
-      denominator: 146n * 1_000_000n,
+      // 扣掉產假 36 天，往前推到 10/26
+      numerator: 29329044n * 1_000_000n,
+      denominator: 182n * 1_000_000n,
     });
   });
+
+  // https://www.mol.gov.tw/1607/28690/2282/2284/2290/7157/post
+  it.each([
+    // 6/22～6/30 共 9 天 18,000 元，加 7 月到 12/24 的 273,600 元，仍是 183 天
+    [
+      '3 日家庭照顧假',
+      'familyCare',
+      ['2027-09-07', '2027-09-10'],
+      ['2027-09-07', '2027-09-08', '2027-09-09'],
+      { '2027-06': '6000000', '2027-09': '4320000' },
+      29_160_000n,
+    ],
+    // 推到留停前的 8/26～8/31 共 6 天 11,612.9 元；留停的月份沒有薪資單也能算
+    [
+      '育嬰留停',
+      'parental',
+      ['2026-09-01', '2027-07-01'],
+      [],
+      { '2026-08': '6000000', '2027-09': '4800000' },
+      29_001_290n,
+    ],
+  ] as const)(
+    '請過%s，平均工資的起算日往前推',
+    async (_, kind, [startsAt, endsAt], dates, gross, numerator) => {
+      const GROSS: Record<string, string> = {
+        '2027-07': '4800000',
+        '2027-08': '4800000',
+        '2027-10': '4800000',
+        '2027-11': '4800000',
+        ...gross,
+      };
+      await db.insert(schema.payrollStatement).values(
+        Object.entries(GROSS).map(([month, grossCents]) => ({
+          id: month,
+          organizationId: 'org',
+          employeeId: 'amy',
+          employeeName: 'Amy',
+          month,
+          idempotencyKey: month,
+          status: 'published' as const,
+          paidOn: '2027-12-05',
+          reason: 'x',
+          createdBy: 'owner',
+          snapshot: {
+            grossCents,
+            lines: [],
+          } as unknown as schema.PayrollSnapshot,
+        })),
+      );
+      await db
+        .insert(schema.attendanceLeaveType)
+        .values({
+          id: kind,
+          organizationId: 'org',
+          name: kind,
+          statutoryKind: kind,
+        })
+        .onConflictDoNothing();
+      await db.insert(schema.attendanceRequest).values({
+        id: kind,
+        organizationId: 'org',
+        employeeId: 'amy',
+        kind: 'leave',
+        status: 'approved',
+        leaveTypeId: kind,
+        leaveMinutes: 1440,
+        startsAt: at(startsAt),
+        endsAt: at(endsAt),
+        reason: 'x',
+      });
+      if (dates.length)
+        await db.insert(schema.attendanceShift).values(
+          dates.map((date) => ({
+            id: date,
+            organizationId: 'org',
+            employeeId: 'amy',
+            dayKind: 'workday' as const,
+            startsAt: new Date(`${date}T09:00:00+08:00`),
+            endsAt: new Date(`${date}T17:00:00+08:00`),
+          })),
+        );
+      const [employee] = await db.select().from(schema.attendanceEmployee);
+      const average = await db.transaction((tx) =>
+        averageDailyWage(tx as never, {
+          medicalSegments: [],
+          employee,
+          terminatedAt: at('2027-12-25'),
+          currentMonth: '2027-12',
+          currentWageCents: 3840000n,
+          termsAt: () =>
+            ({
+              allowanceCents: '0',
+              salaryCents: '4800000',
+              salaryType: 'monthly',
+            }) as schema.PayrollTerms,
+          hourly: false,
+        }),
+      );
+      await db.delete(schema.attendanceShift);
+
+      expect(average).toEqual({
+        numerator: numerator * 1_000_000n,
+        denominator: 183n * 1_000_000n,
+      });
+    },
+  );
 
   it('三十一日的月份仍以日薪乘以日數計算', async () => {
     expect(await pay('2027-01', ['2026-12-20', '2027-02-14'])).toBe(49600);

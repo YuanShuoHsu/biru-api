@@ -425,18 +425,30 @@ interface AverageWageInput {
   termsAt: (date: Date) => PayrollTerms;
   hourly: boolean;
   skipUnpublished?: boolean;
+  extraDays?: number;
 }
 
+// 不計入的日數往前推計補足（https://www.mol.gov.tw/1607/28690/2282/2284/2290/7157/post）
 export async function averageDailyWage(
   tx: Transaction,
   input: AverageWageInput,
-) {
-  const { employee, terminatedAt, currentMonth, termsAt } = input;
+): Promise<Ratio | null> {
+  const {
+    employee,
+    terminatedAt,
+    currentMonth,
+    termsAt,
+    extraDays = 0,
+  } = input;
   const windowEnd = platformMidnight(terminatedAt.getTime());
-  const windowStart = Math.max(
-    anniversary(new Date(windowEnd), -AVERAGE_WAGE_MONTHS).getTime(),
-    platformMidnight(employee.hiredAt.getTime()),
-  );
+  const hiredDay = platformMidnight(employee.hiredAt.getTime());
+  const windowStartWith = (days: number) =>
+    Math.max(
+      anniversary(new Date(windowEnd), -AVERAGE_WAGE_MONTHS).getTime() -
+        days * DAY_MS,
+      hiredDay,
+    );
+  const windowStart = windowStartWith(extraDays);
   const employedDates = dayRange(
     employee.hiredAt.getTime(),
     terminatedAt.getTime(),
@@ -460,12 +472,6 @@ export async function averageDailyWage(
           ),
         )
     : [];
-  if (statements.length !== months.length) {
-    if (!input.skipUnpublished) return null;
-    for (const date of windowDates)
-      if (!statements.some(({ month }) => month === monthOf(date)))
-        windowDates.delete(date);
-  }
   const leaves = await tx
     .select({
       request: attendanceRequest,
@@ -687,6 +693,32 @@ export async function averageDailyWage(
               totalSeconds,
           );
     }
+  }
+  const excludedDaysSince = (start: number) =>
+    Math.ceil(
+      dayRange(start, windowEnd).reduce(
+        (sum, date) => sum + (excludedDays.get(date) ?? 0),
+        0,
+      ) - 1e-6,
+    );
+  let missingDays = extraDays;
+  for (
+    let next = excludedDaysSince(windowStart);
+    next > missingDays;
+    next = excludedDaysSince(windowStartWith(missingDays))
+  )
+    missingDays = next;
+  if (windowStartWith(missingDays) < windowStart)
+    return averageDailyWage(tx, { ...input, extraDays: missingDays });
+  for (const date of windowDates) {
+    if (
+      monthOf(date) >= currentMonth ||
+      (excludedDays.get(date) ?? 0) >= 1 ||
+      statements.some(({ month }) => month === monthOf(date))
+    )
+      continue;
+    if (!input.skipUnpublished) return null;
+    windowDates.delete(date);
   }
   const wageOf = (month: string) =>
     month === currentMonth
