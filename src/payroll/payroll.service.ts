@@ -146,6 +146,7 @@ import {
   owesNotice,
   owesSeverance,
   terminationPay,
+  agreedWageCents,
   caseMonthlyWageCents,
   wageRaiseCents,
   wageReferenceDate,
@@ -1146,12 +1147,27 @@ export class PayrollService {
           leaveCase.startsAt < start
             ? (await raiseUntil(start)) - raiseBeforeLeave
             : 0n;
+        const agreedDailyPay =
+          kind === 'occupationalInjury' && leaveCase.startsAt < start
+            ? roundRatio(
+                await agreedWageCents(
+                  tx,
+                  employeeId,
+                  profile.terms,
+                  leaveCase.startsAt,
+                ),
+                30n,
+              )
+            : 0n;
+        const raisedDailyPay =
+          BigInt(leaveCase.dailyPayCents ?? '0') + roundRatio(raise, 30n);
         calendarCases.push({
           ...leaveCase,
           dailyPayCents:
             leaveCase.dailyPayCents &&
-            (
-              BigInt(leaveCase.dailyPayCents) + roundRatio(raise, 30n)
+            (agreedDailyPay > raisedDailyPay
+              ? agreedDailyPay
+              : raisedDailyPay
             ).toString(),
         });
         calendarDailyFloors.set(
