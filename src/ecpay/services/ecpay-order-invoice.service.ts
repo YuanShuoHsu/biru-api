@@ -52,10 +52,7 @@ import {
   invoiceContactProblem,
   toLocalPhoneNumber,
 } from '../utils/invoice-contact.js';
-import {
-  earliestVoidableInvoiceDate,
-  lineAmountCents,
-} from '../utils/refund-plan.js';
+import { lineAmountCents, voidBlockerOf } from '../utils/refund-plan.js';
 import {
   badRequestError,
   conflictError,
@@ -735,7 +732,7 @@ export class EcpayOrderInvoiceService {
   async voidForOrder(
     organizationSlug: string,
     orderId: string,
-    { customerIdentifier, customerName, reason }: VoidInvoiceDto,
+    { invoice: buyer, reason }: VoidInvoiceDto,
     operatorId?: string,
   ): Promise<Invoice> {
     const organizationId = await getOrganizationIdBySlug(
@@ -754,11 +751,8 @@ export class EcpayOrderInvoiceService {
       throw conflictError('notVoidable', {
         status: invoiceStatusText(data.status),
       });
-    if (data.allowances.length) throw conflictError('allowanceIssued');
-    if (data.invoiceDate < earliestVoidableInvoiceDate(new Date()))
-      throw conflictError('pastVoidablePeriod');
-    if (customerName && !customerIdentifier && data.type !== 'company')
-      throw badRequestError('customerNameRequiresIdentifier');
+    const voidBlocker = voidBlockerOf(data);
+    if (voidBlocker) throw conflictError(voidBlocker);
 
     try {
       await this.ecpayInvalidInvoiceService.invalidInvoice(
@@ -836,13 +830,7 @@ export class EcpayOrderInvoiceService {
             id: randomUUID(),
             orderId,
             email: data.email,
-            ...toInvoiceBuyer({
-              ...data,
-              // 開統編就是公司戶，載具與捐贈碼不能並存
-              type: customerIdentifier ? 'company' : data.type,
-              customerIdentifier: customerIdentifier ?? data.customerIdentifier,
-              customerName: customerName ?? data.customerName,
-            }),
+            ...toInvoiceBuyer(buyer ?? data),
           })
           .returning();
 
@@ -1112,7 +1100,7 @@ export class EcpayOrderInvoiceService {
       case 'company':
         return {
           CarrierType: IssueInvoiceEcpayCarrierType.None,
-          // 作廢時補打統編的發票沒有買受人地址，與個人紙本發票一樣帶門市地址過檢核
+          // 外送平台的訂單與員工餐沒有買受人地址，與個人紙本發票一樣帶門市地址過檢核
           CustomerAddr: data.customerAddr ?? toAddressText(seller),
           CustomerIdentifier: data.customerIdentifier ?? undefined,
           CustomerName: data.customerName || customerName,

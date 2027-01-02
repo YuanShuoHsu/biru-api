@@ -3,40 +3,50 @@ import { validate } from 'class-validator';
 
 import { VoidInvoiceDto } from './void-invoice.dto.js';
 
-const errorsOf = async (fields: object) =>
+const invalidFieldsOf = async (invoice?: object) =>
   (
-    await validate(
-      plainToInstance(VoidInvoiceDto, { reason: '開錯', ...fields }),
-    )
-  ).map(({ constraints, property }) => ({ constraints, property }));
+    await validate(plainToInstance(VoidInvoiceDto, { invoice, reason: '開錯' }))
+  ).flatMap(({ children, property }) =>
+    children?.length ? children.map((child) => child.property) : [property],
+  );
+
+const company = {
+  customerAddr: '台北市中正區愛國西路2號',
+  customerIdentifier: '22099131',
+  customerName: '範例公司',
+  type: 'company',
+};
 
 describe('VoidInvoiceDto', () => {
-  it.each([{}, { customerIdentifier: '22099131' }])(
-    '接受 %j',
-    async (fields) => {
-      expect(await errorsOf(fields)).toEqual([]);
+  it.each([
+    undefined,
+    { type: 'personal' },
+    { carrierNum: '/ABC1234', carrierType: 'mobile', type: 'personal' },
+    {
+      carrierNum: 'AB12345678901234',
+      carrierType: 'certificate',
+      type: 'personal',
     },
-  );
-
-  it('去掉統一編號前後空白', () => {
-    expect(
-      plainToInstance(VoidInvoiceDto, { customerIdentifier: ' 22099131 ' }),
-    ).toMatchObject({ customerIdentifier: '22099131' });
+    company,
+    { donateCode: '919', type: 'donate' },
+  ])('接受 %j', async (invoice) => {
+    expect(await invalidFieldsOf(invoice)).toEqual([]);
   });
 
-  it.each(['12345678', '1234567', 12345675])(
-    '拒絕統一編號 %j 並帶翻譯訊息',
-    async (customerIdentifier) => {
-      expect(await errorsOf({ customerIdentifier })).toEqual([
-        {
-          constraints: {
-            isBusinessNumber: expect.stringMatching(
-              /^validation\.businessNumber\|/,
-            ),
-          },
-          property: 'customerIdentifier',
-        },
-      ]);
-    },
-  );
+  it.each([
+    [{}, ['type']],
+    [
+      { carrierNum: 'ABC', carrierType: 'mobile', type: 'personal' },
+      ['carrierNum'],
+    ],
+    [{ carrierType: 'certificate', type: 'personal' }, ['carrierNum']],
+    [{ ...company, customerIdentifier: '12345678' }, ['customerIdentifier']],
+    [
+      { customerIdentifier: '22099131', type: 'company' },
+      ['customerName', 'customerAddr'],
+    ],
+    [{ type: 'donate' }, ['donateCode']],
+  ])('拒絕 %j', async (invoice, fields) => {
+    expect(await invalidFieldsOf(invoice)).toEqual(fields);
+  });
 });

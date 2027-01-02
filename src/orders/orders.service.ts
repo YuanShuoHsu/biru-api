@@ -118,6 +118,7 @@ import {
   withoutInvoiceBuyer,
   withPrintJob,
 } from '../common/utils/invoices.js';
+import { voidBlockerOf } from '../ecpay/utils/refund-plan.js';
 import { isComingSoon } from '../common/utils/organization-opening.js';
 import {
   findSpecialHours,
@@ -539,6 +540,7 @@ const PRINT_JOB_ORDER = [
 const ADMIN_ORDER_RELATIONS = {
   invoices: {
     with: {
+      allowances: { columns: { id: true } },
       printJobs: {
         where: or(
           inArray(invoicePrintJob.status, [...IN_FLIGHT_PRINT_JOB_STATUSES]),
@@ -564,10 +566,24 @@ const toCustomerMilestone = ({
   serial,
 });
 
+const toAdminInvoice = ({
+  allowances,
+  ...rest
+}: Invoice & {
+  allowances: { id: string }[];
+  printJobs: InvoicePrintJob[];
+}) => ({
+  ...withPrintJob(rest),
+  voidBlocker: voidBlockerOf({ allowances, invoiceDate: rest.invoiceDate }),
+});
+
 const toAdminOrderWithInvoice = <
   TOrder extends Omit<OrderResponseDto, 'invoice'> & {
     customerMilestones: Pick<CustomerMilestone, 'organizationId' | 'serial'>[];
-    invoices: (Invoice & { printJobs: InvoicePrintJob[] })[];
+    invoices: (Invoice & {
+      allowances: { id: string }[];
+      printJobs: InvoicePrintJob[];
+    })[];
   },
 >(
   found: TOrder,
@@ -577,7 +593,7 @@ const toAdminOrderWithInvoice = <
   return toAdminOrder({
     ...rest,
     customerMilestones: found.customerMilestones.map(toCustomerMilestone),
-    invoice: active && withPrintJob(active),
+    invoice: active && toAdminInvoice(active),
   });
 };
 

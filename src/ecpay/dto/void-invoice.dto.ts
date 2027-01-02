@@ -1,10 +1,13 @@
-import { IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { IsOptional, IsString, Length, ValidateNested } from 'class-validator';
 
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 
-import { IsBusinessNumber } from '../../common/decorators/is-business-number.decorator.js';
-import { trim } from '../../common/utils/trim.js';
+import { CreateOrderInvoiceDto } from '../../orders/dto/create-order.dto.js';
+
+export class ReissueInvoiceDto extends OmitType(CreateOrderInvoiceDto, [
+  'email',
+] as const) {}
 
 export class VoidInvoiceDto {
   @ApiProperty({ description: '作廢原因', maxLength: 20 })
@@ -14,16 +17,11 @@ export class VoidInvoiceDto {
 
   @ApiPropertyOptional({
     description:
-      '重新開立時要更正的統一編號（須通過檢查碼）；省略則沿用作廢那張的買受人資訊',
+      '重新開立時改用的發票類型與買受人資料；省略則沿用作廢那張的。訂單已取消或已全額退款時不會重新開立，帶了也不使用',
+    type: ReissueInvoiceDto,
   })
   @IsOptional()
-  @Transform(trim)
-  @IsBusinessNumber()
-  customerIdentifier?: string;
-
-  @ApiPropertyOptional({ description: '重新開立時要更正的買受人抬頭' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(60)
-  customerName?: string;
+  @ValidateNested()
+  @Type(() => ReissueInvoiceDto)
+  invoice?: ReissueInvoiceDto;
 }

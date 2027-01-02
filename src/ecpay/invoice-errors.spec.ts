@@ -48,8 +48,8 @@ describe('invoice error helpers', () => {
   });
 
   it.each([
-    ['customerNameRequiresIdentifier', badRequestError, BadRequestException],
     ['alreadyIssuing', conflictError, ConflictException],
+    ['invoiceMerchantMissing', badRequestError, BadRequestException],
     ['invoiceNotFound', notFoundError, NotFoundException],
   ] as const)('%s: 狀態碼不變且帶代碼', (code, create, type) => {
     const error = create(code);

@@ -170,3 +170,22 @@ export const earliestVoidableInvoiceDate = (now: Date): Date => {
     `${lockedYear}-${String(lockedMonth).padStart(2, '0')}-01T00:00:00${STORE_UTC_OFFSET}`,
   );
 };
+
+export const voidBlockers = ['allowanceIssued', 'pastVoidablePeriod'] as const;
+
+export type VoidBlocker = (typeof voidBlockers)[number];
+
+// https://developers.ecpay.com.tw/7906/
+export const voidBlockerOf = ({
+  allowances,
+  invoiceDate,
+}: {
+  allowances: object[];
+  invoiceDate: Date | null;
+}): VoidBlocker | null => {
+  if (allowances.length) return 'allowanceIssued';
+  if (invoiceDate && invoiceDate < earliestVoidableInvoiceDate(new Date()))
+    return 'pastVoidablePeriod';
+
+  return null;
+};

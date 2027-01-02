@@ -166,7 +166,7 @@ export class EcpayOrderInvoiceController {
   @ApiCreatedResponse({ type: OrderInvoiceDto })
   @ApiOperation({
     summary:
-      '作廢發票並重新開立（統編或抬頭開錯但不需退款時），回傳新的發票；訂單已取消或已全額退款時只作廢，回傳作廢的那張',
+      '作廢發票並重新開立（發票類型或買受人資料開錯但不需退款時），回傳新的發票；訂單已取消或已全額退款時只作廢，回傳作廢的那張',
   })
   void(
     @Param('organizationSlug') organizationSlug: string,
