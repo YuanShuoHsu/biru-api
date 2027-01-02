@@ -44,7 +44,8 @@ describe('產假期間的月薪', () => {
          ('amy', 'org', 'amy', '2025-01-01T00:00:00+08:00', '1990-01-01');
        insert into attendance_leave_type (id, organization_id, statutory_kind, name) values
          ('maternity', 'org', 'maternity', '產假'),
-         ('parental', 'org', 'parental', '育嬰留職停薪')
+         ('parental', 'org', 'parental', '育嬰留職停薪'),
+         ('injury', 'org', 'occupationalInjury', '公傷病假')
          on conflict do nothing;`,
     );
   }, 60_000);
@@ -62,6 +63,27 @@ describe('產假期間的月薪', () => {
     await client.close();
   });
 
+  const publishBonusMonth = () =>
+    db.insert(schema.payrollStatement).values({
+      id: '2026-12',
+      organizationId: 'org',
+      employeeId: 'amy',
+      employeeName: 'Amy',
+      month: '2026-12',
+      idempotencyKey: '2026-12',
+      status: 'published',
+      paidOn: '2027-01-05',
+      reason: 'x',
+      createdBy: 'owner',
+      snapshot: {
+        grossCents: '5100000',
+        lines: [
+          { code: 'basePay', amountCents: '4800000' },
+          { code: 'otherWage', amountCents: '300000' },
+        ],
+      } as unknown as schema.PayrollSnapshot,
+    });
+
   const pay = async (
     month: string,
     [from, to]: [string, string],
@@ -70,11 +92,17 @@ describe('產假期間的月薪', () => {
       paidPercent = 100,
       dailyPayCents = '160000',
       unpaidUntil,
+      withBonus = false,
+      leaveTypeId = 'maternity',
+      eventOn = from,
     }: {
       monthlyProration?: 'calendarDays' | 'thirtyDays';
       paidPercent?: number;
       dailyPayCents?: string;
       unpaidUntil?: string;
+      withBonus?: boolean;
+      leaveTypeId?: string;
+      eventOn?: string;
     } = {},
   ) => {
     await service.saveTerms(actor, {
@@ -94,9 +122,6 @@ describe('產假期間的月薪', () => {
       salaryCents: '4800000',
       salaryType: 'monthly',
     });
-    const [{ id: leaveTypeId }] = await db
-      .select({ id: schema.attendanceLeaveType.id })
-      .from(schema.attendanceLeaveType);
     const leave = {
       organizationId: 'org',
       employeeId: 'amy',
@@ -110,7 +135,7 @@ describe('產假期間的月薪', () => {
       ...leave,
       id: 'case',
       reference: 'R1',
-      eventDate: at(from),
+      eventDate: at(eventOn),
       grantedMinutes: 1440 * 98,
       dailyPayCents,
       createdBy: 'owner',
@@ -145,6 +170,7 @@ describe('產假期間的月薪', () => {
         leaveCaseId: 'parental',
       });
     }
+    if (withBonus) await publishBonusMonth();
     const { lines } = await db.transaction(async (tx) => {
       const snapshot = Reflect.get(service, 'snapshot') as (
         ...args: unknown[]
@@ -154,7 +180,10 @@ describe('產假期間的月薪', () => {
     const amount = (code: string) =>
       Number(lines.find((line) => line.code === code)?.amountCents ?? 0) / 100;
     return (
-      amount('basePay') - amount('leaveDeduction') + amount('calendarLeavePay')
+      amount('basePay') -
+      amount('leaveDeduction') +
+      amount('calendarLeavePay') +
+      amount('injuryCompensation')
     );
   };
 
@@ -197,6 +226,52 @@ describe('產假期間的月薪', () => {
           unpaidUntil: '2027-06-01',
         }),
       ).toBeCloseTo(expected, 2);
+    },
+  );
+
+  it.each([
+    ['整月', '170000', '2027-02-01', undefined, 100, 51000],
+    ['整月，未滿半年減半', '170000', '2027-02-01', undefined, 50, 25500],
+    // 48,000 元底薪的 1 天 ÷ 28，加 51,000 元的 27 天 ÷ 28
+    [
+      '2 日起，依當月日數',
+      '170000',
+      '2027-02-02',
+      'calendarDays',
+      100,
+      50892.86,
+    ],
+    // 27 天產假 45,900 元，加底薪 3 天 4,800 元
+    ['2 日起，以 30 日計', '170000', '2027-02-02', 'thirtyDays', 100, 50700],
+    ['整月，平均工資較高', '200000', '2027-02-01', undefined, 100, 56000],
+  ] as const)(
+    '最近一個月工資含獎金 3,000 元時，二月產假補足到含獎金的工資：%s',
+    async (_, dailyPayCents, from, monthlyProration, paidPercent, expected) => {
+      expect(
+        await pay('2027-02', [from, '2027-03-30'], {
+          dailyPayCents,
+          monthlyProration,
+          paidPercent,
+          withBonus: true,
+        }),
+      ).toBeCloseTo(expected, 2);
+    },
+  );
+
+  it.each([
+    ['2027-01-06', 51000],
+    ['2027-01-03', 48000],
+  ])(
+    '二月公傷病假的補足看事故日 %s 以前領到的工資',
+    async (eventOn, expected) => {
+      expect(
+        await pay('2027-02', ['2027-01-10', '2027-03-07'], {
+          dailyPayCents: '170000',
+          eventOn,
+          leaveTypeId: 'injury',
+          withBonus: true,
+        }),
+      ).toBe(expected);
     },
   );
 
@@ -256,7 +331,7 @@ describe('產假期間的月薪', () => {
         [{ id: 'case', dailyPayCents: '160000' }],
         at('2027-02-01').getTime(),
         at('2027-03-01').getTime(),
-        calendarLeaveDailyFloor(terms, 28, 0),
+        () => calendarLeaveDailyFloor(terms, 28, 0),
       ).payCents,
     ).toBe(4800000n);
   });
