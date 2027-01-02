@@ -101,4 +101,21 @@ describe('資遣費、預告工資與退職所得扣繳', () => {
   it('滿 3 年要在 30 天前預告，沒預告就補 30 天', () => {
     expect(pay({ terminationNoticedAt: null }).noticePayCents).toBe('90000000');
   });
+
+  it('時薪員工的預告工資含固定津貼', () => {
+    // (200 元 × 8 小時 + 3,000 元 ÷ 30) × 30 天
+    expect(
+      pay(
+        { terminationNoticedAt: null },
+        {
+          averageWage: { numerator: 0n, denominator: 1n },
+          terms: {
+            allowanceCents: '300000',
+            salaryCents: '20000',
+            salaryType: 'hourly',
+          } as PayrollTerms,
+        },
+      ).noticePayCents,
+    ).toBe('5100000');
+  });
 });
