@@ -13,6 +13,9 @@ export const precedingMonths = (month: string, count: number) => {
   });
 };
 
+// 請假、遲到、曠工少領的工資不能用來調降投保金額，所以不從應發合計扣除
+// https://www.nhi.gov.tw/ch/dl-81751-47f08c544b6d47f99e8e0227066ddb56-1.pdf
+// https://www.bli.gov.tw/0022930.html
 export const insurableWages = async (
   tx: Transaction,
   employeeId: string,

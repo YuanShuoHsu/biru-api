@@ -51,6 +51,7 @@ import { statutoryDailyPayCents } from '../payroll/leave-pay.js';
 import type { AttendanceActor } from './attendance-actor.js';
 import {
   assertPayrollUnlocked,
+  hasPublishedPayroll,
   auditChanges,
   exportAuditChanges,
   lockOrganization,
@@ -475,7 +476,7 @@ export class AttendanceLeavesService {
       throw badRequestError('invalidLeaveCase');
     const dailyPayCents =
       !child && isCalendarLeave(policy.statutoryKind)
-        ? await statutoryDailyPayCents(tx, employee.id, startsAt)
+        ? await statutoryDailyPayCents(tx, employee, startsAt)
         : null;
     if (
       !child &&
@@ -656,6 +657,19 @@ export class AttendanceLeavesService {
         current.leaveTypeId !== values.leaveTypeId
       )
         throw badRequestError('invalidLeaveCase');
+      // 已照原日薪發過薪的假沿用原日薪，否則重算出不同日薪時，延長的天數會存不進去
+      if (
+        isCalendarLeave(policy.statutoryKind) &&
+        values.startsAt.getTime() === current.startsAt.getTime() &&
+        (await hasPublishedPayroll(
+          tx,
+          actor.organizationId,
+          current.employeeId,
+          current.startsAt,
+          current.endsAt,
+        ))
+      )
+        values.dailyPayCents = current.dailyPayCents ?? values.dailyPayCents;
       const requests = await tx
         .select()
         .from(attendanceRequest)

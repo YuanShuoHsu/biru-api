@@ -19,6 +19,14 @@ import {
   roundRatio,
 } from './payroll-calculation.js';
 
+export const NORMAL_DAILY_SECONDS = 8 * 3600;
+
+export const monthDays = (month: string) => {
+  const [year, number] = month.split('-').map(Number);
+
+  return new Date(Date.UTC(year, number, 0)).getUTCDate();
+};
+
 export const intervalSeconds = (
   interval: TimeInterval,
   from = -Infinity,

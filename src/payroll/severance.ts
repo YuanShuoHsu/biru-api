@@ -42,7 +42,6 @@ import {
   type WithholdingTable,
 } from '../db/schema/payroll.js';
 
-import { monthDays, NORMAL_DAILY_SECONDS } from './leave-pay.js';
 import {
   addRatios,
   hourlyRate,
@@ -50,7 +49,11 @@ import {
   type Ratio,
   recurringAllowanceCents,
 } from './payroll-calculation.js';
-import { calendarLeaveDailyFloor } from './payroll-period.js';
+import {
+  calendarLeaveDailyFloor,
+  monthDays,
+  NORMAL_DAILY_SECONDS,
+} from './payroll-period.js';
 
 export const NEW_PENSION_SYSTEM_START = new Date('2005-07-01T00:00:00+08:00');
 
@@ -222,6 +225,7 @@ interface AverageWageInput {
   currentWageCents: bigint;
   termsAt: (date: Date) => PayrollTerms;
   hourly: boolean;
+  skipUnpublished?: boolean;
 }
 
 export async function averageDailyWage(
@@ -257,7 +261,12 @@ export async function averageDailyWage(
           ),
         )
     : [];
-  if (statements.length !== months.length) return null;
+  if (statements.length !== months.length) {
+    if (!input.skipUnpublished) return null;
+    for (const date of windowDates)
+      if (!statements.some(({ month }) => month === monthOf(date)))
+        windowDates.delete(date);
+  }
   const leaves = await tx
     .select({
       request: attendanceRequest,
@@ -490,7 +499,7 @@ export async function averageDailyWage(
           )
       )
         .map(({ occurredAt }) => platformDateString(occurredAt))
-        .filter((date) => !excludedDates.has(date)),
+        .filter((date) => windowDates.has(date) && !excludedDates.has(date)),
     );
     const floor = ratio(
       totalCents * HOURLY_AVERAGE_FLOOR_PERCENT,
