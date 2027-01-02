@@ -551,8 +551,133 @@ describe('薪資單從試算到發布（PGlite）', () => {
     });
   });
 
+  // https://bola.gov.taipei/News_Content.aspx?n=FDEDF5DCB0A26A46&sms=87415A8B9CE81B16&s=4E87D99F601FEDA9
+  it.each(['事假', '缺勤'])(
+    '%s的日數計入平均工資，工資只算實際領到的',
+    async (kind) => {
+      await hire('amy', '2026-01-01', { monthlyProration: 'thirtyDays' });
+      for (const month of ['2026-01', '2026-02']) {
+        await work('amy', `${month}-02`);
+        await publish('amy', month);
+      }
+      const shiftId = await work('amy', '2026-03-12', {
+        clocked: kind === '事假' ? null : ['09:00', '13:00'],
+      });
+      if (kind === '事假')
+        await approve(
+          'amy',
+          shiftId,
+          'leave',
+          [at('2026-03-12', '09:00'), at('2026-03-12', '17:00')],
+          'personal',
+        );
+      await publish('amy', '2026-03');
+      await work('amy', '2026-04-01');
+      await client.query(
+        `update attendance_employee set terminated_at = $1, termination_noticed_at = $2, termination_reason = 'layoff'`,
+        [at('2026-04-16', '00:00'), at('2026-04-13', '00:00')],
+      );
+
+      // 105 天共領 168,000 元，再扣事假 1,600 元或缺勤 4 小時 800 元
+      expect(amountsOf(await draft('amy', '2026-04'))).toMatchObject({
+        severancePay: kind === '事假' ? 6919 : 6953,
+      });
+    },
+  );
+
+  it.each([
+    ['期間外的事假', '2026-01-05', 'personal', 47862],
+    ['有業績獎金時，期間外的事假', '2026-01-05', 'personal', 48684],
+    ['期間內的事假', '2026-01-19', 'personal', 47597],
+    ['期間外的缺勤', '2026-01-05', null, 47862],
+  ] as const)(
+    '平均工資期間從月中起算時，%s只影響它所在的日子',
+    async (name, date, leaveType, severancePay) => {
+      await hire('amy', '2024-07-16', { monthlyProration: 'thirtyDays' });
+      for (let month = 1; month <= 6; month++) {
+        const first = `2026-0${month}-02`;
+        await work('amy', first);
+        if (month === 1) {
+          const shiftId = await work('amy', date, {
+            clocked: leaveType ? null : ['09:00', '13:00'],
+          });
+          if (leaveType)
+            await approve(
+              'amy',
+              shiftId,
+              'leave',
+              [at(date, '09:00'), at(date, '17:00')],
+              leaveType,
+            );
+        }
+        const { id } = await draft(
+          'amy',
+          `2026-0${month}`,
+          month === 1 && name.startsWith('有業績獎金')
+            ? [{ amountCents: '960000', earningTypeId: 'commission' }]
+            : [],
+        );
+        await service.transition(actor, id, 'reviewed');
+        await service.transition(actor, id, 'published');
+      }
+      await work('amy', '2026-07-01');
+      await client.query(
+        `update attendance_employee set terminated_at = $1, termination_noticed_at = $2, termination_reason = 'layoff'`,
+        [at('2026-07-16', '00:00'), at('2026-06-01', '00:00')],
+      );
+
+      const { snapshot } = await draft('amy', '2026-07');
+      expect(
+        Number(
+          snapshot.lines.find(({ code }) => code === 'severancePay')
+            ?.amountCents,
+        ) / 100,
+      ).toBe(severancePay);
+    },
+  );
+
+  it('超過全年 30 日、不給薪的病假，不會從平均工資再扣一次', async () => {
+    await hire('amy', '2026-01-01', { monthlyProration: 'thirtyDays' });
+    const weekdays = (month: string, from: number, to: number) =>
+      Array.from(
+        { length: to - from + 1 },
+        (_, index) => `${month}-${String(from + index).padStart(2, '0')}`,
+      ).filter((date) => new Date(date).getUTCDay() % 6 !== 0);
+    for (const [month, from, to] of [
+      ['2026-01', 5, 30],
+      ['2026-02', 2, 13],
+      ['2026-03', 16, 17],
+    ] as const) {
+      await work('amy', `${month}-${month === '2026-02' ? '23' : '02'}`);
+      for (const date of weekdays(month, from, to)) {
+        const shiftId = await work('amy', date, { clocked: null });
+        await approve(
+          'amy',
+          shiftId,
+          'leave',
+          [at(date, '09:00'), at(date, '17:00')],
+          'sick',
+        );
+      }
+      await client.exec(
+        `update attendance_request set paid_percent = 50 where leave_type_id = 'sick'`,
+      );
+      await publish('amy', month);
+    }
+    await work('amy', '2026-04-01');
+    await client.query(
+      `update attendance_employee set terminated_at = $1, termination_noticed_at = $2, termination_reason = 'layoff'`,
+      [at('2026-04-16', '00:00'), at('2026-04-13', '00:00')],
+    );
+
+    expect(amountsOf(await draft('amy', '2026-04'))).toMatchObject({
+      severancePay: 6986,
+    });
+  });
+
   it.each([
     ['月薪，平日全薪', 'monthly', 'workday', 100, [['09:00', '17:00']]],
+    ['月薪，平日半薪', 'monthly', 'workday', 50, [['09:00', '17:00']]],
     ['月薪，休息日半薪', 'monthly', 'restDay', 50, [['09:00', '17:00']]],
     ['月薪，國定假日半薪', 'monthly', 'holiday', 50, [['09:00', '17:00']]],
     [
@@ -566,6 +691,7 @@ describe('薪資單從試算到發布（PGlite）', () => {
       ],
     ],
     ['時薪，平日全薪', 'hourly', 'workday', 100, [['09:00', '17:00']]],
+    ['時薪，平日半薪', 'hourly', 'workday', 50, [['09:00', '17:00']]],
     ['時薪，休息日半薪', 'hourly', 'restDay', 50, [['09:00', '17:00']]],
     ['時薪，國定假日十小時', 'hourly', 'holiday', 50, [['09:00', '19:00']]],
   ] as const)(
