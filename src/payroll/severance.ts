@@ -279,8 +279,9 @@ export const agreedWageCents = async (
   terms: PayrollTerms,
   startsAt: Date,
 ) => {
+  const allowance = recurringAllowanceCents(terms);
   if (terms.salaryType === 'monthly')
-    return BigInt(terms.salaryCents) + recurringAllowanceCents(terms);
+    return BigInt(terms.salaryCents) + allowance;
   const [lastWorkday] = await tx
     .select()
     .from(attendanceShift)
@@ -298,7 +299,9 @@ export const agreedWageCents = async (
     ? Math.min(scheduledWorkSeconds(lastWorkday), NORMAL_DAILY_SECONDS)
     : 0;
 
-  return (BigInt(terms.salaryCents) * BigInt(seconds) * 30n) / 3600n;
+  return seconds
+    ? (BigInt(terms.salaryCents) * BigInt(seconds) * 30n) / 3600n + allowance
+    : 0n;
 };
 
 // https://web.tainan.gov.tw/labor/News_Content.aspx?n=553&s=3697
@@ -318,11 +321,6 @@ export const wageRaiseCents = async (
     startsAt,
   );
   if (!beforeWage) return 0n;
-  const withAllowance = (wage: bigint, terms: PayrollTerms) =>
-    terms.salaryType === 'hourly'
-      ? wage + recurringAllowanceCents(terms)
-      : wage;
-  const base = withAllowance(beforeWage, before.terms);
   const effective = new Map<number, PayrollTerms>();
   for (const { effectiveFrom, terms } of history)
     if (
@@ -331,16 +329,13 @@ export const wageRaiseCents = async (
       !effective.has(effectiveFrom.getTime())
     )
       effective.set(effectiveFrom.getTime(), terms);
-  let highest = base;
+  let highest = beforeWage;
   for (const terms of effective.values()) {
-    const wage = withAllowance(
-      await agreedWageCents(tx, employeeId, terms, startsAt),
-      terms,
-    );
+    const wage = await agreedWageCents(tx, employeeId, terms, startsAt);
     if (wage > highest) highest = wage;
   }
 
-  return highest - base;
+  return highest - beforeWage;
 };
 
 // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030002&flno=31
