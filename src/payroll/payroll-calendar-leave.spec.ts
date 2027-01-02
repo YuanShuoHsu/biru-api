@@ -531,4 +531,96 @@ describe('產假期間的月薪', () => {
   it('三十日的月份領月薪', async () => {
     expect(await pay('2027-04', ['2027-03-20', '2027-05-15'])).toBe(48000);
   });
+
+  it.each([
+    // 33,600 元 ÷ 27 天：時薪的週末沒有給薪，和請假日一起排除
+    ['時薪，跨週末有排班', 'hourly', true, 3_520_000, 3_360_000 / 27],
+    // 46,400 元 − 病假半薪 1,600 元，÷ 29 天：月薪的週末有薪水，不排除
+    ['月薪，跨週末有排班', 'monthly', true, 4_640_000, 4_480_000 / 29],
+    // 沒有班就沒有扣薪，不能排除日數
+    ['月薪，沒有排班', 'monthly', false, 4_800_000, 4_800_000 / 31],
+  ] as const)(
+    '病假的平均工資：%s',
+    async (_, salaryType, scheduled, grossCents, expected) => {
+      await db.insert(schema.payrollStatement).values({
+        id: 'march',
+        organizationId: 'org',
+        employeeId: 'amy',
+        employeeName: 'Amy',
+        month: '2027-03',
+        idempotencyKey: 'march',
+        status: 'published',
+        paidOn: '2027-04-05',
+        reason: 'x',
+        createdBy: 'owner',
+        snapshot: {
+          grossCents: String(grossCents),
+          lines: [],
+        } as unknown as schema.PayrollSnapshot,
+      });
+      await db
+        .insert(schema.attendanceLeaveType)
+        .values({
+          id: 'sick',
+          organizationId: 'org',
+          name: '病假',
+          statutoryKind: 'sick',
+        })
+        .onConflictDoNothing();
+      await db.insert(schema.attendanceRequest).values({
+        id: 'sick',
+        organizationId: 'org',
+        employeeId: 'amy',
+        kind: 'leave',
+        status: 'approved',
+        leaveTypeId: 'sick',
+        leaveMinutes: scheduled ? 960 : 0,
+        startsAt: at('2027-03-12'),
+        endsAt: at('2027-03-16'),
+        reason: 'x',
+      });
+      const shifts = (scheduled ? ['2027-03-12', '2027-03-15'] : []).map(
+        (date) => ({
+          id: date,
+          organizationId: 'org',
+          employeeId: 'amy',
+          dayKind: 'workday' as const,
+          startsAt: new Date(`${date}T09:00:00+08:00`),
+          endsAt: new Date(`${date}T17:00:00+08:00`),
+        }),
+      );
+      if (shifts.length) await db.insert(schema.attendanceShift).values(shifts);
+      const [employee] = await db.select().from(schema.attendanceEmployee);
+      const average = await db.transaction((tx) =>
+        averageDailyWage(tx as never, {
+          medicalSegments: shifts.map(({ startsAt, endsAt }) => ({
+            requestId: 'sick',
+            kind: 'sick',
+            start: startsAt.getTime(),
+            end: endsAt.getTime(),
+            units: 1,
+            calendar: false,
+            paidFraction: 0.5,
+            year: 2027,
+          })),
+          employee: { ...employee, hiredAt: at('2027-03-01') },
+          terminatedAt: at('2027-04-01'),
+          currentMonth: '2027-04',
+          currentWageCents: 0n,
+          termsAt: () =>
+            ({
+              allowanceCents: '0',
+              salaryCents: salaryType === 'hourly' ? '20000' : '4800000',
+              salaryType,
+            }) as schema.PayrollTerms,
+          hourly: salaryType === 'hourly',
+        }),
+      );
+      await db.delete(schema.attendanceShift);
+
+      expect(Number(average!.numerator) / Number(average!.denominator)).toBe(
+        expected,
+      );
+    },
+  );
 });
