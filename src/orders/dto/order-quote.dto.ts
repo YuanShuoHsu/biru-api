@@ -75,6 +75,14 @@ export class OrderItemPriceDto {
   promotions: OrderItemPromotionSnapshotDto[] | null;
 
   @ApiProperty({
+    description:
+      'unitPrice 為 null 時，依請求語系的品項名稱；停售而不在菜單裡的品項也有。能計價或品項已刪除時為 null',
+    nullable: true,
+    type: String,
+  })
+  menuItemName: string | null;
+
+  @ApiProperty({
     description: 'unitPrice 為 null 的原因；能計價時為 null',
     nullable: true,
     type: OrderItemUnavailableDto,

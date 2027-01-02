@@ -208,7 +208,10 @@ const createService = (
     select: () => ({
       from: (table: unknown) => ({
         where: () => rowsOf(selectRows.get(table) ?? []),
-        innerJoin: () => ({ where: () => rowsOf([]) }),
+        innerJoin: () => ({
+          innerJoin: () => ({ where: () => rowsOf([]) }),
+          where: () => rowsOf([]),
+        }),
       }),
     }),
     query: {
@@ -1118,6 +1121,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
       items: [
         {
           amount: '199.50',
+          menuItemName: null,
           prepaidDiscount: '0.00',
           promotions: [],
           staffMealDiscount: '0.00',
@@ -1126,6 +1130,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
         },
         {
           amount: null,
+          menuItemName: null,
           prepaidDiscount: null,
           promotions: null,
           staffMealDiscount: null,
@@ -1137,6 +1142,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
         },
         {
           amount: '99.75',
+          menuItemName: null,
           prepaidDiscount: '0.00',
           promotions: [],
           staffMealDiscount: '0.00',
@@ -1196,6 +1202,7 @@ describe('OrderPricingService.quoteOrderItems', () => {
       items: [
         {
           amount: '285.00',
+          menuItemName: null,
           prepaidDiscount: '0.00',
           promotions: [],
           staffMealDiscount: '0.00',
