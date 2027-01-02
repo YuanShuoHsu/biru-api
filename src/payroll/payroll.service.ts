@@ -2035,7 +2035,7 @@ export class PayrollService {
         .update(
           JSON.stringify({
             // 改到計算結果就要換版號，否則覆核過的舊草稿會以舊算法通過發布
-            calculationVersion: 'statutory-automation-10',
+            calculationVersion: 'statutory-automation-11',
             overtimeAgreedFrom,
             overtimeExtensionPeriods,
             occupationalAccidentRateMicros,

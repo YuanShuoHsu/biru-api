@@ -972,6 +972,35 @@ describe('薪資單從試算到發布（PGlite）', () => {
     ).toBe(220000);
   });
 
+  // https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=2
+  it.each(['maternity', 'occupationalInjury'] as const)(
+    '時薪員工請 %s，日薪含固定津貼 ÷ 30',
+    async (kind) => {
+      await hire('amy', '2026-07-01', {
+        allowanceCents: '300000',
+        effectiveFrom: '2026-07-01',
+        mealAllowanceCents: '60000',
+        salaryCents: '20000',
+        salaryType: 'hourly',
+      });
+      await work('amy', '2026-07-09');
+
+      // 200 元 × 8 小時 + 3,600 元 ÷ 30
+      expect(await dailyPay('2026-07-10', kind)).toBe(172000);
+    },
+  );
+
+  it('時薪員工沒有請假前的平日班時，不以固定津貼當成日薪', async () => {
+    await hire('amy', '2026-07-01', {
+      allowanceCents: '300000',
+      effectiveFrom: '2026-07-01',
+      salaryCents: '20000',
+      salaryType: 'hourly',
+    });
+
+    expect(await dailyPay('2026-07-10')).toBe(0);
+  });
+
   it('事故後調低薪資再請公傷病假，日薪不低於事故前的約定薪資', async () => {
     await hire('amy', '2026-07-01', { effectiveFrom: '2026-07-01' });
     await saveTerms('amy', {
