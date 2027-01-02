@@ -789,7 +789,8 @@ export function terminationPay({
     terms.salaryType === 'monthly'
       ? (BigInt(terms.salaryCents) + recurringAllowanceCents(terms)) / 30n
       : (BigInt(terms.salaryCents) * BigInt(Math.min(weeklyMinutes, 2400))) /
-        (5n * 60n);
+          (5n * 60n) +
+        recurringAllowanceCents(terms) / 30n;
   const noticePay =
     BigInt(shortfall) *
     (agreedDaily > dailyWageCents ? agreedDaily : dailyWageCents);
